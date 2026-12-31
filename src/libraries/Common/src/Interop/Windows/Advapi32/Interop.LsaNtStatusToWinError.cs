@@ -10,6 +10,6 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.Advapi32, SetLastError = false)]
-        internal static partial uint LsaNtStatusToWinError(uint status);
+        internal static unsafe partial uint LsaNtStatusToWinError(uint status);
     }
 }

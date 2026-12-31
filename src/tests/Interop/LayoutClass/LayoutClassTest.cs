@@ -138,7 +138,21 @@ namespace LayoutClass
         public RecursiveTestClass c;
     }
 
-    [SkipOnMono("needs triage")]
+    public class RecursiveLayoutMetadataTest
+    {
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsCoreCLR))]
+        [InlineData(typeof(RecursiveTestClass))]
+        [InlineData(typeof(RecursiveTestStruct))]
+        public static void RepeatedRecursiveLayoutFailure(Type type)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                Assert.Throws<TypeLoadException>(() => Marshal.SizeOf(type));
+                Assert.Equal(sizeof(int), Marshal.SizeOf<Blittable>());
+            }
+        }
+    }
+
     [ActiveIssue("https://github.com/dotnet/runtime/issues/91388", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.PlatformDoesNotSupportNativeTestAssets))]
     public class LayoutClassTest
     {
@@ -186,7 +200,7 @@ namespace LayoutClass
         [DllImport("LayoutClassNative")]
         private static extern bool SimpleNestedLayoutClassByValue(NestedLayout p);
 
-        [DllImport("LayoutClassNative", EntryPoint = "Invalid")]
+        [DllImport("LayoutClassNative", EntryPoint = "LayoutClass_Invalid")]
         private static extern void RecursiveNativeLayoutInvalid(RecursiveTestStruct str);
 
         [Fact]
@@ -317,6 +331,7 @@ namespace LayoutClass
         }
 
         [Fact]
+        [ActiveIssue("https://github.com/dotnet/runtime/issues/131811", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsCoreCLR), nameof(TestLibrary.PlatformDetection.IsWasm))]
         public static void NestedLayoutClass()
         {
             Console.WriteLine($"Running {nameof(NestedLayoutClass)}...");

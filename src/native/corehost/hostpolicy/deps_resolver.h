@@ -19,7 +19,23 @@
 // Probe paths to be resolved for ordering
 struct probe_paths_t
 {
-    pal::string_t tpa;
+    struct tpa_t
+    {
+        struct entry_t
+        {
+            pal::string_t path;
+            size_t directory_index;
+            size_t file_name_offset;
+        };
+
+        // Indexes of entries whose path represents each unique directory.
+        std::vector<size_t> directories;
+        std::vector<entry_t> entries;
+
+        void add(pal::string_t&& path);
+    };
+
+    tpa_t tpa;
     pal::string_t native;
     pal::string_t resources;
     pal::string_t coreclr;
@@ -171,8 +187,7 @@ public:
     {
         if (m_host_mode == host_mode_t::libhost)
         {
-            static const pal::string_t s_empty;
-            *app_dir = s_empty;
+            app_dir->clear();
             return;
         }
         *app_dir = m_app_dir;
@@ -230,7 +245,7 @@ private:
 private:
     // Resolve order for TPA lookup.
     bool resolve_tpa_list(
-        pal::string_t* output,
+        probe_paths_t::tpa_t* output,
         std::unordered_set<pal::string_t>* breadcrumb,
         bool ignore_missing_assemblies);
 

@@ -2,10 +2,10 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Buffers;
+using System.Buffers.Binary;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Diagnostics.CodeAnalysis;
@@ -145,30 +145,21 @@ namespace System.Text.Json
         }
 
         /// <summary>
-        /// The partial UTF-16 code point.
+        /// The partial UTF-16 code unit.
         /// </summary>
-        private ReadOnlySpan<char> PartialUtf16StringData
+        private char PartialUtf16StringData
         {
             get
             {
                 Debug.Assert(_enclosingContainer == EnclosingContainerType.Utf16StringSequence);
+                Debug.Assert(_partialStringDataLength == sizeof(char));
 
-                ReadOnlySpan<byte> partialStringDataBytes = PartialStringDataRaw;
-                Debug.Assert(partialStringDataBytes.Length == 3);
-
-                byte length = _partialStringDataLength;
-                Debug.Assert(length is 2 or 0);
-
-                return MemoryMarshal.Cast<byte, char>(partialStringDataBytes.Slice(0, length));
+                return (char)BinaryPrimitives.ReadUInt16LittleEndian(PartialStringDataRaw);
             }
             set
             {
-                Debug.Assert(value.Length <= 1);
-
-                Span<byte> partialStringDataBytes = PartialStringDataRaw;
-
-                value.CopyTo(MemoryMarshal.Cast<byte, char>(partialStringDataBytes));
-                _partialStringDataLength = (byte)(2 * value.Length);
+                BinaryPrimitives.WriteUInt16LittleEndian(PartialStringDataRaw, value);
+                _partialStringDataLength = sizeof(char);
             }
         }
 
@@ -299,10 +290,7 @@ namespace System.Text.Json
         {
             CheckNotDisposed();
 
-            if (utf8Json is null)
-            {
-                throw new ArgumentNullException(nameof(utf8Json));
-            }
+            ArgumentNullException.ThrowIfNull(utf8Json);
 
             if (!utf8Json.CanWrite)
             {
@@ -362,7 +350,9 @@ namespace System.Text.Json
         {
             CheckNotDisposed();
 
-            _output = bufferWriter ?? throw new ArgumentNullException(nameof(bufferWriter));
+            ArgumentNullException.ThrowIfNull(bufferWriter);
+
+            _output = bufferWriter;
             _stream = null;
             _arrayBufferWriter = null;
 
@@ -856,7 +846,7 @@ namespace System.Text.Json
             }
         }
 
-        private unsafe void WriteStartEscapeProperty(ReadOnlySpan<byte> utf8PropertyName, byte token, int firstEscapeIndexProp)
+        private void WriteStartEscapeProperty(ReadOnlySpan<byte> utf8PropertyName, byte token, int firstEscapeIndexProp)
         {
             Debug.Assert(int.MaxValue / JsonConstants.MaxExpansionFactorWhileEscaping >= utf8PropertyName.Length);
             Debug.Assert(firstEscapeIndexProp >= 0 && firstEscapeIndexProp < utf8PropertyName.Length);
@@ -1005,7 +995,7 @@ namespace System.Text.Json
             }
         }
 
-        private unsafe void WriteStartEscapeProperty(ReadOnlySpan<char> propertyName, byte token, int firstEscapeIndexProp)
+        private void WriteStartEscapeProperty(ReadOnlySpan<char> propertyName, byte token, int firstEscapeIndexProp)
         {
             Debug.Assert(int.MaxValue / JsonConstants.MaxExpansionFactorWhileEscaping >= propertyName.Length);
             Debug.Assert(firstEscapeIndexProp >= 0 && firstEscapeIndexProp < propertyName.Length);

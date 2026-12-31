@@ -7,4 +7,7 @@
 // Initialize hardware exception handling
 bool InitializeHardwareExceptionHandling();
 
+int32_t RhpHardwareExceptionHandler(uintptr_t faultCode, uintptr_t faultAddress,
+    PAL_LIMITED_CONTEXT* palContext, uintptr_t* arg0Reg, uintptr_t* arg1Reg);
+
 #endif // __HARDWARE_EXCEPTIONS_H__

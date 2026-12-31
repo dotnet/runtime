@@ -64,73 +64,125 @@ namespace System.Security.Cryptography.EcDiffieHellman.OpenSsl.Tests
         [ConditionalFact(typeof(EcDiffieHellmanOpenSslTests), nameof(ECDsa224Available))]
         public static void CtorHandle224()
         {
-            IntPtr ecKey = Interop.Crypto.EcKeyCreateByOid(EccTestBase.ECDSA_P224_OID_VALUE);
-            Assert.NotEqual(IntPtr.Zero, ecKey);
-            int success = Interop.Crypto.EcKeyGenerateKey(ecKey);
+            IntPtr ecKey;
+            int success;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ecKey = Interop.Crypto.EcKeyCreateByOid(EccTestBase.ECDSA_P224_OID_VALUE);
+                Assert.NotEqual(IntPtr.Zero, ecKey);
+                success = Interop.Crypto.EcKeyGenerateKey(ecKey);
+            }
             Assert.NotEqual(0, success);
 
-            using (var e = new ECDiffieHellmanOpenSsl(ecKey))
+            // SAFETY: To be audited
+            unsafe
             {
-                int keySize = e.KeySize;
-                Assert.Equal(224, keySize);
-                e.Exercise();
+                using (var e = new ECDiffieHellmanOpenSsl(ecKey))
+                {
+                    int keySize = e.KeySize;
+                    Assert.Equal(224, keySize);
+                    e.Exercise();
+                }
             }
 
-            Interop.Crypto.EcKeyDestroy(ecKey);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Crypto.EcKeyDestroy(ecKey);
+            }
         }
 
         [Fact]
         public static void CtorHandle384()
         {
-            IntPtr ecKey = Interop.Crypto.EcKeyCreateByOid(EccTestBase.ECDSA_P384_OID_VALUE);
-            Assert.NotEqual(IntPtr.Zero, ecKey);
-            int success = Interop.Crypto.EcKeyGenerateKey(ecKey);
+            IntPtr ecKey;
+            int success;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ecKey = Interop.Crypto.EcKeyCreateByOid(EccTestBase.ECDSA_P384_OID_VALUE);
+                Assert.NotEqual(IntPtr.Zero, ecKey);
+                success = Interop.Crypto.EcKeyGenerateKey(ecKey);
+            }
             Assert.NotEqual(0, success);
 
-            using (var e = new ECDiffieHellmanOpenSsl(ecKey))
+            // SAFETY: To be audited
+            unsafe
             {
-                int keySize = e.KeySize;
-                Assert.Equal(384, keySize);
-                e.Exercise();
+                using (var e = new ECDiffieHellmanOpenSsl(ecKey))
+                {
+                    int keySize = e.KeySize;
+                    Assert.Equal(384, keySize);
+                    e.Exercise();
+                }
             }
 
-            Interop.Crypto.EcKeyDestroy(ecKey);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Crypto.EcKeyDestroy(ecKey);
+            }
         }
 
         [Fact]
         public static void CtorHandle521()
         {
-            IntPtr ecKey = Interop.Crypto.EcKeyCreateByOid(EccTestBase.ECDSA_P521_OID_VALUE);
-            Assert.NotEqual(IntPtr.Zero, ecKey);
-            int success = Interop.Crypto.EcKeyGenerateKey(ecKey);
+            IntPtr ecKey;
+            int success;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ecKey = Interop.Crypto.EcKeyCreateByOid(EccTestBase.ECDSA_P521_OID_VALUE);
+                Assert.NotEqual(IntPtr.Zero, ecKey);
+                success = Interop.Crypto.EcKeyGenerateKey(ecKey);
+            }
             Assert.NotEqual(0, success);
 
-            using (var e = new ECDiffieHellmanOpenSsl(ecKey))
+            // SAFETY: To be audited
+            unsafe
             {
-                int keySize = e.KeySize;
-                Assert.Equal(521, keySize);
-                e.Exercise();
+                using (var e = new ECDiffieHellmanOpenSsl(ecKey))
+                {
+                    int keySize = e.KeySize;
+                    Assert.Equal(521, keySize);
+                    e.Exercise();
+                }
             }
 
-            Interop.Crypto.EcKeyDestroy(ecKey);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Crypto.EcKeyDestroy(ecKey);
+            }
         }
 
         [Fact]
         public static void CtorHandleDuplicate()
         {
-            IntPtr ecKey = Interop.Crypto.EcKeyCreateByOid(EccTestBase.ECDSA_P521_OID_VALUE);
-            Assert.NotEqual(IntPtr.Zero, ecKey);
-            int success = Interop.Crypto.EcKeyGenerateKey(ecKey);
+            IntPtr ecKey;
+            int success;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ecKey = Interop.Crypto.EcKeyCreateByOid(EccTestBase.ECDSA_P521_OID_VALUE);
+                Assert.NotEqual(IntPtr.Zero, ecKey);
+                success = Interop.Crypto.EcKeyGenerateKey(ecKey);
+            }
             Assert.NotEqual(0, success);
 
-            using (var e = new ECDiffieHellmanOpenSsl(ecKey))
+            // SAFETY: To be audited
+            unsafe
             {
-                // Make sure ECDsaOpenSsl did its own ref-count bump.
-                Interop.Crypto.EcKeyDestroy(ecKey);
+                using (var e = new ECDiffieHellmanOpenSsl(ecKey))
+                {
+                    // Make sure ECDsaOpenSsl did its own ref-count bump.
+                    Interop.Crypto.EcKeyDestroy(ecKey);
 
-                int keySize = e.KeySize;
-                Assert.Equal(521, keySize);
-                e.Exercise();
+                    int keySize = e.KeySize;
+                    Assert.Equal(521, keySize);
+                    e.Exercise();
+                }
             }
         }
 
@@ -140,7 +192,14 @@ namespace System.Security.Cryptography.EcDiffieHellman.OpenSsl.Tests
         [InlineData(EccTestBase.ECDSA_P521_OID_VALUE, 521)]
         public static void CtorEvpPKeyHandle(string oid, int expectedKeySize)
         {
-            int rc = Interop.Crypto.EvpPKeyGenerateByEcCurveOid(out SafeEvpPKeyHandle pkey, oid, out int keySize);
+            SafeEvpPKeyHandle pkey;
+            int keySize;
+            int rc;
+            // SAFETY: To be audited
+            unsafe
+            {
+                rc = Interop.Crypto.EvpPKeyGenerateByEcCurveOid(out pkey, oid, out keySize);
+            }
 
             Assert.Equal(1, rc);
             Assert.False(pkey.IsInvalid);
@@ -310,33 +369,50 @@ namespace System.Security.Cryptography.EcDiffieHellman.OpenSsl.Tests
         [InlineData(EccTestBase.ECDSA_P521_OID_VALUE, 521)]
         public static void CtorEcKeyExportMatchesReimport(string oid, int expectedKeySize)
         {
-            IntPtr ecKey = Interop.Crypto.EcKeyCreateByOid(oid);
+            IntPtr ecKey;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ecKey = Interop.Crypto.EcKeyCreateByOid(oid);
+            }
             Assert.NotEqual(IntPtr.Zero, ecKey);
 
             try
             {
-                Assert.NotEqual(0, Interop.Crypto.EcKeyGenerateKey(ecKey));
-
-                using (ECDiffieHellmanOpenSsl ecKeyBacked = new ECDiffieHellmanOpenSsl(ecKey))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Assert.Equal(expectedKeySize, ecKeyBacked.KeySize);
+                    Assert.NotEqual(0, Interop.Crypto.EcKeyGenerateKey(ecKey));
+                }
 
-                    ECParameters privateParams = ecKeyBacked.ExportParameters(true);
-
-                    using (ECDiffieHellman evpBacked = ECDiffieHellman.Create(privateParams))
+                // SAFETY: To be audited
+                unsafe
+                {
+                    using (ECDiffieHellmanOpenSsl ecKeyBacked = new ECDiffieHellmanOpenSsl(ecKey))
                     {
-                        Assert.Equal(expectedKeySize, evpBacked.KeySize);
+                        Assert.Equal(expectedKeySize, ecKeyBacked.KeySize);
 
-                        ECParameters evpPrivateParams = evpBacked.ExportParameters(true);
+                        ECParameters privateParams = ecKeyBacked.ExportParameters(true);
 
-                        EccTestBase.ComparePublicKey(privateParams.Q, evpPrivateParams.Q);
-                        EccTestBase.ComparePrivateKey(privateParams, evpPrivateParams);
+                        using (ECDiffieHellman evpBacked = ECDiffieHellman.Create(privateParams))
+                        {
+                            Assert.Equal(expectedKeySize, evpBacked.KeySize);
+
+                            ECParameters evpPrivateParams = evpBacked.ExportParameters(true);
+
+                            EccTestBase.ComparePublicKey(privateParams.Q, evpPrivateParams.Q);
+                            EccTestBase.ComparePrivateKey(privateParams, evpPrivateParams);
+                        }
                     }
                 }
             }
             finally
             {
-                Interop.Crypto.EcKeyDestroy(ecKey);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Crypto.EcKeyDestroy(ecKey);
+                }
             }
         }
 
@@ -346,37 +422,55 @@ namespace System.Security.Cryptography.EcDiffieHellman.OpenSsl.Tests
         [InlineData(EccTestBase.ECDSA_P521_OID_VALUE)]
         public static void CtorEcKeyDeriveCrossCompatibleWithReimport(string oid)
         {
-            IntPtr rawKey1 = Interop.Crypto.EcKeyCreateByOid(oid);
-            Assert.NotEqual(IntPtr.Zero, rawKey1);
-            IntPtr rawKey2 = Interop.Crypto.EcKeyCreateByOid(oid);
+            IntPtr rawKey1;
+            IntPtr rawKey2;
+            // SAFETY: To be audited
+            unsafe
+            {
+                rawKey1 = Interop.Crypto.EcKeyCreateByOid(oid);
+                Assert.NotEqual(IntPtr.Zero, rawKey1);
+                rawKey2 = Interop.Crypto.EcKeyCreateByOid(oid);
+            }
             Assert.NotEqual(IntPtr.Zero, rawKey2);
 
             try
             {
-                Assert.NotEqual(0, Interop.Crypto.EcKeyGenerateKey(rawKey1));
-                Assert.NotEqual(0, Interop.Crypto.EcKeyGenerateKey(rawKey2));
-
-                using (ECDiffieHellmanOpenSsl ecKeyBacked1 = new ECDiffieHellmanOpenSsl(rawKey1))
-                using (ECDiffieHellmanOpenSsl ecKeyBacked2 = new ECDiffieHellmanOpenSsl(rawKey2))
-                using (ECDiffieHellman evpBacked1 = ECDiffieHellman.Create(ecKeyBacked1.ExportParameters(true)))
-                using (ECDiffieHellman evpBacked2 = ECDiffieHellman.Create(ecKeyBacked2.ExportParameters(true)))
-                using (ECDiffieHellmanPublicKey ecPub2 = ecKeyBacked2.PublicKey)
-                using (ECDiffieHellmanPublicKey evpPub2 = evpBacked2.PublicKey)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    byte[] ecEc = ecKeyBacked1.DeriveKeyFromHash(ecPub2, HashAlgorithmName.SHA256);
-                    byte[] ecEvp = ecKeyBacked1.DeriveKeyFromHash(evpPub2, HashAlgorithmName.SHA256);
-                    byte[] evpEc = evpBacked1.DeriveKeyFromHash(ecPub2, HashAlgorithmName.SHA256);
-                    byte[] evpEvp = evpBacked1.DeriveKeyFromHash(evpPub2, HashAlgorithmName.SHA256);
+                    Assert.NotEqual(0, Interop.Crypto.EcKeyGenerateKey(rawKey1));
+                    Assert.NotEqual(0, Interop.Crypto.EcKeyGenerateKey(rawKey2));
+                }
 
-                    Assert.Equal(ecEc, ecEvp);
-                    Assert.Equal(ecEc, evpEc);
-                    Assert.Equal(ecEc, evpEvp);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    using (ECDiffieHellmanOpenSsl ecKeyBacked1 = new ECDiffieHellmanOpenSsl(rawKey1))
+                    using (ECDiffieHellmanOpenSsl ecKeyBacked2 = new ECDiffieHellmanOpenSsl(rawKey2))
+                    using (ECDiffieHellman evpBacked1 = ECDiffieHellman.Create(ecKeyBacked1.ExportParameters(true)))
+                    using (ECDiffieHellman evpBacked2 = ECDiffieHellman.Create(ecKeyBacked2.ExportParameters(true)))
+                    using (ECDiffieHellmanPublicKey ecPub2 = ecKeyBacked2.PublicKey)
+                    using (ECDiffieHellmanPublicKey evpPub2 = evpBacked2.PublicKey)
+                    {
+                        byte[] ecEc = ecKeyBacked1.DeriveKeyFromHash(ecPub2, HashAlgorithmName.SHA256);
+                        byte[] ecEvp = ecKeyBacked1.DeriveKeyFromHash(evpPub2, HashAlgorithmName.SHA256);
+                        byte[] evpEc = evpBacked1.DeriveKeyFromHash(ecPub2, HashAlgorithmName.SHA256);
+                        byte[] evpEvp = evpBacked1.DeriveKeyFromHash(evpPub2, HashAlgorithmName.SHA256);
+
+                        Assert.Equal(ecEc, ecEvp);
+                        Assert.Equal(ecEc, evpEc);
+                        Assert.Equal(ecEc, evpEvp);
+                    }
                 }
             }
             finally
             {
-                Interop.Crypto.EcKeyDestroy(rawKey1);
-                Interop.Crypto.EcKeyDestroy(rawKey2);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Crypto.EcKeyDestroy(rawKey1);
+                    Interop.Crypto.EcKeyDestroy(rawKey2);
+                }
             }
         }
 
@@ -386,32 +480,45 @@ namespace System.Security.Cryptography.EcDiffieHellman.OpenSsl.Tests
             ECParameters testData = EccTestData.GetNistP256ReferenceKey();
 
             IntPtr ecKey;
-            int rc = Interop.Crypto.EcKeyCreateByKeyParameters(
-                out ecKey,
-                testData.Curve.Oid.Value!,
-                testData.Q.X, testData.Q.X!.Length,
-                testData.Q.Y, testData.Q.Y!.Length,
-                testData.D, testData.D!.Length);
+            int rc;
+            // SAFETY: To be audited
+            unsafe
+            {
+                rc = Interop.Crypto.EcKeyCreateByKeyParameters(
+                    out ecKey,
+                    testData.Curve.Oid.Value!,
+                    testData.Q.X, testData.Q.X!.Length,
+                    testData.Q.Y, testData.Q.Y!.Length,
+                    testData.D, testData.D!.Length);
+            }
 
             Assert.Equal(1, rc);
             Assert.NotEqual(IntPtr.Zero, ecKey);
 
             try
             {
-                using (ECDiffieHellmanOpenSsl ecKeyBacked = new ECDiffieHellmanOpenSsl(ecKey))
-                using (ECDiffieHellman peer = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256))
-                using (ECDiffieHellmanPublicKey ecKeyPub = ecKeyBacked.PublicKey)
-                using (ECDiffieHellmanPublicKey peerPub = peer.PublicKey)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    byte[] derivedLeft = ecKeyBacked.DeriveKeyFromHash(peerPub, HashAlgorithmName.SHA256);
-                    byte[] derivedRight = peer.DeriveKeyFromHash(ecKeyPub, HashAlgorithmName.SHA256);
+                    using (ECDiffieHellmanOpenSsl ecKeyBacked = new ECDiffieHellmanOpenSsl(ecKey))
+                    using (ECDiffieHellman peer = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256))
+                    using (ECDiffieHellmanPublicKey ecKeyPub = ecKeyBacked.PublicKey)
+                    using (ECDiffieHellmanPublicKey peerPub = peer.PublicKey)
+                    {
+                        byte[] derivedLeft = ecKeyBacked.DeriveKeyFromHash(peerPub, HashAlgorithmName.SHA256);
+                        byte[] derivedRight = peer.DeriveKeyFromHash(ecKeyPub, HashAlgorithmName.SHA256);
 
-                    Assert.Equal(derivedLeft, derivedRight);
+                        Assert.Equal(derivedLeft, derivedRight);
+                    }
                 }
             }
             finally
             {
-                Interop.Crypto.EcKeyDestroy(ecKey);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Crypto.EcKeyDestroy(ecKey);
+                }
             }
         }
 
@@ -421,19 +528,24 @@ namespace System.Security.Cryptography.EcDiffieHellman.OpenSsl.Tests
             ECParameters testData = EccTestData.GetNistP256ReferenceKey();
 
             IntPtr ecKey;
-            int rc = Interop.Crypto.EcKeyCreateByKeyParameters(
-                out ecKey,
-                testData.Curve.Oid.Value!,
-                testData.Q.X, testData.Q.X!.Length,
-                testData.Q.Y, testData.Q.Y!.Length,
-                null, 0);
+            int rc;
+            // SAFETY: To be audited
+            unsafe
+            {
+                rc = Interop.Crypto.EcKeyCreateByKeyParameters(
+                    out ecKey,
+                    testData.Curve.Oid.Value!,
+                    testData.Q.X, testData.Q.X!.Length,
+                    testData.Q.Y, testData.Q.Y!.Length,
+                    null, 0);
+            }
 
             Assert.Equal(1, rc);
             Assert.NotEqual(IntPtr.Zero, ecKey);
 
             try
             {
-                using (ECDiffieHellmanOpenSsl ecKeyBacked = new ECDiffieHellmanOpenSsl(ecKey))
+                using (ECDiffieHellmanOpenSsl ecKeyBacked = /* SAFETY: To be audited */ unsafe(new ECDiffieHellmanOpenSsl(ecKey)))
                 using (ECDiffieHellman peer = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256))
                 using (ECDiffieHellmanPublicKey peerPub = peer.PublicKey)
                 {
@@ -443,7 +555,11 @@ namespace System.Security.Cryptography.EcDiffieHellman.OpenSsl.Tests
             }
             finally
             {
-                Interop.Crypto.EcKeyDestroy(ecKey);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Crypto.EcKeyDestroy(ecKey);
+                }
             }
         }
 

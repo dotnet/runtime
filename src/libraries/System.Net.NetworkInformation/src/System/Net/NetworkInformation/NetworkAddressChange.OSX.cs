@@ -17,6 +17,8 @@ namespace System.Net.NetworkInformation
     // the documentation for CFRunLoop for more information on the components involved.
     public partial class NetworkChange
     {
+        public static partial bool IsSupported => true;
+
         private static readonly object s_lockObj = new object();
 
         // The dynamic store. We listen to changes in the IPv4 and IPv6 address keys.
@@ -123,17 +125,21 @@ namespace System.Net.NetworkInformation
             }
         }
 
-        private static unsafe void CreateAndStartRunLoop()
+        private static void CreateAndStartRunLoop()
         {
             Debug.Assert(s_dynamicStoreRef == null);
 
             Interop.SystemConfiguration.SCDynamicStoreContext storeContext = default;
             using (SafeCreateHandle storeName = Interop.CoreFoundation.CFStringCreateWithCString("NetworkAddressChange.OSX"))
             {
-                s_dynamicStoreRef = Interop.SystemConfiguration.SCDynamicStoreCreate(
-                    storeName.DangerousGetHandle(),
-                    &OnAddressChanged,
-                    &storeContext);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    s_dynamicStoreRef = Interop.SystemConfiguration.SCDynamicStoreCreate(
+                        storeName.DangerousGetHandle(),
+                        &OnAddressChanged,
+                        &storeContext);
+                }
             }
 
             // Notification key string parts. We want to match notification keys
@@ -166,14 +172,18 @@ namespace System.Net.NetworkInformation
                         ], (UIntPtr)2))
                 {
                     // Try to register our pattern strings with the dynamic store instance.
-                    if (patterns.IsInvalid || !Interop.SystemConfiguration.SCDynamicStoreSetNotificationKeys(
-                                                s_dynamicStoreRef.DangerousGetHandle(),
-                                                IntPtr.Zero,
-                                                patterns.DangerousGetHandle()))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        s_dynamicStoreRef.Dispose();
-                        s_dynamicStoreRef = null;
-                        throw new NetworkInformationException(SR.net_PInvokeError);
+                        if (patterns.IsInvalid || !Interop.SystemConfiguration.SCDynamicStoreSetNotificationKeys(
+                                                    s_dynamicStoreRef.DangerousGetHandle(),
+                                                    IntPtr.Zero,
+                                                    patterns.DangerousGetHandle()))
+                        {
+                            s_dynamicStoreRef.Dispose();
+                            s_dynamicStoreRef = null;
+                            throw new NetworkInformationException(SR.net_PInvokeError);
+                        }
                     }
 
                     // Create a "RunLoopSource" that can be added to our listener thread's RunLoop.
@@ -195,19 +205,23 @@ namespace System.Net.NetworkInformation
         {
             Debug.Assert(s_runLoop == IntPtr.Zero);
 
-            s_runLoop = Interop.RunLoop.CFRunLoopGetCurrent();
-            Interop.RunLoop.CFRunLoopAddSource(
-                s_runLoop,
-                s_runLoopSource!.DangerousGetHandle(),
-                Interop.RunLoop.kCFRunLoopDefaultMode.DangerousGetHandle());
+            // SAFETY: To be audited
+            unsafe
+            {
+                s_runLoop = Interop.RunLoop.CFRunLoopGetCurrent();
+                Interop.RunLoop.CFRunLoopAddSource(
+                    s_runLoop,
+                    s_runLoopSource!.DangerousGetHandle(),
+                    Interop.RunLoop.kCFRunLoopDefaultMode.DangerousGetHandle());
 
-            s_runLoopStartedEvent.Set();
-            Interop.RunLoop.CFRunLoopRun();
+                s_runLoopStartedEvent.Set();
+                Interop.RunLoop.CFRunLoopRun();
 
-            Interop.RunLoop.CFRunLoopRemoveSource(
-                s_runLoop,
-                s_runLoopSource.DangerousGetHandle(),
-                Interop.RunLoop.kCFRunLoopDefaultMode.DangerousGetHandle());
+                Interop.RunLoop.CFRunLoopRemoveSource(
+                    s_runLoop,
+                    s_runLoopSource.DangerousGetHandle(),
+                    Interop.RunLoop.kCFRunLoopDefaultMode.DangerousGetHandle());
+            }
 
             s_runLoop = IntPtr.Zero;
 
@@ -239,9 +253,20 @@ namespace System.Net.NetworkInformation
             Debug.Assert(s_dynamicStoreRef != null);
 
             // Allow RunLoop to finish current processing.
-            SpinWait.SpinUntil(() => Interop.RunLoop.CFRunLoopIsWaiting(s_runLoop));
+            SpinWait.SpinUntil(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Interop.RunLoop.CFRunLoopIsWaiting(s_runLoop);
+                }
+            });
 
-            Interop.RunLoop.CFRunLoopStop(s_runLoop);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.RunLoop.CFRunLoopStop(s_runLoop);
+            }
             s_runLoopEndedEvent.WaitOne();
         }
 

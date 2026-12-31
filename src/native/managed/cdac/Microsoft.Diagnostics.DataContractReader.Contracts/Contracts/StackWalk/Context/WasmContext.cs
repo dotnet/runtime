@@ -19,15 +19,16 @@ namespace Microsoft.Diagnostics.DataContractReader.Contracts.StackWalkHelpers;
 /// <c>InterpreterFrame.TopInterpMethodContextFrame</c> -&gt; <c>InterpMethodContextFrame.pParent</c>
 /// chain. A real stack is a mix of the two.
 ///
-/// The instruction/stack/frame pointer slots are 32-bit (wasm32): <see cref="StackPointer"/> is
-/// the managed linear stack pointer and <see cref="InstructionPointer"/> is the current virtual IP.
-/// <see cref="Unwind"/> advances the context by one ReadyToRun frame.
+/// The instruction/stack/frame pointer slots are 32-bit (wasm32; <see cref="Wasm64Context"/> is the
+/// wasm64 layout): <see cref="StackPointer"/> is the managed linear stack pointer and
+/// <see cref="InstructionPointer"/> is the current virtual IP. <see cref="Unwind"/> advances the
+/// context by one ReadyToRun frame.
 /// </remarks>
 [StructLayout(LayoutKind.Sequential)]
 internal struct WasmContext : IPlatformContext
 {
     // Field order and size mirror the native wasm T_CONTEXT (src/coreclr/pal/inc/pal.h,
-    // HOST_WASM branch) so that a serialized WasmContext is byte-compatible with the
+    // HOST_WASMARCH branch) so that a serialized WasmContext is byte-compatible with the
     // runtime's context blob:
     //   ContextFlags @0, InterpreterWalkFramePointer @4, InterpreterSP @8,
     //   InterpreterFP @12, InterpreterIP @16  (20 bytes, all 32-bit / wasm32).
@@ -79,22 +80,11 @@ internal struct WasmContext : IPlatformContext
 
     public void Unwind(Target target)
     {
-        // Advance one ReadyToRun frame over the managed linear stack. When the R2R walk
-        // terminates (an interpreter transition or the stack top), StackPointer becomes null and
-        // the caller falls back to the explicit Frame chain / interpreter frame chain.
         Wasm.WasmUnwinder unwinder = new(target, new Wasm.WasmR2RInfo(target));
-        TargetPointer sp = StackPointer;
-        if (unwinder.TryUnwindOneFrame(ref sp, out TargetCodePointer ip))
-        {
-            StackPointer = sp;
-            InstructionPointer = ip;
-        }
-        else
-        {
-            StackPointer = TargetPointer.Null;
-            InstructionPointer = TargetCodePointer.Null;
-        }
+        Unwind(unwinder);
     }
+
+    internal void Unwind(Wasm.WasmUnwinder unwinder) => unwinder.UnwindContext(ref this);
 
     // WASM has no hardware single-step flag; like other architectures without one (ARM, LoongArch64,
     // RISC-V) this is a no-op. Callers (e.g. Debugger_1.PrepareExceptionHijack) invoke it
@@ -159,4 +149,13 @@ internal struct WasmContext : IPlatformContext
         value = default;
         return false;
     }
+
+    public readonly bool TryReadFloatingPointRegister(int index, out double value)
+    {
+        value = default;
+        return false;
+    }
+
+    public readonly bool TryWriteFloatingPointRegister(int index, double value) => false;
+    public readonly void CopyContext(ReadOnlySpan<byte> source) { }
 }

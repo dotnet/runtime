@@ -104,7 +104,7 @@ namespace System.Security.Cryptography
             }
         }
 
-        public override unsafe bool TryDecrypt(
+        public override bool TryDecrypt(
             ReadOnlySpan<byte> data,
             Span<byte> destination,
             RSAEncryptionPadding padding,
@@ -191,7 +191,7 @@ namespace System.Security.Cryptography
             if (padding.Mode == RSAEncryptionPaddingMode.Oaep)
             {
                 Debug.Assert(padding.OaepHashAlgorithm.Name != null);
-                hashAlgorithm = Interop.Crypto.HashAlgorithmToEvp(padding.OaepHashAlgorithm.Name);
+                (hashAlgorithm, _) = Interop.Crypto.HashAlgorithmToEvp(padding.OaepHashAlgorithm.Name);
             }
 
             return Interop.Crypto.RsaDecrypt(
@@ -258,7 +258,7 @@ namespace System.Security.Cryptography
             if (padding.Mode == RSAEncryptionPaddingMode.Oaep)
             {
                 Debug.Assert(padding.OaepHashAlgorithm.Name != null);
-                hashAlgorithm = Interop.Crypto.HashAlgorithmToEvp(padding.OaepHashAlgorithm.Name);
+                (hashAlgorithm, _) = Interop.Crypto.HashAlgorithmToEvp(padding.OaepHashAlgorithm.Name);
             }
 
             int written = Interop.Crypto.RsaEncrypt(
@@ -636,7 +636,11 @@ namespace System.Security.Cryptography
 
             // Use ForceSet instead of the property setter to ensure that LegalKeySizes doesn't interfere
             // with the already loaded key.
-            ForceSetKeySize(Interop.Crypto.EvpPKeyBits(newKey));
+            // SAFETY: To be audited
+            unsafe
+            {
+                ForceSetKeySize(Interop.Crypto.EvpPKeyBits(newKey));
+            }
         }
 
         private static void ValidateParameters(ref RSAParameters parameters)

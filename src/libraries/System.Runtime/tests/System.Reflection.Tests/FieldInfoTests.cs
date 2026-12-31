@@ -99,10 +99,29 @@ namespace System.Reflection.Tests
         public void GetValue(Type type, string name, object obj, object expected)
         {
             FieldInfo fieldInfo = GetField(type, name);
-            Assert.Equal(expected, fieldInfo.GetValue(obj));
+            object actual = fieldInfo.GetValue(obj);
+            Assert.Equal(expected, actual);
+            AssertPointerMatches(expected, actual);
 
             // Perform a second time to rule out cases of slow-path vs. fast-path.
-            Assert.Equal(expected, fieldInfo.GetValue(obj));
+            actual = fieldInfo.GetValue(obj);
+            Assert.Equal(expected, actual);
+            AssertPointerMatches(expected, actual);
+        }
+
+        private static void AssertPointerMatches(object expected, object actual)
+        {
+            // Pointer.Equals compares only the address, so the type is checked here.
+            if (expected is Pointer expectedPointer)
+            {
+                Pointer actualPointer = Assert.IsType<Pointer>(actual);
+                Assert.Equal(expectedPointer.PointerType, actualPointer.PointerType);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((IntPtr)expectedPointer.Value, (IntPtr)actualPointer.Value);
+                }
+            }
         }
 
         public static IEnumerable<object[]> GetValue_TestData_WithFunctionPointers()
@@ -143,8 +162,26 @@ namespace System.Reflection.Tests
                 // Make sure subsequent invocations also succeed.
 
                 object value = fieldInfo.GetValue(null);
-                Assert.Equal(valueArray, MemoryMarshal.CreateReadOnlySpan(ref Unsafe.As<object, RawData>(ref value).Data, valueArray.Length));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(valueArray, MemoryMarshal.CreateReadOnlySpan(ref Unsafe.As<object, RawData>(ref value).Data, valueArray.Length));
+                }
             }
+        }
+
+        [Fact]
+        public void GetValue_EnumLiteralFieldOnOpenGenericType_ReturnsUnderlyingValue()
+        {
+            // An enum nested in a generic type definition is an open generic type, so its constants
+            // can't be boxed as the enum and are returned as the underlying type instead.
+            Type openEnumType = typeof(FI_GenericEnumContainer<>.FI_NestedEnum);
+            Assert.True(openEnumType.ContainsGenericParameters);
+
+            FieldInfo fieldInfo = GetField(openEnumType, nameof(FI_GenericEnumContainer<int>.FI_NestedEnum.One));
+            object value = fieldInfo.GetValue(null);
+
+            Assert.Equal((byte)1, Assert.IsType<byte>(value));
         }
 
         [Fact]
@@ -305,7 +342,6 @@ namespace System.Reflection.Tests
         }
 
         [Theory]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/97829", TestRuntimes.Mono)]
         [MemberData(nameof(SetValue_Invalid_TestData))]
         public void SetValue_Invalid(Type type, string name, object obj, object value, Type exceptionType)
         {
@@ -763,6 +799,11 @@ namespace System.Reflection.Tests
 
         public class FI_GenericClass<T> { public FI_GenericClass() { } }
 
+        public class FI_GenericEnumContainer<T>
+        {
+            public enum FI_NestedEnum : byte { Zero = 0, One = 1 }
+        }
+
         public class FI_GenericClassField<T>
         {
             public T genparamField;
@@ -841,10 +882,10 @@ namespace System.Reflection.Tests
             // This does not report FieldAttributes.HasFieldRVA since Roslyn wraps the .data with generated helper class.
             public static readonly int[] s_rvaIntField = [1, 2, 3];
 
-            public unsafe static object intPtrForComparison = Pointer.Box((void*)42, typeof(int*));
+            public static object intPtrForComparison = /* SAFETY: To be audited */ unsafe(Pointer.Box((void*)42, typeof(int*)));
             public unsafe static int* s_intPtr = (int*)43;
             public unsafe static int* s_intPtr_Set = (int*)0;
-            public unsafe static object s_intPtrForComparison = Pointer.Box((void*)43, typeof(int*));
+            public static object s_intPtrForComparison = /* SAFETY: To be audited */ unsafe(Pointer.Box((void*)43, typeof(int*)));
             public bool boolField = true;
             public int intField = 101;
             public object objectField = null;

@@ -87,11 +87,19 @@ export function httpAbort(controller: HttpController): void {
             }
         }
         if (!controller.isAborted && !controller.abortController.signal.aborted) {
-            controller.abortController.abort("AbortError");
+            controller.abortController.abort();
         }
-    } catch (err) {
+    } catch {
         // ignore
     }
+}
+
+// Never resolves; rejects as soon as the fetch does. A failed fetch abandons the readable end of the
+// TransformStream, which leaves an in-flight write() pending forever, so writes race against this.
+function rejectWhenFetchFails(controller: HttpController): Promise<never> {
+    return controller.responsePromise!.then(() => new Promise<never>(() => { }), (err) => {
+        throw err;
+    });
 }
 
 export function httpTransformStreamWrite(controller: HttpController, bufferPtr: VoidPtr, bufferLength: number): ControllablePromise<void> {
@@ -105,8 +113,8 @@ export function httpTransformStreamWrite(controller: HttpController, bufferPtr: 
         dotnetAssert.check(controller.responsePromise, "expected fetch promise");
         try {
             await controller.streamWriter.ready;
-            await controller.streamWriter.write(copy);
-        } catch (ex) {
+            await Promise.race([controller.streamWriter.write(copy), rejectWhenFetchFails(controller)]);
+        } catch {
             throw new Error("BrowserHttpWriteStream.Rejected");
         }
     });
@@ -119,8 +127,8 @@ export function httpTransformStreamClose(controller: HttpController): Controllab
         dotnetAssert.check(controller.responsePromise, "expected fetch promise");
         try {
             await controller.streamWriter.ready;
-            await controller.streamWriter.close();
-        } catch (ex) {
+            await Promise.race([controller.streamWriter.close(), rejectWhenFetchFails(controller)]);
+        } catch {
             throw new Error("BrowserHttpWriteStream.Rejected");
         }
     });

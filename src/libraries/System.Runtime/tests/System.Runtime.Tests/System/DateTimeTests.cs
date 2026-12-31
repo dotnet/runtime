@@ -2018,6 +2018,16 @@ namespace System.Tests
               "DateTime parsing expected to throw with any dates greater than DateTime.MaxValue");
         }
 
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsNotInvariantGlobalization))]
+        [InlineData("\u6642")]
+        [InlineData("\u5206")]
+        [InlineData("\u79D2")]
+        public static void TryParse_TooManyNumbersViaHebrewLexer_FailsWithoutOverflow(string timeSuffix)
+        {
+            string input = $"1 2 3{timeSuffix} \u05D0\u0027 \u05D1\u0027 \u05D2\u0027";
+            Assert.False(DateTime.TryParse(input, CultureInfo.InvariantCulture, DateTimeStyles.None, out _), $"Input '{input}' should fail to parse.");
+        }
+
         public static IEnumerable<object[]> Parse_ValidInput_Succeeds_MemberData()
         {
             yield return new object[] { "1234 12", CultureInfo.InvariantCulture, new DateTime(1234, 12, 1, 0, 0, 0) };
@@ -2779,9 +2789,17 @@ namespace System.Tests
             SYSTEMTIME st;
             SYSTEMTIME st1;
 
-            GetSystemTime(out st);
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetSystemTime(out st);
+            }
             DateTime dt = DateTime.UtcNow;
-            GetSystemTime(out st1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetSystemTime(out st1);
+            }
 
             DateTime systemDateTimeNow1 = new DateTime(st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, st.wMillisecond, DateTimeKind.Utc);
             DateTime systemDateTimeNow2 = new DateTime(st1.wYear, st1.wMonth, st1.wDay, st1.wHour, st1.wMinute, st1.wSecond, st1.wMillisecond, DateTimeKind.Utc);
@@ -2836,7 +2854,7 @@ namespace System.Tests
         }
 
         [DllImport("Kernel32.dll")]
-        internal static extern void GetSystemTime(out SYSTEMTIME lpSystemTime);
+        internal static extern unsafe void GetSystemTime(out SYSTEMTIME lpSystemTime);
 
         [StructLayout(LayoutKind.Sequential)]
         internal struct SYSTEMTIME

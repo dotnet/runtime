@@ -4,8 +4,6 @@
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
-using System.IO;
-using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security;
@@ -75,13 +73,18 @@ namespace System.Diagnostics
                 return false;
             }
 
-            int signalNumber = Interop.Sys.GetPlatformSignalNumber(signal);
-            if (signalNumber == 0)
-            {
-                throw new PlatformNotSupportedException();
-            }
 
-            int killResult = Interop.Sys.Kill(_processId, signalNumber);
+            int killResult;
+            // SAFETY: To be audited
+            unsafe
+            {
+                int signalNumber = Interop.Sys.GetPlatformSignalNumber(signal);
+                if (signalNumber == 0)
+                {
+                    throw new PlatformNotSupportedException();
+                }
+                killResult = Interop.Sys.Kill(_processId, signalNumber);
+            }
             if (killResult != 0)
             {
                 Interop.Error error = Interop.Sys.GetLastError();
@@ -126,9 +129,22 @@ namespace System.Diagnostics
             finally
             {
                 // Kill all stopped processes even if StopTree threw partway through.
-                foreach (Process process in stoppedProcesses)
+                // stoppedProcesses is in depth-first pre-order, so walking it backwards kills
+                // descendants before their ancestors. Killing a parent first would reparent its
+                // still-stopped children. When a reparented process exits, macOS can orphan the
+                // process group without correctly accounting for the reparenting. If the group
+                // still has stopped members, the kernel then sends SIGHUP and SIGCONT to every
+                // process in it, including unrelated processes that share the group (such as the
+                // caller and its ancestors).
+                for (int i = stoppedProcesses.Count - 1; i >= 0; i--)
                 {
-                    int killResult = Interop.Sys.Kill(process._processId, Interop.Sys.GetPlatformSignalNumber(PosixSignal.SIGKILL));
+                    Process process = stoppedProcesses[i];
+                    int killResult;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        killResult = Interop.Sys.Kill(process._processId, Interop.Sys.GetPlatformSignalNumber(PosixSignal.SIGKILL));
+                    }
                     if (killResult != 0)
                     {
                         Interop.ErrorInfo errorInfo = Interop.Sys.GetLastErrorInfo();
@@ -167,7 +183,12 @@ namespace System.Diagnostics
 
             // Stop the process, so it won't start additional children.
             // This is best effort: kill can return before the process is stopped.
-            int stopResult = Interop.Sys.Kill(_processId, Interop.Sys.GetPlatformSIGSTOP());
+            int stopResult;
+            // SAFETY: To be audited
+            unsafe
+            {
+                stopResult = Interop.Sys.Kill(_processId, Interop.Sys.GetPlatformSIGSTOP());
+            }
             if (stopResult != 0)
             {
                 Interop.ErrorInfo errorInfo = Interop.Sys.GetLastErrorInfo();
@@ -358,7 +379,12 @@ namespace System.Diagnostics
                         break;
                 }
 
-                int result = Interop.Sys.SetPriority(Interop.Sys.PriorityWhich.PRIO_PROCESS, _processId, pri);
+                int result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.Sys.SetPriority(Interop.Sys.PriorityWhich.PRIO_PROCESS, _processId, pri);
+                }
                 if (result == -1)
                 {
                     throw new Win32Exception(); // match Windows exception
@@ -464,7 +490,11 @@ namespace System.Diagnostics
             {
                 // Look up the number of ticks per second in the system's configuration,
                 // then use that to convert to a TimeSpan
-                ticksPerSecond = Interop.Sys.SysConf(Interop.Sys.SysConfName._SC_CLK_TCK);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ticksPerSecond = Interop.Sys.SysConf(Interop.Sys.SysConfName._SC_CLK_TCK);
+                }
                 if (ticksPerSecond <= 0)
                 {
                     throw new Win32Exception();
@@ -474,18 +504,6 @@ namespace System.Diagnostics
             }
 
             return TimeSpan.FromSeconds(ticks / (double)ticksPerSecond);
-        }
-
-        private static AnonymousPipeClientStream OpenStream(SafeFileHandle handle, FileAccess access)
-        {
-            PipeDirection direction = access == FileAccess.Write ? PipeDirection.Out : PipeDirection.In;
-
-            // Transfer the ownership to SafePipeHandle, so that it can be properly released when the AnonymousPipeClientStream is disposed.
-            SafePipeHandle safePipeHandle = new(handle.DangerousGetHandle(), ownsHandle: true);
-            handle.SetHandleAsInvalid();
-
-            // Use AnonymousPipeClientStream for async, cancellable read/write support.
-            return new AnonymousPipeClientStream(direction, safePipeHandle);
         }
 
         private static Encoding GetStandardInputEncoding() => Encoding.Default;

@@ -5,7 +5,7 @@ using Mono.Linker.Tests.Cases.Expectations.Metadata;
 namespace Mono.Linker.Tests.Cases.Attributes.OnlyKeepUsed
 {
     /// <summary>
-    /// [ContextStatic] is required by the mono runtime
+    /// [ContextStatic] controls context-local storage and must remain on a kept field.
     /// </summary>
     [SetupLinkerArgument("--used-attrs-only", "true")]
     public class ContextStaticIsPreservedOnField

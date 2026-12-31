@@ -3,10 +3,10 @@
 
 using System.Collections;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using System.Runtime.Loader;
 using System.Runtime.Serialization.DataContracts;
 
 namespace System.Runtime.Serialization
@@ -14,14 +14,14 @@ namespace System.Runtime.Serialization
     internal sealed class ContextAwareDataContractIndex
     {
         private (DataContract? strong, WeakReference<DataContract>? weak)[] _contracts;
-        private ConditionalWeakTable<Type, DataContract> _keepAlive;
+        private ConditionalWeakTable<Type, List<DataContract>> _keepAlive;
 
         public int Length => _contracts.Length;
 
         public ContextAwareDataContractIndex(int size)
         {
             _contracts = new (DataContract?, WeakReference<DataContract>?)[size];
-            _keepAlive = new ConditionalWeakTable<Type, DataContract>();
+            _keepAlive = new ConditionalWeakTable<Type, List<DataContract>>();
         }
 
         public DataContract? GetItem(int index) => _contracts[index].strong ?? (_contracts[index].weak?.TryGetTarget(out DataContract? ret) == true ? ret : null);
@@ -29,15 +29,15 @@ namespace System.Runtime.Serialization
         public void SetItem(int index, DataContract dataContract)
         {
             // Check for unloadability to decide how to store the value
-            AssemblyLoadContext? alc = AssemblyLoadContext.GetLoadContext(dataContract.UnderlyingType.Assembly);
-            if (alc == null || !alc.IsCollectible)
+            if (!dataContract.UnderlyingType.IsCollectible)
             {
                 _contracts[index].strong = dataContract;
             }
             else
             {
                 _contracts[index].weak = new WeakReference<DataContract>(dataContract);
-                _keepAlive.Add(dataContract.UnderlyingType, dataContract);
+                // Several ids can share an underlying type, e.g. T and Nullable<T>
+                _keepAlive.GetOrCreateValue(dataContract.UnderlyingType).Add(dataContract);
             }
         }
 
@@ -68,10 +68,9 @@ namespace System.Runtime.Serialization
                 return ret;
 
             // Not found. Do the slower work of creating the value in the correct collection.
-            AssemblyLoadContext? alc = AssemblyLoadContext.GetLoadContext(t.Assembly);
 
-            // Null and non-collectible load contexts use the default table
-            if (alc == null || !alc.IsCollectible)
+            // Non-collectible types use the default table
+            if (!t.IsCollectible)
             {
                 // The create delegate here could be quite expensive. ConcurrentDictionary semantics would let use
                 // do this without a lock and not corrupt the dictionary, but the delegate still might be called multiple

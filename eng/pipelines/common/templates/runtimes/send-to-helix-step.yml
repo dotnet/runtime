@@ -1,6 +1,6 @@
 parameters:
   displayName: ''
-  condition: true
+  condition: succeeded()
   archType: ''
   osGroup: ''
   osSubgroup: ''
@@ -12,7 +12,7 @@ parameters:
   helixSource: ''
   helixQueues: ''
   helixType: ''
-  useHelixMonitor: false
+  useHelixMonitor: true
   scenarios: ''
   timeoutPerTestCollectionInMinutes: ''
   timeoutPerTestInMinutes: ''
@@ -28,7 +28,6 @@ parameters:
   nativeAotTest: ''
   longRunningGcTests: ''
   gcSimulatorTests: ''
-  runtimeFlavor: 'CoreCLR'
   runtimeVariant: ''
   shouldContinueOnError: false
   SuperPmiCollect: ''
@@ -36,23 +35,28 @@ parameters:
   SuperPmiDiffType: ''
   SuperPmiBaseJitOptions: ''
   SuperPmiDiffJitOptions: ''
+  logRootName: SendToHelix
 
 
 steps:
+# SuperPMI collection submits monitored and still waits in-build (without the Azure Pipelines
+# reporter) so the collected .mch files are downloaded from the Helix results.
 - template: send-to-helix-inner-step.yml
   parameters:
     osGroup: ${{ parameters.osGroup }}
     sendParams: >
       ${{ parameters.helixProjectArguments }}
       /m
-      /bl:$(Build.SourcesDirectory)/artifacts/log/SendToHelix.binlog
+      /bl:$(Build.SourcesDirectory)/artifacts/log/${{ parameters.logRootName }}.binlog
       /p:TargetArchitecture=${{ parameters.archType }}
       /p:TargetOS=${{ parameters.osGroup }}
       /p:TargetOSSubgroup=${{ parameters.osSubgroup }}
       /p:Configuration=${{ parameters.buildConfig }}
       /p:EnableHelixJobMonitor=${{ parameters.useHelixMonitor }}
+      ${{ iif(eq(parameters.useHelixMonitor, true), '', '/p:EnableAzurePipelinesReporter=false') }}
+      ${{ iif(and(eq(parameters.useHelixMonitor, true), eq(parameters.SuperPmiCollect, 'true')), '/p:WaitForWorkItemCompletion=true', '') }}
       ${{ parameters.extraHelixArguments }}
-    condition: and(succeeded(), ${{ parameters.condition }})
+    condition: ${{ parameters.condition }}
     shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
     displayName: ${{ parameters.displayName }}
     environment:
@@ -76,14 +80,11 @@ steps:
       _Scenarios: ${{ join(',', parameters.scenarios) }}
       _TimeoutPerTestCollectionInMinutes: ${{ parameters.timeoutPerTestCollectionInMinutes }}
       _TimeoutPerTestInMinutes: ${{ parameters.timeoutPerTestInMinutes }}
-      RuntimeFlavor: ${{ parameters.runtimeFlavor }}
       _RuntimeVariant: ${{ parameters.runtimeVariant }}
       _SuperPmiCollect: ${{ parameters.SuperPmiCollect }}
       _SuperPmiReplayType: ${{ parameters.SuperPmiReplayType }}
       _SuperPmiDiffType: ${{ parameters.SuperPmiDiffType }}
       _SuperPmiBaseJitOptions: ${{ parameters.SuperPmiBaseJitOptions }}
       _SuperPmiDiffJitOptions: ${{ parameters.SuperPmiDiffJitOptions }}
-      ${{ if eq(parameters.publishTestResults, 'true') }}:
-        SYSTEM_ACCESSTOKEN: $(System.AccessToken)
       # TODO: remove NUGET_PACKAGES once https://github.com/dotnet/arcade/issues/1578 is fixed
       NUGET_PACKAGES: $(Build.SourcesDirectory)$(dir).packages

@@ -17,7 +17,6 @@
 #include "clsload.hpp"
 #include "eehash.h"
 #include "listlock.h"
-#include "iceefilegen.h"
 #include "cordbpriv.h"
 #include "assemblyspec.hpp"
 
@@ -372,7 +371,7 @@ public:
     void AddType(Module* pModule,
                  mdTypeDef cl);
     void AddExportedType(mdExportedType cl);
-    mdAssemblyRef AddAssemblyRef(Assembly *refedAssembly, IMetaDataAssemblyEmit *pAssemEmitter);
+    mdAssemblyRef AddAssemblyRef(Assembly *refedAssembly, IMDInternalEmit *pAssemEmitter);
 
     //****************************************************************************************
 
@@ -584,6 +583,7 @@ public:
         {
             THROWS;
             GC_TRIGGERS;
+            MODE_ANY;
             PRECONDITION(CheckPointer(pAccessingAssembly));
         }
         CONTRACTL_END;

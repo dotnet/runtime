@@ -9,6 +9,7 @@ using System.Reflection.Runtime.General;
 using System.Reflection.Runtime.MethodInfos;
 using System.Runtime.CompilerServices;
 
+using Internal.Metadata.NativeFormat;
 using Internal.Reflection.Augments;
 using Internal.Reflection.Core.Execution;
 using Internal.Runtime.Augments;
@@ -102,23 +103,9 @@ namespace System.Reflection.Runtime.TypeInfos
 
         public abstract bool ContainsGenericParameters { get; }
 
-        public abstract IEnumerable<CustomAttributeData> CustomAttributes { get; }
+        internal virtual MetadataReader? GetMetadataReader() => null;
 
-        public object[] GetCustomAttributes(bool inherit) => RuntimeCustomAttribute.GetCustomAttributes(ToType(), typeof(object), inherit);
-
-        public object[] GetCustomAttributes(Type attributeType, bool inherit)
-        {
-            ArgumentNullException.ThrowIfNull(attributeType);
-            return RuntimeCustomAttribute.GetCustomAttributes(ToType(), attributeType, inherit);
-        }
-
-        public IList<CustomAttributeData> GetCustomAttributesData() => CustomAttributes.ToReadOnlyCollection();
-
-        public bool IsDefined(Type attributeType, bool inherit)
-        {
-            ArgumentNullException.ThrowIfNull(attributeType);
-            return RuntimeCustomAttribute.IsDefined(ToType(), attributeType, inherit);
-        }
+        internal virtual CustomAttributeHandleCollection GetCustomAttributeHandles() => default;
 
         //
         // Left unsealed as generic parameter types must override.
@@ -199,7 +186,7 @@ namespace System.Reflection.Runtime.TypeInfos
             // restrictions and known limitations compared to CoreCLR:
             // - only interface.GetMethods() reflection visible interface methods are returned
             // - all visible members of the interface must be reflection invokeable
-            // - this type and ifaceType must not be an open generic type
+            // - interfaces with methods cannot be mapped on a type that contains generic parameters
             // - if this type and the method implementing the interface method are abstract, an exception is thrown
 
             if (IsGenericParameter)
@@ -210,16 +197,14 @@ namespace System.Reflection.Runtime.TypeInfos
             if (!(interfaceType is RuntimeType))
                 throw new ArgumentException(SR.Argument_MustBeRuntimeType, nameof(interfaceType));
 
-            RuntimeTypeHandle typeHandle = TypeHandle;
-            RuntimeTypeHandle interfaceTypeHandle = interfaceType.TypeHandle;
-
-            if (RuntimeAugments.IsInterface(typeHandle))
+            Type type = this.ToType();
+            if (type.IsInterface)
                 throw new ArgumentException(SR.Argument_InterfaceMap);
 
-            if (!RuntimeAugments.IsInterface(interfaceTypeHandle))
+            if (!interfaceType.IsInterface)
                 throw new ArgumentException(SR.Arg_MustBeInterface);
 
-            if (!RuntimeAugments.IsAssignableFrom(interfaceTypeHandle, typeHandle))
+            if (!interfaceType.IsAssignableFrom(type))
                 throw new ArgumentException(SR.Arg_NotFoundIFace);
 
             // SZArrays implement the methods on IList`1, IEnumerable`1, and ICollection`1 with
@@ -227,11 +212,11 @@ namespace System.Reflection.Runtime.TypeInfos
             if (IsSZArray && interfaceType.IsGenericType)
                 throw new ArgumentException(SR.Argument_ArrayGetInterfaceMap);
 
-            ReflectionCoreExecution.ExecutionEnvironment.GetInterfaceMap(this.ToType(), interfaceType, out MethodInfo[] interfaceMethods, out MethodInfo[] targetMethods);
+            ReflectionCoreExecution.ExecutionEnvironment.GetInterfaceMap(type, interfaceType, out MethodInfo[] interfaceMethods, out MethodInfo[] targetMethods);
 
             InterfaceMapping im;
             im.InterfaceType = interfaceType;
-            im.TargetType = this.ToType();
+            im.TargetType = type;
             im.InterfaceMethods = interfaceMethods;
             im.TargetMethods = targetMethods;
 

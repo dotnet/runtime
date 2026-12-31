@@ -71,7 +71,7 @@ static double MeasureNsPerYield(unsigned int measureDurationUs)
 
     for (int i = 0; i < yieldCount; ++i)
     {
-        System_YieldProcessor();
+        minipal_yield_processor();
     }
 
     int64_t elapsedTicks = minipal_hires_ticks() - startTicks;
@@ -84,7 +84,7 @@ static double MeasureNsPerYield(unsigned int measureDurationUs)
                     : (int)(yieldCount * (measureDurationTicks - elapsedTicks) / (double)elapsedTicks) + 1);
         for (int i = 0; i < nextYieldCount; ++i)
         {
-            System_YieldProcessor();
+            minipal_yield_processor();
         }
 
         elapsedTicks = minipal_hires_ticks() - startTicks;

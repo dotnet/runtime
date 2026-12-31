@@ -188,7 +188,11 @@ internal static class BinaryReaderExtensions
                 si.AddValue("dateData", 0xC0000000_00000000UL); // new value (serialized as ulong)
 
 #if NET
-                baseDateTime = CallPrivateSerializationConstructor(si, new StreamingContext(StreamingContextStates.All));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    baseDateTime = CallPrivateSerializationConstructor(si, new StreamingContext(StreamingContextStates.All));
+                }
 #else
                 ConstructorInfo ci = typeof(DateTime).GetConstructor(
                     BindingFlags.Instance | BindingFlags.NonPublic,
@@ -208,7 +212,7 @@ internal static class BinaryReaderExtensions
 
 #if NET
         [UnsafeAccessor(UnsafeAccessorKind.Constructor)]
-        extern static DateTime CallPrivateSerializationConstructor(SerializationInfo si, StreamingContext ct);
+        extern unsafe static DateTime CallPrivateSerializationConstructor(SerializationInfo si, StreamingContext ct);
 #endif
     }
 

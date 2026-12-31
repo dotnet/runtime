@@ -10,11 +10,9 @@ namespace System.Net
     {
         private const int DgramSocketType = 2;
 
-        private static unsafe bool IsSupported(AddressFamily af)
+        private static bool IsSupported(AddressFamily af)
         {
-            // Check for AF_UNIX on iOS/tvOS. The OS claims to support this, but returns EPERM on bind.
-            // We should explicitly set the return here to false, to avoid giving a false impression.
-            if (af == AddressFamily.Unix && (OperatingSystem.IsTvOS() || OperatingSystem.IsWasi() || (OperatingSystem.IsIOS() && !OperatingSystem.IsMacCatalyst())))
+            if (af == AddressFamily.Unix && OperatingSystem.IsWasi())
             {
                 return false;
             }
@@ -22,7 +20,12 @@ namespace System.Net
             IntPtr socket = invalid;
             try
             {
-                Interop.Error result = Interop.Sys.Socket((int)af, DgramSocketType, 0, &socket);
+                Interop.Error result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.Sys.Socket((int)af, DgramSocketType, 0, &socket);
+                }
                 // we get EAFNOSUPPORT when family is not supported by Kernel, EPROTONOSUPPORT may come from policy enforcement like FreeBSD jail()
                 return result != Interop.Error.EAFNOSUPPORT && result != Interop.Error.EPROTONOSUPPORT;
             }
@@ -30,7 +33,11 @@ namespace System.Net
             {
                 if (socket != invalid)
                 {
-                    Interop.Sys.Close(socket);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Sys.Close(socket);
+                    }
                 }
             }
         }

@@ -35,11 +35,14 @@ namespace System.Runtime.InteropServices
         /// <param name="libraryPath">The name of the native library to be loaded.</param>
         /// <returns>The handle for the loaded native library.</returns>
         /// <exception cref="ArgumentNullException">If libraryPath is null</exception>
+        /// <exception cref="ArgumentException">If libraryPath is empty or contains a null character</exception>
         /// <exception cref="DllNotFoundException ">If the library can't be found.</exception>
         /// <exception cref="BadImageFormatException">If the library is not valid.</exception>
         public static IntPtr Load(string libraryPath)
         {
-            ArgumentNullException.ThrowIfNull(libraryPath);
+            ArgumentException.ThrowIfNullOrEmpty(libraryPath);
+            if (libraryPath.Contains('\0'))
+                throw new ArgumentException(SR.Argument_NullCharInPath, nameof(libraryPath));
 
             return LoadFromPath(libraryPath, throwOnError: true);
         }
@@ -51,9 +54,12 @@ namespace System.Runtime.InteropServices
         /// <param name="handle">The out-parameter for the loaded native library handle.</param>
         /// <returns>True on successful load, false otherwise.</returns>
         /// <exception cref="ArgumentNullException">If libraryPath is null</exception>
+        /// <exception cref="ArgumentException">If libraryPath is empty or contains a null character</exception>
         public static bool TryLoad(string libraryPath, out IntPtr handle)
         {
-            ArgumentNullException.ThrowIfNull(libraryPath);
+            ArgumentException.ThrowIfNullOrEmpty(libraryPath);
+            if (libraryPath.Contains('\0'))
+                throw new ArgumentException(SR.Argument_NullCharInPath, nameof(libraryPath));
 
             handle = LoadFromPath(libraryPath, throwOnError: false);
             return handle != IntPtr.Zero;
@@ -78,12 +84,14 @@ namespace System.Runtime.InteropServices
         /// <param name="searchPath">The search path.</param>
         /// <returns>The handle for the loaded library.</returns>
         /// <exception cref="ArgumentNullException">If libraryPath or assembly is null</exception>
-        /// <exception cref="ArgumentException">If assembly is not a RuntimeAssembly</exception>
+        /// <exception cref="ArgumentException">If libraryName is empty or contains a null character, or assembly is not a RuntimeAssembly</exception>
         /// <exception cref="DllNotFoundException">If the library can't be found.</exception>
         /// <exception cref="BadImageFormatException">If the library is not valid.</exception>
         public static IntPtr Load(string libraryName, Assembly assembly, DllImportSearchPath? searchPath)
         {
-            ArgumentNullException.ThrowIfNull(libraryName);
+            ArgumentException.ThrowIfNullOrEmpty(libraryName);
+            if (libraryName.Contains('\0'))
+                throw new ArgumentException(SR.Argument_NullCharInPath, nameof(libraryName));
             ArgumentNullException.ThrowIfNull(assembly);
 
             if (assembly is not RuntimeAssembly)
@@ -115,10 +123,12 @@ namespace System.Runtime.InteropServices
         /// <param name="handle">The out-parameter for the loaded native library handle.</param>
         /// <returns>True on successful load, false otherwise.</returns>
         /// <exception cref="ArgumentNullException">If libraryPath or assembly is null</exception>
-        /// <exception cref="ArgumentException">If assembly is not a RuntimeAssembly</exception>
+        /// <exception cref="ArgumentException">If libraryName is empty or contains a null character, or assembly is not a RuntimeAssembly</exception>
         public static bool TryLoad(string libraryName, Assembly assembly, DllImportSearchPath? searchPath, out IntPtr handle)
         {
-            ArgumentNullException.ThrowIfNull(libraryName);
+            ArgumentException.ThrowIfNullOrEmpty(libraryName);
+            if (libraryName.Contains('\0'))
+                throw new ArgumentException(SR.Argument_NullCharInPath, nameof(libraryName));
             ArgumentNullException.ThrowIfNull(assembly);
 
             if (assembly is not RuntimeAssembly)
@@ -265,7 +275,6 @@ namespace System.Runtime.InteropServices
             return result;
         }
 
-#if !MONO
         private static IntPtr LoadFromPath(string libraryName, bool throwOnError)
         {
             LoadLibErrorTracker errorTracker = default;
@@ -286,6 +295,5 @@ namespace System.Runtime.InteropServices
 
             return ret;
         }
-#endif
     }
 }

@@ -10,4 +10,4 @@ Documentation can be found at https://learn.microsoft.com/dotnet/api/microsoft.e
 The APIs and functionality are mature, but do get extended occasionally.
 
 ## Deployment
-[Microsoft.Extensions.Hosting.WindowsServices](https://www.nuget.org/packages/Microsoft.Extensions.Hosting.WindowsServices) is included in the ASP.NET Core shared framework. The package is deployed as out-of-band (OOB) too and can be referenced into projects directly.
+[Microsoft.Extensions.Hosting.WindowsServices](https://www.nuget.org/packages/Microsoft.Extensions.Hosting.WindowsServices) is not included in any shared framework. The package is deployed as out-of-band (OOB) and needs to be installed into projects directly.

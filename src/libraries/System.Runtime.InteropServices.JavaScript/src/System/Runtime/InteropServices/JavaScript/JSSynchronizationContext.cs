@@ -15,7 +15,7 @@ namespace System.Runtime.InteropServices.JavaScript
     ///  route callbacks to the original browser thread where they can interact with the DOM and other
     ///  thread-affinity-having APIs like WebSockets, fetch, WebGL, etc.
     /// Callbacks are processed during event loop turns via the runtime's background job system.
-    /// See also https://github.com/dotnet/runtime/blob/main/src/mono/wasm/threads.md#JS-interop-on-dedicated-threads
+    /// See also https://github.com/dotnet/runtime/blob/main/docs/design/features/wasm-threads.md#js-interop-on-dedicated-threads
     /// </summary>
     internal sealed class JSSynchronizationContext : SynchronizationContext
     {
@@ -44,7 +44,7 @@ namespace System.Runtime.InteropServices.JavaScript
         }
 
         // this need to be called from JSWebWorker or UI thread
-        public static unsafe JSSynchronizationContext InstallWebWorkerInterop(bool isMainThread, CancellationToken cancellationToken)
+        public static JSSynchronizationContext InstallWebWorkerInterop(bool isMainThread, CancellationToken cancellationToken)
         {
             var ctx = new JSSynchronizationContext(isMainThread, cancellationToken);
             ctx.previousSynchronizationContext = SynchronizationContext.Current;
@@ -176,11 +176,15 @@ namespace System.Runtime.InteropServices.JavaScript
             awaiter.UnsafeOnCompleted(_ScheduleJSPump);
         }
 
-        private unsafe void ScheduleJSPump()
+        private void ScheduleJSPump()
         {
             // While we COULD pump here, we don't want to. We want the pump to happen on the next event loop turn.
             // Otherwise we could get a chain where a pump generates a new work item and that makes us pump again, forever.
-            ScheduleSynchronizationContext(ProxyContext.NativeTID);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ScheduleSynchronizationContext(ProxyContext.NativeTID);
+            }
         }
 
         public override void Post(SendOrPostCallback d, object? state)
@@ -251,7 +255,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #pragma warning disable CS3016 // Arrays as attribute arguments is not CLS-compliant
         [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
 #pragma warning restore CS3016
-        // this callback will arrive on the target thread, called from mono_background_exec
+        // This callback arrives on the target thread through the registered pump handler.
         private static void PumpHandler()
         {
             var ctx = JSProxyContext.AssertIsInteropThread();

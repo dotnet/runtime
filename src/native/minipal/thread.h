@@ -6,6 +6,7 @@
 
 #ifndef HOST_WINDOWS
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <pthread.h>
 #include <minipal/utils.h>
@@ -46,7 +47,7 @@ inline size_t minipal_get_current_thread_id(void)
 }
 
 /**
- * Set the name of the specified thread.
+ * Set the name of the specified thread. Names longer than the platform limit are truncated.
  *
  * @param thread The thread for which to set the name.
  * @param name The desired name for the thread.
@@ -54,10 +55,55 @@ inline size_t minipal_get_current_thread_id(void)
  */
 int minipal_set_thread_name(pthread_t thread, const char* name);
 
+/**
+ * Get the full range of memory reserved for the current thread's stack.
+ *
+ * @param low Receives the lowest address of the stack, which is its limit.
+ * @param high Receives the highest address of the stack, which is its base.
+ * @return true on success, false if the bounds can't be determined.
+ */
+bool minipal_get_current_thread_stack_bounds(void** low, void** high);
+
+#ifdef __cplusplus
+}
+#endif // extern "C"
+
+#else // !HOST_WINDOWS
+
+#include <stddef.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/**
+ * Get the current thread ID.
+ *
+ * @return The current thread ID as a size_t value.
+ */
+size_t minipal_get_current_thread_id(void);
+
 #ifdef __cplusplus
 }
 #endif // extern "C"
 
 #endif // !HOST_WINDOWS
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/**
+ * Get the current process ID.
+ *
+ * @return The current process ID.
+ */
+uint32_t minipal_get_current_process_id(void);
+
+#ifdef __cplusplus
+}
+#endif // extern "C"
 
 #endif // HAVE_MINIPAL_THREAD_H

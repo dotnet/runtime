@@ -17,12 +17,16 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         public void ToManaged(out short value)
         {
-            if (slot.Type == MarshalerType.None)
+            if (slot.Kind == MarshalerKind.None)
             {
                 value = default;
                 return;
             }
-            value = slot.Int16Value;
+            // SAFETY: To be audited
+            unsafe
+            {
+                value = slot.Value.Int16Value;
+            }
         }
 
         /// <summary>
@@ -35,8 +39,12 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         public void ToJS(short value)
         {
-            slot.Type = MarshalerType.Int16;
-            slot.Int16Value = value;
+            slot.Kind = MarshalerKind.Int16;
+            // SAFETY: To be audited
+            unsafe
+            {
+                slot.Value.Int16Value = value;
+            }
         }
 
         /// <summary>
@@ -49,12 +57,16 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         public void ToManaged(out short? value)
         {
-            if (slot.Type == MarshalerType.None)
+            if (slot.Kind == MarshalerKind.None)
             {
                 value = null;
                 return;
             }
-            value = slot.Int16Value;
+            // SAFETY: To be audited
+            unsafe
+            {
+                value = slot.Value.Int16Value;
+            }
         }
 
         /// <summary>
@@ -69,12 +81,16 @@ namespace System.Runtime.InteropServices.JavaScript
         {
             if (value.HasValue)
             {
-                slot.Type = MarshalerType.Int16;
-                slot.Int16Value = value.Value;
+                slot.Kind = MarshalerKind.Int16;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    slot.Value.Int16Value = value.Value;
+                }
             }
             else
             {
-                slot.Type = MarshalerType.None;
+                slot.Kind = MarshalerKind.None;
             }
         }
     }

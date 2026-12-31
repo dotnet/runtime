@@ -17,12 +17,16 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         public void ToManaged(out int value)
         {
-            if (slot.Type == MarshalerType.None)
+            if (slot.Kind == MarshalerKind.None)
             {
                 value = default;
                 return;
             }
-            value = slot.Int32Value;
+            // SAFETY: To be audited
+            unsafe
+            {
+                value = slot.Value.Int32Value;
+            }
         }
 
         /// <summary>
@@ -35,8 +39,12 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         public void ToJS(int value)
         {
-            slot.Type = MarshalerType.Int32;
-            slot.Int32Value = value;
+            slot.Kind = MarshalerKind.Int32;
+            // SAFETY: To be audited
+            unsafe
+            {
+                slot.Value.Int32Value = value;
+            }
         }
 
         /// <summary>
@@ -49,12 +57,16 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         public void ToManaged(out int? value)
         {
-            if (slot.Type == MarshalerType.None)
+            if (slot.Kind == MarshalerKind.None)
             {
                 value = null;
                 return;
             }
-            value = slot.Int32Value;
+            // SAFETY: To be audited
+            unsafe
+            {
+                value = slot.Value.Int32Value;
+            }
         }
 
         /// <summary>
@@ -69,12 +81,16 @@ namespace System.Runtime.InteropServices.JavaScript
         {
             if (value.HasValue)
             {
-                slot.Type = MarshalerType.Int32;
-                slot.Int32Value = value.Value;
+                slot.Kind = MarshalerKind.Int32;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    slot.Value.Int32Value = value.Value;
+                }
             }
             else
             {
-                slot.Type = MarshalerType.None;
+                slot.Kind = MarshalerKind.None;
             }
         }
 
@@ -83,16 +99,20 @@ namespace System.Runtime.InteropServices.JavaScript
         /// It's used by JSImport code generator and should not be used by developers in source code.
         /// </summary>
         /// <param name="value">The value to be marshaled.</param>
-        public unsafe void ToManaged(out int[]? value)
+        public void ToManaged(out int[]? value)
         {
-            if (slot.Type == MarshalerType.None)
+            if (slot.Kind == MarshalerKind.None)
             {
                 value = null;
                 return;
             }
             value = new int[slot.Length];
-            Marshal.Copy(slot.IntPtrValue, value, 0, slot.Length);
-            NativeMemory.Free((void*)slot.IntPtrValue);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.Copy(slot.Value.IntPtrValue, value, 0, slot.Length);
+                NativeMemory.Free((void*)slot.Value.IntPtrValue);
+            }
         }
 
         /// <summary>
@@ -100,18 +120,22 @@ namespace System.Runtime.InteropServices.JavaScript
         /// It's used by JSImport code generator and should not be used by developers in source code.
         /// </summary>
         /// <param name="value">The value to be marshaled.</param>
-        public unsafe void ToJS(int[]? value)
+        public void ToJS(int[]? value)
         {
             if (value == null)
             {
-                slot.Type = MarshalerType.None;
+                slot.Kind = MarshalerKind.None;
                 return;
             }
-            slot.Type = MarshalerType.Array;
-            slot.IntPtrValue = (IntPtr)NativeMemory.Alloc((nuint)(value.Length * sizeof(int)));
-            slot.Length = value.Length;
-            slot.ElementType = MarshalerType.Int32;
-            Marshal.Copy(value, 0, slot.IntPtrValue, slot.Length);
+            slot.Kind = MarshalerKind.Array;
+            // SAFETY: To be audited
+            unsafe
+            {
+                slot.Value.IntPtrValue = (IntPtr)NativeMemory.Alloc((nuint)value.Length, (nuint)sizeof(int));
+                slot.Length = value.Length;
+                slot.ElementKind = MarshalerKind.Int32;
+                Marshal.Copy(value, 0, slot.Value.IntPtrValue, slot.Length);
+            }
         }
 
         /// <summary>
@@ -120,11 +144,22 @@ namespace System.Runtime.InteropServices.JavaScript
         /// </summary>
         /// <param name="value">The value to be marshaled.</param>
         // this only supports array round-trip
-        public unsafe void ToManaged(out ArraySegment<int> value)
+        public void ToManaged(out ArraySegment<int> value)
         {
-            var array = (int[])((GCHandle)slot.GCHandle).Target!;
-            var refPtr = (IntPtr)Unsafe.AsPointer(ref MemoryMarshal.GetArrayDataReference(array));
-            int byteOffset = (int)(slot.IntPtrValue - (nint)refPtr);
+            if (slot.Kind == MarshalerKind.None)
+            {
+                value = default;
+                return;
+            }
+            int[]? array;
+            int byteOffset;
+            // SAFETY: To be audited
+            unsafe
+            {
+                array = (int[])((GCHandle)slot.Value.GCHandle.Value).Target!;
+                var refPtr = (IntPtr)Unsafe.AsPointer(ref MemoryMarshal.GetArrayDataReference(array));
+                byteOffset = (int)(slot.Value.IntPtrValue - (nint)refPtr);
+            }
             value = new ArraySegment<int>(array, byteOffset / sizeof(int), slot.Length);
         }
 
@@ -133,18 +168,22 @@ namespace System.Runtime.InteropServices.JavaScript
         /// It's used by JSImport code generator and should not be used by developers in source code.
         /// </summary>
         /// <param name="value">The value to be marshaled.</param>
-        public unsafe void ToJS(ArraySegment<int> value)
+        public void ToJS(ArraySegment<int> value)
         {
             if (value.Array == null)
             {
-                slot.Type = MarshalerType.None;
+                slot.Kind = MarshalerKind.None;
                 return;
             }
             var ctx = ToJSContext;
-            slot.Type = MarshalerType.ArraySegment;
-            slot.GCHandle = ctx.GetJSOwnedObjectGCHandle(value.Array, GCHandleType.Pinned);
-            var refPtr = (IntPtr)Unsafe.AsPointer(ref MemoryMarshal.GetArrayDataReference(value.Array));
-            slot.IntPtrValue = refPtr + (value.Offset * sizeof(int));
+            slot.Kind = MarshalerKind.ArraySegment;
+            // SAFETY: To be audited
+            unsafe
+            {
+                slot.Value.GCHandle.Value = ctx.GetJSOwnedObjectGCHandle(value.Array, GCHandleType.Pinned);
+                var refPtr = (IntPtr)Unsafe.AsPointer(ref MemoryMarshal.GetArrayDataReference(value.Array));
+                slot.Value.IntPtrValue = refPtr + (value.Offset * sizeof(int));
+            }
             slot.Length = value.Count;
         }
 
@@ -153,9 +192,13 @@ namespace System.Runtime.InteropServices.JavaScript
         /// It's used by JSImport code generator and should not be used by developers in source code.
         /// </summary>
         /// <param name="value">The value to be marshaled.</param>
-        public unsafe void ToManaged(out Span<int> value)
+        public void ToManaged(out Span<int> value)
         {
-            value = new Span<int>((void*)slot.IntPtrValue, slot.Length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                value = new Span<int>((void*)slot.Value.IntPtrValue, slot.Length);
+            }
         }
 
         /// <summary>
@@ -164,11 +207,15 @@ namespace System.Runtime.InteropServices.JavaScript
         /// </summary>
         /// <remarks>caller is responsible for pinning.</remarks>
         /// <param name="value">The value to be marshaled.</param>
-        public unsafe void ToJS(Span<int> value)
+        public void ToJS(Span<int> value)
         {
             slot.Length = value.Length;
-            slot.IntPtrValue = (IntPtr)Unsafe.AsPointer(ref value.GetPinnableReference());
-            slot.Type = MarshalerType.Span;
+            // SAFETY: To be audited
+            unsafe
+            {
+                slot.Value.IntPtrValue = (IntPtr)Unsafe.AsPointer(ref value.GetPinnableReference());
+            }
+            slot.Kind = MarshalerKind.Span;
         }
     }
 }

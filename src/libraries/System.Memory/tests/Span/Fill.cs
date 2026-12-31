@@ -105,7 +105,7 @@ namespace System.SpanTests
         }
 
         [Fact]
-        public static unsafe void FillNativeBytes()
+        public static void FillNativeBytes()
         {
             // Arrange
             int length = 50;
@@ -128,24 +128,41 @@ namespace System.SpanTests
                 byte initial = 1;
                 for (int i = 0; i < length; i++)
                 {
-                    *(ptr + i) = initial;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *(ptr + i) = initial;
+                    }
                 }
                 const byte fill = 5;
-                var span = new Span<byte>(ptr, length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    var span = new Span<byte>(ptr, length);
 
-                // Act
-                span.Fill(fill);
+                    // Act
+                    span.Fill(fill);
+                }
 
                 // Assert using custom code for perf and to avoid allocating extra memory
                 for (int i = 0; i < length; i++)
                 {
-                    var actual = *(ptr + i);
+                    byte actual;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        actual = *(ptr + i);
+                    }
                     Assert.Equal(fill, actual);
                 }
             }
             finally
             {
-                Marshal.FreeHGlobal(new IntPtr(ptr));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeHGlobal(new IntPtr(ptr));
+                }
             }
         }
 

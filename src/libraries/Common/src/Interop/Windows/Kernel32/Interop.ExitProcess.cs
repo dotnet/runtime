@@ -10,9 +10,10 @@ internal static partial class Interop
 {
     internal static unsafe partial class Kernel32
     {
+        // SAFETY: Terminates the process.
         [DoesNotReturn]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32, EntryPoint = "ExitProcess")]
-        internal static partial void ExitProcess(int exitCode);
+        internal static safe partial void ExitProcess(int exitCode);
     }
 }

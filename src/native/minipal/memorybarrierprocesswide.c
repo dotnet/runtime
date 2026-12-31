@@ -8,7 +8,7 @@
 #include <assert.h>
 #include <minipal/memorybarrierprocesswide.h>
 
-#ifndef HOST_WASM
+#ifndef HOST_WASMARCH
 #include <pthread.h>
 #include <stdio.h>
 #include <sys/mman.h>
@@ -17,6 +17,7 @@
 #ifdef __APPLE__
 #include <stdlib.h>
 #include <mach/thread_state.h>
+#include <minipal/cpufeatures.h>
 
 #define CHECK_MACH(_msg, machret) do {                                      \
         if (machret != KERN_SUCCESS)                                        \
@@ -39,6 +40,9 @@
 #elif HAVE_SYS_MEMBARRIER_H
 #include <sys/membarrier.h>
 #endif
+
+// Mutex to serialize implementations that require it
+static pthread_mutex_t g_flushProcessWriteBuffersMutex;
 
 #if HAVE_SYS_MEMBARRIER_H
 static bool CanFlushUsingMembarrier(void)
@@ -75,16 +79,15 @@ static bool CanFlushUsingMembarrier(void)
 static bool s_flushUsingMemBarrier = false;
 #endif // HAVE_SYS_MEMBARRIER_H
 
-#ifndef HOST_APPLE
+#ifdef HOST_APPLE
+static bool s_serializeAppleMemoryBarrier = false;
+#else
 // Helper memory page used by the fallback path
 static uint8_t* g_helperPage = NULL;
 
-// Mutex to make the fallback path thread safe
-static pthread_mutex_t g_flushProcessWriteBuffersMutex;
-
 static size_t s_pageSize = 0;
-#endif // !HOST_APPLE
-#endif // !HOST_WASM
+#endif // HOST_APPLE
+#endif // !HOST_WASMARCH
 
 static bool s_initializedMemoryBarrierSuccessfullyInitialized = false;
 
@@ -95,10 +98,20 @@ bool minipal_initialize_memory_barrier_process_wide(void)
         return true;
     }
 
-#ifdef HOST_WASM
+#ifdef HOST_WASMARCH
     // browser/wasm is currently single threaded
 #elif defined(HOST_APPLE)
     // Apple platforms do not support membarrier, so we use a different mechanism
+    if (minipal_detect_rosetta())
+    {
+        int status = pthread_mutex_init(&g_flushProcessWriteBuffersMutex, NULL);
+        if (status != 0)
+        {
+            return false;
+        }
+
+        s_serializeAppleMemoryBarrier = true;
+    }
 #else
 #if HAVE_SYS_MEMBARRIER_H
     if (CanFlushUsingMembarrier())
@@ -141,7 +154,7 @@ bool minipal_initialize_memory_barrier_process_wide(void)
             return false;
         }
     }
-#endif // !HOST_WASM && !HOST_APPLE
+#endif // !HOST_WASMARCH && !HOST_APPLE
 
     s_initializedMemoryBarrierSuccessfullyInitialized = true;
     return true;
@@ -152,9 +165,17 @@ void minipal_memory_barrier_process_wide(void)
 {
     assert(s_initializedMemoryBarrierSuccessfullyInitialized);
 
-#ifdef HOST_WASM
+#ifdef HOST_WASMARCH
     // browser/wasm is currently single threaded
 #elif defined(HOST_APPLE)
+    int status;
+    if (s_serializeAppleMemoryBarrier)
+    {
+        status = pthread_mutex_lock(&g_flushProcessWriteBuffersMutex);
+        (void)status; // unused in release config
+        assert(status == 0 && "Failed to lock the flushProcessWriteBuffersMutex lock");
+    }
+
     mach_msg_type_number_t cThreads;
     thread_act_t *pThreads;
     kern_return_t machret = task_threads(mach_task_self(), &pThreads, &cThreads);
@@ -181,7 +202,14 @@ void minipal_memory_barrier_process_wide(void)
     // Deallocate the thread list now we're done with it.
     machret = vm_deallocate(mach_task_self(), (vm_address_t)pThreads, cThreads * sizeof(thread_act_t));
     CHECK_MACH("vm_deallocate()", machret);
-#else // !HOST_APPLE && !HOST_WASM
+
+    if (s_serializeAppleMemoryBarrier)
+    {
+        status = pthread_mutex_unlock(&g_flushProcessWriteBuffersMutex);
+        (void)status; // unused in release config
+        assert(status == 0 && "Failed to unlock the flushProcessWriteBuffersMutex lock");
+    }
+#else // !HOST_APPLE && !HOST_WASMARCH
 #if HAVE_SYS_MEMBARRIER_H
     if (s_flushUsingMemBarrier)
     {
@@ -213,7 +241,7 @@ void minipal_memory_barrier_process_wide(void)
         status = pthread_mutex_unlock(&g_flushProcessWriteBuffersMutex);
         assert(status == 0 && "Failed to unlock the flushProcessWriteBuffersMutex lock");
     }
-#endif // !HOST_APPLE && !HOST_WASM
+#endif // !HOST_APPLE && !HOST_WASMARCH
 }
 #else // !HOST_WINDOWS
 

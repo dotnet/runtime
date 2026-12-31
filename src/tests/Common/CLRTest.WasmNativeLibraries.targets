@@ -1,0 +1,36 @@
+<Project>
+  <Target Name="_WasmResolveNativeTestLibraries">
+    <PropertyGroup>
+      <!-- Tests merged into a wrapper run from the wrapper's directory instead of their own. Their
+           archives are copied there (see CopyAllNativeProjectReferenceBinaries) and linked into the
+           wrapper instead. -->
+      <_WasmNativeTestRunsFromOutDir Condition="'$(RequiresProcessIsolation)' == 'true' or
+                                               '$(BuildAsStandalone)' == 'true' or
+                                               '$(IsMergedTestRunnerAssembly)' == 'true'">true</_WasmNativeTestRunsFromOutDir>
+      <_WasmPlatformDefinesArchive>$([MSBuild]::NormalizePath('$(__NativeTestIntermediatesDir)', 'Common', 'Platform', '$(StaticLibPrefix)platformdefines$(StaticLibSuffix)'))</_WasmPlatformDefinesArchive>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <!-- Native static libraries produced by the test's own CMake project(s), already staged into
+           $(OutDir) by CopyAllNativeProjectReferenceBinaries. A merged wrapper also finds the archives of
+           the tests merged into it here. -->
+      <_WasmNativeTestLib Include="$(OutDir)*$(StaticLibSuffix)" />
+
+      <!-- Every test archive with the module name [DllImport] uses for it: the archive name without
+           the static library prefix. Archives the project lists as NativeFileReference items are
+           marked, since only the NativeAOT build links those. -->
+      <_WasmNativeTestArchive Include="@(_WasmNativeTestLib)" IsNativeFileReference="false" />
+      <_WasmNativeTestArchive Include="@(NativeFileReference)" Condition="'%(Extension)' == '$(StaticLibSuffix)'" IsNativeFileReference="true" />
+      <_WasmNativeTestArchive Update="@(_WasmNativeTestArchive)">
+        <ModuleName>%(Filename)</ModuleName>
+        <ModuleName Condition="$([System.String]::Copy('%(Filename)').StartsWith('$(StaticLibPrefix)'))">$([System.String]::Copy('%(Filename)').Substring($(StaticLibPrefix.Length)))</ModuleName>
+      </_WasmNativeTestArchive>
+
+      <!-- Split CI builds download the native CMake build tree, not its install output.
+           Keep the shared TP_* helper archive separate so it does not trigger a relink for
+           tests without native code. -->
+      <_WasmNativeCommonLib Include="$(_WasmPlatformDefinesArchive)"
+                            Condition="Exists('$(_WasmPlatformDefinesArchive)')" />
+    </ItemGroup>
+  </Target>
+</Project>

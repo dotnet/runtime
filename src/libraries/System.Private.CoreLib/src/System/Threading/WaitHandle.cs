@@ -108,7 +108,7 @@ namespace System.Threading
             int millisecondsTimeout,
             bool useTrivialWaits = false,
             object? associatedObject = null,
-            NativeRuntimeEventSource.WaitHandleWaitSourceMap waitSource = NativeRuntimeEventSource.WaitHandleWaitSourceMap.Unknown)
+            bool isMonitorWait = false)
         {
             Debug.Assert(millisecondsTimeout >= -1);
 
@@ -142,15 +142,14 @@ namespace System.Threading
                     bool sendWaitEvents =
                         millisecondsTimeout != 0 &&
                         !useTrivialWaits &&
+                        EventSource.IsSupported &&
                         NativeRuntimeEventSource.Log.IsEnabled(
                             EventLevel.Verbose,
                             NativeRuntimeEventSource.Keywords.WaitHandleKeyword);
 
                     // Monitor.Wait is typically a blocking wait. For other waits, when sending the wait events try a
                     // nonblocking wait first such that the events sent are more likely to represent blocking waits.
-                    bool tryNonblockingWaitFirst =
-                        sendWaitEvents &&
-                        waitSource != NativeRuntimeEventSource.WaitHandleWaitSourceMap.MonitorWait;
+                    bool tryNonblockingWaitFirst = sendWaitEvents && !isMonitorWait;
                     if (tryNonblockingWaitFirst)
                     {
                         waitResult = WaitOneCore(
@@ -170,10 +169,11 @@ namespace System.Threading
                         }
                     }
 
-                    // Also check NativeRuntimeEventSource.Log.IsEnabled() to enable trimming
-                    if (sendWaitEvents && NativeRuntimeEventSource.Log.IsEnabled())
+                    if (sendWaitEvents && EventSource.IsSupported && NativeRuntimeEventSource.Log.IsEnabled())
                     {
-                        NativeRuntimeEventSource.Log.WaitHandleWaitStart(waitSource, associatedObject ?? this);
+                        NativeRuntimeEventSource.Log.WaitHandleWaitStart(
+                            isMonitorWait ? NativeRuntimeEventSource.WaitHandleWaitSourceMap.MonitorWait : NativeRuntimeEventSource.WaitHandleWaitSourceMap.Unknown,
+                            associatedObject ?? this);
                     }
 
                     // When tryNonblockingWaitFirst is true, we have a final wait result from the nonblocking wait above
@@ -185,8 +185,7 @@ namespace System.Threading
                             useTrivialWaits);
                     }
 
-                    // Also check NativeRuntimeEventSource.Log.IsEnabled() to enable trimming
-                    if (sendWaitEvents && NativeRuntimeEventSource.Log.IsEnabled())
+                    if (sendWaitEvents && EventSource.IsSupported && NativeRuntimeEventSource.Log.IsEnabled())
                     {
                         NativeRuntimeEventSource.Log.WaitHandleWaitStop();
                     }
@@ -403,6 +402,7 @@ namespace System.Threading
 
             bool sendWaitEvents =
                 millisecondsTimeout != 0 &&
+                EventSource.IsSupported &&
                 NativeRuntimeEventSource.Log.IsEnabled(
                     EventLevel.Verbose,
                     NativeRuntimeEventSource.Keywords.WaitHandleKeyword);
@@ -425,8 +425,7 @@ namespace System.Threading
                 }
             }
 
-            // Also check NativeRuntimeEventSource.Log.IsEnabled() to enable trimming
-            if (sendWaitEvents && NativeRuntimeEventSource.Log.IsEnabled())
+            if (sendWaitEvents && EventSource.IsSupported && NativeRuntimeEventSource.Log.IsEnabled())
             {
                 NativeRuntimeEventSource.Log.WaitHandleWaitStart();
             }
@@ -437,8 +436,7 @@ namespace System.Threading
                 waitResult = WaitMultipleIgnoringSyncContextCore(handles, waitAll, millisecondsTimeout);
             }
 
-            // Also check NativeRuntimeEventSource.Log.IsEnabled() to enable trimming
-            if (sendWaitEvents && NativeRuntimeEventSource.Log.IsEnabled())
+            if (sendWaitEvents && EventSource.IsSupported && NativeRuntimeEventSource.Log.IsEnabled())
             {
                 NativeRuntimeEventSource.Log.WaitHandleWaitStop();
             }

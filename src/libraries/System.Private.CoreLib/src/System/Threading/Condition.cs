@@ -2,7 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics;
-using System.Diagnostics.Tracing;
+using System.Runtime.CompilerServices;
 
 namespace System.Threading
 {
@@ -137,6 +137,13 @@ namespace System.Threading
             if (!_lock.IsHeldByCurrentThread)
                 throw new SynchronizationLockException();
 
+#if FEATURE_MULTITHREADING
+            RuntimeFeature.ThrowIfBlockingIsNotSupported(millisecondsTimeout);
+#else
+            if (millisecondsTimeout == Timeout.Infinite)
+                throw new PlatformNotSupportedException();
+#endif
+
             using ThreadBlockingInfo.Scope threadBlockingScope = new(this, millisecondsTimeout);
 
             Waiter waiter = GetWaiterForCurrentThread();
@@ -150,9 +157,9 @@ namespace System.Threading
                 success =
                     waiter.ev.WaitOneNoCheck(
                         millisecondsTimeout,
-                        false, // useTrivialWaits
+                        useTrivialWaits: false,
                         associatedObjectForMonitorWait,
-                        NativeRuntimeEventSource.WaitHandleWaitSourceMap.MonitorWait);
+                        isMonitorWait: true);
             }
             finally
             {

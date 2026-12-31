@@ -6,12 +6,11 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
-using System.Reflection.Runtime.CustomAttributes;
 using System.Reflection.Runtime.General;
-using System.Reflection.Runtime.ParameterInfos;
 using System.Reflection.Runtime.TypeInfos;
 using System.Runtime.InteropServices;
 
+using Internal.Metadata.NativeFormat;
 using Internal.Reflection.Core.Execution;
 
 namespace System.Reflection.Runtime.MethodInfos
@@ -21,6 +20,7 @@ namespace System.Reflection.Runtime.MethodInfos
         protected internal abstract string ComputeToString(RuntimeMethodInfo contextMethod);
         internal abstract MethodBaseInvoker GetUncachedMethodInvoker(RuntimeTypeInfo[] methodArguments, MemberInfo exceptionPertainant);
         internal abstract RuntimeMethodHandle GetRuntimeMethodHandle(Type[] methodArguments);
+        internal abstract Signature CreateSignature(RuntimeTypeInfo[] methodTypeArguments);
     }
 
     //
@@ -71,20 +71,9 @@ namespace System.Reflection.Runtime.MethodInfos
             }
         }
 
-        public sealed override IEnumerable<CustomAttributeData> CustomAttributes
-        {
-            get
-            {
-                foreach (CustomAttributeData cad in _common.TrueCustomAttributes)
-                {
-                    yield return cad;
-                }
+        internal sealed override MetadataReader GetMetadataReader() => _common.GetMetadataReader();
 
-                MethodImplAttributes implAttributes = _common.MethodImplementationFlags;
-                if (0 != (implAttributes & MethodImplAttributes.PreserveSig))
-                    yield return new RuntimePseudoCustomAttributeData(typeof(PreserveSigAttribute), null);
-            }
-        }
+        internal sealed override CustomAttributeHandleCollection GetCustomAttributeHandles() => _common.GetCustomAttributeHandles();
 
         public sealed override MethodInfo GetGenericMethodDefinition()
         {
@@ -229,7 +218,7 @@ namespace System.Reflection.Runtime.MethodInfos
 
         protected internal sealed override string ComputeToString(RuntimeMethodInfo contextMethod)
         {
-            return RuntimeMethodHelpers.ComputeToString(ref _common, contextMethod, contextMethod.RuntimeGenericArgumentsOrParameters);
+            return RuntimeMethodHelpers.ComputeToString(ref _common, contextMethod, contextMethod.RuntimeGenericArgumentsOrParameters, GetSignature(contextMethod));
         }
 
         internal sealed override RuntimeTypeInfo[] RuntimeGenericArgumentsOrParameters
@@ -240,9 +229,28 @@ namespace System.Reflection.Runtime.MethodInfos
             }
         }
 
-        internal sealed override RuntimeParameterInfo[] GetRuntimeParameters(RuntimeMethodInfo contextMethod, out RuntimeParameterInfo returnParameter)
+        internal sealed override RuntimeParameterInfo[] GetRuntimeParameters(RuntimeMethodInfo contextMethod)
         {
-            return RuntimeMethodHelpers.GetRuntimeParameters(ref _common, contextMethod, contextMethod.RuntimeGenericArgumentsOrParameters, out returnParameter);
+            return RuntimeParameterInfo.GetParameters(ref _common, contextMethod, GetSignature(contextMethod));
+        }
+
+        internal sealed override RuntimeParameterInfo GetRuntimeReturnParameter(RuntimeMethodInfo contextMethod)
+        {
+            return RuntimeParameterInfo.GetReturnParameter(ref _common, contextMethod, GetSignature(contextMethod));
+        }
+
+        internal sealed override Signature CreateSignature(RuntimeTypeInfo[] methodTypeArguments) => _common.GetSignature(methodTypeArguments);
+
+        internal Signature Signature => _lazySignature ??= CreateSignature(GenericTypeParameters);
+
+        // The context method is either this method or an instantiation of it.
+        private Signature GetSignature(RuntimeMethodInfo contextMethod)
+        {
+            if (contextMethod is RuntimeConstructedGenericMethodInfo constructedMethod)
+                return constructedMethod.Signature;
+
+            Debug.Assert(ReferenceEquals(contextMethod, this));
+            return Signature;
         }
 
         internal sealed override RuntimeTypeInfo RuntimeDeclaringType
@@ -322,5 +330,6 @@ namespace System.Reflection.Runtime.MethodInfos
 
         private TRuntimeMethodCommon _common;
         private readonly RuntimeTypeInfo _reflectedType;
+        private volatile Signature _lazySignature;
     }
 }

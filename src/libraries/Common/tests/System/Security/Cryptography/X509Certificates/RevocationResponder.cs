@@ -4,6 +4,7 @@
 using System.Collections.Generic;
 using System.Formats.Asn1;
 using System.Net;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Web;
@@ -73,6 +74,13 @@ namespace System.Security.Cryptography.X509Certificates.Tests.Common
             }
         }
 
+        // Every work item here is queued with preferLocal: false. The accept loop blocks its
+        // thread pool thread in GetContext for as long as the listener lives, so a work item put
+        // in that thread's local queue can only run when another worker steals it, and workers
+        // steal only after the global queue is empty. While a busy test process keeps the global
+        // queue non-empty, a request queued locally waits until the chain builder's fetch timeout
+        // (3 seconds in trustd on macOS) and the chain reports RevocationStatusUnknown instead
+        // of Revoked.
         private void HandleRequests()
         {
             ThreadPool.QueueUserWorkItem(
@@ -84,7 +92,7 @@ namespace System.Security.Cryptography.X509Certificates.Tests.Common
                     }
                 },
                 this,
-                true);
+                preferLocal: false);
         }
 
         internal void HandleRequest()
@@ -104,7 +112,7 @@ namespace System.Security.Cryptography.X509Certificates.Tests.Common
                 ThreadPool.QueueUserWorkItem(
                     state => HandleRequest(state),
                     context,
-                    true);
+                    preferLocal: false);
             }
         }
 
@@ -125,7 +133,7 @@ namespace System.Security.Cryptography.X509Certificates.Tests.Common
                 ThreadPool.QueueUserWorkItem(
                     state => HandleRequest(state),
                     context,
-                    true);
+                    preferLocal: false);
             }
         }
 
@@ -294,24 +302,69 @@ namespace System.Security.Cryptography.X509Certificates.Tests.Common
 
         private static HttpListener OpenListener(out string uriPrefix)
         {
+            // Unique .localhost names require Apple OS 26 or later. They avoid trustd's host-based
+            // OCSP timeout backoff; newer trustd also restricts HTTP fetches to ports 80 and 8080.
+            // Older Apple OSes need literal loopback addresses on separate ports.
+            if (PlatformDetection.IsApplePlatform26OrLater)
+            {
+                const int AllowedApplePort = 8080;
+                const int FallbackAllowedApplePort = 80;
+                Exception port8080Exception = null;
+
+                for (int attempt = 0; attempt < 5; attempt++)
+                {
+                    if (attempt > 0)
+                    {
+                        Thread.Sleep(100);
+                    }
+
+                    if (TryStartListener($"{Guid.NewGuid():N}.localhost", AllowedApplePort, out uriPrefix, out HttpListener listener, out port8080Exception))
+                    {
+                        return listener;
+                    }
+                }
+
+                if (TryStartListener($"{Guid.NewGuid():N}.localhost", FallbackAllowedApplePort, out uriPrefix, out HttpListener fallbackListener, out _))
+                {
+                    return fallbackListener;
+                }
+
+                throw new InvalidOperationException(
+                    $"Failed to bind trustd-allowed ports ({AllowedApplePort} or {FallbackAllowedApplePort}) for {nameof(RevocationResponder)} on {RuntimeInformation.OSDescription}. Ensure port {AllowedApplePort} is not in use by another process.",
+                    port8080Exception);
+            }
+
             while (true)
             {
                 int port = RandomNumberGenerator.GetInt32(41000, 42000);
-                uriPrefix = $"http://127.0.0.1:{port}/";
 
-                HttpListener listener = new HttpListener();
-                listener.Prefixes.Add(uriPrefix);
-                listener.IgnoreWriteExceptions = true;
-
-                try
+                if (TryStartListener("127.0.0.1", port, out uriPrefix, out HttpListener listener, out _))
                 {
-                    listener.Start();
-                    Trace($"Listening at {uriPrefix}");
                     return listener;
                 }
-                catch
-                {
-                }
+            }
+        }
+
+        private static bool TryStartListener(string host, int port, out string uriPrefix, out HttpListener listener, out Exception error)
+        {
+            uriPrefix = $"http://{host}:{port}/";
+            listener = new HttpListener();
+            listener.Prefixes.Add(uriPrefix);
+            listener.IgnoreWriteExceptions = true;
+
+            try
+            {
+                listener.Start();
+                Trace($"Listening at {uriPrefix}");
+                error = null;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                listener.Close();
+                listener = null;
+                error = ex;
+                return false;
             }
         }
 

@@ -44,7 +44,7 @@ namespace System.Runtime.InteropServices
                 throw new ArgumentException(SR.ArgumentException_NotIsomorphic, nameof(value));
             }
 
-            IntPtr handle = InternalAlloc(value, type);
+            IntPtr handle = AllocHandle(value, type);
 
             if (type == GCHandleType.Pinned)
             {
@@ -77,7 +77,7 @@ namespace System.Runtime.InteropServices
             // Free the handle if it hasn't already been freed.
             IntPtr handle = Interlocked.Exchange(ref _handle, IntPtr.Zero);
             ThrowIfInvalid(handle);
-            InternalFree(GetHandleValue(handle));
+            FreeHandle(GetHandleValue(handle));
         }
 
         // Target property - allows getting / updating of the handle's referent.
@@ -88,7 +88,7 @@ namespace System.Runtime.InteropServices
                 IntPtr handle = _handle;
                 ThrowIfInvalid(handle);
 
-                return InternalGet(GetHandleValue(handle));
+                return GetTarget(GetHandleValue(handle));
             }
             set
             {
@@ -100,7 +100,7 @@ namespace System.Runtime.InteropServices
                     throw new ArgumentException(SR.ArgumentException_NotIsomorphic, nameof(value));
                 }
 
-                InternalSet(GetHandleValue(handle), value);
+                SetTarget(GetHandleValue(handle), value);
             }
         }
 
@@ -122,7 +122,7 @@ namespace System.Runtime.InteropServices
 
             // Get the address.
 
-            object? target = InternalGet(GetHandleValue(handle));
+            object? target = GetTarget(GetHandleValue(handle));
             if (target is null)
             {
                 return default;
@@ -201,17 +201,8 @@ namespace System.Runtime.InteropServices
             // Check if the handle was never initialized or was freed.
             // Throws NRE with minimal overhead, to avoid access violation from unmanaged code.
             // Invalid handle is unsupported and will cause AV as expected.
-#if MONO
-            // Mono doesn't handle reading null pointer as NRE.
-            // Throw a NRE manually.
-            if (handle == 0)
-            {
-                throw new NullReferenceException();
-            }
-#else
-            // The read will be combined with the read in InternalGet under Release.
+            // The read will be combined with the read in GetTarget under Release.
             _ = *(object*)handle;
-#endif
         }
     }
 }

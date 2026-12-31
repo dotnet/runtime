@@ -5626,6 +5626,40 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Theory]
+        [InlineData(double.Epsilon, 1e-12)]
+        [InlineData(double.MaxValue, 1e-12)]
+        [InlineData(-0.0, 0.0)]
+        [InlineData(-1.0, 0.0)]
+        [InlineData(double.NegativeInfinity, 0.0)]
+        [InlineData(double.PositiveInfinity, 0.0)]
+        [InlineData(double.NaN, 0.0)]
+        public void LogAndLog2DoubleMixedLanesTest(double value, double variance)
+        {
+            Vector128<double> input = Vector128.Create(value, 2.0);
+            Vector128<double> allowedVariance = Vector128.Create(variance, GenericMathTestMemberData.DoubleCrossPlatformMachineEpsilon);
+
+            AssertEqual(Vector128.Create(double.Log(value), double.Log(2.0)), Vector128.Log(input), allowedVariance);
+            AssertEqual(Vector128.Create(double.Log2(value), 1.0), Vector128.Log2(input), allowedVariance);
+        }
+
+        [Theory]
+        [InlineData(float.Epsilon, 1e-4f)]
+        [InlineData(float.MaxValue, 1e-4f)]
+        [InlineData(-0.0f, 0.0f)]
+        [InlineData(-1.0f, 0.0f)]
+        [InlineData(float.NegativeInfinity, 0.0f)]
+        [InlineData(float.PositiveInfinity, 0.0f)]
+        [InlineData(float.NaN, 0.0f)]
+        public void LogAndLog2SingleMixedLanesTest(float value, float variance)
+        {
+            Vector128<float> input = Vector128.Create(value, 2.0f, value, 2.0f);
+            Vector128<float> allowedVariance = Vector128.Create(variance, 4.76837158e-07f, variance, 4.76837158e-07f);
+
+            AssertEqual(Vector128.Create(float.Log(value), float.Log(2.0f), float.Log(value), float.Log(2.0f)), Vector128.Log(input), allowedVariance);
+            AssertEqual(Vector128.Create(float.Log2(value), 1.0f, float.Log2(value), 1.0f), Vector128.Log2(input), allowedVariance);
+        }
+
+        [Theory]
         [MemberData(nameof(GenericMathTestMemberData.FusedMultiplyAddDouble), MemberType = typeof(GenericMathTestMemberData))]
         public void FusedMultiplyAddDoubleTest(double left, double right, double addend, double expectedResult)
         {
@@ -5642,7 +5676,6 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        [SkipOnMono("https://github.com/dotnet/runtime/issues/100368")]
         public void ConvertToInt32Test()
         {
             Assert.Equal(Vector128.Create(float.ConvertToInteger<int>(float.MinValue)), Vector128.ConvertToInt32(Vector128.Create(float.MinValue)));
@@ -5651,7 +5684,6 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        [SkipOnMono("https://github.com/dotnet/runtime/issues/100368")]
         public void ConvertToInt32NativeTest()
         {
             Assert.Equal(Vector128.Create(float.ConvertToIntegerNative<int>(float.MinValue)), Vector128.ConvertToInt32Native(Vector128.Create(float.MinValue)));
@@ -5660,7 +5692,6 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        [SkipOnMono("https://github.com/dotnet/runtime/issues/100368")]
         public void ConvertToInt64Test()
         {
             Assert.Equal(Vector128.Create(double.ConvertToInteger<long>(double.MinValue)), Vector128.ConvertToInt64(Vector128.Create(double.MinValue)));
@@ -5669,7 +5700,6 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        [SkipOnMono("https://github.com/dotnet/runtime/issues/100368")]
         public void ConvertToInt64NativeTest()
         {
             Assert.Equal(Vector128.Create(double.ConvertToIntegerNative<long>(double.MinValue)), Vector128.ConvertToInt64Native(Vector128.Create(double.MinValue)));
@@ -5683,7 +5713,6 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        [SkipOnMono("https://github.com/dotnet/runtime/issues/100368")]
         public void ConvertToUInt32Test()
         {
             Assert.Equal(Vector128.Create(float.ConvertToInteger<uint>(float.MinValue)), Vector128.ConvertToUInt32(Vector128.Create(float.MinValue)));
@@ -5692,7 +5721,6 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        [SkipOnMono("https://github.com/dotnet/runtime/issues/100368")]
         public void ConvertToUInt32NativeTest()
         {
             Assert.Equal(Vector128.Create(float.ConvertToIntegerNative<uint>(float.MinValue)), Vector128.ConvertToUInt32Native(Vector128.Create(float.MinValue)));
@@ -5701,7 +5729,6 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        [SkipOnMono("https://github.com/dotnet/runtime/issues/100368")]
         public void ConvertToUInt64Test()
         {
             Assert.Equal(Vector128.Create(double.ConvertToInteger<ulong>(double.MinValue)), Vector128.ConvertToUInt64(Vector128.Create(double.MinValue)));
@@ -5710,7 +5737,6 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        [SkipOnMono("https://github.com/dotnet/runtime/issues/100368")]
         public void ConvertToUInt64NativeTest()
         {
             if (Environment.Is64BitProcess)
@@ -5803,6 +5829,38 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             AssertEqual(Vector128.Create(expectedResult), Vector128.Hypot(Vector128.Create(+y), Vector128.Create(-x)), Vector128.Create(variance));
             AssertEqual(Vector128.Create(expectedResult), Vector128.Hypot(Vector128.Create(+y), Vector128.Create(+x)), Vector128.Create(variance));
         }
+
+        private void IntegerClassification<T>(T value)
+            where T : IFloatingPointIeee754<T>
+        {
+            Vector128<T> vector = Vector128<T>.Zero;
+            Vector128<T> integer = Vector128<T>.Zero;
+            Vector128<T> even = Vector128<T>.Zero;
+            Vector128<T> odd = Vector128<T>.Zero;
+            T allBitsSet = Vector128<T>.AllBitsSet.GetElement(0);
+            T two = T.CreateChecked(2);
+
+            for (int i = 0; i < Vector128<T>.Count; i++)
+            {
+                T element = (i % 2 == 0) ? value : T.CreateChecked(i - 1);
+                vector = vector.WithElement(i, element);
+                integer = integer.WithElement(i, (element % T.One == T.Zero) ? allBitsSet : T.Zero);
+                even = even.WithElement(i, (element % two == T.Zero) ? allBitsSet : T.Zero);
+                odd = odd.WithElement(i, (T.Abs(element % two) == T.One) ? allBitsSet : T.Zero);
+            }
+
+            Assert.Equal(integer.AsByte(), Vector128.IsInteger(vector).AsByte());
+            Assert.Equal(even.AsByte(), Vector128.IsEvenInteger(vector).AsByte());
+            Assert.Equal(odd.AsByte(), Vector128.IsOddInteger(vector).AsByte());
+        }
+
+        [Theory]
+        [MemberData(nameof(GenericMathTestMemberData.IntegerClassificationDouble), MemberType = typeof(GenericMathTestMemberData))]
+        public void IntegerClassificationDoubleTest(double value) => IntegerClassification(value);
+
+        [Theory]
+        [MemberData(nameof(GenericMathTestMemberData.IntegerClassificationSingle), MemberType = typeof(GenericMathTestMemberData))]
+        public void IntegerClassificationSingleTest(float value) => IntegerClassification(value);
 
         private void IsEvenInteger<T>(T value)
             where T : INumber<T>
@@ -6930,6 +6988,124 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         [Fact]
         public void CountIndexOfLastIndexOfWhereAllBitsSetUInt64Test() => CountIndexOfLastIndexOfWhereAllBitsSetTest<ulong>(ulong.MaxValue, 2);
 
+        private static void EnumerateMatchesTest<T>(T allBitsSet, ReadOnlySpan<int> bitMasks)
+            where T : struct, INumber<T>
+        {
+            MethodInfo enumerateMethod = typeof(Vector128).GetMethod("EnumerateMatches", BindingFlags.NonPublic | BindingFlags.Static)!.MakeGenericMethod(typeof(T));
+            MethodInfo enumerateReverseMethod = typeof(Vector128).GetMethod("EnumerateMatchesReverse", BindingFlags.NonPublic | BindingFlags.Static)!.MakeGenericMethod(typeof(T));
+
+            Type enumeratorType = enumerateMethod.ReturnType;
+            MethodInfo moveNext = enumeratorType.GetMethod("MoveNext")!;
+            PropertyInfo current = enumeratorType.GetProperty("Current")!;
+
+            Type reverseEnumeratorType = enumerateReverseMethod.ReturnType;
+            MethodInfo reverseMoveNext = reverseEnumeratorType.GetMethod("MoveNext")!;
+            PropertyInfo reverseCurrent = reverseEnumeratorType.GetProperty("Current")!;
+
+            int laneCount = Vector128<T>.Count;
+            int[] expected = new int[laneCount];
+
+            foreach (int bitMask in bitMasks)
+            {
+                Vector128<T> vector = Vector128<T>.Zero;
+                int expectedCount = 0;
+
+                for (int i = 0; i < laneCount; i++)
+                {
+                    if ((bitMask & (1 << i)) != 0)
+                    {
+                        vector = vector.WithElement(i, allBitsSet);
+                        expected[expectedCount++] = i;
+                    }
+                }
+
+                object enumerator = enumerateMethod.Invoke(null, [vector])!;
+
+                for (int i = 0; i < expectedCount; i++)
+                {
+                    Assert.True((bool)moveNext.Invoke(enumerator, null)!);
+                    Assert.Equal(expected[i], (int)current.GetValue(enumerator)!);
+                }
+
+                Assert.False((bool)moveNext.Invoke(enumerator, null)!);
+                Assert.False((bool)moveNext.Invoke(enumerator, null)!);
+
+                object reverseEnumerator = enumerateReverseMethod.Invoke(null, [vector])!;
+
+                for (int i = expectedCount - 1; i >= 0; i--)
+                {
+                    Assert.True((bool)reverseMoveNext.Invoke(reverseEnumerator, null)!);
+                    Assert.Equal(expected[i], (int)reverseCurrent.GetValue(reverseEnumerator)!);
+                }
+
+                Assert.False((bool)reverseMoveNext.Invoke(reverseEnumerator, null)!);
+                Assert.False((bool)reverseMoveNext.Invoke(reverseEnumerator, null)!);
+            }
+        }
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotBuiltWithAggressiveTrimming), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        public void EnumerateMatchesByteTest()
+        {
+            int[] masks = new int[54];
+            int idx = 0;
+            masks[idx++] = 0;
+            masks[idx++] = 0xFFFF;
+            masks[idx++] = 0x5555;
+            masks[idx++] = 0xAAAA;
+            masks[idx++] = 0x8001;
+            masks[idx++] = 0xC003;
+            masks[idx++] = 0x00FF;
+            masks[idx++] = 0xFF00;
+            masks[idx++] = 0x0FF0;
+            masks[idx++] = 0x8124;
+            masks[idx++] = 0x4218;
+            for (int i = 0; i < 16; i++)
+            {
+                masks[idx++] = 1 << i;
+            }
+            for (int i = 0; i < 15; i++)
+            {
+                masks[idx++] = 0b11 << i;
+            }
+            for (int i = 0; i < 12; i++)
+            {
+                masks[idx++] = 0b1111 << i;
+            }
+            Debug.Assert(idx == masks.Length);
+
+            EnumerateMatchesTest<byte>(byte.MaxValue, masks);
+        }
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotBuiltWithAggressiveTrimming), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        public void EnumerateMatchesUInt16Test()
+        {
+            int[] masks = new int[256];
+            for (int i = 0; i < masks.Length; i++)
+            {
+                masks[i] = i;
+            }
+
+            EnumerateMatchesTest<ushort>(ushort.MaxValue, masks);
+        }
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotBuiltWithAggressiveTrimming), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        public void EnumerateMatchesUInt32Test()
+        {
+            int[] masks = new int[16];
+            for (int i = 0; i < masks.Length; i++)
+            {
+                masks[i] = i;
+            }
+
+            EnumerateMatchesTest<uint>(uint.MaxValue, masks);
+        }
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotBuiltWithAggressiveTrimming), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        public void EnumerateMatchesUInt64Test()
+        {
+            EnumerateMatchesTest<ulong>(ulong.MaxValue, [0, 1, 2, 3]);
+        }
+
         [MethodImpl(MethodImplOptions.NoInlining)]
         private void AddSaturateToMaxTest<T>(T start)
             where T : struct, INumber<T>, IMinMaxValue<T>
@@ -7300,10 +7476,8 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             }
         }
 
-        // The Mono interpreter and jiterpreter only lower GetElement/WithElement when the index is a
-        // compile time constant that is provably in range, so these tests deliberately use literal
-        // indexes to exercise that path. The loop based tests elsewhere in this file cover the
-        // variable index path, which stays in managed code.
+        // Use literal indexes to exercise constant-index intrinsic lowering. The loop-based tests
+        // elsewhere in this file cover the variable-index path.
 
         [Fact]
         public void Vector128GetElementConstantIndexTest()

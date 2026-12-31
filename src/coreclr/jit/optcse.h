@@ -195,7 +195,7 @@ protected:
     {
         numParameters = 25,
         booleanScale  = 5,
-        maxSteps      = 65, // MAX_CSE_CNT + 1 (for stopping)
+        maxSteps      = 128, // MAX_CSE_CNT + 1 (for stopping)
     };
 
     static double           s_defaultParameters[numParameters];
@@ -403,6 +403,9 @@ struct CSEdsc
 
     // true if this CSE is a shared const
     bool csdIsSharedConst;
+
+    // true if some occurrences of this CSE have different exception sets
+    bool csdMixedExcSets;
 
     // true if this CSE is live across a call
     bool csdLiveAcrossCall;

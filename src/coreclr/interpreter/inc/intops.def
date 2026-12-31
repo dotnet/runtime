@@ -80,6 +80,10 @@ OPDEF(INTOP_LDLOCA, "ldloca", 3, 1, 0, InterpOpInt)
 OPDEF(INTOP_SWITCH, "switch", 0, 0, 1, InterpOpSwitch)
 
 OPDEF(INTOP_SAFEPOINT, "safepoint", 1, 0, 0, InterpOpNoArgs)
+#ifdef FEATURE_READYTORUN_AUXILIARY_MODULES
+OPDEF(INTOP_SAFEPOINT_AND_SKIP, "safepoint.and.skip", 2, 0, 0, InterpOpInt)
+OPDEF(INTOP_SAFEPOINT_TRY_ACTIVATE, "safepoint.try.activate", 2, 0, 0, InterpOpInt)
+#endif // FEATURE_READYTORUN_AUXILIARY_MODULES
 
 #ifdef PERFTRACING_DISABLE_THREADS
 OPDEF(INTOP_PROF_SAMPLEPOINT, "prof.samplepoint", 1, 0, 0, InterpOpNoArgs)
@@ -89,6 +93,8 @@ OPDEF(INTOP_PROF_SAMPLEPOINT, "prof.samplepoint", 1, 0, 0, InterpOpNoArgs)
 OPDEF(INTOP_PROF_ENTER, "prof.enter", 2, 0, 0, InterpOpMethodHandle)
 OPDEF(INTOP_PROF_LEAVE, "prof.leave", 1, 0, 0, InterpOpNoArgs)
 #endif
+
+OPDEF(INTOP_PGO_COUNT, "pgo.count", 2, 0, 0, InterpOpLdPtr)
 
 OPDEF(INTOP_BR, "br", 2, 0, 0, InterpOpBranch)
 
@@ -487,6 +493,10 @@ OPDEF(INTOP_EXCHANGEADD_I4, "exchangeadd.i4", 4, 1, 2, InterpOpNoArgs)
 OPDEF(INTOP_EXCHANGEADD_I8, "exchangeadd.i8", 4, 1, 2, InterpOpNoArgs)
 OPDEF(INTOP_SQRT_R4, "sqrt.r4", 3, 1, 1, InterpOpNoArgs)
 OPDEF(INTOP_SQRT_R8, "sqrt.r8", 3, 1, 1, InterpOpNoArgs)
+OPDEF(INTOP_MAX_NATIVE_R4, "max.native.r4", 4, 1, 2, InterpOpNoArgs)
+OPDEF(INTOP_MAX_NATIVE_R8, "max.native.r8", 4, 1, 2, InterpOpNoArgs)
+OPDEF(INTOP_MIN_NATIVE_R4, "min.native.r4", 4, 1, 2, InterpOpNoArgs)
+OPDEF(INTOP_MIN_NATIVE_R8, "min.native.r8", 4, 1, 2, InterpOpNoArgs)
 
 #ifndef FEATURE_PORTABLE_ENTRYPOINTS
 OPDEF(INTOP_STORESTUBCONTEXT, "storestubcontext", 2, 1, 0, InterpOpNoArgs)
@@ -501,3 +511,4 @@ OPDEF(INTOP_DEBUG_SEQ_POINT, "debug.seq.point", 1, 0, 0, InterpOpNoArgs)
 OPDEF(INTOP_NOP, "nop", 1, 0, 0, InterpOpNoArgs)
 OPDEF(INTOP_DEF, "def", 2, 1, 0, InterpOpNoArgs)
 OPDEF(INTOP_MOV_SRC_OFF, "mov.src.off", 6, 1, 1, InterpOpThreeInts)
+OPDEF(INTOP_LDIND_THIS_OFFSET, "ldind.this.off", 4, 1, 1, InterpOpNoArgs)

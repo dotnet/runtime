@@ -23,87 +23,91 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         public void ToManaged(out object? value)
         {
-            if (slot.Type == MarshalerType.None)
+            if (slot.Kind == MarshalerKind.None)
             {
                 value = default;
             }
-            else if (slot.Type == MarshalerType.Object)
+            else if (slot.Kind == MarshalerKind.Object)
             {
-                value = ((GCHandle)slot.GCHandle).Target;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value = ((GCHandle)slot.Value.GCHandle.Value).Target;
+                }
             }
-            else if (slot.Type == MarshalerType.Boolean)
+            else if (slot.Kind == MarshalerKind.Boolean)
             {
                 ToManaged(out bool v);
                 value = v;
             }
-            else if (slot.Type == MarshalerType.Double)
+            else if (slot.Kind == MarshalerKind.Double)
             {
                 ToManaged(out double v);
                 value = v;
             }
-            else if (slot.Type == MarshalerType.Single)
+            else if (slot.Kind == MarshalerKind.Single)
             {
                 ToManaged(out float v);
                 value = v;
             }
-            else if (slot.Type == MarshalerType.JSObject)
+            else if (slot.Kind == MarshalerKind.JSObject)
             {
                 ToManaged(out JSObject? val);
                 value = val;
             }
-            else if (slot.Type == MarshalerType.String)
+            else if (slot.Kind == MarshalerKind.String)
             {
                 ToManaged(out string? val);
                 value = val;
             }
-            else if (slot.Type == MarshalerType.Exception)
+            else if (slot.Kind == MarshalerKind.Exception)
             {
                 ToManaged(out Exception? val);
                 value = val;
             }
-            else if (slot.Type == MarshalerType.DateTime)
+            else if (slot.Kind == MarshalerKind.DateTime)
             {
                 ToManaged(out DateTime? val);
                 value = val;
             }
-            else if (slot.Type == MarshalerType.JSException)
+            else if (slot.Kind == MarshalerKind.JSException)
             {
                 ToManaged(out Exception? val);
                 value = val;
             }
-            else if (slot.Type == MarshalerType.Array)
+            else if (slot.Kind == MarshalerKind.Array)
             {
-                if (slot.ElementType == MarshalerType.Byte)
+                if (slot.ElementKind == MarshalerKind.Byte)
                 {
                     ToManaged(out byte[]? val);
                     value = val;
                 }
-                else if (slot.ElementType == MarshalerType.Double)
+                else if (slot.ElementKind == MarshalerKind.Double)
                 {
                     ToManaged(out double[]? val);
                     value = val;
                 }
-                else if (slot.ElementType == MarshalerType.Single)
+                else if (slot.ElementKind == MarshalerKind.Single)
                 {
                     ToManaged(out float[]? val);
                     value = val;
                 }
-                else if (slot.ElementType == MarshalerType.Int32)
+                else if (slot.ElementKind == MarshalerKind.Int32)
                 {
                     ToManaged(out int[]? val);
                     value = val;
                 }
-                else if (slot.ElementType == MarshalerType.Object)
+                else if (slot.ElementKind == MarshalerKind.Object)
                 {
                     ToManaged(out object?[]? val);
                     value = val;
                 }
                 else
                 {
-                    throw new NotSupportedException(SR.Format(SR.ToManagedNotImplemented, slot.ElementType + "[]"));
+                    throw new NotSupportedException(SR.Format(SR.ToManagedNotImplemented, slot.ElementKind + "[]"));
                 }
             }
-            else if (slot.Type == MarshalerType.Task || slot.Type == MarshalerType.TaskResolved || slot.Type == MarshalerType.TaskRejected)
+            else if (slot.Kind == MarshalerKind.Task || slot.Kind == MarshalerKind.TaskResolved || slot.Kind == MarshalerKind.TaskRejected)
             {
                 ToManaged(out Task<object?>? val, static (ref JSMarshalerArgument arg, out object? value) =>
                 {
@@ -113,7 +117,7 @@ namespace System.Runtime.InteropServices.JavaScript
             }
             else
             {
-                throw new NotSupportedException(SR.Format(SR.ToManagedNotImplemented, slot.Type));
+                throw new NotSupportedException(SR.Format(SR.ToManagedNotImplemented, slot.Kind));
             }
         }
 
@@ -129,7 +133,7 @@ namespace System.Runtime.InteropServices.JavaScript
         {
             if (value == null)
             {
-                slot.Type = MarshalerType.None;
+                slot.Kind = MarshalerKind.None;
                 return;
             }
 
@@ -335,9 +339,13 @@ namespace System.Runtime.InteropServices.JavaScript
             }
             else
             {
-                slot.Type = MarshalerType.Object;
+                slot.Kind = MarshalerKind.Object;
                 var ctx = ToJSContext;
-                slot.GCHandle = ctx.GetJSOwnedObjectGCHandle(value);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    slot.Value.GCHandle.Value = ctx.GetJSOwnedObjectGCHandle(value);
+                }
             }
         }
 
@@ -349,27 +357,37 @@ namespace System.Runtime.InteropServices.JavaScript
 #if !DEBUG
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
 #endif
-        public unsafe void ToManaged(out object?[]? value)
+        public void ToManaged(out object?[]? value)
         {
-            if (slot.Type == MarshalerType.None)
+            if (slot.Kind == MarshalerKind.None)
             {
                 value = null;
                 return;
             }
 
             value = new object?[slot.Length];
-            JSMarshalerArgument* payload = (JSMarshalerArgument*)slot.IntPtrValue;
+            JSMarshalerArgument* payload;
+            // SAFETY: To be audited
+            unsafe
+            {
+                payload = (JSMarshalerArgument*)slot.Value.IntPtrValue;
+            }
             for (int i = 0; i < slot.Length; i++)
             {
-                ref JSMarshalerArgument arg = ref payload[i];
                 object? val;
-                arg.ToManaged(out val);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ref JSMarshalerArgument arg = ref payload[i];
+                    arg.ToManaged(out val);
+                }
                 value[i] = val;
             }
-#if !ENABLE_JS_INTEROP_BY_VALUE
-            Interop.Runtime.DeregisterGCRoot(slot.IntPtrValue);
-#endif
-            NativeMemory.Free((void*)slot.IntPtrValue);
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeMemory.Free((void*)slot.Value.IntPtrValue);
+            }
         }
 
         /// <summary>
@@ -380,30 +398,41 @@ namespace System.Runtime.InteropServices.JavaScript
 #if !DEBUG
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
 #endif
-        public unsafe void ToJS(object?[] value)
+        public void ToJS(object?[] value)
         {
             if (value == null)
             {
-                slot.Type = MarshalerType.None;
+                slot.Kind = MarshalerKind.None;
                 return;
             }
             slot.Length = value.Length;
-            int bytes = value.Length * sizeof(JSMarshalerArgument);
-            slot.Type = MarshalerType.Array;
-            JSMarshalerArgument* payload = (JSMarshalerArgument*)NativeMemory.Alloc((nuint)bytes);
-            Unsafe.InitBlock(payload, 0, (uint)bytes);
-#if !ENABLE_JS_INTEROP_BY_VALUE
-            Interop.Runtime.RegisterGCRoot(payload, bytes, IntPtr.Zero);
-#endif
+            int bytes = checked(value.Length * sizeof(JSMarshalerArgument));
+            slot.Kind = MarshalerKind.Array;
+            JSMarshalerArgument* payload;
+            // SAFETY: To be audited
+            unsafe
+            {
+                payload = (JSMarshalerArgument*)NativeMemory.Alloc((nuint)bytes);
+                Unsafe.InitBlock(payload, 0, (uint)bytes);
+            }
             for (int i = 0; i < slot.Length; i++)
             {
-                ref JSMarshalerArgument arg = ref payload[i];
-                object? val = value[i];
-                arg.ToJS(val);
+                object? val;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ref JSMarshalerArgument arg = ref payload[i];
+                    val = value[i];
+                    arg.ToJS(val);
+                }
                 value[i] = val;
             }
-            slot.ElementType = MarshalerType.Object;
-            slot.IntPtrValue = (IntPtr)payload;
+            slot.ElementKind = MarshalerKind.Object;
+            // SAFETY: To be audited
+            unsafe
+            {
+                slot.Value.IntPtrValue = (IntPtr)payload;
+            }
         }
     }
 }

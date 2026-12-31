@@ -38,6 +38,12 @@ namespace ILLink.RoslynAnalyzer.Tests
         }
 
         [Fact]
+        public Task EndScopeOnMethodWithNullTryEnd()
+        {
+            return RunTest(allowMissingWarnings: true);
+        }
+
+        [Fact]
         public Task EndScopeOnMethoEnd()
         {
             return RunTest(allowMissingWarnings: true);
@@ -68,7 +74,7 @@ namespace ILLink.RoslynAnalyzer.Tests
         }
 
         [Fact]
-        public Task OSPlatformGuard()
+        public Task NestedFinallyInFinallyHandler()
         {
             return RunTest(allowMissingWarnings: true);
         }

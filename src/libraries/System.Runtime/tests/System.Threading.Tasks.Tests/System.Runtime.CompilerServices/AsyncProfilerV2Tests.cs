@@ -151,6 +151,31 @@ namespace System.Threading.Tasks.Tests
 
         [RuntimeAsyncMethodGeneration(true)]
         [MethodImpl(MethodImplOptions.NoInlining)]
+        private static async Task RuntimeAsync_RecursiveChainThrows(int depth)
+        {
+            if (depth <= 1)
+            {
+                await Task.Yield();
+                throw new InvalidOperationException("recursive chain");
+            }
+            await RuntimeAsync_RecursiveChainThrows(depth - 1);
+        }
+
+        [RuntimeAsyncMethodGeneration(false)]
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static async Task RuntimeAsync_RecursiveChainThrows_Catcher(int depth)
+        {
+            try
+            {
+                await RuntimeAsync_RecursiveChainThrows(depth);
+            }
+            catch (InvalidOperationException)
+            {
+            }
+        }
+
+        [RuntimeAsyncMethodGeneration(true)]
+        [MethodImpl(MethodImplOptions.NoInlining)]
         private static async Task RuntimeAsync_WrapperTestA(List<(string MethodName, int WrapperSlot)> captures)
         {
             await RuntimeAsync_WrapperTestB(captures);
@@ -194,7 +219,7 @@ namespace System.Threading.Tasks.Tests
             await Task.Yield();
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_EventBufferHeaderFormat()
         {
             var events = await CollectEventsAsync(RuntimeAsyncCoreKeywords, RuntimeAsync_SingleYield);
@@ -231,7 +256,7 @@ namespace System.Threading.Tasks.Tests
             AssertTrue(events, buffersChecked > 0, "Expected at least one buffer");
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_EventsEmitted()
         {
             var events = await CollectEventsAsync(AllRuntimeAsyncKeywords, RuntimeAsync_SingleYield);
@@ -250,7 +275,7 @@ namespace System.Threading.Tasks.Tests
             await RuntimeAsync_SingleYield();
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_SuspendResumeCompleteEvents()
         {
             var events = await CollectEventsAsync(RuntimeAsyncCallstackKeywords, RuntimeAsync_SuspendResumeCompleteEvents_Marker);
@@ -281,7 +306,7 @@ namespace System.Threading.Tasks.Tests
             await RuntimeAsync_SingleYield();
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_ContextEventIdLifecycle()
         {
             var events = await CollectEventsAsync(RuntimeAsyncCallstackKeywords, RuntimeAsync_ContextEventIdLifecycle_Marker);
@@ -306,7 +331,7 @@ namespace System.Threading.Tasks.Tests
             AssertTrue(stream, resumeIdx > createIdx, "Expected ResumeAsyncContext after CreateAsyncContext");
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_ResumeCompleteMethodEvents()
         {
             var events = await CollectEventsAsync(RuntimeAsyncMethodKeywords, RuntimeAsync_ChainedYield);
@@ -327,7 +352,7 @@ namespace System.Threading.Tasks.Tests
             await RuntimeAsync_SingleYield();
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_EventSequenceOrder()
         {
             var events = await CollectEventsAsync(RuntimeAsyncCallstackKeywords, RuntimeAsync_EventSequenceOrder_Marker);
@@ -358,7 +383,7 @@ namespace System.Threading.Tasks.Tests
             AssertTrue(stream, completeIdx > resumeIdx2, "Expected CompleteAsyncContext after second Resume");
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_CreateAsyncContextEmittedOnFirstAwait()
         {
             var events = await CollectEventsAsync(CreateRuntimeAsyncContextKeyword | CompleteRuntimeAsyncContextKeyword, RuntimeAsync_SingleYield);
@@ -376,7 +401,7 @@ namespace System.Threading.Tasks.Tests
             await RuntimeAsync_SingleYield();
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_CreateAsyncCallstackEmittedOnFirstAwait()
         {
             var events = await CollectEventsAsync(RuntimeAsyncCallstackKeywords, RuntimeAsync_CreateAsyncCallstackEmittedOnFirstAwait_Marker);
@@ -403,7 +428,7 @@ namespace System.Threading.Tasks.Tests
             await RuntimeAsync_ChainedYield();
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_CreateCallstackDepthMatchesChain()
         {
             var events = await CollectEventsAsync(RuntimeAsyncCallstackKeywords, RuntimeAsync_CreateCallstackDepthMatchesChain_Marker);
@@ -431,7 +456,7 @@ namespace System.Threading.Tasks.Tests
             await RuntimeAsync_SingleYield();
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_SuspendAsyncCallstackEmittedOnAwait()
         {
             var events = await CollectEventsAsync(RuntimeAsyncCallstackKeywords, RuntimeAsync_SuspendAsyncCallstackEmittedOnAwait_Marker);
@@ -458,7 +483,7 @@ namespace System.Threading.Tasks.Tests
             await RuntimeAsync_ChainedYield();
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_SuspendCallstackDepthMatchesChain()
         {
             var events = await CollectEventsAsync(RuntimeAsyncCallstackKeywords, RuntimeAsync_SuspendCallstackDepthMatchesChain_Marker);
@@ -486,7 +511,7 @@ namespace System.Threading.Tasks.Tests
             await RuntimeAsync_InnerYield();
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_SuspendCallstackPrecedesComplete()
         {
             var events = await CollectEventsAsync(RuntimeAsyncCallstackKeywords, RuntimeAsync_SuspendCallstackPrecedesComplete_Marker);
@@ -521,7 +546,7 @@ namespace System.Threading.Tasks.Tests
             await RuntimeAsync_InnerYield();
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_SuspendCallstackDeeperThanInitialResume()
         {
             var events = await CollectEventsAsync(RuntimeAsyncCallstackKeywords, RuntimeAsync_SuspendCallstackDeeperThanInitialResume_Marker);
@@ -550,7 +575,7 @@ namespace System.Threading.Tasks.Tests
             await RuntimeAsync_InnerYield();
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_CreateCallstackPrecedesResumeCallstack()
         {
             var events = await CollectEventsAsync(RuntimeAsyncCallstackKeywords, RuntimeAsync_CreateCallstackPrecedesResumeCallstack_Marker);
@@ -587,7 +612,7 @@ namespace System.Threading.Tasks.Tests
             await RuntimeAsync_InnerYield();
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_CreateAndFirstResumeCallstacksMatch()
         {
             var events = await CollectEventsAsync(RuntimeAsyncCallstackKeywords, RuntimeAsync_CreateAndFirstResumeCallstacksMatch_Marker);
@@ -628,7 +653,7 @@ namespace System.Threading.Tasks.Tests
             await RuntimeAsync_InnerYield();
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_CallstackEmittedOnResume()
         {
             var events = await CollectEventsAsync(RuntimeAsyncCallstackKeywords, RuntimeAsync_CallstackEmittedOnResume_Marker);
@@ -655,7 +680,7 @@ namespace System.Threading.Tasks.Tests
             await RuntimeAsync_InnerYield();
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_CallstackDepthMatchesChain()
         {
             var events = await CollectEventsAsync(RuntimeAsyncCallstackKeywords, RuntimeAsync_CallstackDepthMatchesChain_Marker);
@@ -682,7 +707,7 @@ namespace System.Threading.Tasks.Tests
             await RuntimeAsync_DeepChain();
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_MethodEventCountMatchesChainDepth()
         {
             var events = await CollectEventsAsync(RuntimeAsyncCallstackKeywords | RuntimeAsyncMethodKeywords, RuntimeAsync_MethodEventCountMatchesChainDepth_Marker);
@@ -716,7 +741,7 @@ namespace System.Threading.Tasks.Tests
             await RuntimeAsync_DeepChain();
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_CallstackFramesHaveDistinctMethodIds()
         {
             var events = await CollectEventsAsync(RuntimeAsyncCallstackKeywords, RuntimeAsync_CallstackFramesHaveDistinctMethodIds_Marker);
@@ -765,7 +790,7 @@ namespace System.Threading.Tasks.Tests
             await RuntimeAsync_YieldAtEachLevel_CallstackShrinks_Level1();
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_YieldAtEachLevel_CallstackShrinks()
         {
             var events = await CollectEventsAsync(RuntimeAsyncCallstackKeywords, RuntimeAsync_YieldAtEachLevel_CallstackShrinks_Marker);
@@ -792,7 +817,7 @@ namespace System.Threading.Tasks.Tests
             await RuntimeAsync_InnerYield();
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_CallstackSimulation_NormalCompletion()
         {
             var events = await CollectEventsAsync(RuntimeAsyncCallstackKeywords, RuntimeAsync_CallstackSimulation_NormalCompletion_Marker);
@@ -810,7 +835,7 @@ namespace System.Threading.Tasks.Tests
             await RuntimeAsync_DeepOuterCatches();
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_CallstackSimulation_HandledException()
         {
             var events = await CollectEventsAsync(RuntimeAsyncCallstackKeywords, RuntimeAsync_CallstackSimulation_HandledException_Marker);
@@ -841,7 +866,7 @@ namespace System.Threading.Tasks.Tests
             }
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_CallstackSimulation_UnhandledException()
         {
             var events = await CollectEventsAsync(RuntimeAsyncCallstackKeywords, RuntimeAsync_CallstackSimulation_UnhandledException_Catcher_Marker);
@@ -872,7 +897,7 @@ namespace System.Threading.Tasks.Tests
             }
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_UnhandledExceptionUnwind()
         {
             var events = await CollectEventsAsync(RuntimeAsyncCallstackKeywords, RuntimeAsync_UnhandledExceptionUnwind_Catcher_Marker);
@@ -906,7 +931,7 @@ namespace System.Threading.Tasks.Tests
             await RuntimeAsync_DeepOuterCatches();
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_HandledExceptionUnwind()
         {
             var events = await CollectEventsAsync(RuntimeAsyncCallstackKeywords, RuntimeAsync_HandledExceptionUnwind_Marker);
@@ -940,7 +965,7 @@ namespace System.Threading.Tasks.Tests
         // DispatchContinuations call that resets the wrapper index to 0. Task.Run ensures
         // the entire continuation chain executes in a single dispatch loop where the
         // wrapper index increments sequentially across resumptions.
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncAndThreadingSupported))]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
         public void RuntimeAsync_WrapperIndexMatchesCallstack()
         {
             var captures = new List<(string MethodName, int WrapperSlot)>();
@@ -969,7 +994,7 @@ namespace System.Threading.Tasks.Tests
 
         // Requires threading:
         // Same comment as RuntimeAsync_WrapperIndexMatchesCallstack regarding Task.Run and wrapper index behavior.
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncAndThreadingSupported))]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
         public void RuntimeAsync_WrapperIndexResetEmitted()
         {
             var events = CollectEvents(AllRuntimeAsyncKeywords, () =>
@@ -991,7 +1016,7 @@ namespace System.Threading.Tasks.Tests
 
         // Requires threading:
         // Same comment as RuntimeAsync_WrapperIndexMatchesCallstack regarding Task.Run and wrapper index behavior.
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncAndThreadingSupported))]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
         public void RuntimeAsync_WrapperIndexNoResetUnder32()
         {
             var events = CollectEvents(AllRuntimeAsyncKeywords, () =>
@@ -1011,10 +1036,42 @@ namespace System.Threading.Tasks.Tests
             AssertDoesNotContain(events, AsyncEventID.ResetAsyncContinuationWrapperIndex, ids);
         }
 
+        // A single exception unwind can cross several 32-slot wrapper boundaries. The runtime must emit one
+        // reset per crossed boundary so parsers can reconstruct the wrapper index as resets * 32 + slot.
+        // The throwing leaf is the first frame resumed after Task.Yield, and each dispatch starts at slot 0,
+        // so the single UnwindIndex call crosses exactly depth / 32 boundaries.
+        [Theory]
+        [InlineData(32)]
+        [InlineData(40)]
+        [InlineData(64)]
+        [InlineData(70)]
+        public async Task RuntimeAsync_WrapperIndexUnwindEmitsResetPerCrossedBoundary(int depth)
+        {
+            var events = await CollectEventsAsync(AllRuntimeAsyncKeywords, () => RuntimeAsync_RecursiveChainThrows_Catcher(depth));
+
+            // DumpAllEvents(events);
+
+            var stream = ParseAllEvents(events);
+            var unwind = stream.OfType(AsyncEventID.UnwindRuntimeAsyncException).FirstOrDefault(e => e.UnwindFrameCount == (uint)depth);
+            AssertTrue(stream, unwind is not null, $"Expected an unwind of {depth} frames");
+
+            // UnwindIndex emits its resets immediately before the unwind event on the same thread.
+            var threadEvents = stream.All.Where(e => e.OsThreadId == unwind!.OsThreadId).ToList();
+            int resets = 0;
+            for (int i = threadEvents.IndexOf(unwind!) - 1; i >= 0 && threadEvents[i].EventId == AsyncEventID.ResetAsyncContinuationWrapperIndex; i--)
+            {
+                resets++;
+            }
+
+            int expectedResets = depth / 32;
+            AssertTrue(stream, resets == expectedResets,
+                $"Expected {expectedResets} wrapper resets before an unwind of {depth} frames, got {resets}");
+        }
+
         // Requires threading:
         // The periodic flush timer runs on a background thread.
         // On single-threaded runtimes there is no background thread to fire the timer.
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncAndThreadingSupported))]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
         public void RuntimeAsync_PeriodicTimerFlush()
         {
             static bool IsRequestedEvent(AsyncEventID id) =>
@@ -1055,7 +1112,7 @@ namespace System.Threading.Tasks.Tests
         // Requires threading:
         // Verifies the background flush timer preserves the owning thread's OS thread ID,
         // which needs both a dedicated worker thread and the timer thread.
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncAndThreadingSupported))]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
         public void RuntimeAsync_PeriodicTimerFlush_PreservesOwnerThreadId()
         {
             // This test verifies that when the background flush timer flushes a thread's buffer,
@@ -1159,7 +1216,7 @@ namespace System.Threading.Tasks.Tests
         // Requires threading:
         // Spawns a dedicated thread that exits, then waits for the background flush timer
         // to detect and flush the orphaned thread-local buffer.
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncAndThreadingSupported))]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
         public void RuntimeAsync_DeadThreadFlush()
         {
             static bool IsRequestedEvent(AsyncEventID id) =>
@@ -1210,7 +1267,7 @@ namespace System.Threading.Tasks.Tests
         // This test is sensitive to event noise - it asserts a specific clock event is absent.
         // It cannot run in parallel with other async profiler scenarios that might produce
         // clock events. Test parallelization is disabled via XunitAssemblyAttributes.cs.
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_NoSyncClockEventBeforeInterval()
         {
             var events = await CollectEventsAsync(RuntimeAsyncCoreKeywords, RuntimeAsync_SingleYield);
@@ -1224,7 +1281,7 @@ namespace System.Threading.Tasks.Tests
         // after enabling the listener. It cannot run in parallel with other async profiler
         // scenarios that might produce events on the same thread context.
         // Test parallelization is already disabled via XunitAssemblyAttributes.cs.
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_NoEventsWhenDisabled()
         {
             // Run async work WITHOUT a listener attached
@@ -1272,7 +1329,7 @@ namespace System.Threading.Tasks.Tests
         // types appear for a given keyword. It cannot run in parallel with other async
         // profiler scenarios that might produce events on the same thread context.
         // Test parallelization is already disabled via XunitAssemblyAttributes.cs.
-        [ConditionalTheory(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Theory]
         [MemberData(nameof(KeywordGatekeepingData))]
         public async Task RuntimeAsync_KeywordGatekeeping(long keywordValue, AsyncEventID[] allowedEventIds)
         {
@@ -1292,7 +1349,7 @@ namespace System.Threading.Tasks.Tests
             AssertTrue(stream, unexpected.Count == 0, $"Keyword 0x{(long)kw:X}: unexpected event IDs [{string.Join(", ", unexpected)}], " + $"allowed [{string.Join(", ", allowed)}]");
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_ResetAsyncThreadContextEvent()
         {
             var events = await CollectEventsAsync(RuntimeAsyncCoreKeywords, RuntimeAsync_SingleYield);
@@ -1304,7 +1361,7 @@ namespace System.Threading.Tasks.Tests
             AssertContains(events, AsyncEventID.ResetAsyncThreadContext, ids);
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_MetadataEventEmittedOnEnable()
         {
             var events = await CollectEventsAsync(AllRuntimeAsyncKeywords, RuntimeAsync_SingleYield);
@@ -1326,7 +1383,7 @@ namespace System.Threading.Tasks.Tests
         // Requires threading:
         // Spawns 8 threads with a Barrier to verify metadata is
         // emitted exactly once under concurrent enable pressure.
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncAndThreadingSupported))]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
         public void RuntimeAsync_MetadataEventEmittedOnceAcrossThreads()
         {
             const int threadCount = 8;
@@ -1363,7 +1420,7 @@ namespace System.Threading.Tasks.Tests
             await RuntimeAsync_RecursiveChain(10);
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_CallstackNativeIPDeltaRoundtrip()
         {
             // Verify that delta-encoded NativeIPs in callstacks roundtrip correctly,
@@ -1424,7 +1481,7 @@ namespace System.Threading.Tasks.Tests
         // The recursive async chain must execute in a single dispatch
         // loop (no sync context) to produce full-depth callstacks. Under xunit's
         // AsyncTestSyncContext, each await re-dispatches, fragmenting the chain.
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncAndThreadingSupported))]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
         public void RuntimeAsync_CallstackStressWithVaryingDepths()
         {
             // Stress test: run many async calls with varying callstack depths.
@@ -1484,10 +1541,141 @@ namespace System.Threading.Tasks.Tests
             AssertTrue(stream, bufferCount >= 3, $"Expected at least 3 buffer flushes, got {bufferCount}");
         }
 
+        [RuntimeAsyncMethodGeneration(true)]
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static async Task RuntimeAsync_EventBufferStress_Worker(CancellationToken stop)
+        {
+            var random = new Random();
+            while (!stop.IsCancellationRequested)
+            {
+                await RuntimeAsync_RecursiveChain(random.Next(1, 40));
+            }
+        }
+
+        // Chains of varying depth suspend through Task.Yield, so the thread pool resumes a chain while the suspending
+        // thread may still be capturing its callstack, and callstacks of varying size hit buffer boundaries.
+        [OuterLoop]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        public void RuntimeAsync_ConcurrentForcedFlush_DoesNotCorruptEventBuffers()
+        {
+            RunEventBufferStress(
+                AllRuntimeAsyncKeywords,
+                RuntimeAsync_EventBufferStress_Worker,
+                _ => SendFlushCommand());
+        }
+
+        [OuterLoop]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        public void RuntimeAsync_ConcurrentKeywordChanges_DoesNotCorruptEventBuffers()
+        {
+            RunEventBufferStress(
+                AllRuntimeAsyncKeywords,
+                RuntimeAsync_EventBufferStress_Worker,
+                ToggleKeywords(AllRuntimeAsyncKeywords, RuntimeAsyncCoreKeywords));
+        }
+
+        [RuntimeAsyncMethodGeneration(true)]
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static async Task RuntimeAsync_AwaitTask(Task task)
+        {
+            await task;
+        }
+
+        // EventListener callbacks run synchronously on the flushing thread while the flush holds the context cache lock.
+        // A callback running async code on that thread must neither wait on its own context, nor fail when it creates the
+        // thread's first context while the flush is iterating the cache.
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void RuntimeAsync_ListenerRunsAsyncCodeDuringForcedFlush_DoesNotHang(bool flushThreadHasContext)
+        {
+            using var firstProducerReady = new ManualResetEventSlim();
+            using var secondProducerReady = new ManualResetEventSlim();
+            using var flushDone = new ManualResetEventSlim();
+            Thread? flushThread = null;
+            ulong firstProducerOsThreadId = 0;
+            bool armed = false;
+            int reentered = 0;
+
+            using (var listener = CreateListener(AllRuntimeAsyncKeywords))
+            {
+                listener.RunWithCallback(e =>
+                {
+                    // Re-enter while the forced flush publishes the first producer's buffer, the second producer's
+                    // context comes later in the cache and is still blocked.
+                    if (Volatile.Read(ref armed) && Thread.CurrentThread == flushThread && e.EventId == AsyncEventsId &&
+                        e.Payload is { Count: > 0 } && e.Payload[0] is byte[] payload &&
+                        ParseEventBufferHeader(payload) is { } header && header.OsThreadId == Volatile.Read(ref firstProducerOsThreadId) &&
+                        Interlocked.Exchange(ref reentered, 1) == 0)
+                    {
+                        // Suspend and resume inline on the flushing thread, waiting on another thread could deadlock
+                        // with a context still blocked by this flush.
+                        var tcs = new TaskCompletionSource();
+                        _ = RuntimeAsync_AwaitTask(tcs.Task);
+                        tcs.SetResult();
+                    }
+                }, () =>
+                {
+                    // Producers keep live contexts with buffered events, so the forced flush publishes them while blocked.
+                    Thread StartProducer(ManualResetEventSlim ready, bool captureOsThreadId)
+                    {
+                        var producer = new Thread(() =>
+                        {
+                            if (captureOsThreadId)
+                            {
+                                Volatile.Write(ref firstProducerOsThreadId, GetCurrentOSThreadId());
+                            }
+
+                            do
+                            {
+                                RuntimeAsync_SingleYield().GetAwaiter().GetResult();
+                                ready.Set();
+                            }
+                            while (!flushDone.IsSet);
+                        })
+                        {
+                            IsBackground = true
+                        };
+                        producer.Start();
+                        return producer;
+                    }
+
+                    // Start in sequence so the first producer's context precedes the second's in the cache.
+                    Thread firstProducer = StartProducer(firstProducerReady, captureOsThreadId: true);
+                    firstProducerReady.Wait();
+                    Thread secondProducer = StartProducer(secondProducerReady, captureOsThreadId: false);
+                    secondProducerReady.Wait();
+
+                    flushThread = new Thread(() =>
+                    {
+                        if (flushThreadHasContext)
+                        {
+                            RuntimeAsync_SingleYield().GetAwaiter().GetResult();
+                        }
+
+                        Volatile.Write(ref armed, true);
+                        SendFlushCommand();
+                        Volatile.Write(ref armed, false);
+                    })
+                    {
+                        IsBackground = true
+                    };
+                    flushThread.Start();
+
+                    Assert.True(flushThread.Join(TimeSpan.FromSeconds(30)), "Forced flush didn't complete.");
+                    flushDone.Set();
+                    Assert.True(firstProducer.Join(TimeSpan.FromSeconds(30)), "First producer context was left blocked after the flush.");
+                    Assert.True(secondProducer.Join(TimeSpan.FromSeconds(30)), "Second producer context was left blocked after the flush.");
+                });
+            }
+
+            Assert.Equal(1, reentered);
+        }
+
         // Requires threading:
         // Deep recursive chains must execute in a single dispatch loop (no sync context)
         // to produce full-depth callstacks that trigger overflow.
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncAndThreadingSupported))]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
         public void RuntimeAsync_CallstackOverflowPathProducesValidFrames()
         {
             // Targeted test: run random-depth callstacks until we detect the overflow
@@ -1627,7 +1815,7 @@ namespace System.Threading.Tasks.Tests
         // Requires threading:
         // Deep recursive chains must execute in a single dispatch
         // loop (no sync context) to produce chains exceeding the 255-frame cap.
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncAndThreadingSupported))]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
         public void RuntimeAsync_CallstackDepthCappedAtMaxFrames()
         {
             // Verify that callstack depth is capped when the continuation chain
@@ -1666,7 +1854,7 @@ namespace System.Threading.Tasks.Tests
             }
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_MetadataMatchesWrapperMethods()
         {
             var events = await CollectEventsAsync(AllRuntimeAsyncKeywords, RuntimeAsync_SingleYield);
@@ -1732,7 +1920,7 @@ namespace System.Threading.Tasks.Tests
                 RuntimeAsync_WhenAll_TracksAllBranches_BranchC_Marker());
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_WhenAll_TracksAllBranches()
         {
             var events = await CollectEventsAsync(RuntimeAsyncCallstackKeywords, RuntimeAsync_WhenAll_TracksAllBranches_Marker);
@@ -1806,7 +1994,7 @@ namespace System.Threading.Tasks.Tests
             await Task.WhenAll(slow1, slow2);
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_WhenAny_TracksAllBranches()
         {
             var events = await CollectEventsAsync(RuntimeAsyncCallstackKeywords, RuntimeAsync_WhenAny_TracksAllBranches_Marker);
@@ -1861,7 +2049,7 @@ namespace System.Threading.Tasks.Tests
             await RuntimeAsync_ConfigureAwaitFalse_Mid_Marker().ConfigureAwait(false);
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncAndThreadingSupported))]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
         public async Task RuntimeAsync_ConfigureAwaitFalse()
         {
             var events = await CollectEventsAsync(RuntimeAsyncCallstackKeywords, RuntimeAsync_ConfigureAwaitFalse_Marker);
@@ -1912,7 +2100,7 @@ namespace System.Threading.Tasks.Tests
             }
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_TaskCancellation()
         {
             var events = await CollectEventsAsync(RuntimeAsyncCallstackKeywords, RuntimeAsync_TaskCancellation_Marker);
@@ -1962,7 +2150,7 @@ namespace System.Threading.Tasks.Tests
             }
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_CustomSyncContext_EmitsContextEventsAndCallstack()
         {
             s_runtimeAsyncSyncContextCtx = new InlinePostSynchronizationContext();
@@ -2003,7 +2191,7 @@ namespace System.Threading.Tasks.Tests
             await Task.Delay(100);
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_CustomTaskScheduler_EmitsContextEventsAndCallstack()
         {
             var scheduler = new InlineRunTaskScheduler();
@@ -2051,7 +2239,7 @@ namespace System.Threading.Tasks.Tests
             await RuntimeAsync_ValueTask_Level1();
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_ValueTask_EventSequenceOrder()
         {
             var events = await CollectEventsAsync(RuntimeAsyncCallstackKeywords, async () => await RuntimeAsync_ValueTask_EventSequenceOrder_Marker());
@@ -2083,7 +2271,7 @@ namespace System.Threading.Tasks.Tests
             await RuntimeAsync_ValueTask_Level1();
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_ValueTask_MethodEventsEmitted()
         {
             var events = await CollectEventsAsync(RuntimeAsyncMethodKeywords | RuntimeAsyncCoreKeywords, async () => await RuntimeAsync_ValueTask_MethodEventsEmitted_Marker());
@@ -2112,7 +2300,7 @@ namespace System.Threading.Tasks.Tests
             await RuntimeAsync_ValueTask_Level1();
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_ValueTask_CallstackDepthMatchesChainDepth()
         {
             var events = await CollectValueTaskEventsAsync(RuntimeAsyncCallstackKeywords, RuntimeAsync_ValueTask_CallstackDepthMatchesChainDepth_Marker);
@@ -2135,7 +2323,7 @@ namespace System.Threading.Tasks.Tests
             await RuntimeAsync_ValueTask_Level1();
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_ValueTask_CallstackFramesHaveDistinctMethodIds()
         {
             var events = await CollectEventsAsync(RuntimeAsyncCallstackKeywords, async () => await RuntimeAsync_ValueTask_CallstackFramesHaveDistinctMethodIds_Marker());
@@ -2179,7 +2367,7 @@ namespace System.Threading.Tasks.Tests
             await RuntimeAsync_ValueTask_HandledException_Handled_Marker();
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_ValueTask_HandledException_EmitsUnwindAndComplete()
         {
             var events = await CollectEventsAsync(RuntimeAsyncCallstackKeywords | UnwindRuntimeAsyncExceptionKeyword, async () => await RuntimeAsync_ValueTask_HandledException_EmitsUnwindAndComplete_Marker());
@@ -2229,7 +2417,7 @@ namespace System.Threading.Tasks.Tests
             await RuntimeAsync_ValueTask_UnhandledException_UnhandledOuter_Marker();
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_ValueTask_UnhandledException_EmitsUnwindAndComplete()
         {
             var events = await CollectEventsAsync(RuntimeAsyncCallstackKeywords | UnwindRuntimeAsyncExceptionKeyword, async () =>
@@ -2289,7 +2477,7 @@ namespace System.Threading.Tasks.Tests
             await RuntimeAsync_ResetContext_ReplaysPendingV2Chain_Mid_Marker();
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_ResetContext_ReplaysPendingV2Chain()
         {
             var events = await CollectEventsAsync(AllRuntimeAsyncKeywords, RuntimeAsync_ResetContext_ReplaysPendingV2Chain_Outer_Marker);
@@ -2372,7 +2560,7 @@ namespace System.Threading.Tasks.Tests
             await innerDone.Task;
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncAndThreadingSupported))]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
         public async Task RuntimeAsync_ResetContext_ReplaysMultipleDispatchers()
         {
             var events = await CollectEventsAsync(AllRuntimeAsyncKeywords, async () =>
@@ -2485,7 +2673,7 @@ namespace System.Threading.Tasks.Tests
             await RuntimeAsync_ResetContext_ReplayResumeCompleteBalance_Mid_Marker();
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsRuntimeAsyncSupported))]
+        [Fact]
         public async Task RuntimeAsync_ResetContext_ReplayResumeCompleteBalance()
         {
             var events = await CollectEventsAsync(AllRuntimeAsyncKeywords, RuntimeAsync_ResetContext_ReplayResumeCompleteBalance_Outer_Marker);
@@ -2544,7 +2732,7 @@ namespace System.Threading.Tasks.Tests
             await innerDone.Task;
         }
 
-        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsStateMachineAsyncAndRuntimeAsyncAndThreadingSupported))]
+        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsStateMachineAsyncAndThreadingSupported))]
         public async Task RuntimeAsync_ResetContext_ReplaysMixedV1V2ChainInAddressOrder()
         {
             var events = await CollectEventsAsync(AllKeywords, async () =>
@@ -2631,7 +2819,7 @@ namespace System.Threading.Tasks.Tests
                 "a mixed StateMachine+Runtime chain and exercised both branches of its address-ordered recursion.");
         }
 
-        [ConditionalFact(nameof(IsRuntimeAsyncSupported), nameof(IsCoreClrJitRuntime))]
+        [ConditionalFact(nameof(IsCoreClrJitRuntime))]
         public void V2ContinuationWrapper_NameContract_IsStable()
         {
             // Pin the name/count the CPU stitcher hardcodes, rather than reflecting the runtime's
@@ -2654,7 +2842,7 @@ namespace System.Threading.Tasks.Tests
                 $"Unexpected continuation wrapper method '{oneBeyond}'; the wrapper count changed and the CPU stitcher must be updated to match.");
         }
 
-        [ConditionalTheory(nameof(IsRuntimeAsyncSupported), nameof(IsCoreClrJitRuntime))]
+        [ConditionalTheory(nameof(IsCoreClrJitRuntime))]
         [InlineData("V2.DispatchContinuations")]
         [InlineData("V2.InstrumentedDispatchContinuations")]
         public void V2AsyncDispatchMethod_NameContract_IsStable(string key) =>
@@ -2669,7 +2857,7 @@ namespace System.Threading.Tasks.Tests
             capture.Value = CaptureAsyncBoundarySequence();
         }
 
-        [ConditionalFact(nameof(IsRuntimeAsyncAndThreadingSupported))]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
         public void RuntimeAsync_ResumeDispatchStack()
         {
             var capture = new StrongBox<(List<string> Boundaries, List<string> DiagnosticFrames)>();

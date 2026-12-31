@@ -15,21 +15,23 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_LChflags", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
-        internal static partial int LChflags(string path, uint flags);
+        internal static unsafe partial int LChflags(string path, uint flags);
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_FChflags", SetLastError = true)]
-        internal static partial int FChflags(SafeHandle fd, uint flags);
+        internal static unsafe partial int FChflags(SafeHandle fd, uint flags);
 
         internal static readonly bool CanSetHiddenFlag = (LChflagsCanSetHiddenFlag() != 0);
 
+        // SAFETY: Returns a constant.
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_LChflagsCanSetHiddenFlag")]
         [SuppressGCTransition]
-        private static partial int LChflagsCanSetHiddenFlag();
+        private static safe partial int LChflagsCanSetHiddenFlag();
 
         internal static readonly bool SupportsHiddenFlag = (CanGetHiddenFlag() != 0);
 
+        // SAFETY: Returns a constant.
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_CanGetHiddenFlag")]
         [SuppressGCTransition]
-        private static partial int CanGetHiddenFlag();
+        private static safe partial int CanGetHiddenFlag();
     }
 }

@@ -74,7 +74,7 @@ public:
                 // If we're instrumenting, we should not have decided to
                 // put class probes here, as that is driven by looking at IL.
                 //
-                assert(!block->HasFlag(BBF_HAS_HISTOGRAM_PROFILE));
+                assert(!block->HasFlag(BBF_MAY_HAVE_HISTOGRAM_PROFILE));
 
                 // Clear the partial comp flag.
                 //
@@ -189,7 +189,7 @@ private:
         GenTree* ppCounterAddr = compiler->gtNewLclVarAddrNode(ppCounterLclNum);
 
         GenTree* patchpointNode = compiler->gtNewOperNode(GT_PATCHPOINT, TYP_VOID, ppCounterAddr, ilOffsetNode);
-        patchpointNode->gtFlags |= GTF_CALL;
+        patchpointNode->gtFlags |= GTF_CALL | GTF_GLOB_REF;
 
         compiler->fgNewStmtAtEnd(helperBlock, patchpointNode);
     }
@@ -244,7 +244,7 @@ private:
         GenTree* ilOffsetNode = compiler->gtNewIconNode(ilOffset, TYP_INT);
 
         GenTree* patchpointNode = compiler->gtNewOperNode(GT_PATCHPOINT_FORCED, TYP_VOID, ilOffsetNode);
-        patchpointNode->gtFlags |= GTF_CALL;
+        patchpointNode->gtFlags |= GTF_CALL | GTF_GLOB_REF;
 
         compiler->fgNewStmtAtEnd(block, patchpointNode);
     }

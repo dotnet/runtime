@@ -77,15 +77,7 @@ class InterpDataItemIndexMap
             return 0;
     }
 
-    dn_simdhash_ght_t* GetHash()
-    {
-        if (_hash == nullptr)
-            _hash = dn_simdhash_ght_new(HashVarSizedData, KeyEqualVarSizeData, 0, NULL);
-        if (_hash == nullptr)
-            NOMEM();
-
-        return _hash;
-    }
+    dn_simdhash_ght_t* GetHash();
 
 public:
     InterpDataItemIndexMap() = default;
@@ -355,6 +347,9 @@ struct InterpBasicBlock
     // Is a leave chain island basic block
     bool isLeaveChainIsland;
 
+    // True if this block is the target of a backward branch, i.e. a loop head.
+    bool isBackwardBranchTarget;
+
     // If this basic block is a catch or filter funclet entry, this is the index of the variable
     // that holds the exception object.
     int clauseVarIndex;
@@ -387,6 +382,7 @@ struct InterpBasicBlock
         isFilterOrCatchFuncletEntry = false;
         isFinallyCallIsland = false;
         isLeaveChainIsland = false;
+        isBackwardBranchTarget = false;
         clauseVarIndex = -1;
         overlappingEHClauseCount = 0;
         enclosingTryBlockCount = -1;
@@ -641,6 +637,8 @@ private:
 #endif
 #endif // PERFTRACING_DISABLE_THREADS
 
+    bool m_emitInterpPGO;
+
     void DeclarePointerIsClass(CORINFO_CLASS_HANDLE clsHnd)
     {
 #ifdef DEBUG
@@ -767,6 +765,8 @@ private:
     void CreateSynchronizedRetValVar();
 
     void GenerateCode(CORINFO_METHOD_INFO* methodInfo);
+
+    void InstrumentBlockCounts();
     InterpBasicBlock* GenerateCodeForLeaveChainIslands(InterpBasicBlock *pNewBB, InterpBasicBlock *pPrevBB);
     void PatchInitLocals(CORINFO_METHOD_INFO* methodInfo);
 
@@ -890,6 +890,7 @@ private:
     void                LinkBBs(InterpBasicBlock *from, InterpBasicBlock *to);
     void                UnlinkBBs(InterpBasicBlock *from, InterpBasicBlock *to);
 
+    void    EmitLoopSafepoint();
     void    EmitBranch(InterpOpcode opcode, int ilOffset);
     void    EmitOneArgBranch(InterpOpcode opcode, int ilOffset, int insSize);
     void    EmitTwoArgBranch(InterpOpcode opcode, int ilOffset, int insSize);
@@ -978,6 +979,7 @@ private:
 
     bool    IsBoxBrTrueFalsePeep(const uint8_t* ip, OpcodePeepElement* peep, void** outComputedInfo);
     int     ApplyBoxBrTrueFalsePeep(const uint8_t* ip, OpcodePeepElement* peep, void* computedInfo);
+    int     ApplyBoxLdNullPeep(const uint8_t* ip, OpcodePeepElement* peep, void* computedInfo);
 
     bool    IsBoxIsInstPeep(const uint8_t* ip, OpcodePeepElement* peep, void** outComputedInfo);
     int     ApplyBoxIsInstPeep(const uint8_t* ip, OpcodePeepElement* peep, void* computedInfo);
@@ -997,7 +999,7 @@ private:
     bool    IsLdftnDelegateCtorPeep(const uint8_t* ip, OpcodePeepElement* peep, void** outComputedInfo);
     int     ApplyLdftnDelegateCtorPeep(const uint8_t* ip, OpcodePeepElement* peep, void* computedInfo);
 
-    bool ResolveAsyncCallToken(const uint8_t* ip);
+    bool ResolveAsyncCallToken(const uint8_t* ip, const CORINFO_RESOLVED_TOKEN* awaitToken = NULL);
     enum class ContinuationContextHandling : uint8_t
     {
         ContinueOnCapturedContext,
@@ -1017,6 +1019,7 @@ private:
     int     ApplyAsyncVersionPeepSkipToRet(const uint8_t* ip, OpcodePeepElement* peep, void* computedInfo);
     ContinuationContextHandling m_currentContinuationContextHandling = ContinuationContextHandling::None;
     CORINFO_RESOLVED_TOKEN m_resolvedAsyncCallToken;
+    bool m_isVoidAwait = false;
 
     // Code emit
     void    EmitConv(StackInfo *sp, StackType type, InterpOpcode convOp);
@@ -1076,6 +1079,9 @@ private:
     // Passes
     int32_t* m_pMethodCode;
     int32_t m_methodCodeSize; // code size measured in int32_t slots, instead of bytes
+#ifdef FEATURE_READYTORUN_AUXILIARY_MODULES
+    InterpInst* m_pEntrySafepointIns = nullptr;
+#endif // FEATURE_READYTORUN_AUXILIARY_MODULES
     int32_t* m_pDebugMethodEnterSeqPointSlot = nullptr; // fixup slot for first seq point offset in INTOP_DEBUG_METHOD_ENTER
 
     void FixLocallocRet();
@@ -1150,6 +1156,7 @@ public:
     static bool s_browserProfilerEnabled;
 #endif
 #endif // PERFTRACING_DISABLE_THREADS
+    static bool s_interpPgoEnabled;
 
 #if MEASURE_MEM_ALLOC
     // Memory statistics for profiling.
@@ -1171,6 +1178,20 @@ public:
     static void initMemStats();
 #endif // MEASURE_MEM_ALLOC
 };
+
+inline dn_simdhash_ght_t* InterpDataItemIndexMap::GetHash()
+{
+    if (_hash == nullptr)
+    {
+        // The table must come from the compiler's arena: nothing frees it explicitly, so it would leak otherwise.
+        InterpAllocator allocator = _compiler->getAllocator(IMK_VarSizedDataItem);
+        _hash = dn_simdhash_ght_new(HashVarSizedData, KeyEqualVarSizeData, 0, new (allocator) dn_simdhash_arenaallocator(allocator));
+    }
+    if (_hash == nullptr)
+        NOMEM();
+
+    return _hash;
+}
 
 template<typename T>
 int32_t InterpDataItemIndexMap::GetDataItemIndexForT(const T& lookup)

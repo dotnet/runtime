@@ -27,6 +27,14 @@
     <ProjectReference Include="$(RepoTasksDir)AndroidAppBuilder\AndroidAppBuilder.csproj" Condition="'$(TargetOS)' == 'android'" />
   </ItemGroup>
 
+  <ItemGroup Condition="'$(TargetsWasmArch)' == 'true'">
+    <PackageReference Include="System.Runtime.TimeZoneData" PrivateAssets="all" Version="$(SystemRuntimeTimeZoneDataVersion)" GeneratePathProperty="true" />
+    <ProjectReference Include="$(RepoTasksDir)WasmAppBuilder\WasmAppBuilder.csproj" />
+    <ProjectReference Include="$(CoreClrProjectRoot)tools\aot\crossgen2\crossgen2_inbuild.csproj"
+                      GlobalPropertiesToRemove="$(BuildMachineProjectPropertiesToRemove)"
+                      OutputItemType="_TimezoneCrossgen2Files" />
+  </ItemGroup>
+
   <Target Name="BuildNativeCommon"
           DependsOnTargets="$(BuildNativeCommonDependsOnTargets)">
     <PropertyGroup Condition="'$(TargetsWasi)' == 'true'">
@@ -40,7 +48,7 @@
           Condition="!$([MSBuild]::IsOsPlatform(Windows))">
     <PropertyGroup>
       <_BuildNativeArgs Condition="'$(Ninja)' == 'true'">$(_BuildNativeArgs) ninja</_BuildNativeArgs>
-      <_BuildNativeArgs Condition="'$(Ninja)' != 'true'">$(_BuildNativeArgs) ninja false</_BuildNativeArgs>
+      <_BuildNativeArgs Condition="'$(Ninja)' == 'false'">$(_BuildNativeArgs) ninja false</_BuildNativeArgs>
       <!--
         MSBuildNodeCount should a good approximation for how many procs to use for native build, if we find that doesn't work
         then we should consider calling Environment.ProcessorCount
@@ -107,14 +115,39 @@
     </AndroidLibBuilderTask>
   </Target>
 
-  <Target Name="CopyNativeFiles" DependsOnTargets="BuildNativeUnix;BuildNativeWindows" AfterTargets="Build">
+  <UsingTask TaskName="Microsoft.WebAssembly.Build.Tasks.GenerateWasmTimezoneDataBlob"
+             AssemblyFile="$(WasmAppBuilderTasksAssemblyPath)"
+             TaskFactory="TaskHostFactory"
+             Condition="'$(TargetsWasmArch)' == 'true'" />
+
+  <Target Name="GenerateDefaultWasmTimezoneData"
+          DependsOnTargets="ResolveProjectReferences"
+          Condition="'$(TargetsWasmArch)' == 'true'">
+    <Error Condition="'$(PkgSystem_Runtime_TimeZoneData)' == ''" Text="The System.Runtime.TimeZoneData package must be restored before embedding timezone data." />
+    <PropertyGroup>
+      <_DefaultWasmTimezoneDirectory>$([MSBuild]::NormalizePath('$(PkgSystem_Runtime_TimeZoneData)', 'contentFiles', 'any', 'any', 'data'))</_DefaultWasmTimezoneDirectory>
+      <_DefaultWasmTimezoneObject>$(NativeBinDir)timezone-data.o</_DefaultWasmTimezoneObject>
+      <_DefaultWasmTimezoneBlob>$(IntermediateOutputPath)timezone-data.bin</_DefaultWasmTimezoneBlob>
+      <_TimezoneCrossgen2ExeSuffix Condition="'$(OS)' == 'Windows_NT'">.exe</_TimezoneCrossgen2ExeSuffix>
+    </PropertyGroup>
+    <ItemGroup>
+      <_TimezoneCrossgen2 Include="@(_TimezoneCrossgen2Files->Metadata('OutputPath')->WithMetadataValue('Filename','crossgen2')->WithMetadataValue('Extension','$(_TimezoneCrossgen2ExeSuffix)'))" />
+      <FileWrites Include="$(_DefaultWasmTimezoneBlob)" />
+    </ItemGroup>
+    <Error Condition="'@(_TimezoneCrossgen2)' == ''" Text="Could not resolve crossgen2 for WebAssembly timezone data generation." />
+    <GenerateWasmTimezoneDataBlob TimezoneDataDirectory="$(_DefaultWasmTimezoneDirectory)"
+                                  ProjectDirectory="$(MSBuildProjectDirectory)"
+                                  OutputFile="$(_DefaultWasmTimezoneBlob)" />
+    <Exec Command="&quot;@(_TimezoneCrossgen2)&quot; --targetos:$(TargetOS) --targetarch:$(TargetArchitecture) --generate-wasm-data-object:g_wasmTimeZoneData --out:&quot;$(_DefaultWasmTimezoneObject)&quot; &quot;$(_DefaultWasmTimezoneBlob)&quot;" />
+  </Target>
+
+  <Target Name="CopyNativeFiles" DependsOnTargets="BuildNativeUnix;BuildNativeWindows;GenerateDefaultWasmTimezoneData" AfterTargets="Build">
     <ItemGroup>
       <ExcludeNativeLibrariesRuntimeFiles Include="
           $(NativeBinDir)System.Globalization.Native.dll;
           $(NativeBinDir)System.Globalization.Native.pdb;
           $(NativeBinDir)System.Globalization.Native.so;
-          $(NativeBinDir)System.Globalization.Native.dylib"
-        Condition="'$(RuntimeFlavor)' != 'Mono'" />
+          $(NativeBinDir)System.Globalization.Native.dylib" />
 
       <NativeAsset Include="$(NativeBinDir)*.dll" Exclude="@(ExcludeNativeLibrariesRuntimeFiles)" />
       <NativeAsset Include="$(NativeBinDir)*.pdb" Exclude="@(ExcludeNativeLibrariesRuntimeFiles)" />
@@ -128,6 +161,7 @@
       <NativeAsset Include="$(NativeBinDir)*.dex" />
       <NativeAsset Include="$(NativeBinDir)*.jar" />
       <NativeAsset Include="$(NativeBinDir)*.dat" />
+      <NativeAsset Include="$(_DefaultWasmTimezoneObject)" />
       <FileWrites Include="@(NativeAsset)" />
     </ItemGroup>
 
@@ -141,6 +175,19 @@
           DestinationFolder="%(NativeAssetDestinationDir.Identity)"
           SkipUnchangedFiles="true"
           UseHardlinksIfPossible="$(UseHardlinksIfPossible)">
+      <Output TaskParameter="CopiedFiles" ItemName="FileWrites" />
+    </Copy>
+
+    <!-- Browser NativeAOT tests link against the in-tree runtime pack without building the shipping pack. -->
+    <ItemGroup Condition="'$(TargetsBrowser)' == 'true'">
+      <BrowserPalJsLibrary Include="$(NativeBinDir)sharedFramework/libSystem.Native.Browser.js;
+                                    $(NativeBinDir)sharedFramework/libSystem.Native.Browser.Utils.js" />
+    </ItemGroup>
+    <Copy SourceFiles="@(BrowserPalJsLibrary)"
+          DestinationFolder="$(MicrosoftNetCoreAppRuntimePackNativeDir)"
+          SkipUnchangedFiles="true"
+          UseHardlinksIfPossible="$(UseHardlinksIfPossible)"
+          Condition="'@(BrowserPalJsLibrary)' != ''">
       <Output TaskParameter="CopiedFiles" ItemName="FileWrites" />
     </Copy>
   </Target>

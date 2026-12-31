@@ -47,8 +47,7 @@ namespace System.Reflection
 
                 try
                 {
-                    // Use the interpreted version to avoid having to generate a new method that doesn't allocate.
-                    ret = InterpretedInvoke_Constructor(obj, pByRefStorage);
+                    ret = InvokeDirectByRef(obj, pByRefStorage);
                 }
                 catch (Exception e) when (wrapInTargetInvocationException)
                 {
@@ -69,8 +68,7 @@ namespace System.Reflection
         {
             try
             {
-                // Use the interpreted version to avoid having to generate a new method that doesn't allocate.
-                return InterpretedInvoke_Constructor(obj, null);
+                return InvokeDirectByRef(obj, null);
             }
             catch (Exception e) when (wrapInTargetInvocationException)
             {

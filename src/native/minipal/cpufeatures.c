@@ -589,7 +589,10 @@ int minipal_getcpufeatures(void)
         result |= ARM64IntrinsicConstants_Sve2;
 
     if (hwCap2 & HWCAP2_SVEAES)
+    {
         result |= ARM64IntrinsicConstants_SveAes;
+        result |= ARM64IntrinsicConstants_SvePmull128;
+    }
 
     if (hwCap2 & HWCAP2_SVESHA3)
         result |= ARM64IntrinsicConstants_SveSha3;
@@ -665,6 +668,9 @@ int minipal_getcpufeatures(void)
     if ((sysctlbyname("hw.optional.arm.FEAT_SVE_AES", &valueFromSysctl, &sz, NULL, 0) == 0) && (valueFromSysctl != 0))
         result |= ARM64IntrinsicConstants_SveAes;
 
+    if ((sysctlbyname("hw.optional.arm.FEAT_SVE_PMULL128", &valueFromSysctl, &sz, NULL, 0) == 0) && (valueFromSysctl != 0))
+        result |= ARM64IntrinsicConstants_SvePmull128;
+
     if ((sysctlbyname("hw.optional.arm.FEAT_SVE_SHA3", &valueFromSysctl, &sz, NULL, 0) == 0) && (valueFromSysctl != 0))
         result |= ARM64IntrinsicConstants_SveSha3;
 
@@ -738,26 +744,28 @@ int minipal_getcpufeatures(void)
         result |= ARM64IntrinsicConstants_Sve2;
     }
 
-    if (IsProcessorFeaturePresent(PF_ARM_SHA3_INSTRUCTIONS_AVAILABLE))
-    {
-        result |= ARM64IntrinsicConstants_Sha3;
-    }
-
-    // PF_ARM_SM4_INSTRUCTIONS_AVAILABLE does not exist
-
     if (IsProcessorFeaturePresent(PF_ARM_SVE_AES_INSTRUCTIONS_AVAILABLE))
     {
         result |= ARM64IntrinsicConstants_SveAes;
+        result |= ARM64IntrinsicConstants_SvePmull128;
     }
 
     if (IsProcessorFeaturePresent(PF_ARM_SVE_SHA3_INSTRUCTIONS_AVAILABLE))
     {
         result |= ARM64IntrinsicConstants_SveSha3;
+        // Older Windows builds may expose SVE SHA3 without the later-added scalar SHA3 flag.
+        result |= ARM64IntrinsicConstants_Sha3;
+    }
+    else if (IsProcessorFeaturePresent(PF_ARM_SHA3_INSTRUCTIONS_AVAILABLE))
+    {
+        result |= ARM64IntrinsicConstants_Sha3;
     }
 
     if (IsProcessorFeaturePresent(PF_ARM_SVE_SM4_INSTRUCTIONS_AVAILABLE))
     {
         result |= ARM64IntrinsicConstants_SveSm4;
+        // Windows does not expose a separate SM4 flag, but SVE SM4 implies SM4.
+        result |= ARM64IntrinsicConstants_Sm4;
     }
 
     // TODO: IsProcessorFeaturePresent doesn't support CSSC yet.

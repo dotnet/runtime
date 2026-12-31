@@ -25,7 +25,6 @@ Abstract:
 #include "pal/init.h"
 #include "pal/process.h"
 #include "pal/signal.hpp"
-#include "pal/virtual.h"
 
 #if HAVE_MACH_EXCEPTIONS
 #include "machexception.h"
@@ -189,11 +188,7 @@ Parameters:
     PAL_SEHException* ex - the exception to throw.
 --*/
 extern "C"
-#ifdef HOST_X86
-void __fastcall ThrowExceptionHelper(PAL_SEHException* ex)
-#else // HOST_X86
 void ThrowExceptionHelper(PAL_SEHException* ex)
-#endif // !HOST_X86
 {
     throw std::move(*ex);
 }
@@ -235,6 +230,8 @@ Function:
     SEHProcessException
 
     Send the PAL exception to any handler registered.
+    It also saves its return address so that PAL_VirtualUnwind can detect the frame of its caller.
+    It must not be inlined. Otherwise it would save the return address of its caller.
 
 Parameters:
     PAL_SEHException* exception
@@ -245,6 +242,7 @@ Return value:
     Returns FALSE if the exception happened in managed code and it was not handled.
     In case the exception was handled by calling a catch handler, it doesn't return at all.
 --*/
+__attribute__((noinline))
 BOOL
 SEHProcessException(PAL_SEHException* exception)
 {

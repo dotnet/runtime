@@ -5,7 +5,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Reflection;
 using System.Reflection.Runtime.Assemblies;
-using System.Reflection.Runtime.CustomAttributes;
 using System.Reflection.Runtime.General;
 using System.Text;
 
@@ -27,15 +26,22 @@ namespace System.Reflection.Runtime.TypeInfos.NativeFormat
         {
             get
             {
-                // If an assembly is split across multiple metadata blobs then the defining scope may
-                // not be the canonical scope representing the assembly. We need to look up the assembly
-                // by name to ensure we get the right one.
-
-                ScopeDefinitionHandle scopeDefinitionHandle = NamespaceChain.DefiningScope;
-                RuntimeAssemblyName runtimeAssemblyName = scopeDefinitionHandle.ToRuntimeAssemblyName(_reader);
-
-                return RuntimeAssemblyInfo.GetRuntimeAssembly(runtimeAssemblyName);
+                // The lookup below builds a new RuntimeAssemblyName from metadata and searches the assembly
+                // cache by it, which allocates on every call; a type's assembly never changes, so keep it.
+                return _lazyAssembly ??= GetAssembly();
             }
+        }
+
+        private RuntimeAssembly GetAssembly()
+        {
+            // If an assembly is split across multiple metadata blobs then the defining scope may
+            // not be the canonical scope representing the assembly. We need to look up the assembly
+            // by name to ensure we get the right one.
+
+            ScopeDefinitionHandle scopeDefinitionHandle = NamespaceDefinition.Scope;
+            RuntimeAssemblyName runtimeAssemblyName = scopeDefinitionHandle.ToRuntimeAssemblyName(_reader);
+
+            return RuntimeAssemblyInfo.GetRuntimeAssembly(runtimeAssemblyName);
         }
 
         public sealed override bool IsByRefLike
@@ -50,7 +56,7 @@ namespace System.Reflection.Runtime.TypeInfos.NativeFormat
                 // Otherwise fall back to attributes
                 foreach (CustomAttributeHandle cah in _typeDefinition.CustomAttributes)
                 {
-                    if (cah.IsCustomAttributeOfType(_reader, ["System", "Runtime", "CompilerServices"], "IsByRefLikeAttribute"))
+                    if (cah.IsCustomAttributeOfType(_reader, "System.Runtime.CompilerServices", "IsByRefLikeAttribute"))
                         return true;
                 }
                 return false;
@@ -68,19 +74,27 @@ namespace System.Reflection.Runtime.TypeInfos.NativeFormat
                 // Following age-old CLR tradition, we search for the custom attribute using a name-based search. Since this makes it harder
                 // to be sure we won't run into custom attribute constructors that comply with the GuidAttribute(String) signature,
                 // we'll check that it does and silently skip the CA if it doesn't match the expected pattern.
-                if (cah.IsCustomAttributeOfType(_reader, ["System", "Runtime", "InteropServices"], "GuidAttribute"))
+                if (cah.IsCustomAttributeOfType(_reader, "System.Runtime.InteropServices", "GuidAttribute"))
                 {
                     CustomAttribute ca = cah.GetCustomAttribute(_reader);
-                    HandleCollection.Enumerator fahEnumerator = ca.FixedArguments.GetEnumerator();
-                    if (!fahEnumerator.MoveNext())
-                        continue;
-                    Handle guidStringArgumentHandle = fahEnumerator.Current;
-                    if (fahEnumerator.MoveNext())
-                        continue;
-                    if (guidStringArgumentHandle.HandleType != HandleType.ConstantStringValue)
+                    MethodSignature signature = ca.Constructor.HandleType == HandleType.QualifiedMethod
+                        ? ca.Constructor.ToQualifiedMethodHandle(_reader).GetQualifiedMethod(_reader)
+                            .Method.GetMethod(_reader).Signature.GetMethodSignature(_reader)
+                        : ca.Constructor.ToMemberReferenceHandle(_reader).GetMemberReference(_reader)
+                            .Signature.ParseMethodSignature(_reader);
+                    SigPointerCollection parameters = signature.Parameters;
+                    if (parameters.Count != 1)
                         continue;
 
-                    ConstantStringValueHandle constantStringValueHandle = guidStringArgumentHandle.ToConstantStringValueHandle(_reader);
+                    SigPointerCollection.Enumerator enumerator = parameters.GetEnumerator();
+                    enumerator.MoveNext();
+                    if (enumerator.Current.Resolve(_reader, default).ToType() != typeof(string))
+                        continue;
+
+                    BlobReader blob = new BlobReader(ca.Blob.AsSpan());
+                    ConstantStringValueHandle constantStringValueHandle = blob.ReadStringHandle();
+                    if (constantStringValueHandle.IsNil)
+                        continue;
 
                     // Parse a 'Guid' directly from the encoded UTF8 buffer, instead of round-tripping through a 'string'
                     return Guid.Parse(_reader.ReadStringAsBytes(constantStringValueHandle));
@@ -107,7 +121,13 @@ namespace System.Reflection.Runtime.TypeInfos.NativeFormat
         {
             get
             {
-                return NamespaceChain.NameSpace.EscapeTypeNameIdentifier();
+                string ns = _lazyNamespace;
+                if (ns is null)
+                {
+                    ns = NamespaceDefinition.Name.GetStringOrNull(_reader).EscapeTypeNameIdentifier() ?? string.Empty;
+                    _lazyNamespace = ns;
+                }
+                return ns.Length == 0 ? null : ns;
             }
         }
 
@@ -167,10 +187,10 @@ namespace System.Reflection.Runtime.TypeInfos.NativeFormat
             get
             {
                 RuntimeTypeInfo? declaringType = null;
-                TypeDefinitionHandle enclosingTypeDefHandle = _typeDefinition.EnclosingType;
-                if (!enclosingTypeDefHandle.IsNil)
+                Handle namespaceOrEnclosingType = _typeDefinition.NamespaceOrEnclosingType;
+                if (namespaceOrEnclosingType.HandleType == HandleType.TypeDefinition)
                 {
-                    declaringType = enclosingTypeDefHandle.ResolveTypeDefinition(_reader);
+                    declaringType = namespaceOrEnclosingType.ToTypeDefinitionHandle(_reader).ResolveTypeDefinition(_reader);
                 }
                 return declaringType;
             }
@@ -180,8 +200,7 @@ namespace System.Reflection.Runtime.TypeInfos.NativeFormat
         {
             get
             {
-                NamespaceChain namespaceChain = NamespaceChain;
-                ScopeDefinitionHandle scopeDefinitionHandle = namespaceChain.DefiningScope;
+                ScopeDefinitionHandle scopeDefinitionHandle = NamespaceDefinition.Scope;
                 return scopeDefinitionHandle.ToRuntimeAssemblyName(_reader).FullName;
             }
         }
@@ -197,7 +216,9 @@ namespace System.Reflection.Runtime.TypeInfos.NativeFormat
             }
         }
 
-        protected sealed override IEnumerable<CustomAttributeData> TrueCustomAttributes => RuntimeCustomAttributeData.GetCustomAttributes(_reader, _typeDefinition.CustomAttributes);
+        internal sealed override MetadataReader GetMetadataReader() => _reader;
+
+        internal sealed override CustomAttributeHandleCollection GetCustomAttributeHandles() => _typeDefinition.CustomAttributes;
 
         public sealed override Type? GetNullableUnderlyingType()
         {
@@ -228,18 +249,15 @@ namespace System.Reflection.Runtime.TypeInfos.NativeFormat
                 if (0 != (field.Flags & FieldAttributes.Static))
                 {
                     unsortedNames[i] = field.Name.GetString(_reader);
-                    Handle handle = field.DefaultValue;
-                    unsortedValues[i] = handle.HandleType switch
+                    Constant constant = field.DefaultValue.GetConstant(_reader);
+                    BlobReader blob = new BlobReader(constant.Blob.AsSpan());
+                    unsortedValues[i] = constant.TypeCode switch
                     {
-                        HandleType.ConstantSByteValue => (object)(byte)handle.ToConstantSByteValueHandle(_reader).GetConstantSByteValue(_reader).Value,
-                        HandleType.ConstantByteValue => handle.ToConstantByteValueHandle(_reader).GetConstantByteValue(_reader).Value,
-                        HandleType.ConstantInt16Value => (ushort)handle.ToConstantInt16ValueHandle(_reader).GetConstantInt16Value(_reader).Value,
-                        HandleType.ConstantUInt16Value => handle.ToConstantUInt16ValueHandle(_reader).GetConstantUInt16Value(_reader).Value,
-                        HandleType.ConstantInt32Value => (uint)handle.ToConstantInt32ValueHandle(_reader).GetConstantInt32Value(_reader).Value,
-                        HandleType.ConstantUInt32Value => handle.ToConstantUInt32ValueHandle(_reader).GetConstantUInt32Value(_reader).Value,
-                        HandleType.ConstantInt64Value => (ulong)handle.ToConstantInt64ValueHandle(_reader).GetConstantInt64Value(_reader).Value,
-                        HandleType.ConstantUInt64Value => handle.ToConstantUInt64ValueHandle(_reader).GetConstantUInt64Value(_reader).Value,
-                        _ => throw new InvalidOperationException(),
+                        ConstantTypeCode.SByte or ConstantTypeCode.Byte => (object)blob.ReadByte(),
+                        ConstantTypeCode.Int16 or ConstantTypeCode.UInt16 => blob.ReadUInt16(),
+                        ConstantTypeCode.Int32 or ConstantTypeCode.UInt32 => blob.ReadUInt32(),
+                        ConstantTypeCode.Int64 or ConstantTypeCode.UInt64 => blob.ReadUInt64(),
+                        _ => throw new BadImageFormatException(),
                     };
                     i++;
                 }
@@ -248,7 +266,7 @@ namespace System.Reflection.Runtime.TypeInfos.NativeFormat
             isFlags = false;
             foreach (CustomAttributeHandle cah in _typeDefinition.CustomAttributes)
             {
-                if (cah.IsCustomAttributeOfType(_reader, ["System"], "FlagsAttribute"))
+                if (cah.IsCustomAttributeOfType(_reader, "System", "FlagsAttribute"))
                 {
                     isFlags = true;
                     break;
@@ -368,14 +386,22 @@ namespace System.Reflection.Runtime.TypeInfos.NativeFormat
         private readonly TypeDefinitionHandle _typeDefinitionHandle;
         private readonly TypeDefinition _typeDefinition;
 
-        private NamespaceChain NamespaceChain
+        private NamespaceDefinition NamespaceDefinition
         {
             get
             {
-                return _lazyNamespaceChain ??= new NamespaceChain(_reader, _typeDefinition.NamespaceDefinition);
+                Handle namespaceOrEnclosingType = _typeDefinition.NamespaceOrEnclosingType;
+                while (namespaceOrEnclosingType.HandleType == HandleType.TypeDefinition)
+                {
+                    TypeDefinition typeDefinition = namespaceOrEnclosingType.ToTypeDefinitionHandle(_reader).GetTypeDefinition(_reader);
+                    namespaceOrEnclosingType = typeDefinition.NamespaceOrEnclosingType;
+                }
+
+                return namespaceOrEnclosingType.ToNamespaceDefinitionHandle(_reader).GetNamespaceDefinition(_reader);
             }
         }
 
-        private volatile NamespaceChain _lazyNamespaceChain;
+        private volatile string _lazyNamespace;
+        private volatile RuntimeAssembly _lazyAssembly;
     }
 }

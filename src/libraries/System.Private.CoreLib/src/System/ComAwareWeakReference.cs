@@ -83,7 +83,7 @@ namespace System
 
         ~ComAwareWeakReference()
         {
-            GCHandle.InternalFree(_weakHandle);
+            GCHandle.FreeHandle(_weakHandle);
             // our use pattern guarantees that the instance is not reachable after this.
             // clear the pointer just in case that gets somehow broken.
             _weakHandle = 0;
@@ -95,12 +95,12 @@ namespace System
             //       instances are never exposed publicly, thus we can use "this" for locking
             lock (this)
             {
-                GCHandle.InternalSet(_weakHandle, target);
+                GCHandle.SetTarget(_weakHandle, target);
                 _comInfo = comInfo;
             }
         }
 
-        internal object? Target => GCHandle.InternalGet(_weakHandle);
+        internal object? Target => GCHandle.GetTarget(_weakHandle);
 
         internal nint WeakHandle => _weakHandle;
 
@@ -112,14 +112,14 @@ namespace System
                 if (_comInfo != null)
                 {
                     // Check if the target is still null
-                    target = Unsafe.As<T>(GCHandle.InternalGet(_weakHandle));
+                    target = Unsafe.As<T>(GCHandle.GetTarget(_weakHandle));
                     if (target == null)
                     {
                         // Resolve and reset. Perform runtime cast to catch bugs
                         // in COM interop where it rehydrates wrong type.
                         target = (T?)_comInfo.ResolveTarget();
                         if (target != null)
-                            GCHandle.InternalSet(_weakHandle, target);
+                            GCHandle.SetTarget(_weakHandle, target);
                     }
                 }
             }
@@ -133,7 +133,7 @@ namespace System
             if ((current & ComAwareBit) == 0)
             {
                 ComAwareWeakReference newRef = new ComAwareWeakReference(taggedHandle & ~HandleTagBits);
-                nint newHandle = GCHandle.InternalAlloc(newRef, GCHandleType.Normal);
+                nint newHandle = GCHandle.AllocHandle(newRef, GCHandleType.Normal);
                 nint newTaggedHandle = newHandle | ComAwareBit | (taggedHandle & TracksResurrectionBit);
                 if (Interlocked.CompareExchange(ref taggedHandle, newTaggedHandle, current) == current)
                 {
@@ -142,18 +142,18 @@ namespace System
                 }
 
                 // someone beat us to it. (this is rare)
-                GCHandle.InternalFree(newHandle);
+                GCHandle.FreeHandle(newHandle);
                 GC.SuppressFinalize(newRef);
             }
 
-            return Unsafe.As<ComAwareWeakReference>(GCHandle.InternalGet(taggedHandle & ~HandleTagBits)!);
+            return Unsafe.As<ComAwareWeakReference>(GCHandle.GetTarget(taggedHandle & ~HandleTagBits)!);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static ComAwareWeakReference GetFromTaggedReference(nint taggedHandle)
         {
             Debug.Assert((taggedHandle & ComAwareBit) != 0);
-            return Unsafe.As<ComAwareWeakReference>(GCHandle.InternalGet(taggedHandle & ~HandleTagBits)!);
+            return Unsafe.As<ComAwareWeakReference>(GCHandle.GetTarget(taggedHandle & ~HandleTagBits)!);
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -161,7 +161,7 @@ namespace System
         {
             ComAwareWeakReference comAwareRef = comInfo != null ?
                 EnsureComAwareReference(ref taggedHandle) :
-                Unsafe.As<ComAwareWeakReference>(GCHandle.InternalGet(taggedHandle & ~HandleTagBits)!);
+                Unsafe.As<ComAwareWeakReference>(GCHandle.GetTarget(taggedHandle & ~HandleTagBits)!);
 
             comAwareRef.SetTarget(target, comInfo);
         }
@@ -171,7 +171,7 @@ namespace System
         {
             Debug.Assert((taggedHandle & ComAwareBit) == 0);
             ComAwareWeakReference comAwareRef = new ComAwareWeakReference(taggedHandle & ~HandleTagBits);
-            nint newHandle = GCHandle.InternalAlloc(comAwareRef, GCHandleType.Normal);
+            nint newHandle = GCHandle.AllocHandle(comAwareRef, GCHandleType.Normal);
             taggedHandle = newHandle | ComAwareBit | (taggedHandle & TracksResurrectionBit);
             comAwareRef._comInfo = comInfo;
         }

@@ -9,7 +9,7 @@ using System.Runtime.InteropServices;
 
 internal static partial class Interop
 {
-    internal static partial class Process
+    internal static partial class OpenBSDProcess
     {
         // Constants from sys/sysctl.h
         private const int CTL_KERN = 1;
@@ -31,7 +31,7 @@ internal static partial class Interop
         // layout for these members (new members are only appended to the end), and the
         // members use 8-byte alignment, matching the natural alignment used here.
         [StructLayout(LayoutKind.Sequential)]
-        public unsafe struct @kinfo_proc
+        public struct @kinfo_proc
         {
             private ulong p_forw;               /* PTR: linked run/sleep queue. */
             private ulong p_back;
@@ -98,7 +98,7 @@ internal static partial class Interop
             private ushort p_xstat;             /* U_SHORT: Exit status for wait; also stop signal. */
             private ushort p_spare;             /* U_SHORT: unused */
 
-            public fixed byte p_comm[KI_MAXCOMLEN];     /* command name */
+            public NameBuffer p_comm;           /* command name */
 
             private WmesgBuffer p_wmesg;        /* wchan message */
             private ulong p_wchan;              /* PTR: sleep address. */
@@ -175,7 +175,7 @@ internal static partial class Interop
             }
 
             [InlineArray(KI_MAXCOMLEN)]
-            private struct NameBuffer
+            internal struct NameBuffer
             {
                 private byte _element0;
             }
@@ -202,7 +202,11 @@ internal static partial class Interop
 
             byte* pBuffer = null;
             uint bytesLength = 0;
-            Interop.Sys.Sysctl(sysctlName, ref pBuffer, ref bytesLength);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Sys.Sysctl(sysctlName, ref pBuffer, ref bytesLength);
+            }
 
             count = (int)(bytesLength / (uint)sizeof(kinfo_proc));
 

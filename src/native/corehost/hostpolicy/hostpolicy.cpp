@@ -4,6 +4,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <mutex>
+#include <optional>
 #include <pal.h>
 #include "args.h"
 #include <trace.h>
@@ -22,28 +23,30 @@
 
 namespace
 {
+    // Threads of the runtime can call into hostpolicy until the process exits, so the objects here are never destroyed.
+
     // Initialization information set through corehost_load. All other entry points assume this has already
     // been set and use it to perform the requested operation. Note that this being initialized does not
     // indicate that the runtime is loaded or that the runtime will be loaded (e.g. host commands).
-    std::mutex g_init_lock;
+    std::mutex& g_init_lock = *new std::mutex();
     bool g_init_done;
-    hostpolicy_init_t g_init;
+    hostpolicy_init_t& g_init = *new hostpolicy_init_t();
 
     // hostpolicy tracks the context used to load and initialize coreclr. This is the first context that
     // is successfully created and used to load the runtime. There can only be one hostpolicy context.
-    std::mutex g_context_lock;
+    std::mutex& g_context_lock = *new std::mutex();
 
     // Tracks the hostpolicy context. This is the one and only hostpolicy context. It represents the information
     // that hostpolicy will use or has already used to load and initialize coreclr. It will be set once a context
     // is initialized and updated to hold coreclr once the runtime is loaded.
-    std::shared_ptr<hostpolicy_context_t> g_context;
+    std::shared_ptr<hostpolicy_context_t>& g_context = *new std::shared_ptr<hostpolicy_context_t>();
 
     // Tracks whether the hostpolicy context is initializing (from start of creation of the first context
     // to loading coreclr). It will be false before initialization starts and after it succeeds or fails.
     // Attempts to get/create a context should block if the first context is initializing (i.e. this is true).
     // The condition variable is used to block on and signal changes to this state.
     std::atomic<bool> g_context_initializing(false);
-    std::condition_variable g_context_initializing_cv;
+    std::condition_variable& g_context_initializing_cv = *new std::condition_variable();
 
     int HOSTPOLICY_CALLTYPE create_coreclr()
     {
@@ -64,7 +67,31 @@ namespace
 
             // Verbose logging
             if (trace::is_enabled())
+            {
                 g_context->coreclr_properties.log_properties();
+                if (!g_context->coreclr_properties.contains(_STRINGIFY(HOST_PROPERTY_TRUSTED_PLATFORM_ASSEMBLIES)))
+                {
+                    for (const char* name : g_context->tpa_names)
+                    {
+                        std::unordered_map<std::string, hostpolicy_context_t::tpa_path_t>::const_iterator path =
+                            g_context->tpa_paths.find(name);
+                        assert(path != g_context->tpa_paths.end());
+
+                        const char* directory = path->second.directory;
+                        assert(directory[0] != '\0' && directory[strlen(directory) - 1] == static_cast<char>(DIR_SEPARATOR));
+
+                        pal::string_t name_str;
+                        pal::string_t directory_str;
+                        pal::string_t file_name_str;
+                        if (pal::clr_palstring(name, &name_str)
+                            && pal::clr_palstring(directory, &directory_str)
+                            && pal::clr_palstring(path->second.file_name.c_str(), &file_name_str))
+                        {
+                            trace::verbose(_X("TPA entry %s = %s%s"), name_str.c_str(), directory_str.c_str(), file_name_str.c_str());
+                        }
+                    }
+                }
+            }
 
             std::vector<char> host_path;
             pal::pal_clrstring(g_context->host_path, &host_path);
@@ -142,7 +169,13 @@ namespace
 
         {
             std::lock_guard<std::mutex> lock{ g_context_lock };
-            g_context.reset(context_local.release());
+            g_context.reset(context_local.release(), [](hostpolicy_context_t* context)
+            {
+                // Before runtime load, release the context when its last owner goes away.
+                // After runtime load, retain it for callbacks and values that should survive for the process lifetime.
+                if (context->coreclr == nullptr)
+                    delete context;
+            });
         }
 
         return StatusCode::Success;
@@ -558,7 +591,12 @@ namespace
             return StatusCode::HostInvalidState;
 
         if (!context->coreclr_properties.try_get(key, value))
-            return StatusCode::HostPropertyNotFound;
+        {
+            if (pal::strcmp(key, _STRINGIFY(HOST_PROPERTY_TRUSTED_PLATFORM_ASSEMBLIES)) != 0)
+                return StatusCode::HostPropertyNotFound;
+
+            *value = context->get_reconstructed_tpa_property().c_str();
+        }
 
         return StatusCode::Success;
     }
@@ -599,7 +637,8 @@ namespace
             return StatusCode::HostInvalidState;
         }
 
-        size_t actualCount = context->coreclr_properties.count();
+        bool hasExplicitTpa = context->coreclr_properties.contains(_STRINGIFY(HOST_PROPERTY_TRUSTED_PLATFORM_ASSEMBLIES));
+        size_t actualCount = context->coreclr_properties.count() + (hasExplicitTpa ? 0 : 1);
         size_t input_count = *count;
         *count = actualCount;
         if (input_count < actualCount || keys == nullptr || values == nullptr)
@@ -613,6 +652,11 @@ namespace
             ++index;
         };
         context->coreclr_properties.enumerate(callback);
+        if (!hasExplicitTpa)
+        {
+            keys[index] = _STRINGIFY(HOST_PROPERTY_TRUSTED_PLATFORM_ASSEMBLIES);
+            values[index] = context->get_reconstructed_tpa_property().c_str();
+        }
 
         return StatusCode::Success;
     }
@@ -867,8 +911,9 @@ namespace
         {
             // The RID graph still has to come from the actual root framework, so get the deps file
             // for the app's root framework and read in the graph.
-            static deps_json_t::rid_fallback_graph_t root_rid_fallback_graph =
-                deps_json_t::get_rid_fallback_graph(get_root_deps_file(init));
+            // Never destroyed, like the objects at the top of this file
+            static deps_json_t::rid_fallback_graph_t& root_rid_fallback_graph =
+                *new deps_json_t::rid_fallback_graph_t(deps_json_t::get_rid_fallback_graph(get_root_deps_file(init)));
             return { read_fallback_graph, &root_rid_fallback_graph };
         }
         else
@@ -930,10 +975,9 @@ SHARED_API int HOSTPOLICY_CALLTYPE corehost_resolve_component_dependencies(
 
     // For now intentionally don't process .runtimeconfig.json since we don't perform framework resolution.
 
-    // Call parse_runtime_config since it initializes the defaults for various settings
-    // but we don't have any .runtimeconfig.json for the component, so pass in empty paths.
+    // Initialize the runtime config without processing a .runtimeconfig.json for the component.
     // Empty paths is a valid case and the method will simply skip parsing anything.
-    app->parse_runtime_config(pal::string_t(), pal::string_t(), runtime_config_t::settings_t());
+    app->parse_runtime_config(pal::string_t(), pal::string_t(), std::nullopt);
     if (!app->get_runtime_config().is_valid())
     {
         // This should really never happen, but fail gracefully if it does anyway.
@@ -979,19 +1023,31 @@ SHARED_API int HOSTPOLICY_CALLTYPE corehost_resolve_component_dependencies(
         return StatusCode::ResolverResolveFailure;
     }
 
+    pal::string_t tpa;
+    for (const probe_paths_t::tpa_t::entry_t& entry : probe_paths.tpa.entries)
+    {
+        assert(entry.directory_index < probe_paths.tpa.directories.size());
+        const probe_paths_t::tpa_t::entry_t& directory =
+            probe_paths.tpa.entries[probe_paths.tpa.directories[entry.directory_index]];
+        assert(directory.file_name_offset != 0 && directory.path[directory.file_name_offset - 1] == DIR_SEPARATOR);
+        tpa.append(directory.path, 0, directory.file_name_offset);
+        tpa.append(entry.path, entry.file_name_offset, pal::string_t::npos);
+        tpa.push_back(PATH_SEPARATOR);
+    }
+
     if (trace::is_enabled())
     {
         trace::info(_X("corehost_resolve_component_dependencies results: {"));
-        trace::info(_X("  assembly_paths: '%s'"), probe_paths.tpa.data());
-        trace::info(_X("  native_search_paths: '%s'"), probe_paths.native.data());
-        trace::info(_X("  resource_search_paths: '%s'"), probe_paths.resources.data());
+        trace::info(_X("  assembly_paths: '%s'"), tpa.c_str());
+        trace::info(_X("  native_search_paths: '%s'"), probe_paths.native.c_str());
+        trace::info(_X("  resource_search_paths: '%s'"), probe_paths.resources.c_str());
         trace::info(_X("}"));
     }
 
     result(
-        probe_paths.tpa.data(),
-        probe_paths.native.data(),
-        probe_paths.resources.data());
+        tpa.c_str(),
+        probe_paths.native.c_str(),
+        probe_paths.resources.c_str());
 
     return 0;
 }

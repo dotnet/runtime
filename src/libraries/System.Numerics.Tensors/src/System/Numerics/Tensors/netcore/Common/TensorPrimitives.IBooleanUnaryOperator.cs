@@ -8,7 +8,7 @@ using System.Runtime.Intrinsics;
 
 namespace System.Numerics.Tensors
 {
-    public static unsafe partial class TensorPrimitives
+    public static partial class TensorPrimitives
     {
         /// <summary>Unary operator that produces a Boolean result for each element.</summary>
         /// <remarks>For vector-based methods, the Boolean result is either all-bits-set or zero.</remarks>
@@ -77,101 +77,105 @@ namespace System.Numerics.Tensors
         {
             Debug.Assert(!x.IsEmpty);
 
-            ref T xRef = ref MemoryMarshal.GetReference(x);
-            int i = 0, oneVectorFromEnd;
-
-            if (Vector512.IsHardwareAccelerated && TOperator.Vectorizable && Vector512<T>.IsSupported)
+            // SAFETY: To be audited
+            unsafe
             {
-                oneVectorFromEnd = x.Length - Vector512<T>.Count;
-                if (i <= oneVectorFromEnd)
+                ref T xRef = ref MemoryMarshal.GetReference(x);
+                int i = 0, oneVectorFromEnd;
+
+                if (Vector512.IsHardwareAccelerated && TOperator.Vectorizable && Vector512<T>.IsSupported)
                 {
-                    // Loop handling one vector at a time.
-                    do
+                    oneVectorFromEnd = x.Length - Vector512<T>.Count;
+                    if (i <= oneVectorFromEnd)
                     {
-                        if (TAnyAll.ShouldEarlyExit(TOperator.Invoke(Vector512.LoadUnsafe(ref xRef, (uint)i))))
+                        // Loop handling one vector at a time.
+                        do
+                        {
+                            if (TAnyAll.ShouldEarlyExit(TOperator.Invoke(Vector512.LoadUnsafe(ref xRef, (uint)i))))
+                            {
+                                return !TAnyAll.DefaultResult;
+                            }
+
+                            i += Vector512<T>.Count;
+                        }
+                        while (i <= oneVectorFromEnd);
+
+                        // Handle any remaining elements with a final vector.
+                        if (i != x.Length &&
+                            TAnyAll.ShouldEarlyExit(TOperator.Invoke(Vector512.LoadUnsafe(ref xRef, (uint)(x.Length - Vector512<T>.Count)))))
                         {
                             return !TAnyAll.DefaultResult;
                         }
 
-                        i += Vector512<T>.Count;
+                        return TAnyAll.DefaultResult;
                     }
-                    while (i <= oneVectorFromEnd);
-
-                    // Handle any remaining elements with a final vector.
-                    if (i != x.Length &&
-                        TAnyAll.ShouldEarlyExit(TOperator.Invoke(Vector512.LoadUnsafe(ref xRef, (uint)(x.Length - Vector512<T>.Count)))))
-                    {
-                        return !TAnyAll.DefaultResult;
-                    }
-
-                    return TAnyAll.DefaultResult;
                 }
-            }
 
-            if (Vector256.IsHardwareAccelerated && TOperator.Vectorizable && Vector256<T>.IsSupported)
-            {
-                oneVectorFromEnd = x.Length - Vector256<T>.Count;
-                if (i <= oneVectorFromEnd)
+                if (Vector256.IsHardwareAccelerated && TOperator.Vectorizable && Vector256<T>.IsSupported)
                 {
-                    // Loop handling one vector at a time.
-                    do
+                    oneVectorFromEnd = x.Length - Vector256<T>.Count;
+                    if (i <= oneVectorFromEnd)
                     {
-                        if (TAnyAll.ShouldEarlyExit(TOperator.Invoke(Vector256.LoadUnsafe(ref xRef, (uint)i))))
+                        // Loop handling one vector at a time.
+                        do
+                        {
+                            if (TAnyAll.ShouldEarlyExit(TOperator.Invoke(Vector256.LoadUnsafe(ref xRef, (uint)i))))
+                            {
+                                return !TAnyAll.DefaultResult;
+                            }
+
+                            i += Vector256<T>.Count;
+                        }
+                        while (i <= oneVectorFromEnd);
+
+                        // Handle any remaining elements with a final vector.
+                        if (i != x.Length &&
+                            TAnyAll.ShouldEarlyExit(TOperator.Invoke(Vector256.LoadUnsafe(ref xRef, (uint)(x.Length - Vector256<T>.Count)))))
                         {
                             return !TAnyAll.DefaultResult;
                         }
 
-                        i += Vector256<T>.Count;
+                        return TAnyAll.DefaultResult;
                     }
-                    while (i <= oneVectorFromEnd);
-
-                    // Handle any remaining elements with a final vector.
-                    if (i != x.Length &&
-                        TAnyAll.ShouldEarlyExit(TOperator.Invoke(Vector256.LoadUnsafe(ref xRef, (uint)(x.Length - Vector256<T>.Count)))))
-                    {
-                        return !TAnyAll.DefaultResult;
-                    }
-
-                    return TAnyAll.DefaultResult;
                 }
-            }
 
-            if (Vector128.IsHardwareAccelerated && TOperator.Vectorizable && Vector128<T>.IsSupported)
-            {
-                oneVectorFromEnd = x.Length - Vector128<T>.Count;
-                if (i <= oneVectorFromEnd)
+                if (Vector128.IsHardwareAccelerated && TOperator.Vectorizable && Vector128<T>.IsSupported)
                 {
-                    // Loop handling one vector at a time.
-                    do
+                    oneVectorFromEnd = x.Length - Vector128<T>.Count;
+                    if (i <= oneVectorFromEnd)
                     {
-                        if (TAnyAll.ShouldEarlyExit(TOperator.Invoke(Vector128.LoadUnsafe(ref xRef, (uint)i))))
+                        // Loop handling one vector at a time.
+                        do
+                        {
+                            if (TAnyAll.ShouldEarlyExit(TOperator.Invoke(Vector128.LoadUnsafe(ref xRef, (uint)i))))
+                            {
+                                return !TAnyAll.DefaultResult;
+                            }
+
+                            i += Vector128<T>.Count;
+                        }
+                        while (i <= oneVectorFromEnd);
+
+                        // Handle any remaining elements with a final vector.
+                        if (i != x.Length &&
+                            TAnyAll.ShouldEarlyExit(TOperator.Invoke(Vector128.LoadUnsafe(ref xRef, (uint)(x.Length - Vector128<T>.Count)))))
                         {
                             return !TAnyAll.DefaultResult;
                         }
 
-                        i += Vector128<T>.Count;
+                        return TAnyAll.DefaultResult;
                     }
-                    while (i <= oneVectorFromEnd);
+                }
 
-                    // Handle any remaining elements with a final vector.
-                    if (i != x.Length &&
-                        TAnyAll.ShouldEarlyExit(TOperator.Invoke(Vector128.LoadUnsafe(ref xRef, (uint)(x.Length - Vector128<T>.Count)))))
+                while (i < x.Length)
+                {
+                    if (TAnyAll.ShouldEarlyExit(TOperator.Invoke(Unsafe.Add(ref xRef, i))))
                     {
                         return !TAnyAll.DefaultResult;
                     }
 
-                    return TAnyAll.DefaultResult;
+                    i++;
                 }
-            }
-
-            while (i < x.Length)
-            {
-                if (TAnyAll.ShouldEarlyExit(TOperator.Invoke(Unsafe.Add(ref xRef, i))))
-                {
-                    return !TAnyAll.DefaultResult;
-                }
-
-                i++;
             }
 
             return TAnyAll.DefaultResult;
@@ -210,8 +214,8 @@ namespace System.Numerics.Tensors
             {
                 Debug.Assert(sizeof(T) == sizeof(bool));
 
-                ref T xRef = ref MemoryMarshal.GetReference(x);
-                ref bool destinationRef = ref MemoryMarshal.GetReference(destination);
+                ref T xRef = ref /* SAFETY: To be audited */ unsafe(MemoryMarshal.GetReference(x));
+                ref bool destinationRef = ref /* SAFETY: To be audited */ unsafe(MemoryMarshal.GetReference(destination));
                 int i = 0;
 
                 if (Vector512.IsHardwareAccelerated && TOperator.Vectorizable && Vector512<T>.IsSupported)
@@ -238,9 +242,13 @@ namespace System.Numerics.Tensors
 
                         static void Process(ref T xRef, ref bool destinationRef, int i)
                         {
-                            Vector512<byte> v = TOperator.Invoke(Vector512.LoadUnsafe(ref xRef, (uint)i)).AsByte();
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Vector512<byte> v = TOperator.Invoke(Vector512.LoadUnsafe(ref xRef, (uint)i)).AsByte();
 
-                            (v & Vector512<byte>.One).StoreUnsafe(ref Unsafe.As<bool, byte>(ref destinationRef), (uint)i);
+                                (v & Vector512<byte>.One).StoreUnsafe(ref Unsafe.As<bool, byte>(ref destinationRef), (uint)i);
+                            }
                         }
                     }
                 }
@@ -269,9 +277,13 @@ namespace System.Numerics.Tensors
 
                         static void Process(ref T xRef, ref bool destinationRef, int i)
                         {
-                            Vector256<byte> v = TOperator.Invoke(Vector256.LoadUnsafe(ref xRef, (uint)i)).AsByte();
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Vector256<byte> v = TOperator.Invoke(Vector256.LoadUnsafe(ref xRef, (uint)i)).AsByte();
 
-                            (v & Vector256<byte>.One).StoreUnsafe(ref Unsafe.As<bool, byte>(ref destinationRef), (uint)i);
+                                (v & Vector256<byte>.One).StoreUnsafe(ref Unsafe.As<bool, byte>(ref destinationRef), (uint)i);
+                            }
                         }
                     }
                 }
@@ -300,16 +312,24 @@ namespace System.Numerics.Tensors
 
                         static void Process(ref T xRef, ref bool destinationRef, int i)
                         {
-                            Vector128<byte> v = TOperator.Invoke(Vector128.LoadUnsafe(ref xRef, (uint)i)).AsByte();
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Vector128<byte> v = TOperator.Invoke(Vector128.LoadUnsafe(ref xRef, (uint)i)).AsByte();
 
-                            (v & Vector128<byte>.One).StoreUnsafe(ref Unsafe.As<bool, byte>(ref destinationRef), (uint)i);
+                                (v & Vector128<byte>.One).StoreUnsafe(ref Unsafe.As<bool, byte>(ref destinationRef), (uint)i);
+                            }
                         }
                     }
                 }
 
                 while (i < x.Length)
                 {
-                    Unsafe.Add(ref destinationRef, i) = TOperator.Invoke(Unsafe.Add(ref xRef, i));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Unsafe.Add(ref destinationRef, i) = TOperator.Invoke(Unsafe.Add(ref xRef, i));
+                    }
                     i++;
                 }
             }
@@ -318,8 +338,8 @@ namespace System.Numerics.Tensors
             {
                 Debug.Assert(sizeof(T) == 2 * sizeof(bool));
 
-                ref T xRef = ref MemoryMarshal.GetReference(x);
-                ref bool destinationRef = ref MemoryMarshal.GetReference(destination);
+                ref T xRef = ref /* SAFETY: To be audited */ unsafe(MemoryMarshal.GetReference(x));
+                ref bool destinationRef = ref /* SAFETY: To be audited */ unsafe(MemoryMarshal.GetReference(destination));
                 int i = 0;
 
                 if (Vector512.IsHardwareAccelerated && TOperator.Vectorizable && Vector512<T>.IsSupported)
@@ -346,12 +366,16 @@ namespace System.Numerics.Tensors
 
                         static void Process(ref T xRef, ref bool destinationRef, int i)
                         {
-                            Vector512<byte> v =
-                                Vector512.Narrow(
-                                    TOperator.Invoke(Vector512.LoadUnsafe(ref xRef, (uint)i)).AsUInt16(),
-                                    TOperator.Invoke(Vector512.LoadUnsafe(ref xRef, (uint)(i + Vector512<T>.Count))).AsUInt16());
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Vector512<byte> v =
+                                    Vector512.Narrow(
+                                        TOperator.Invoke(Vector512.LoadUnsafe(ref xRef, (uint)i)).AsUInt16(),
+                                        TOperator.Invoke(Vector512.LoadUnsafe(ref xRef, (uint)(i + Vector512<T>.Count))).AsUInt16());
 
-                            (v & Vector512<byte>.One).StoreUnsafe(ref Unsafe.As<bool, byte>(ref destinationRef), (uint)i);
+                                (v & Vector512<byte>.One).StoreUnsafe(ref Unsafe.As<bool, byte>(ref destinationRef), (uint)i);
+                            }
                         }
                     }
                 }
@@ -380,12 +404,16 @@ namespace System.Numerics.Tensors
 
                         static void Process(ref T xRef, ref bool destinationRef, int i)
                         {
-                            Vector256<byte> v =
-                                Vector256.Narrow(
-                                    TOperator.Invoke(Vector256.LoadUnsafe(ref xRef, (uint)i)).AsUInt16(),
-                                    TOperator.Invoke(Vector256.LoadUnsafe(ref xRef, (uint)(i + Vector256<T>.Count))).AsUInt16());
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Vector256<byte> v =
+                                    Vector256.Narrow(
+                                        TOperator.Invoke(Vector256.LoadUnsafe(ref xRef, (uint)i)).AsUInt16(),
+                                        TOperator.Invoke(Vector256.LoadUnsafe(ref xRef, (uint)(i + Vector256<T>.Count))).AsUInt16());
 
-                            (v & Vector256<byte>.One).StoreUnsafe(ref Unsafe.As<bool, byte>(ref destinationRef), (uint)i);
+                                (v & Vector256<byte>.One).StoreUnsafe(ref Unsafe.As<bool, byte>(ref destinationRef), (uint)i);
+                            }
                         }
                     }
                 }
@@ -414,19 +442,27 @@ namespace System.Numerics.Tensors
 
                         static void Process(ref T xRef, ref bool destinationRef, int i)
                         {
-                            Vector128<byte> v =
-                                Vector128.Narrow(
-                                    TOperator.Invoke(Vector128.LoadUnsafe(ref xRef, (uint)i)).AsUInt16(),
-                                    TOperator.Invoke(Vector128.LoadUnsafe(ref xRef, (uint)(i + Vector128<T>.Count))).AsUInt16());
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Vector128<byte> v =
+                                    Vector128.Narrow(
+                                        TOperator.Invoke(Vector128.LoadUnsafe(ref xRef, (uint)i)).AsUInt16(),
+                                        TOperator.Invoke(Vector128.LoadUnsafe(ref xRef, (uint)(i + Vector128<T>.Count))).AsUInt16());
 
-                            (v & Vector128<byte>.One).StoreUnsafe(ref Unsafe.As<bool, byte>(ref destinationRef), (uint)i);
+                                (v & Vector128<byte>.One).StoreUnsafe(ref Unsafe.As<bool, byte>(ref destinationRef), (uint)i);
+                            }
                         }
                     }
                 }
 
                 while (i < x.Length)
                 {
-                    Unsafe.Add(ref destinationRef, i) = TOperator.Invoke(Unsafe.Add(ref xRef, i));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Unsafe.Add(ref destinationRef, i) = TOperator.Invoke(Unsafe.Add(ref xRef, i));
+                    }
                     i++;
                 }
             }
@@ -435,8 +471,8 @@ namespace System.Numerics.Tensors
             {
                 Debug.Assert(sizeof(T) == 4 * sizeof(bool));
 
-                ref T xRef = ref MemoryMarshal.GetReference(x);
-                ref bool destinationRef = ref MemoryMarshal.GetReference(destination);
+                ref T xRef = ref /* SAFETY: To be audited */ unsafe(MemoryMarshal.GetReference(x));
+                ref bool destinationRef = ref /* SAFETY: To be audited */ unsafe(MemoryMarshal.GetReference(destination));
                 int i = 0;
 
                 if (Vector512.IsHardwareAccelerated && TOperator.Vectorizable && Vector512<T>.IsSupported)
@@ -463,16 +499,20 @@ namespace System.Numerics.Tensors
 
                         static void Process(ref T xRef, ref bool destinationRef, int i)
                         {
-                            Vector512<byte> v =
-                                Vector512.Narrow(
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Vector512<byte> v =
                                     Vector512.Narrow(
-                                        TOperator.Invoke(Vector512.LoadUnsafe(ref xRef, (uint)i)).AsUInt32(),
-                                        TOperator.Invoke(Vector512.LoadUnsafe(ref xRef, (uint)(i + Vector512<T>.Count))).AsUInt32()),
-                                    Vector512.Narrow(
-                                        TOperator.Invoke(Vector512.LoadUnsafe(ref xRef, (uint)(i + (2 * Vector512<T>.Count)))).AsUInt32(),
-                                        TOperator.Invoke(Vector512.LoadUnsafe(ref xRef, (uint)(i + (3 * Vector512<T>.Count)))).AsUInt32()));
+                                        Vector512.Narrow(
+                                            TOperator.Invoke(Vector512.LoadUnsafe(ref xRef, (uint)i)).AsUInt32(),
+                                            TOperator.Invoke(Vector512.LoadUnsafe(ref xRef, (uint)(i + Vector512<T>.Count))).AsUInt32()),
+                                        Vector512.Narrow(
+                                            TOperator.Invoke(Vector512.LoadUnsafe(ref xRef, (uint)(i + (2 * Vector512<T>.Count)))).AsUInt32(),
+                                            TOperator.Invoke(Vector512.LoadUnsafe(ref xRef, (uint)(i + (3 * Vector512<T>.Count)))).AsUInt32()));
 
-                            (v & Vector512<byte>.One).StoreUnsafe(ref Unsafe.As<bool, byte>(ref destinationRef), (uint)i);
+                                (v & Vector512<byte>.One).StoreUnsafe(ref Unsafe.As<bool, byte>(ref destinationRef), (uint)i);
+                            }
                         }
                     }
                 }
@@ -501,16 +541,20 @@ namespace System.Numerics.Tensors
 
                         static void Process(ref T xRef, ref bool destinationRef, int i)
                         {
-                            Vector256<byte> v =
-                                Vector256.Narrow(
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Vector256<byte> v =
                                     Vector256.Narrow(
-                                        TOperator.Invoke(Vector256.LoadUnsafe(ref xRef, (uint)i)).AsUInt32(),
-                                        TOperator.Invoke(Vector256.LoadUnsafe(ref xRef, (uint)(i + Vector256<T>.Count))).AsUInt32()),
-                                    Vector256.Narrow(
-                                        TOperator.Invoke(Vector256.LoadUnsafe(ref xRef, (uint)(i + (2 * Vector256<T>.Count)))).AsUInt32(),
-                                        TOperator.Invoke(Vector256.LoadUnsafe(ref xRef, (uint)(i + (3 * Vector256<T>.Count)))).AsUInt32()));
+                                        Vector256.Narrow(
+                                            TOperator.Invoke(Vector256.LoadUnsafe(ref xRef, (uint)i)).AsUInt32(),
+                                            TOperator.Invoke(Vector256.LoadUnsafe(ref xRef, (uint)(i + Vector256<T>.Count))).AsUInt32()),
+                                        Vector256.Narrow(
+                                            TOperator.Invoke(Vector256.LoadUnsafe(ref xRef, (uint)(i + (2 * Vector256<T>.Count)))).AsUInt32(),
+                                            TOperator.Invoke(Vector256.LoadUnsafe(ref xRef, (uint)(i + (3 * Vector256<T>.Count)))).AsUInt32()));
 
-                            (v & Vector256<byte>.One).StoreUnsafe(ref Unsafe.As<bool, byte>(ref destinationRef), (uint)i);
+                                (v & Vector256<byte>.One).StoreUnsafe(ref Unsafe.As<bool, byte>(ref destinationRef), (uint)i);
+                            }
                         }
                     }
                 }
@@ -539,31 +583,39 @@ namespace System.Numerics.Tensors
 
                         static void Process(ref T xRef, ref bool destinationRef, int i)
                         {
-                            Vector128<byte> v =
-                                Vector128.Narrow(
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Vector128<byte> v =
                                     Vector128.Narrow(
-                                        TOperator.Invoke(Vector128.LoadUnsafe(ref xRef, (uint)i)).AsUInt32(),
-                                        TOperator.Invoke(Vector128.LoadUnsafe(ref xRef, (uint)(i + Vector128<T>.Count))).AsUInt32()),
-                                    Vector128.Narrow(
-                                        TOperator.Invoke(Vector128.LoadUnsafe(ref xRef, (uint)(i + (2 * Vector128<T>.Count)))).AsUInt32(),
-                                        TOperator.Invoke(Vector128.LoadUnsafe(ref xRef, (uint)(i + (3 * Vector128<T>.Count)))).AsUInt32()));
+                                        Vector128.Narrow(
+                                            TOperator.Invoke(Vector128.LoadUnsafe(ref xRef, (uint)i)).AsUInt32(),
+                                            TOperator.Invoke(Vector128.LoadUnsafe(ref xRef, (uint)(i + Vector128<T>.Count))).AsUInt32()),
+                                        Vector128.Narrow(
+                                            TOperator.Invoke(Vector128.LoadUnsafe(ref xRef, (uint)(i + (2 * Vector128<T>.Count)))).AsUInt32(),
+                                            TOperator.Invoke(Vector128.LoadUnsafe(ref xRef, (uint)(i + (3 * Vector128<T>.Count)))).AsUInt32()));
 
-                            (v & Vector128<byte>.One).StoreUnsafe(ref Unsafe.As<bool, byte>(ref destinationRef), (uint)i);
+                                (v & Vector128<byte>.One).StoreUnsafe(ref Unsafe.As<bool, byte>(ref destinationRef), (uint)i);
+                            }
                         }
                     }
                 }
 
                 while (i < x.Length)
                 {
-                    Unsafe.Add(ref destinationRef, i) = TOperator.Invoke(Unsafe.Add(ref xRef, i));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Unsafe.Add(ref destinationRef, i) = TOperator.Invoke(Unsafe.Add(ref xRef, i));
+                    }
                     i++;
                 }
             }
 
             static void Vectorized_Size8OrOther(ReadOnlySpan<T> x, Span<bool> destination)
             {
-                ref T xRef = ref MemoryMarshal.GetReference(x);
-                ref bool destinationRef = ref MemoryMarshal.GetReference(destination);
+                ref T xRef = ref /* SAFETY: To be audited */ unsafe(MemoryMarshal.GetReference(x));
+                ref bool destinationRef = ref /* SAFETY: To be audited */ unsafe(MemoryMarshal.GetReference(destination));
                 int i = 0;
 
                 if (Vector512.IsHardwareAccelerated && TOperator.Vectorizable && Vector512<T>.IsSupported)
@@ -592,24 +644,28 @@ namespace System.Numerics.Tensors
 
                         static void Process(ref T xRef, ref bool destinationRef, int i)
                         {
-                            Vector512<byte> v =
-                                Vector512.Narrow(
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Vector512<byte> v =
                                     Vector512.Narrow(
                                         Vector512.Narrow(
-                                            TOperator.Invoke(Vector512.LoadUnsafe(ref xRef, (uint)i)).AsUInt64(),
-                                            TOperator.Invoke(Vector512.LoadUnsafe(ref xRef, (uint)(i + Vector512<T>.Count))).AsUInt64()),
+                                            Vector512.Narrow(
+                                                TOperator.Invoke(Vector512.LoadUnsafe(ref xRef, (uint)i)).AsUInt64(),
+                                                TOperator.Invoke(Vector512.LoadUnsafe(ref xRef, (uint)(i + Vector512<T>.Count))).AsUInt64()),
+                                            Vector512.Narrow(
+                                                TOperator.Invoke(Vector512.LoadUnsafe(ref xRef, (uint)(i + (2 * Vector512<T>.Count)))).AsUInt64(),
+                                                TOperator.Invoke(Vector512.LoadUnsafe(ref xRef, (uint)(i + (3 * Vector512<T>.Count)))).AsUInt64())),
                                         Vector512.Narrow(
-                                            TOperator.Invoke(Vector512.LoadUnsafe(ref xRef, (uint)(i + (2 * Vector512<T>.Count)))).AsUInt64(),
-                                            TOperator.Invoke(Vector512.LoadUnsafe(ref xRef, (uint)(i + (3 * Vector512<T>.Count)))).AsUInt64())),
-                                    Vector512.Narrow(
-                                        Vector512.Narrow(
-                                            TOperator.Invoke(Vector512.LoadUnsafe(ref xRef, (uint)(i + (4 * Vector512<T>.Count)))).AsUInt64(),
-                                            TOperator.Invoke(Vector512.LoadUnsafe(ref xRef, (uint)(i + (5 * Vector512<T>.Count)))).AsUInt64()),
-                                        Vector512.Narrow(
-                                            TOperator.Invoke(Vector512.LoadUnsafe(ref xRef, (uint)(i + (6 * Vector512<T>.Count)))).AsUInt64(),
-                                            TOperator.Invoke(Vector512.LoadUnsafe(ref xRef, (uint)(i + (7 * Vector512<T>.Count)))).AsUInt64())));
+                                            Vector512.Narrow(
+                                                TOperator.Invoke(Vector512.LoadUnsafe(ref xRef, (uint)(i + (4 * Vector512<T>.Count)))).AsUInt64(),
+                                                TOperator.Invoke(Vector512.LoadUnsafe(ref xRef, (uint)(i + (5 * Vector512<T>.Count)))).AsUInt64()),
+                                            Vector512.Narrow(
+                                                TOperator.Invoke(Vector512.LoadUnsafe(ref xRef, (uint)(i + (6 * Vector512<T>.Count)))).AsUInt64(),
+                                                TOperator.Invoke(Vector512.LoadUnsafe(ref xRef, (uint)(i + (7 * Vector512<T>.Count)))).AsUInt64())));
 
-                            (v & Vector512<byte>.One).StoreUnsafe(ref Unsafe.As<bool, byte>(ref destinationRef), (uint)i);
+                                (v & Vector512<byte>.One).StoreUnsafe(ref Unsafe.As<bool, byte>(ref destinationRef), (uint)i);
+                            }
                         }
                     }
                 }
@@ -640,24 +696,28 @@ namespace System.Numerics.Tensors
 
                         static void Process(ref T xRef, ref bool destinationRef, int i)
                         {
-                            Vector256<byte> v =
-                                Vector256.Narrow(
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Vector256<byte> v =
                                     Vector256.Narrow(
                                         Vector256.Narrow(
-                                            TOperator.Invoke(Vector256.LoadUnsafe(ref xRef, (uint)i)).AsUInt64(),
-                                            TOperator.Invoke(Vector256.LoadUnsafe(ref xRef, (uint)(i + Vector256<T>.Count))).AsUInt64()),
+                                            Vector256.Narrow(
+                                                TOperator.Invoke(Vector256.LoadUnsafe(ref xRef, (uint)i)).AsUInt64(),
+                                                TOperator.Invoke(Vector256.LoadUnsafe(ref xRef, (uint)(i + Vector256<T>.Count))).AsUInt64()),
+                                            Vector256.Narrow(
+                                                TOperator.Invoke(Vector256.LoadUnsafe(ref xRef, (uint)(i + (2 * Vector256<T>.Count)))).AsUInt64(),
+                                                TOperator.Invoke(Vector256.LoadUnsafe(ref xRef, (uint)(i + (3 * Vector256<T>.Count)))).AsUInt64())),
                                         Vector256.Narrow(
-                                            TOperator.Invoke(Vector256.LoadUnsafe(ref xRef, (uint)(i + (2 * Vector256<T>.Count)))).AsUInt64(),
-                                            TOperator.Invoke(Vector256.LoadUnsafe(ref xRef, (uint)(i + (3 * Vector256<T>.Count)))).AsUInt64())),
-                                    Vector256.Narrow(
-                                        Vector256.Narrow(
-                                            TOperator.Invoke(Vector256.LoadUnsafe(ref xRef, (uint)(i + (4 * Vector256<T>.Count)))).AsUInt64(),
-                                            TOperator.Invoke(Vector256.LoadUnsafe(ref xRef, (uint)(i + (5 * Vector256<T>.Count)))).AsUInt64()),
-                                        Vector256.Narrow(
-                                            TOperator.Invoke(Vector256.LoadUnsafe(ref xRef, (uint)(i + (6 * Vector256<T>.Count)))).AsUInt64(),
-                                            TOperator.Invoke(Vector256.LoadUnsafe(ref xRef, (uint)(i + (7 * Vector256<T>.Count)))).AsUInt64())));
+                                            Vector256.Narrow(
+                                                TOperator.Invoke(Vector256.LoadUnsafe(ref xRef, (uint)(i + (4 * Vector256<T>.Count)))).AsUInt64(),
+                                                TOperator.Invoke(Vector256.LoadUnsafe(ref xRef, (uint)(i + (5 * Vector256<T>.Count)))).AsUInt64()),
+                                            Vector256.Narrow(
+                                                TOperator.Invoke(Vector256.LoadUnsafe(ref xRef, (uint)(i + (6 * Vector256<T>.Count)))).AsUInt64(),
+                                                TOperator.Invoke(Vector256.LoadUnsafe(ref xRef, (uint)(i + (7 * Vector256<T>.Count)))).AsUInt64())));
 
-                            (v & Vector256<byte>.One).StoreUnsafe(ref Unsafe.As<bool, byte>(ref destinationRef), (uint)i);
+                                (v & Vector256<byte>.One).StoreUnsafe(ref Unsafe.As<bool, byte>(ref destinationRef), (uint)i);
+                            }
                         }
                     }
                 }
@@ -688,31 +748,39 @@ namespace System.Numerics.Tensors
 
                         static void Process(ref T xRef, ref bool destinationRef, int i)
                         {
-                            Vector128<byte> v =
-                                Vector128.Narrow(
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Vector128<byte> v =
                                     Vector128.Narrow(
                                         Vector128.Narrow(
-                                            TOperator.Invoke(Vector128.LoadUnsafe(ref xRef, (uint)i)).AsUInt64(),
-                                            TOperator.Invoke(Vector128.LoadUnsafe(ref xRef, (uint)(i + Vector128<T>.Count))).AsUInt64()),
+                                            Vector128.Narrow(
+                                                TOperator.Invoke(Vector128.LoadUnsafe(ref xRef, (uint)i)).AsUInt64(),
+                                                TOperator.Invoke(Vector128.LoadUnsafe(ref xRef, (uint)(i + Vector128<T>.Count))).AsUInt64()),
+                                            Vector128.Narrow(
+                                                TOperator.Invoke(Vector128.LoadUnsafe(ref xRef, (uint)(i + (2 * Vector128<T>.Count)))).AsUInt64(),
+                                                TOperator.Invoke(Vector128.LoadUnsafe(ref xRef, (uint)(i + (3 * Vector128<T>.Count)))).AsUInt64())),
                                         Vector128.Narrow(
-                                            TOperator.Invoke(Vector128.LoadUnsafe(ref xRef, (uint)(i + (2 * Vector128<T>.Count)))).AsUInt64(),
-                                            TOperator.Invoke(Vector128.LoadUnsafe(ref xRef, (uint)(i + (3 * Vector128<T>.Count)))).AsUInt64())),
-                                    Vector128.Narrow(
-                                        Vector128.Narrow(
-                                            TOperator.Invoke(Vector128.LoadUnsafe(ref xRef, (uint)(i + (4 * Vector128<T>.Count)))).AsUInt64(),
-                                            TOperator.Invoke(Vector128.LoadUnsafe(ref xRef, (uint)(i + (5 * Vector128<T>.Count)))).AsUInt64()),
-                                        Vector128.Narrow(
-                                            TOperator.Invoke(Vector128.LoadUnsafe(ref xRef, (uint)(i + (6 * Vector128<T>.Count)))).AsUInt64(),
-                                            TOperator.Invoke(Vector128.LoadUnsafe(ref xRef, (uint)(i + (7 * Vector128<T>.Count)))).AsUInt64())));
+                                            Vector128.Narrow(
+                                                TOperator.Invoke(Vector128.LoadUnsafe(ref xRef, (uint)(i + (4 * Vector128<T>.Count)))).AsUInt64(),
+                                                TOperator.Invoke(Vector128.LoadUnsafe(ref xRef, (uint)(i + (5 * Vector128<T>.Count)))).AsUInt64()),
+                                            Vector128.Narrow(
+                                                TOperator.Invoke(Vector128.LoadUnsafe(ref xRef, (uint)(i + (6 * Vector128<T>.Count)))).AsUInt64(),
+                                                TOperator.Invoke(Vector128.LoadUnsafe(ref xRef, (uint)(i + (7 * Vector128<T>.Count)))).AsUInt64())));
 
-                            (v & Vector128<byte>.One).StoreUnsafe(ref Unsafe.As<bool, byte>(ref destinationRef), (uint)i);
+                                (v & Vector128<byte>.One).StoreUnsafe(ref Unsafe.As<bool, byte>(ref destinationRef), (uint)i);
+                            }
                         }
                     }
                 }
 
                 while (i < x.Length)
                 {
-                    Unsafe.Add(ref destinationRef, i) = TOperator.Invoke(Unsafe.Add(ref xRef, i));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Unsafe.Add(ref destinationRef, i) = TOperator.Invoke(Unsafe.Add(ref xRef, i));
+                    }
                     i++;
                 }
             }

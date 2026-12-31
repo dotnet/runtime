@@ -19,11 +19,6 @@ namespace Internal.Runtime.TypeLoader
     {
         internal abstract void Prepare(TypeBuilder builder);
         internal abstract IntPtr Create(TypeBuilder builder);
-        internal virtual unsafe void WriteCellIntoDictionary(TypeBuilder typeBuilder, IntPtr* pDictionary, int slotIndex)
-        {
-            pDictionary[slotIndex] = Create(typeBuilder);
-        }
-
         internal virtual IntPtr CreateLazyLookupCell(TypeBuilder builder, out IntPtr auxResult)
         {
             auxResult = IntPtr.Zero;
@@ -281,6 +276,7 @@ namespace Internal.Runtime.TypeLoader
             }
         }
 
+#if FEATURE_MULTITHREADING
         private class ThreadStaticIndexCell : GenericDictionaryCell
         {
             internal TypeDesc Type;
@@ -298,6 +294,7 @@ namespace Internal.Runtime.TypeLoader
                 return TypeLoaderEnvironment.Instance.TryGetThreadStaticFieldData(builder.GetRuntimeTypeHandle(Type));
             }
         }
+#endif
 
         private class MethodDictionaryCell : GenericDictionaryCell
         {
@@ -638,6 +635,7 @@ namespace Internal.Runtime.TypeLoader
                     }
                     break;
 
+#if FEATURE_MULTITHREADING
                 case FixupSignatureKind.ThreadStaticIndex:
                     {
                         var type = nativeLayoutInfoLoadContext.GetType(ref parser);
@@ -646,6 +644,7 @@ namespace Internal.Runtime.TypeLoader
                         cell = new ThreadStaticIndexCell { Type = type };
                     }
                     break;
+#endif
 
                 case FixupSignatureKind.NotYetSupported:
                     TypeLoaderLogger.WriteLine("Valid dictionary entry, but not yet supported by the TypeLoader!");

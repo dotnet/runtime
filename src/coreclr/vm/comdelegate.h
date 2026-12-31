@@ -41,10 +41,6 @@ public:
     // One time init.
     static void Init();
 
-    // Get the invoke method for the delegate. Used to transition delegates to multicast delegates.
-    FCDECL1(static PCODE, GetMulticastInvoke, MethodTable* pDelegateMT);
-    FCDECL1(static MethodDesc*, GetInvokeMethod, MethodTable* pDelegateMT);
-
     // Marshals a delegate to a unmanaged callback.
     static LPVOID ConvertToCallback(OBJECTREF pDelegate);
 
@@ -91,6 +87,13 @@ public:
                              QCall::ObjectHandleOnStack targetParameter,
                              BindToMethodDetails *pBindToMethodDetails);
 };
+
+extern "C"
+{
+    // Get the invoke method for the delegate. Used to transition delegates to multicast delegates.
+    FCDECL1(PCODE, Delegate_GetMulticastInvoke, MethodTable* pDelegateMT);
+    FCDECL1(MethodDesc*, Delegate_GetInvokeMethod, MethodTable* pDelegateMT);
+}
 
 extern "C" void QCALLTYPE Delegate_Construct(MethodTable* pDelegateMT, MethodTable* pTargetMT, PCODE method, BindToMethodDetails *pBindToMethodDetails, QCallExceptionStatus* qcallError);
 
@@ -150,7 +153,6 @@ struct ShuffleEntry
     enum {
         REGMASK      = 0x8000, // Register offset bit
         FPREGMASK    = 0x4000, // Floating point register bit
-        FPSINGLEMASK = 0x2000, // Single precising floating point register
         OFSMASK      = 0x7fff, // Mask to get stack offset
         OFSREGMASK   = 0x1fff, // Mask to get register index
         SENTINEL     = 0xffff, // Indicates end of shuffle array

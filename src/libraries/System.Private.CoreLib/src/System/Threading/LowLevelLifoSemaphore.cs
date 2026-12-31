@@ -101,35 +101,7 @@ namespace System.Threading
                 }
             }
 
-            RuntimeFeature.ThrowIfMultithreadingIsNotSupported();
-
             return WaitSlow(timeoutMs);
-        }
-
-        private bool WaitSlow(int timeoutMs)
-        {
-            int spinsRemaining = Environment.IsSingleProcessor ? 0 : _maxSpinCount;
-
-            uint iteration = 0;
-            while (spinsRemaining > 0)
-            {
-                spinsRemaining -= Backoff.Exponential(iteration++);
-
-                Counts counts = _separated._counts;
-                if (counts.SignalCount != 0)
-                {
-                    Counts newCounts = counts;
-                    newCounts.DecrementSignalCount();
-                    Counts countsBeforeUpdate = _separated._counts.InterlockedCompareExchange(newCounts, counts);
-                    if (countsBeforeUpdate == counts)
-                    {
-                        // we've consumed a signal
-                        return true;
-                    }
-                }
-            }
-
-            return WaitNoSpin(timeoutMs);
         }
 
         public bool WaitNoSpin(int timeoutMs)
@@ -570,7 +542,7 @@ namespace System.Threading
         [StructLayout(LayoutKind.Explicit, Size = 2 * PaddingHelpers.CACHE_LINE_SIZE)]
         private struct CacheLineSeparatedCounts
         {
-            /// <safety>The struct's single field is cache-line padded and overlaps nothing; Counts wraps only a ulong, so accessing it cannot forge a managed reference or read out of bounds.</safety>
+            // SAFETY: Overlaps no other field.
             [FieldOffset(PaddingHelpers.CACHE_LINE_SIZE)]
             public safe Counts _counts;
         }

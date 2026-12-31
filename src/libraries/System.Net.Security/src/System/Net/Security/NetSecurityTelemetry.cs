@@ -256,7 +256,7 @@ namespace System.Net.Security
         [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:UnrecognizedReflectionPattern",
                    Justification = EventSourceSuppressMessage)]
         [NonEvent]
-        private unsafe void WriteEvent(int eventId, bool arg1, string? arg2)
+        private void WriteEvent(int eventId, bool arg1, string? arg2)
         {
             arg2 ??= string.Empty;
 
@@ -265,25 +265,29 @@ namespace System.Net.Security
                 const int NumEventDatas = 2;
                 EventData* descrs = stackalloc EventData[NumEventDatas];
 
-                descrs[0] = new EventData
+                // SAFETY: To be audited
+                unsafe
                 {
-                    DataPointer = (IntPtr)(&arg1),
-                    Size = sizeof(int) // EventSource defines bool as a 32-bit type
-                };
-                descrs[1] = new EventData
-                {
-                    DataPointer = (IntPtr)(arg2Ptr),
-                    Size = (arg2.Length + 1) * sizeof(char)
-                };
+                    descrs[0] = new EventData
+                    {
+                        DataPointer = (IntPtr)(&arg1),
+                        Size = sizeof(int) // EventSource defines bool as a 32-bit type
+                    };
+                    descrs[1] = new EventData
+                    {
+                        DataPointer = (IntPtr)(arg2Ptr),
+                        Size = (arg2.Length + 1) * sizeof(char)
+                    };
 
-                WriteEventCore(eventId, NumEventDatas, descrs);
+                    WriteEventCore(eventId, NumEventDatas, descrs);
+                }
             }
         }
 
         [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:UnrecognizedReflectionPattern",
                    Justification = EventSourceSuppressMessage)]
         [NonEvent]
-        private unsafe void WriteEvent(int eventId, bool arg1, double arg2, string? arg3)
+        private void WriteEvent(int eventId, bool arg1, double arg2, string? arg3)
         {
             arg3 ??= string.Empty;
 
@@ -292,23 +296,27 @@ namespace System.Net.Security
                 const int NumEventDatas = 3;
                 EventData* descrs = stackalloc EventData[NumEventDatas];
 
-                descrs[0] = new EventData
+                // SAFETY: To be audited
+                unsafe
                 {
-                    DataPointer = (IntPtr)(&arg1),
-                    Size = sizeof(int) // EventSource defines bool as a 32-bit type
-                };
-                descrs[1] = new EventData
-                {
-                    DataPointer = (IntPtr)(&arg2),
-                    Size = sizeof(double)
-                };
-                descrs[2] = new EventData
-                {
-                    DataPointer = (IntPtr)(arg3Ptr),
-                    Size = (arg3.Length + 1) * sizeof(char)
-                };
+                    descrs[0] = new EventData
+                    {
+                        DataPointer = (IntPtr)(&arg1),
+                        Size = sizeof(int) // EventSource defines bool as a 32-bit type
+                    };
+                    descrs[1] = new EventData
+                    {
+                        DataPointer = (IntPtr)(&arg2),
+                        Size = sizeof(double)
+                    };
+                    descrs[2] = new EventData
+                    {
+                        DataPointer = (IntPtr)(arg3Ptr),
+                        Size = (arg3.Length + 1) * sizeof(char)
+                    };
 
-                WriteEventCore(eventId, NumEventDatas, descrs);
+                    WriteEventCore(eventId, NumEventDatas, descrs);
+                }
             }
         }
 

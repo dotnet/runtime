@@ -176,7 +176,7 @@ namespace System.Net.Http
             if (NetEventSource.Log.IsEnabled()) TraceConnection(_stream);
 
             // Register with the pool before doing anything that may tear the connection down,
-            // so that the pool can run keep alive ping logic for the whole lifetime of the connection.
+            // so that the pool can monitor it for the whole lifetime of the connection.
             pool.AddHttp2ConnectionForHeartBeat(this);
 
             static long TimeSpanToMs(TimeSpan value)

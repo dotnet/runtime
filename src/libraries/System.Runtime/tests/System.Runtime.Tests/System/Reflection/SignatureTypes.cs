@@ -419,7 +419,6 @@ namespace System.Reflection.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/90308", TestRuntimes.Mono)]
         public static void MakeFunctionPointerSignatureType_MatchesGetModifiedFieldType_NestedFunctionPointer()
         {
             Type expected = typeof(ClassWithFunctionPointers).GetField("Func4").GetModifiedFieldType();
@@ -762,12 +761,12 @@ namespace System.Reflection.Tests
             }
         }
 
-        private unsafe class ClassWithFunctionPointers
+        private class ClassWithFunctionPointers
         {
-            public static delegate*<int, int, int> Func1 = null;
-            public static delegate* unmanaged[Cdecl]<string, bool> Func2 = null;
-            public static delegate* unmanaged[Fastcall, SuppressGCTransition]<int, void> Func3 = null;
-            public static delegate* unmanaged[Swift]<delegate* unmanaged[Stdcall, MemberFunction]<short, bool>, string> Func4 = null;
+            public static unsafe delegate*<int, int, int> Func1 = null;
+            public static unsafe delegate* unmanaged[Cdecl]<string, bool> Func2 = null;
+            public static unsafe delegate* unmanaged[Fastcall, SuppressGCTransition]<int, void> Func3 = null;
+            public static unsafe delegate* unmanaged[Swift]<delegate* unmanaged[Stdcall, MemberFunction]<short, bool>, string> Func4 = null;
         }
 
         private static void TestSignatureTypeInvariants(Type type)

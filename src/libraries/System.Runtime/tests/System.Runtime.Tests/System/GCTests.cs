@@ -473,7 +473,6 @@ namespace System.Tests
         }
 
         [Theory]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/73167", TestRuntimes.Mono)]
         [InlineData(GCLatencyMode.Batch)]
         [InlineData(GCLatencyMode.Interactive)]
         // LowLatency does not roundtrip for server GC
@@ -512,7 +511,6 @@ namespace System.Tests
         private const int NoGCRequestedBudget = 8192;
 
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/73167", TestRuntimes.Mono)]
         [OuterLoop]
         public static void GetGeneration_WeakReference()
         {
@@ -563,7 +561,6 @@ namespace System.Tests
         }
 
         [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/73167", TestRuntimes.Mono)]
         [InlineData(true, -1)]
         [InlineData(false, -1)]
         [InlineData(true, 0)]
@@ -584,7 +581,6 @@ namespace System.Tests
         }
 
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/73167", TestRuntimes.Mono)]
         [OuterLoop]
         public static void TryStartNoGCRegion_EndNoGCRegion_ThrowsInvalidOperationException()
         {
@@ -607,7 +603,6 @@ namespace System.Tests
         }
 
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/73167", TestRuntimes.Mono)]
         [OuterLoop]
         public static void TryStartNoGCRegion_ExitThroughAllocation()
         {
@@ -626,7 +621,6 @@ namespace System.Tests
         }
 
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/73167", TestRuntimes.Mono)]
         [OuterLoop]
         public static void TryStartNoGCRegion_StartWhileInNoGCRegion()
         {
@@ -642,7 +636,6 @@ namespace System.Tests
         }
 
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/73167", TestRuntimes.Mono)]
         [OuterLoop]
         public static void TryStartNoGCRegion_StartWhileInNoGCRegion_BlockingCollection()
         {
@@ -658,7 +651,6 @@ namespace System.Tests
         }
 
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/73167", TestRuntimes.Mono)]
         [OuterLoop]
         public static void TryStartNoGCRegion_StartWhileInNoGCRegion_LargeObjectHeapSize()
         {
@@ -674,7 +666,6 @@ namespace System.Tests
         }
 
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/73167", TestRuntimes.Mono)]
         [OuterLoop]
         public static void TryStartNoGCRegion_StartWhileInNoGCRegion_BlockingCollectionAndLOH()
         {
@@ -690,7 +681,6 @@ namespace System.Tests
         }
 
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/73167", TestRuntimes.Mono)]
         [OuterLoop]
         public static void TryStartNoGCRegion_SettingLatencyMode_ThrowsInvalidOperationException()
         {
@@ -711,7 +701,6 @@ namespace System.Tests
         }
 
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/73167", TestRuntimes.Mono)]
         [OuterLoop]
         public static void TryStartNoGCRegion_SOHSize()
         {
@@ -726,7 +715,6 @@ namespace System.Tests
         }
 
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/73167", TestRuntimes.Mono)]
         [OuterLoop]
         public static void TryStartNoGCRegion_SOHSize_BlockingCollection()
         {
@@ -741,7 +729,6 @@ namespace System.Tests
         }
 
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/73167", TestRuntimes.Mono)]
         [OuterLoop]
         public static void TryStartNoGCRegion_SOHSize_LOHSize()
         {
@@ -756,7 +743,6 @@ namespace System.Tests
         }
 
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/73167", TestRuntimes.Mono)]
         [OuterLoop]
         public static void TryStartNoGCRegion_SOHSize_LOHSize_BlockingCollection()
         {
@@ -771,7 +757,6 @@ namespace System.Tests
         }
 
         [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/73167", TestRuntimes.Mono)]
         [OuterLoop]
         [InlineData(0)]
         [InlineData(-1)]
@@ -786,7 +771,6 @@ namespace System.Tests
         }
 
         [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/73167", TestRuntimes.Mono)]
         [OuterLoop]
         [InlineData(0)]                   // invalid because lohSize ==
         [InlineData(-1)]                  // invalid because lohSize < 0
@@ -869,7 +853,6 @@ namespace System.Tests
 
         private static bool IsNotArmProcessAndRemoteExecutorSupported => PlatformDetection.IsNotArmProcess && RemoteExecutor.IsSupported;
 
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/73167", TestRuntimes.Mono)]
         [ConditionalFact(typeof(GCExtendedTests), nameof(IsNotArmProcessAndRemoteExecutorSupported))] // [ActiveIssue("https://github.com/dotnet/runtime/issues/29434")]
         public static void GetGCMemoryInfo()
         {
@@ -936,7 +919,6 @@ namespace System.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/42883", TestRuntimes.Mono)]
         public static void GetTotalAllocatedBytes()
         {
             byte[] stash;
@@ -992,7 +974,12 @@ namespace System.Tests
             for (int i = 0; i < 10000; i++)
             {
                 int size = r.Next(10000);
-                var arr = GC.AllocateUninitializedArray<byte>(size, pinned: i % 2 == 1);
+                byte[] arr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    arr = GC.AllocateUninitializedArray<byte>(size, pinned: i % 2 == 1);
+                }
 
                 if (size > 1)
                 {
@@ -1006,7 +993,12 @@ namespace System.Tests
             for (int i = 0; i < 1000; i++)
             {
                 int size = r.Next(100000, 1000000);
-                var arr = GC.AllocateUninitializedArray<int>(size, pinned: i % 2 == 1);
+                int[] arr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    arr = GC.AllocateUninitializedArray<int>(size, pinned: i % 2 == 1);
+                }
 
                 arr[0] = 5;
                 arr[size - 1] = 17;
@@ -1016,7 +1008,12 @@ namespace System.Tests
             // allocate a string array
             {
                 int i = 100;
-                var arr = GC.AllocateUninitializedArray<string>(i);
+                string[] arr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    arr = GC.AllocateUninitializedArray<string>(i);
+                }
 
                 arr[0] = "5";
                 arr[i - 1] = "17";
@@ -1028,7 +1025,12 @@ namespace System.Tests
                 if (IntPtr.Size == 8)
                 {
                     int i = 0x7FFFFFC7;
-                    var arr = GC.AllocateUninitializedArray<byte>(i);
+                    byte[] arr;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        arr = GC.AllocateUninitializedArray<byte>(i);
+                    }
 
                     arr[0] = 5;
                     arr[i - 1] = 17;
@@ -1095,17 +1097,59 @@ namespace System.Tests
         [InlineData(-1)]
         private static void AllocateArrayNegativeSize(int negValue)
         {
-            Assert.Throws<OverflowException>(() => GC.AllocateUninitializedArray<byte>(-1));
-            Assert.Throws<OverflowException>(() => GC.AllocateUninitializedArray<byte>(negValue));
-            Assert.Throws<OverflowException>(() => GC.AllocateUninitializedArray<byte>(-1, pinned: true));
-            Assert.Throws<OverflowException>(() => GC.AllocateUninitializedArray<byte>(negValue, pinned: true));
+            Assert.Throws<OverflowException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GC.AllocateUninitializedArray<byte>(-1);
+                }
+            });
+            Assert.Throws<OverflowException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GC.AllocateUninitializedArray<byte>(negValue);
+                }
+            });
+            Assert.Throws<OverflowException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GC.AllocateUninitializedArray<byte>(-1, pinned: true);
+                }
+            });
+            Assert.Throws<OverflowException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GC.AllocateUninitializedArray<byte>(negValue, pinned: true);
+                }
+            });
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotIntMaxValueArrayIndexSupported))]
         private static void AllocateArrayTooLarge()
         {
-            Assert.Throws<OutOfMemoryException>(() => GC.AllocateUninitializedArray<double>(int.MaxValue));
-            Assert.Throws<OutOfMemoryException>(() => GC.AllocateUninitializedArray<double>(int.MaxValue, pinned: true));
+            Assert.Throws<OutOfMemoryException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GC.AllocateUninitializedArray<double>(int.MaxValue);
+                }
+            });
+            Assert.Throws<OutOfMemoryException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return GC.AllocateUninitializedArray<double>(int.MaxValue, pinned: true);
+                }
+            });
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -1128,11 +1172,15 @@ namespace System.Tests
         {
             void TryType<T>()
             {
-                GC.AllocateUninitializedArray<T>(100, pinned);
-                GC.AllocateArray<T>(100, pinned);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    GC.AllocateUninitializedArray<T>(100, pinned);
+                    GC.AllocateArray<T>(100, pinned);
 
-                GC.AllocateArray<EmbeddedValueType<T>>(100, pinned);
-                GC.AllocateUninitializedArray<EmbeddedValueType<T>>(100, pinned);
+                    GC.AllocateArray<EmbeddedValueType<T>>(100, pinned);
+                    GC.AllocateUninitializedArray<EmbeddedValueType<T>>(100, pinned);
+                }
             }
 
             TryType<string>();
@@ -1141,13 +1189,19 @@ namespace System.Tests
 
         [Theory]
         [InlineData(false), InlineData(true)]
-        private unsafe static void AllocateArrayPinned_ManagedValueType_CanRoundtripThroughPointer(bool uninitialized)
+        private static void AllocateArrayPinned_ManagedValueType_CanRoundtripThroughPointer(bool uninitialized)
         {
             const int length = 100;
             var rng = new Random(0xAF);
 
-            EmbeddedValueType<string>[] array = uninitialized ? GC.AllocateUninitializedArray<EmbeddedValueType<string>>(length, pinned: true) : GC.AllocateArray<EmbeddedValueType<string>>(length, pinned: true);
-            byte* pointer = (byte*)Unsafe.AsPointer(ref array[0]); // Unsafe.AsPointer is safe since array is pinned
+            EmbeddedValueType<string>[] array;
+            byte* pointer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                array = uninitialized ? GC.AllocateUninitializedArray<EmbeddedValueType<string>>(length, pinned: true) : GC.AllocateArray<EmbeddedValueType<string>>(length, pinned: true);
+                pointer = (byte*)Unsafe.AsPointer(ref array[0]); // Unsafe.AsPointer is safe since array is pinned
+            }
             int size = sizeof(EmbeddedValueType<string>);
 
             GC.Collect();
@@ -1155,19 +1209,23 @@ namespace System.Tests
             for(int i = 0; i < length; ++i)
             {
                 int idx = rng.Next(length);
-                ref EmbeddedValueType<string> evt = ref Unsafe.AsRef<EmbeddedValueType<string>>(pointer + size * idx);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ref EmbeddedValueType<string> evt = ref Unsafe.AsRef<EmbeddedValueType<string>>(pointer + size * idx);
 
-                string stringValue = rng.NextSingle().ToString();
-                evt.Value = stringValue;
+                    string stringValue = rng.NextSingle().ToString();
+                    evt.Value = stringValue;
 
-                Assert.Equal(evt.Value, array[idx].Value);
+                    Assert.Equal(evt.Value, array[idx].Value);
+                }
             }
 
             GC.KeepAlive(array);
         }
 
         [Fact]
-        private unsafe static void AllocateArrayCheckPinning()
+        private static void AllocateArrayCheckPinning()
         {
             var list = new List<long[]>();
 
@@ -1175,13 +1233,22 @@ namespace System.Tests
             for (int i = 0; i < 10000; i++)
             {
                 int size = r.Next(2, 100);
-                var arr = i % 2 == 1 ?
-                    GC.AllocateArray<long>(size, pinned: true) :
-                    GC.AllocateUninitializedArray<long>(size, pinned: true) ;
+                long[] arr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    arr = i % 2 == 1 ?
+                        GC.AllocateArray<long>(size, pinned: true) :
+                        GC.AllocateUninitializedArray<long>(size, pinned: true) ;
+                }
 
                 fixed (long* pElem = &arr[0])
                 {
-                    *pElem = (long)pElem;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *pElem = (long)pElem;
+                    }
                 }
 
                 if (r.Next(100) % 2 == 0)
@@ -1196,7 +1263,11 @@ namespace System.Tests
             {
                 fixed (long* pElem = &arr[0])
                 {
-                    Assert.Equal(*pElem, (long)pElem);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal(*pElem, (long)pElem);
+                    }
                 }
             }
         }
@@ -1242,18 +1313,11 @@ namespace System.Tests
             GC.KeepAlive(scribble);
         }
 
-        // Regression test for https://github.com/dotnet/runtime/issues/130592. On the Mono wasm
-        // LLVM-AOT backend a ref OP_MOVE alias of an address-taken local is not reported as a
-        // precise root, so when the GC relocates the object the alias keeps the pre-move address
-        // and silently reads whatever later reuses that memory. The invariant -- every live
-        // reference to an object denotes the same object after a collection -- holds on every
-        // runtime, so this only has teeth on wasm AOT (it must be in the browser Mono smoke set
-        // to run there).
+        // Verify that an alias of an address-taken local remains valid when the GC relocates its object.
         [Fact]
         public static async Task MovedAliasOfAddressTakenLocalIsRootedAcrossGC()
         {
-            // Resume on a shallow stack: under a deep caller frame a stale copy of the reference
-            // is often found by the conservative stack scan, which pins the object and hides the bug.
+            // Resume on a shallow stack so unrelated references do not pin the object and mask relocation.
             await Task.Yield();
             RunMovedAliasLoop();
         }
@@ -1270,7 +1334,7 @@ namespace System.Tests
 
             for (int i = 1; i <= 128; i++)
             {
-                GcRootBox alias = cur;      // ref MOVE; sole remaining stack reference to box (i - 1)
+                GcRootBox alias = cur;      // sole remaining stack reference to box (i - 1)
                 witness[0] = cur;
                 cur = MakeGcRootBox(i);     // overwrites cur's stack slot
                 TouchGcRootBox(ref cur);

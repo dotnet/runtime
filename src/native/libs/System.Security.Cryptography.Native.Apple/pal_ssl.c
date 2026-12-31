@@ -6,6 +6,8 @@
 
 #include "coretls_structs.h"
 
+PAL_AUTOLINK_FRAMEWORK("Security");
+
 SSLContextRef AppleCryptoNative_SslCreateContext(int32_t isServer)
 {
     if (isServer != 0 && isServer != 1)
@@ -578,7 +580,7 @@ int32_t AppleCryptoNative_SslSetEnabledCipherSuites(SSLContextRef sslContext, co
     else
 #endif
     {
-        // MacCatalyst arm64, iOS, tvOS, watchOS
+        // MacCatalyst arm64, iOS, tvOS
         SSLCipherSuite* cipherSuites16 = (SSLCipherSuite*)calloc((size_t)numCipherSuites, sizeof(SSLCipherSuite));
 
         if (cipherSuites16 == NULL)

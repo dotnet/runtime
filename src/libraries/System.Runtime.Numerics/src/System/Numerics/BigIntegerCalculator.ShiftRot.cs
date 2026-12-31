@@ -119,19 +119,23 @@ namespace System.Numerics
             int wordsPerLimb = nint.Size / sizeof(uint);
             int nuintCount = (tmpLength + wordsPerLimb - 1) / wordsPerLimb;
             Span<nuint> tmpNuint = BigInteger.RentedBuffer.Create(nuintCount, out BigInteger.RentedBuffer tmpBuffer);
-            Span<uint> tmp = MemoryMarshal.Cast<nuint, uint>(tmpNuint).Slice(0, tmpLength);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Span<uint> tmp = MemoryMarshal.Cast<nuint, uint>(tmpNuint).Slice(0, tmpLength);
 
-            if (upperLength < lowerLength)
-            {
-                upper.CopyTo(tmp);
-                lower.CopyTo(lowerDst);
-                tmp.CopyTo(bits);
-            }
-            else
-            {
-                lower.CopyTo(tmp);
-                upper.CopyTo(bits);
-                tmp.CopyTo(lowerDst);
+                if (upperLength < lowerLength)
+                {
+                    upper.CopyTo(tmp);
+                    lower.CopyTo(lowerDst);
+                    tmp.CopyTo(bits);
+                }
+                else
+                {
+                    lower.CopyTo(tmp);
+                    upper.CopyTo(bits);
+                    tmp.CopyTo(lowerDst);
+                }
             }
 
             tmpBuffer.Dispose();
@@ -153,42 +157,47 @@ namespace System.Numerics
             {
                 carry = bits[^1] >> back;
 
-                ref nuint start = ref MemoryMarshal.GetReference(bits);
-                int offset = bits.Length;
-
-                // Each vector load needs one extra element below it to source the carry bits
-                // that shift in from the lower limbs, hence the +1 minimum.
-                while (Vector512.IsHardwareAccelerated && offset >= Vector512<nuint>.Count + 1)
+                int offset;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Vector512<nuint> current = Vector512.LoadUnsafe(ref start, (nuint)(offset - Vector512<nuint>.Count)) << shift;
-                    Vector512<nuint> carries = Vector512.LoadUnsafe(ref start, (nuint)(offset - (Vector512<nuint>.Count + 1))) >> back;
+                    ref nuint start = ref MemoryMarshal.GetReference(bits);
+                    offset = bits.Length;
 
-                    Vector512<nuint> newValue = current | carries;
+                    // Each vector load needs one extra element below it to source the carry bits
+                    // that shift in from the lower limbs, hence the +1 minimum.
+                    while (Vector512.IsHardwareAccelerated && offset >= Vector512<nuint>.Count + 1)
+                    {
+                        Vector512<nuint> current = Vector512.LoadUnsafe(ref start, (nuint)(offset - Vector512<nuint>.Count)) << shift;
+                        Vector512<nuint> carries = Vector512.LoadUnsafe(ref start, (nuint)(offset - (Vector512<nuint>.Count + 1))) >> back;
 
-                    Vector512.StoreUnsafe(newValue, ref start, (nuint)(offset - Vector512<nuint>.Count));
-                    offset -= Vector512<nuint>.Count;
-                }
+                        Vector512<nuint> newValue = current | carries;
 
-                while (Vector256.IsHardwareAccelerated && offset >= Vector256<nuint>.Count + 1)
-                {
-                    Vector256<nuint> current = Vector256.LoadUnsafe(ref start, (nuint)(offset - Vector256<nuint>.Count)) << shift;
-                    Vector256<nuint> carries = Vector256.LoadUnsafe(ref start, (nuint)(offset - (Vector256<nuint>.Count + 1))) >> back;
+                        Vector512.StoreUnsafe(newValue, ref start, (nuint)(offset - Vector512<nuint>.Count));
+                        offset -= Vector512<nuint>.Count;
+                    }
 
-                    Vector256<nuint> newValue = current | carries;
+                    while (Vector256.IsHardwareAccelerated && offset >= Vector256<nuint>.Count + 1)
+                    {
+                        Vector256<nuint> current = Vector256.LoadUnsafe(ref start, (nuint)(offset - Vector256<nuint>.Count)) << shift;
+                        Vector256<nuint> carries = Vector256.LoadUnsafe(ref start, (nuint)(offset - (Vector256<nuint>.Count + 1))) >> back;
 
-                    Vector256.StoreUnsafe(newValue, ref start, (nuint)(offset - Vector256<nuint>.Count));
-                    offset -= Vector256<nuint>.Count;
-                }
+                        Vector256<nuint> newValue = current | carries;
 
-                while (Vector128.IsHardwareAccelerated && offset >= Vector128<nuint>.Count + 1)
-                {
-                    Vector128<nuint> current = Vector128.LoadUnsafe(ref start, (nuint)(offset - Vector128<nuint>.Count)) << shift;
-                    Vector128<nuint> carries = Vector128.LoadUnsafe(ref start, (nuint)(offset - (Vector128<nuint>.Count + 1))) >> back;
+                        Vector256.StoreUnsafe(newValue, ref start, (nuint)(offset - Vector256<nuint>.Count));
+                        offset -= Vector256<nuint>.Count;
+                    }
 
-                    Vector128<nuint> newValue = current | carries;
+                    while (Vector128.IsHardwareAccelerated && offset >= Vector128<nuint>.Count + 1)
+                    {
+                        Vector128<nuint> current = Vector128.LoadUnsafe(ref start, (nuint)(offset - Vector128<nuint>.Count)) << shift;
+                        Vector128<nuint> carries = Vector128.LoadUnsafe(ref start, (nuint)(offset - (Vector128<nuint>.Count + 1))) >> back;
 
-                    Vector128.StoreUnsafe(newValue, ref start, (nuint)(offset - Vector128<nuint>.Count));
-                    offset -= Vector128<nuint>.Count;
+                        Vector128<nuint> newValue = current | carries;
+
+                        Vector128.StoreUnsafe(newValue, ref start, (nuint)(offset - Vector128<nuint>.Count));
+                        offset -= Vector128<nuint>.Count;
+                    }
                 }
 
                 nuint carry2 = 0;

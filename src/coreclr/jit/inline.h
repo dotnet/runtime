@@ -344,8 +344,12 @@ class InlineResult
 public:
     // Construct a new InlineResult to help evaluate a
     // particular call for inlining.
-    InlineResult(
-        Compiler* compiler, GenTreeCall* call, Statement* stmt, const char* description, bool doNotReport = false);
+    InlineResult(Compiler*             compiler,
+                 GenTreeCall*          call,
+                 Statement*            stmt,
+                 const char*           description,
+                 bool                  doNotReport = false,
+                 CORINFO_METHOD_HANDLE callee      = nullptr);
 
     // Construct a new InlineResult to evaluate a particular
     // method to see if it is inlineable.
@@ -595,6 +599,7 @@ struct InlineCandidateInfo : public HandleHistogramProfileCandidateInfo
 {
     CORINFO_CLASS_HANDLE   guardedClassHandle;
     CORINFO_METHOD_HANDLE  guardedMethodHandle;
+    CORINFO_METHOD_HANDLE  guardedBaseMethodHandle;
     CORINFO_LOOKUP         guardedMethodInstParamLookup;
     CORINFO_RESOLVED_TOKEN guardedMethodResolvedToken;        // Only used by R2R
     CORINFO_RESOLVED_TOKEN guardedMethodUnboxedResolvedToken; // hMethod is the unboxed entry; token data is used by R2R

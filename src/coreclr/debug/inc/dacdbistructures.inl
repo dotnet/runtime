@@ -429,8 +429,7 @@ void SequencePoints::CopyAndSortSequencePoints(const ICorDebugInfo::OffsetMappin
     // Interpreter-TODO: This check can be removed once the interpreter generates proper maps
     if (m_map.Count() != 0)
     {
-        MapSortILMap mapSorter(&m_map[0], m_map.Count());
-        mapSorter.Sort();
+        std::sort(&m_map[0], &m_map[0] + m_map.Count(), DebuggerILToNativeMapLess);
     }
 
 
@@ -440,105 +439,6 @@ void SequencePoints::CopyAndSortSequencePoints(const ICorDebugInfo::OffsetMappin
 
     SetLastILOffset(lastILOffset);
 } // CopyAndSortSequencePoints
-
-//-----------------------------------------------------------------------------
-// member function implementations for MapSortILMap class to sort sequence points
-// by IL offset
-//-----------------------------------------------------------------------------
-
-// secondary key comparison--if two IL offsets are the same,
-// we determine order based on native offset
-
-inline
-int SequencePoints::MapSortILMap::CompareInternal(DebuggerILToNativeMap *first,
-                                  DebuggerILToNativeMap *second)
-{
-    LIMITED_METHOD_CONTRACT;
-
-    if (first->nativeStartOffset == second->nativeStartOffset)
-        return 0;
-    else if (first->nativeStartOffset < second->nativeStartOffset)
-        return -1;
-    else
-        return 1;
-}
-
-//Comparison operator
-inline
-int SequencePoints::MapSortILMap::Compare(DebuggerILToNativeMap * first,
-                          DebuggerILToNativeMap * second)
-{
-    LIMITED_METHOD_CONTRACT;
-    const DWORD call_inst = (DWORD)ICorDebugInfo::CALL_INSTRUCTION;
-
-    //PROLOGs go first
-    if (first->ilOffset == (ULONG) ICorDebugInfo::PROLOG &&
-        second->ilOffset == (ULONG) ICorDebugInfo::PROLOG)
-    {
-        return CompareInternal(first, second);
-    }
-    else if (first->ilOffset == (ULONG) ICorDebugInfo::PROLOG)
-    {
-        return -1;
-    }
-    else if (second->ilOffset == (ULONG) ICorDebugInfo::PROLOG)
-    {
-        return 1;
-    }
-    // call_instruction goes at the very very end of the table.
-    else if ((first->source & call_inst) == call_inst
-        && (second->source & call_inst) == call_inst)
-    {
-        return CompareInternal(first, second);
-    } else if ((first->source & call_inst) == call_inst)
-    {
-        return 1;
-    } else if ((second->source & call_inst) == call_inst)
-    {
-        return -1;
-    }
-    //NO_MAPPING go last
-    else if (first->ilOffset == (ULONG) ICorDebugInfo::NO_MAPPING &&
-             second->ilOffset == (ULONG) ICorDebugInfo::NO_MAPPING)
-    {
-        return CompareInternal(first, second);
-    }
-    else if (first->ilOffset == (ULONG) ICorDebugInfo::NO_MAPPING)
-    {
-        return 1;
-    }
-    else if (second->ilOffset == (ULONG) ICorDebugInfo::NO_MAPPING)
-    {
-        return -1;
-    }
-    //EPILOGs go next-to-last
-    else if (first->ilOffset == (ULONG) ICorDebugInfo::EPILOG &&
-             second->ilOffset == (ULONG) ICorDebugInfo::EPILOG)
-    {
-        return CompareInternal(first, second);
-    }
-    else if (first->ilOffset == (ULONG) ICorDebugInfo::EPILOG)
-    {
-        return 1;
-    }
-    else if (second->ilOffset == (ULONG) ICorDebugInfo::EPILOG)
-    {
-        return -1;
-    }
-    //normal offsets compared otherwise
-    else if (first->ilOffset < second->ilOffset)
-    {
-        return -1;
-    }
-    else if (first->ilOffset == second->ilOffset)
-    {
-        return CompareInternal(first, second);
-    }
-    else
-    {
-        return 1;
-    }
-}
 
 //-----------------------------------------------------------------------------
 // NativeCodeFunctionData member function implementations
@@ -643,7 +543,7 @@ void FieldData::ClearFields()
 }
 
 inline
-BOOL FieldData::OkToGetOrSetInstanceOffset()
+BOOL FieldData::OkToGetOrSetInstanceOffset() const
 {
     return (!m_fFldIsStatic && !m_fFldIsRVA && !m_fFldIsTLS &&
             m_fFldStorageAvailable  && (m_pFldStaticAddress == (CORDB_ADDRESS)NULL));
@@ -662,7 +562,7 @@ void FieldData::SetInstanceOffset(ULONG64 offset)
 }
 
 inline
-BOOL FieldData::OkToGetOrSetStaticAddress()
+BOOL FieldData::OkToGetOrSetStaticAddress() const
 {
     return (m_fFldIsStatic && !m_fFldIsTLS &&
             m_fFldStorageAvailable && (m_fldInstanceOffset == 0));
@@ -681,7 +581,7 @@ void FieldData::SetStaticAddress(CORDB_ADDRESS addr)
 
 // Get the offset of a field
 inline
-CORDB_ADDRESS FieldData::GetInstanceOffset()
+CORDB_ADDRESS FieldData::GetInstanceOffset() const
 {
     _ASSERTE(!m_fFldIsStatic);
     _ASSERTE(!m_fFldIsRVA);
@@ -693,7 +593,7 @@ CORDB_ADDRESS FieldData::GetInstanceOffset()
 
 // Get the static address for a field
 inline
-CORDB_ADDRESS FieldData::GetStaticAddress()
+CORDB_ADDRESS FieldData::GetStaticAddress() const
 {
     _ASSERTE(m_fFldIsStatic);
     _ASSERTE(!m_fFldIsTLS);

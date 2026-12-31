@@ -198,7 +198,7 @@ namespace System.IO.Compression
 
         // Compute and check the HMAC for the entire stream. This is called at the end of the stream, after all data has been read/written,
         // similarly to how CRC is computed for non-encrypted ZIP entries. The HMAC is stored in the last 10 bytes of the stream.
-        private unsafe void FinalizeAndCompareHMAC(byte[] storedAuth)
+        private void FinalizeAndCompareHMAC(byte[] storedAuth)
         {
 
             Debug.Assert(_hmac is not null, "HMAC should have been initialized");

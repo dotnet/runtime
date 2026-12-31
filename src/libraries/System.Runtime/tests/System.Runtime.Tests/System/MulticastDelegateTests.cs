@@ -5,7 +5,7 @@ using Xunit;
 
 namespace System.Tests
 {
-    public static unsafe class MulticastDelegateTests
+    public static class MulticastDelegateTests
     {
         [Fact]
         public static void GetInvocationList()

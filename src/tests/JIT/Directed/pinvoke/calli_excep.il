@@ -27,19 +27,17 @@
     }
     .method public hidebysig static int32 Main() cil managed
     {
-      .custom instance void [xunit.core]Xunit.FactAttribute::.ctor() = (
-          01 00 00 00
-      )
+      .custom instance void [Microsoft.DotNet.XUnitExtensions]Xunit.ConditionalFactAttribute::.ctor(class [mscorlib]System.Type, string[]) = {
+          type([TestLibrary]TestLibrary.PlatformDetection)
+          string[1] ('IsExceptionInteropSupported')
+      }
+      .custom instance void [Microsoft.DotNet.XUnitExtensions]Xunit.PlatformSpecificAttribute::.ctor(valuetype [Microsoft.DotNet.XUnitExtensions]Xunit.TestPlatforms) = {
+          int32 (1) // TestPlatforms.Windows
+      }
       .custom instance void [Microsoft.DotNet.XUnitExtensions]Xunit.ActiveIssueAttribute::.ctor(string, class [mscorlib]System.Type, string[]) = {
           string('https://github.com/dotnet/runtime/issues/118965')
           type([TestLibrary]TestLibrary.Utilities)
-          string[1] ('IsCoreClrInterpreter')
-      }
-      .custom instance void [Microsoft.DotNet.XUnitExtensions]Xunit.ActiveIssueAttribute::.ctor(string, valuetype [Microsoft.DotNet.XUnitExtensions]Xunit.TestPlatforms, valuetype [Microsoft.DotNet.XUnitExtensions]Xunit.TargetFrameworkMonikers, valuetype [Microsoft.DotNet.XUnitExtensions]Xunit.TestRuntimes) = {
-          string('Mono doesn\'t support SEH exceptions in Mono Windows runtime exception handler (AddVectoredExceptionHandler)')
-          int32 (1) // TestPlatforms.Windows
-          int32 (-1) // TargetFrameworkMonikers.Any
-          int32(2) // Mono
+          string[1] ('IsInterpreter')
       }
       .entrypoint
       .custom instance void [mscorlib]System.Runtime.ExceptionServices.HandleProcessCorruptedStateExceptionsAttribute::.ctor() = ( 01 00 00 00 )

@@ -1280,7 +1280,7 @@ void gc_heap::init_heap_segment (heap_segment* seg, gc_heap* hp
         {
             uint8_t* basic_region_start = start + (i * basic_region_size);
             heap_segment* basic_region = get_region_info (basic_region_start);
-            heap_segment_allocated (basic_region) = (uint8_t*)(ptrdiff_t)-i;
+            heap_segment_allocated (basic_region) = encode_basic_region_distance (i);
             dprintf (REGIONS_LOG, ("Initing basic region %p->%p(%zdmb) alloc to %p",
                 basic_region_start, (basic_region_start + basic_region_size),
                 (size_t)(basic_region_size / 1024 / 1024),
@@ -1592,6 +1592,7 @@ void gc_heap::age_free_regions (const char* msg)
     // kinds during the ephemeral GC and skip the call to age_free_regions during the BGC itself.
     bool age_all_region_kinds = (settings.condemned_generation == max_generation);
 
+#ifdef BACKGROUND_GC
     if (!age_all_region_kinds)
     {
 #ifdef MULTIPLE_HEAPS
@@ -1601,6 +1602,7 @@ void gc_heap::age_free_regions (const char* msg)
 #endif //MULTIPLE_HEAPS
         age_all_region_kinds = (hp->current_bgc_state == bgc_initialized);
     }
+#endif //BACKGROUND_GC
 
     if (age_all_region_kinds)
     {

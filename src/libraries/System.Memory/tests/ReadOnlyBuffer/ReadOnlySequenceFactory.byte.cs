@@ -136,7 +136,7 @@ namespace System.Memory.Tests
                 return new ReadOnlySequence<T>(new CustomMemoryManager(data).Memory);
             }
 
-            private unsafe class CustomMemoryManager : MemoryManager<T>
+            private class CustomMemoryManager : MemoryManager<T>
             {
                 private readonly T[] _buffer;
 
@@ -144,9 +144,9 @@ namespace System.Memory.Tests
 
                 public CustomMemoryManager(T[] content) => _buffer = content;
 
-                public unsafe override Span<T> GetSpan() => _buffer;
+                public override Span<T> GetSpan() => _buffer;
 
-                public override unsafe MemoryHandle Pin(int elementIndex = 0)
+                public override MemoryHandle Pin(int elementIndex = 0)
                 {
                     if ((uint)elementIndex > (uint)_buffer.Length)
                     {
@@ -154,7 +154,11 @@ namespace System.Memory.Tests
                     }
 
                     var handle = GCHandle.Alloc(_buffer, GCHandleType.Pinned);
-                    return new MemoryHandle(Unsafe.Add<T>((void*)handle.AddrOfPinnedObject(), elementIndex), handle, this);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return new MemoryHandle(Unsafe.Add<T>((void*)handle.AddrOfPinnedObject(), elementIndex), handle, this);
+                    }
                 }
 
                 public override void Unpin() { }

@@ -13,8 +13,8 @@ namespace System.Tests
 {
     public static class IntPtrTests
     {
-        private static unsafe bool Is32Bit => sizeof(void*) == 4;
-        private static unsafe bool Is64Bit => sizeof(void*) == 8;
+        private static bool Is32Bit => sizeof(void*) == 4;
+        private static bool Is64Bit => sizeof(void*) == 8;
 
         [Fact]
         public static void Zero()
@@ -43,7 +43,7 @@ namespace System.Tests
         }
 
         [ConditionalFact(typeof(IntPtrTests), nameof(Is64Bit))]
-        public static unsafe void Ctor_VoidPointer_ToPointer()
+        public static void Ctor_VoidPointer_ToPointer()
         {
             void* pv = new nint(42).ToPointer();
             Verify(new nint(pv), 42);
@@ -51,7 +51,7 @@ namespace System.Tests
         }
 
         [ConditionalFact(typeof(IntPtrTests), nameof(Is64Bit))]
-        public static unsafe void Size()
+        public static void Size()
         {
             Assert.Equal(sizeof(void*), nint.Size);
         }
@@ -128,7 +128,7 @@ namespace System.Tests
         }
 
         [ConditionalFact(typeof(IntPtrTests), nameof(Is64Bit))]
-        public static unsafe void TestExplicitCast()
+        public static void TestExplicitCast()
         {
             nint value = 42;
 
@@ -151,19 +151,19 @@ namespace System.Tests
             MethodInfo opExplicitFromPointer = typeof(nint).GetMethod("op_Explicit", new Type[] { typeof(void*) });
             MethodInfo opExplicitToPointer = methods.Single((methodInfo) => (methodInfo.Name == "op_Explicit") && (methodInfo.ReturnType == typeof(void*)));
 
-            void* v = Pointer.Unbox(opExplicitToPointer.Invoke(null, new object[] { value }));
-            Assert.Equal(value, (nint)opExplicitFromPointer.Invoke(null, new object[] { Pointer.Box(v, typeof(void*)) }));
+            Pointer pointer = Assert.IsType<Pointer>(opExplicitToPointer.Invoke(null, new object[] { value }));
+            Assert.Equal(typeof(void*), pointer.PointerType);
+            // SAFETY: To be audited
+            unsafe
+            {
+                void* v = Pointer.Unbox(pointer);
+                Assert.Equal((nint)v, (nint)pointer.Value);
+                Assert.Equal(value, (nint)opExplicitFromPointer.Invoke(null, new object[] { Pointer.Box(v, typeof(void*)) }));
+            }
 
             value = unchecked((nint)0x7fffffffffffffff);
-            Exception ex = Assert.ThrowsAny<Exception>(() => opExplicitToInt32.Invoke(null, new object[] { value }));
-
-            if (ex is TargetInvocationException)
-            {
-                // RyuJIT throws TargetInvocationException wrapping an OverflowException
-                // while Mono directly throws the OverflowException
-                ex = ex.InnerException;
-            }
-            Assert.IsType<OverflowException>(ex);
+            TargetInvocationException ex = Assert.Throws<TargetInvocationException>(() => opExplicitToInt32.Invoke(null, new object[] { value }));
+            Assert.IsType<OverflowException>(ex.InnerException);
         }
 
         [ConditionalFact(typeof(IntPtrTests), nameof(Is64Bit))]

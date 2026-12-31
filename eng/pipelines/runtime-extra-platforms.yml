@@ -51,20 +51,11 @@ extends:
 
     - stage: Build
       jobs:
-      - ${{ if eq(variables['enableHelixJobMonitor'], true) }}:
-        - template: /eng/common/core-templates/job/helix-job-monitor.yml
-          parameters:
-            helixAccessToken: $(HelixApiAccessToken)
-            timeoutInMinutes: 540
-            allowNoHelixJobs: true
-
-      # Add wasm jobs only for rolling builds
-      - ${{ if eq(variables.isRollingBuild, true) }}:
-        - template: /eng/pipelines/extra-platforms/runtime-extra-platforms-wasm.yml
-          parameters:
-            isExtraPlatformsBuild: ${{ variables.isExtraPlatformsBuild }}
-            isWasmOnlyBuild: ${{ variables.isWasmOnlyBuild }}
-            useHelixMonitor: ${{ variables.enableHelixJobMonitor }}
+      - template: /eng/common/core-templates/job/helix-job-monitor.yml
+        parameters:
+          helixAccessToken: $(HelixApiAccessToken)
+          timeoutInMinutes: 540
+          allowNoHelixJobs: true
 
       # Add iOS/tvOS jobs
       - template: /eng/pipelines/extra-platforms/runtime-extra-platforms-ioslike.yml

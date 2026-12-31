@@ -22,11 +22,15 @@ namespace System.IO
             get
             {
                 // GetDriveType can't fail
-                return (DriveType)Interop.Kernel32.GetDriveType(Name);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (DriveType)Interop.Kernel32.GetDriveType(Name);
+                }
             }
         }
 
-        public unsafe string DriveFormat
+        public string DriveFormat
         {
             get
             {
@@ -34,12 +38,20 @@ namespace System.IO
 
                 using (DisableMediaInsertionPrompt.Create())
                 {
-                    if (!Interop.Kernel32.GetVolumeInformation(Name, null, 0, null, null, out int fileSystemFlags, fileSystemName, Interop.Kernel32.MAX_PATH + 1))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        throw Error.GetExceptionForLastWin32DriveError(Name);
+                        if (!Interop.Kernel32.GetVolumeInformation(Name, null, 0, null, null, out int fileSystemFlags, fileSystemName, Interop.Kernel32.MAX_PATH + 1))
+                        {
+                            throw Error.GetExceptionForLastWin32DriveError(Name);
+                        }
                     }
                 }
-                return new string(fileSystemName);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new string(fileSystemName);
+                }
             }
         }
 
@@ -51,7 +63,12 @@ namespace System.IO
 
                 using (DisableMediaInsertionPrompt.Create())
                 {
-                    bool r = Interop.Kernel32.GetDiskFreeSpaceEx(Name, out userBytes, out totalBytes, out freeBytes);
+                    bool r;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        r = Interop.Kernel32.GetDiskFreeSpaceEx(Name, out userBytes, out totalBytes, out freeBytes);
+                    }
                     if (!r)
                         throw Error.GetExceptionForLastWin32DriveError(Name);
                 }
@@ -67,7 +84,12 @@ namespace System.IO
 
                 using (DisableMediaInsertionPrompt.Create())
                 {
-                    bool r = Interop.Kernel32.GetDiskFreeSpaceEx(Name, out userBytes, out totalBytes, out freeBytes);
+                    bool r;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        r = Interop.Kernel32.GetDiskFreeSpaceEx(Name, out userBytes, out totalBytes, out freeBytes);
+                    }
                     if (!r)
                         throw Error.GetExceptionForLastWin32DriveError(Name);
                 }
@@ -85,7 +107,12 @@ namespace System.IO
 
                 using (DisableMediaInsertionPrompt.Create())
                 {
-                    bool r = Interop.Kernel32.GetDiskFreeSpaceEx(Name, out userBytes, out totalBytes, out freeBytes);
+                    bool r;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        r = Interop.Kernel32.GetDiskFreeSpaceEx(Name, out userBytes, out totalBytes, out freeBytes);
+                    }
                     if (!r)
                         throw Error.GetExceptionForLastWin32DriveError(Name);
                 }
@@ -106,7 +133,7 @@ namespace System.IO
 
         // Null is a valid volume label.
         [AllowNull]
-        public unsafe string VolumeLabel
+        public string VolumeLabel
         {
             get
             {
@@ -114,20 +141,33 @@ namespace System.IO
 
                 using (DisableMediaInsertionPrompt.Create())
                 {
-                    if (!Interop.Kernel32.GetVolumeInformation(Name, volumeName, Interop.Kernel32.MAX_PATH + 1, null, null, out int fileSystemFlags, null, 0))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        throw Error.GetExceptionForLastWin32DriveError(Name);
+                        if (!Interop.Kernel32.GetVolumeInformation(Name, volumeName, Interop.Kernel32.MAX_PATH + 1, null, null, out int fileSystemFlags, null, 0))
+                        {
+                            throw Error.GetExceptionForLastWin32DriveError(Name);
+                        }
                     }
                 }
 
-                return new string(volumeName);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new string(volumeName);
+                }
             }
             [SupportedOSPlatform("windows")]
             set
             {
                 using (DisableMediaInsertionPrompt.Create())
                 {
-                    bool r = Interop.Kernel32.SetVolumeLabel(Name, value);
+                    bool r;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        r = Interop.Kernel32.SetVolumeLabel(Name, value);
+                    }
                     if (!r)
                     {
                         int errorCode = Marshal.GetLastPInvokeError();

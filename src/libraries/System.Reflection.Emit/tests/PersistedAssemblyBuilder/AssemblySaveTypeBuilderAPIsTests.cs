@@ -899,16 +899,24 @@ namespace System.Reflection.Emit.Tests
                 nint intptrTemp = Marshal.AllocHGlobal(4);
                 for (int j = 0; j < 4; j++)
                 {
-                    Marshal.WriteByte(myIntPtr + j, initBytes[j]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.WriteByte(myIntPtr + j, initBytes[j]);
+                    }
                 }
-                object myObj = Marshal.PtrToStructure(myIntPtr, typeFromDisk.GetField("MyGreeting").FieldType);
-                Marshal.StructureToPtr(myObj, intptrTemp, false);
-                for (int j = 0; j < 4; j++)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Assert.Equal(initBytes[j], Marshal.ReadByte(intptrTemp, j));
+                    object myObj = Marshal.PtrToStructure(myIntPtr, typeFromDisk.GetField("MyGreeting").FieldType);
+                    Marshal.StructureToPtr(myObj, intptrTemp, false);
+                    for (int j = 0; j < 4; j++)
+                    {
+                        Assert.Equal(initBytes[j], Marshal.ReadByte(intptrTemp, j));
+                    }
+                    Marshal.FreeHGlobal(myIntPtr);
+                    Marshal.FreeHGlobal(intptrTemp);
                 }
-                Marshal.FreeHGlobal(myIntPtr);
-                Marshal.FreeHGlobal(intptrTemp);
                 tlc.Unload();
             }
         }
@@ -1009,6 +1017,39 @@ namespace System.Reflection.Emit.Tests
             Type instantiatedTypeBuilder2 = tb.MakeGenericType(typeof(int));
             Assert.False(TypeBuilder.GetConstructor(instantiatedTypeBuilder2, constructorBuilder).ContainsGenericParameters);
             Assert.False(TypeBuilder.GetMethod(instantiatedTypeBuilder2, methodBuilder).ContainsGenericParameters);
+        }
+
+        [Fact]
+        public void IsByRefLike_TypeBuilderAndConstructedTypes_ReturnsFalse()
+        {
+            AssemblySaveTools.PopulateAssemblyBuilderAndTypeBuilder(out TypeBuilder type);
+            GenericTypeParameterBuilder[] typeParams = type.DefineGenericParameters("T");
+
+            Type[] types =
+            [
+                type,
+                typeParams[0],
+                type.MakeGenericType(typeof(int)),
+                type.MakeArrayType(),
+                type.MakeArrayType(2),
+                type.MakePointerType(),
+                type.MakeByRefType(),
+                typeParams[0].MakeArrayType(),
+                typeParams[0].MakePointerType(),
+                typeParams[0].MakeByRefType(),
+            ];
+
+            Assert.All(types, t => Assert.False(t.IsByRefLike));
+        }
+
+        [Theory]
+        [InlineData(typeof(Span<>), true)]
+        [InlineData(typeof(ReadOnlySpan<>), true)]
+        [InlineData(typeof(List<>), false)]
+        public void IsByRefLike_RuntimeGenericTypeInstantiatedOverTypeBuilder_MatchesGenericTypeDefinition(Type genericTypeDefinition, bool expected)
+        {
+            AssemblySaveTools.PopulateAssemblyBuilderAndTypeBuilder(out TypeBuilder type);
+            Assert.Equal(expected, genericTypeDefinition.MakeGenericType(type).IsByRefLike);
         }
     }
 }

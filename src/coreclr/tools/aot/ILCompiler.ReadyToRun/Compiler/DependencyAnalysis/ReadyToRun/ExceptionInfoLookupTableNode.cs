@@ -28,7 +28,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         public EHInfoNode()
         {
-            _ehInfoBuilder = new ArrayBuilder<byte>();
+            _ehInfoBuilder = default(ArrayBuilder<byte>);
         }
 
         public int AddEHInfo(byte[] ehInfo)
@@ -118,7 +118,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             // Add the symbol representing this object node
             exceptionInfoLookupBuilder.AddSymbol(this);
 
-            bool isWasm = factory.Target.Architecture == TargetArchitecture.Wasm32;
+            bool isWasm = factory.Target.IsWasm;
 
             // First, emit the actual EH records in sequence and store map from methods to the EH record symbols
             for (int index = 0; index < _methodNodes.Count; index++)
@@ -154,9 +154,9 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             return _methodNodes.Count == 0;
         }
 
-        protected override DependencyList ComputeNonRelocationBasedDependencies(NodeFactory factory)
+        protected override void ComputeNonRelocationBasedDependencies(DependencySink sink, NodeFactory factory)
         {
-            return new DependencyNodeCore<NodeFactory>.DependencyList(new DependencyListEntry[] { new DependencyListEntry(_ehInfoNode, "EH info array") });
+            sink.Add(_ehInfoNode, "EH info array");
         }
 
         public override int ClassCode => 582513248;

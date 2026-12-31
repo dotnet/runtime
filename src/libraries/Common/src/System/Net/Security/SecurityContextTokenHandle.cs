@@ -25,7 +25,11 @@ namespace System.Net.Security
             {
                 if (Interlocked.Increment(ref _disposed) == 1)
                 {
-                    return Interop.Kernel32.CloseHandle(handle);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Interop.Kernel32.CloseHandle(handle);
+                    }
                 }
             }
             return true;

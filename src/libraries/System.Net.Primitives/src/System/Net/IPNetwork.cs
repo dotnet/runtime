@@ -93,9 +93,14 @@ namespace System.Net
                 UInt128 baseAddressValue = default;
                 UInt128 otherAddressValue = default;
 
-                BaseAddress.TryWriteBytes(MemoryMarshal.AsBytes(new Span<UInt128>(ref baseAddressValue)), out int bytesWritten);
-                Debug.Assert(bytesWritten == IPAddressParserStatics.IPv6AddressBytes);
-                address.TryWriteBytes(MemoryMarshal.AsBytes(new Span<UInt128>(ref otherAddressValue)), out bytesWritten);
+                int bytesWritten;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    BaseAddress.TryWriteBytes(MemoryMarshal.AsBytes(new Span<UInt128>(ref baseAddressValue)), out bytesWritten);
+                    Debug.Assert(bytesWritten == IPAddressParserStatics.IPv6AddressBytes);
+                    address.TryWriteBytes(MemoryMarshal.AsBytes(new Span<UInt128>(ref otherAddressValue)), out bytesWritten);
+                }
                 Debug.Assert(bytesWritten == IPAddressParserStatics.IPv6AddressBytes);
 
                 UInt128 mask = UInt128.MaxValue << (128 - PrefixLength);
@@ -158,7 +163,7 @@ namespace System.Net
         /// </summary>
         /// <param name="s">A <see cref="string"/> that defines an IP network in CIDR notation.</param>
         /// <param name="result">When the method returns, contains an <see cref="IPNetwork"/> instance if the conversion succeeds.</param>
-        /// <returns><see langword="true"/> if the conversion was succesful; otherwise, <see langword="false"/>.</returns>
+        /// <returns><see langword="true"/> if the conversion was successful; otherwise, <see langword="false"/>.</returns>
         public static bool TryParse(string? s, out IPNetwork result)
         {
             if (s == null)
@@ -260,7 +265,12 @@ namespace System.Net
                 }
 
                 UInt128 value = default;
-                baseAddress.TryWriteBytes(MemoryMarshal.AsBytes(new Span<UInt128>(ref value)), out int bytesWritten);
+                int bytesWritten;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    baseAddress.TryWriteBytes(MemoryMarshal.AsBytes(new Span<UInt128>(ref value)), out bytesWritten);
+                }
                 Debug.Assert(bytesWritten == IPAddressParserStatics.IPv6AddressBytes);
 
                 UInt128 mask = UInt128.MaxValue << (128 - prefixLength);
@@ -270,9 +280,13 @@ namespace System.Net
                 }
 
                 UInt128 newAddress = value & mask;
-                return newAddress == value
-                    ? baseAddress
-                    : new IPAddress(MemoryMarshal.AsBytes(new Span<UInt128>(ref newAddress)));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return newAddress == value
+                        ? baseAddress
+                        : new IPAddress(MemoryMarshal.AsBytes(new Span<UInt128>(ref newAddress)));
+                }
             }
         }
 
@@ -288,7 +302,7 @@ namespace System.Net
         /// </summary>
         /// <param name="destination">The destination span of characters.</param>
         /// <param name="charsWritten">When this method returns, contains the number of characters that were written to <paramref name="destination"/>.</param>
-        /// <returns><see langword="true"/> if the formatting was succesful; otherwise <see langword="false"/>.</returns>
+        /// <returns><see langword="true"/> if the formatting was successful; otherwise <see langword="false"/>.</returns>
         public bool TryFormat(Span<char> destination, out int charsWritten) =>
             destination.TryWrite(CultureInfo.InvariantCulture, $"{BaseAddress}/{(uint)PrefixLength}", out charsWritten);
 
@@ -297,7 +311,7 @@ namespace System.Net
         /// </summary>
         /// <param name="utf8Destination">The destination span of UTF-8 bytes.</param>
         /// <param name="bytesWritten">When this method returns, contains the number of bytes that were written to <paramref name="utf8Destination"/>.</param>
-        /// <returns><see langword="true"/> if the formatting was succesful; otherwise <see langword="false"/>.</returns>
+        /// <returns><see langword="true"/> if the formatting was successful; otherwise <see langword="false"/>.</returns>
         public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten) =>
             Utf8.TryWrite(utf8Destination, CultureInfo.InvariantCulture, $"{BaseAddress}/{(uint)PrefixLength}", out bytesWritten);
 

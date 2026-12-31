@@ -39,8 +39,7 @@ namespace System.Text.Json
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void ValidateNewLine(string value)
         {
-            if (value is null)
-                ThrowHelper.ThrowArgumentNullException(nameof(value));
+            ArgumentNullException.ThrowIfNull(value);
 
             if (value is not JsonConstants.NewLineLineFeed and not JsonConstants.NewLineCarriageReturnLineFeed)
                 ThrowHelper.ThrowArgumentOutOfRangeException_NewLine(nameof(value));
@@ -301,7 +300,7 @@ namespace System.Text.Json
 
         internal delegate T WriteCallback<T>(ReadOnlySpan<byte> serializedValue);
 
-        internal static unsafe T WriteString<T>(ReadOnlySpan<byte> utf8Value, WriteCallback<T> writeCallback)
+        internal static T WriteString<T>(ReadOnlySpan<byte> utf8Value, WriteCallback<T> writeCallback)
         {
             int firstByteToEscape = JsonWriterHelper.NeedsEscaping(utf8Value, encoder: null);
 

@@ -23,7 +23,11 @@ namespace Mono.Linker.Steps
     {
         readonly LinkContext _context;
         readonly Dictionary<MethodDefinition, MethodResult?> _cache_method_results = new(2048);
+        // Feature switches without a setting aren't folded in library root assemblies, and those results must not
+        // keep the rest of the app from folding them
+        readonly Dictionary<MethodDefinition, MethodResult?> _cache_library_root_method_results = new();
         readonly Stack<MethodDefinition> _resursion_guard = new();
+        bool _processingLibraryRoot;
 
         MethodDefinition? IntPtrSize, UIntPtrSize;
 
@@ -46,6 +50,8 @@ namespace Mono.Linker.Steps
                 return;
 
             var reducer = new BodyReducer(method.Body, _context);
+            bool processingLibraryRoot = _processingLibraryRoot;
+            _processingLibraryRoot = _context.Annotations.IsLibraryRootAssembly(method.Module.Assembly);
 
             try
             {
@@ -75,6 +81,10 @@ namespace Mono.Linker.Steps
             catch (Exception e)
             {
                 throw new InternalErrorException($"Could not process the body of method '{method.GetDisplayName()}'.", e);
+            }
+            finally
+            {
+                _processingLibraryRoot = processingLibraryRoot;
             }
         }
 
@@ -256,6 +266,13 @@ namespace Mono.Linker.Steps
             if (!_context.IsOptimizationEnabled(CodeOptimizations.IPConstantPropagation, method))
                 return null;
 
+            // A library build must not decide feature switch values on behalf of the app. Even a getter
+            // with a constant body can be substituted at application publish time, so don't analyze
+            // feature switch getters when no --feature value was supplied.
+            if (_processingLibraryRoot &&
+                _context.Annotations.MemberActions.IsFeatureSwitchWithoutSetting(method))
+                return null;
+
             var analyzer = new ConstantExpressionMethodAnalyzer(this);
             if (analyzer.Analyze(callee, callStack))
                 return new MethodResult(analyzer.Result, analyzer.SideEffectFreeResult);
@@ -285,10 +302,11 @@ namespace Mono.Linker.Steps
             MethodDefinition method = callee.Method;
             if (!method.HasMetadataParameters() || callee.HasUnknownArguments)
             {
-                if (!_cache_method_results.TryGetValue(method, out value) && !IsDeepStack(callStack))
+                var cache = _processingLibraryRoot ? _cache_library_root_method_results : _cache_method_results;
+                if (!cache.TryGetValue(method, out value) && !IsDeepStack(callStack))
                 {
                     value = AnalyzeMethodForConstantResult(callee, callStack);
-                    _cache_method_results.Add(method, value);
+                    cache.Add(method, value);
                 }
 
                 return value;
@@ -898,83 +916,6 @@ namespace Mono.Linker.Steps
                 return true;
             }
 
-            // Recognizes the OS platform-guard idiom and evaluates it to a constant. Unlike the
-            // OperatingSystem.IsX() predicates (per-target literals the generic analyzer already folds),
-            // IsOSPlatform routes through an instance String.Equals and, for the RuntimeInformation
-            // overload, an opaque OSPlatform struct, so it needs direct handling. The recognized platform
-            // token is mapped to its OperatingSystem.IsX() predicate, which is then folded normally -- that
-            // predicate also encodes the OSX/MacCatalyst aliasing, so no manual replication is needed.
-            bool TryEvaluateOSPlatformGuard(in UnreachableBlocksOptimizer optimizer, MethodDefinition md, Collection<Instruction> instructions, int callIndex, [NotNullWhen(true)] out Instruction? result)
-            {
-                result = null;
-
-                if (md.Name != "IsOSPlatform" || !md.IsStatic || md.GetMetadataParametersCount() != 1 || callIndex < 1)
-                    return false;
-
-                bool isRuntimeInformation = md.DeclaringType.IsTypeOf("System.Runtime.InteropServices", "RuntimeInformation");
-                bool isOperatingSystem = md.DeclaringType.IsTypeOf("System", "OperatingSystem");
-                if (!isRuntimeInformation && !isOperatingSystem)
-                    return false;
-
-                Instruction argProducer = instructions[callIndex - 1];
-                string? token;
-
-                if (isOperatingSystem)
-                {
-                    // OperatingSystem.IsOSPlatform(string) with a literal platform name.
-                    token = argProducer.OpCode.Code == Code.Ldstr ? (string)argProducer.Operand : null;
-                }
-                else
-                {
-                    // RuntimeInformation.IsOSPlatform(OSPlatform) built from a well-known OSPlatform value.
-                    if (argProducer.OpCode.Code != Code.Call)
-                        return false;
-
-                    MethodDefinition? producer = context.TryResolve((MethodReference)argProducer.Operand);
-                    if (producer == null || !producer.DeclaringType.IsTypeOf("System.Runtime.InteropServices", "OSPlatform"))
-                        return false;
-
-                    token = producer.Name switch
-                    {
-                        "get_Windows" => "WINDOWS",
-                        "get_Linux" => "LINUX",
-                        "get_OSX" => "OSX",
-                        "get_FreeBSD" => "FREEBSD",
-                        "Create" when callIndex >= 2 && instructions[callIndex - 2].OpCode.Code == Code.Ldstr
-                            => (string)instructions[callIndex - 2].Operand,
-                        _ => null,
-                    };
-                }
-
-                string? predicate = token?.ToUpperInvariant() switch
-                {
-                    "WINDOWS" => "IsWindows",
-                    "LINUX" => "IsLinux",
-                    "OSX" or "MACOS" => "IsMacOS",
-                    "BROWSER" => "IsBrowser",
-                    "WASI" => "IsWasi",
-                    "ANDROID" => "IsAndroid",
-                    "IOS" => "IsIOS",
-                    "MACCATALYST" => "IsMacCatalyst",
-                    "TVOS" => "IsTvOS",
-                    "WATCHOS" => "IsWatchOS",
-                    "FREEBSD" => "IsFreeBSD",
-                    _ => null, // unknown/custom platform: leave the guard untouched
-                };
-                if (predicate == null)
-                    return false;
-
-                TypeDefinition? operatingSystem = md.DeclaringType.Module.GetType("System.OperatingSystem");
-                MethodDefinition? isPlatform = operatingSystem?.Methods.FirstOrDefault(
-                    m => m.Name == predicate && m.IsStatic && m.HasBody && m.GetMetadataParametersCount() == 0);
-                if (isPlatform == null)
-                    return false;
-
-                // The predicate body is a per-target 'return true/false', which the constant analyzer folds.
-                result = optimizer.TryGetMethodCallResult(new CalleePayload(isPlatform, Array.Empty<Instruction>()))?.Instruction;
-                return result != null;
-            }
-
             public bool ApplyTemporaryInlining(in UnreachableBlocksOptimizer optimizer)
             {
                 bool changed = false;
@@ -996,19 +937,6 @@ namespace Mono.Linker.Steps
                             // Not supported
                             if (md.IsVirtual || md.CallingConvention == MethodCallingConvention.VarArg)
                                 break;
-
-                            // RuntimeInformation.IsOSPlatform(OSPlatform.X) / OperatingSystem.IsOSPlatform("X")
-                            // don't fold through the generic constant analyzer (the argument flows through an
-                            // opaque OSPlatform struct or an instance String.Equals). Recognize the guard idiom
-                            // directly so its dead branch (and any foreign P/Invoke it protects) can be trimmed.
-                            if (context.IsOptimizationEnabled(CodeOptimizations.IPConstantPropagation, Body.Method)
-                                && TryEvaluateOSPlatformGuard(optimizer, md, instructions, i, out Instruction? osGuardResult))
-                            {
-                                RewriteToNop(i - 1, 1);
-                                Rewrite(i, osGuardResult);
-                                changed = true;
-                                break;
-                            }
 
                             Instruction[]? args = GetArgumentsOnStack(md, FoldedInstructions ?? instructions, i);
                             targetResult = args?.Length > 0 && md.IsStatic ? EvaluateIntrinsicCall(md, args) : null;
@@ -1290,7 +1218,9 @@ namespace Mono.Linker.Steps
                     for (int handlerIndex = 0; handlerIndex < handlerCount; handlerIndex++)
                     {
                         ExceptionHandler handler = ExceptionHandlers[handlerIndex];
-                        exceptionHandlerRanges[handlerIndex] = (instructions.IndexOf(handler.TryStart), instructions.IndexOf(handler.TryEnd) - 1);
+                        // Cecil represents the end of the method with a null TryEnd.
+                        int end = handler.TryEnd is null ? reachable.Length - 1 : instructions.IndexOf(handler.TryEnd) - 1;
+                        exceptionHandlerRanges[handlerIndex] = (instructions.IndexOf(handler.TryStart), end);
                     }
                 }
 

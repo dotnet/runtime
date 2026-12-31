@@ -22,6 +22,7 @@ ILStubCache::ILStubCache(LoaderAllocator *pAllocator)
     : m_crst(CrstStubCache, CRST_UNSAFE_ANYMODE)
     , m_pAllocator(pAllocator)
     , m_pStubMT(NULL)
+    , m_pCollectibleStubResolvers(NULL)
 {
     WRAPPER_NO_CONTRACT;
 }
@@ -98,6 +99,16 @@ MethodDesc* ILStubCache::CreateAndLinkNewILStubMethodDesc(LoaderAllocator* pAllo
     pResolver->SetStubMethodDesc(pStubMD);
 
     pResolver->FinalizeILStub(pStubLinker);
+
+    if (pAllocator->IsCollectible())
+    {
+        // The stub may never be compiled, so its compile-time state
+        // may need to be freed when the LoaderAllocator is unloaded.
+        ILStubCache* pCache = pAllocator->GetILStubCache();
+        CrstHolder ch(&pCache->m_crst);
+        pResolver->m_pNextCollectibleResolver = pCache->m_pCollectibleStubResolvers;
+        pCache->m_pCollectibleStubResolvers = pResolver;
+    }
 
     return pStubMD;
 }
@@ -410,13 +421,13 @@ MethodDesc* ILStubCache::CreateR2RBackedILStub(
 
     pMD->SetStoredMethodSig((PCCOR_SIGNATURE)pSig, cbSig);
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     PCODE pEntryPoint = pMD->GetTemporaryEntryPoint();
     PortableEntryPoint::SetActualCode(pEntryPoint, (void*)PCODEToPINSTR(r2rEntryPoint));
 #else
     // Set the native code directly - no precode needed since code already exists
     pMD->SetNativeCodeInterlocked(r2rEntryPoint);
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
     pChunk->DetermineAndSetIsEligibleForTieredCompilation();
 
@@ -702,6 +713,28 @@ void ILStubCache::AddMethodDescChunkWithLockTaken(MethodDesc *pMD)
 #endif // DACCESS_COMPILE
 }
 
+void ILStubCache::FreeCollectibleStubsCompileTimeState()
+{
+    CONTRACTL
+    {
+        NOTHROW;
+        GC_NOTRIGGER;
+        MODE_ANY;
+    }
+    CONTRACTL_END;
+
+#ifndef DACCESS_COMPILE
+    // This method doesn't take m_crst, because it's only called from LoaderAllocator::Terminate,
+    // when nothing can create or use the stubs anymore.
+    for (ILStubResolver* pResolver = m_pCollectibleStubResolvers;
+        pResolver != NULL;
+        pResolver = pResolver->m_pNextCollectibleResolver)
+    {
+        pResolver->FreeCompileTimeState();
+    }
+#endif // DACCESS_COMPILE
+}
+
 ILStubCache::ILStubCacheTraits::count_t ILStubCache::ILStubCacheTraits::Hash(_In_ key_t key)
 {
     LIMITED_METHOD_CONTRACT;
@@ -711,7 +744,7 @@ ILStubCache::ILStubCacheTraits::count_t ILStubCache::ILStubCacheTraits::Hash(_In
 
     for (size_t i = 0; i < cb; i++)
     {
-        hash = _rotl(hash, 1) + key->m_rgbBlobData[i];
+        hash = minipal_rotate_left32(hash, 1) + key->m_rgbBlobData[i];
     }
 
     return hash;

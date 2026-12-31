@@ -6,8 +6,6 @@
     <UseCompilerGeneratedDocXmlFile>false</UseCompilerGeneratedDocXmlFile>
     <IsPackable>true</IsPackable>
     <PackageDescription>Provides support for CBOR Object Signing and Encryption (COSE).</PackageDescription>
-    <!-- TODO: Add package README file: https://github.com/dotnet/runtime/issues/99358 -->
-    <EnableDefaultPackageReadmeFile>false</EnableDefaultPackageReadmeFile>
   </PropertyGroup>
 
   <ItemGroup>
@@ -15,6 +13,8 @@
              Link="Common\Experimentals.cs" />
     <Compile Include="$(CommonPath)System\HashCodeRandomization.cs"
              Link="Common\System\HashCodeRandomization.cs" />
+    <Compile Include="$(CoreLibSharedDir)System\Marvin.cs"
+             Link="Common\System\Marvin.cs" />
     <Compile Include="$(CommonPath)System\Memory\PointerMemoryManager.cs"
              Link="Common\System\Memory\PointerMemoryManager.cs" />
     <Compile Include="$(LibrariesProjectRoot)System.Formats.Cbor\src\System\Formats\Cbor\CborInitialByte.cs"

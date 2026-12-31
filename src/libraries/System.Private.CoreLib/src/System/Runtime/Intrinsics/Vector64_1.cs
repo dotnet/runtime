@@ -25,13 +25,15 @@ namespace System.Runtime.Intrinsics
     /// <summary>Represents a 64-bit vector of a specified numeric type that is suitable for low-level optimization of parallel algorithms.</summary>
     /// <typeparam name="T">The type of the elements in the vector.</typeparam>
     [Intrinsic]
+    [SuppressReadyToRunCanonicalRooting]
     [DebuggerDisplay("{DisplayString,nq}")]
     [DebuggerTypeProxy(typeof(Vector64DebugView<>))]
     [StructLayout(LayoutKind.Sequential, Size = Vector64.Size)]
     public readonly unsafe struct Vector64<T> : ISimdVector<Vector64<T>, T>
     {
         // This field allows the debug view to work https://github.com/dotnet/runtime/issues/9495)
-        internal readonly ulong _00;
+        // SAFETY: Overlaps no other field.
+        internal readonly safe ulong _00;
 
         /// <summary>Gets a new <see cref="Vector64{T}" /> with all bits set to 1.</summary>
         /// <exception cref="NotSupportedException">The type of the vector (<typeparamref name="T" />) is not supported.</exception>

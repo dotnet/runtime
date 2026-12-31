@@ -1,7 +1,5 @@
 <Project>
   <PropertyGroup>
-    <!-- Crossgen is not used for Mono -->
-    <SkipBuild Condition="'$(RuntimeFlavor)' == 'Mono'">true</SkipBuild>
     <PlatformPackageType>ToolPack</PlatformPackageType>
     <SharedFrameworkName>$(SharedFrameworkName).Crossgen2</SharedFrameworkName>
     <OverridePackageId>$(SharedFrameworkName).$(RuntimeIdentifier)</OverridePackageId>
@@ -24,10 +22,6 @@
       OutputItemType="_RawCrossgenPublishFiles"
       ReferenceOutputAssembly="false"
       Private="false" />
-
-    <!-- Lets a workload acquire this pack and find the tool with an MSBuild Sdk import. -->
-    <FilesToPackage Include="$(MSBuildThisFileDirectory)Crossgen2\Sdk.props"
-                    TargetPath="Sdk/" />
   </ItemGroup>
 
   <Target Name="PublishCrossgen"

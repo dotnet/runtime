@@ -217,7 +217,12 @@ namespace System.Security.Cryptography
                 //
                 // Public import should go off without a hitch.
                 SafeSecKeyRefHandle privateKey = ImportKey(parameters);
-                SafeSecKeyRefHandle publicKey = Interop.AppleCrypto.CopyPublicKey(privateKey);
+                SafeSecKeyRefHandle publicKey;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    publicKey = Interop.AppleCrypto.CopyPublicKey(privateKey);
+                }
                 newKeys = SecKeyPair.PublicPrivatePair(publicKey, privateKey);
             }
             else
@@ -232,9 +237,44 @@ namespace System.Security.Cryptography
             return size;
         }
 
+        private static void ExtractPublicKeyFromPrivateKey(ref ECParameters ecParameters)
+        {
+            int keySizeInBits = ecParameters.Curve.Oid.Value switch
+            {
+                Oids.secp256r1 => 256,
+                Oids.secp384r1 => 384,
+                Oids.secp521r1 => 521,
+                _ => throw DebugFail(), // Apple only supports NIST curves.
+            };
+
+            byte[] privateKey = ecParameters.D!;
+            int fieldSize = (keySizeInBits + 7) / 8;
+            Debug.Assert(privateKey.Length == fieldSize);
+
+            const int MaxPublicKeySize = 136; // P-521 is 133 bytes, round this off to 136.
+            Span<byte> publicKey = (stackalloc byte[MaxPublicKeySize]).Slice(0, 1 + 2 * fieldSize);
+            Interop.AppleCrypto.EccExportPublicKeyFromPrivateKey(keySizeInBits, privateKey, publicKey);
+            AsymmetricAlgorithmHelpers.DecodeFromUncompressedAnsiX963Key(
+                publicKey,
+                hasPrivateKey: false,
+                out ECParameters publicParameters);
+            ecParameters.Q = publicParameters.Q;
+
+            static Exception DebugFail()
+            {
+                Debug.Fail($"Unexpected curve with OID.");
+                return new CryptographicException();
+            }
+        }
+
         private static int GetKeySize(SecKeyPair newKeys)
         {
-            int size = Interop.AppleCrypto.EccGetKeySizeInBits(newKeys.PublicKey);
+            int size;
+            // SAFETY: To be audited
+            unsafe
+            {
+                size = Interop.AppleCrypto.EccGetKeySizeInBits(newKeys.PublicKey);
+            }
             Debug.Assert(size == 256 || size == 384 || size == 521, $"Unknown keysize ({size})");
             return size;
         }

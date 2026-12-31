@@ -3,8 +3,10 @@
 
 using System;
 using System.CodeDom;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using Xunit;
 
 namespace System.Management.Tests
@@ -12,7 +14,6 @@ namespace System.Management.Tests
     public class ManagementClassTests
     {
         [ConditionalTheory(typeof(WmiTestHelper), nameof(WmiTestHelper.IsWmiSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34689", TestPlatforms.Windows, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
         [InlineData(false, false)]
         [InlineData(false, true)]
         [InlineData(true, false)]
@@ -27,7 +28,6 @@ namespace System.Management.Tests
         }
 
         [ConditionalFact(typeof(WmiTestHelper), nameof(WmiTestHelper.IsWmiSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34360", TestPlatforms.Windows, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
         [SkipOnTargetFramework(TargetFrameworkMonikers.NetFramework, ".NET Framework uses its inbox System.Management implementation")]
         public void GeneratedCollectionAndEnumeratorImplementIDisposable()
         {
@@ -46,7 +46,6 @@ namespace System.Management.Tests
         }
 
         [ConditionalTheory(typeof(WmiTestHelper), nameof(WmiTestHelper.IsWmiSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34689", TestPlatforms.Windows, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
         [InlineData(CodeLanguage.CSharp)]
         [InlineData(CodeLanguage.VB)]
         public void Get_SourceFile_For_Win32_Processor(CodeLanguage lang)
@@ -68,7 +67,6 @@ namespace System.Management.Tests
         }
 
         [ConditionalTheory(typeof(WmiTestHelper), nameof(WmiTestHelper.IsWmiSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34689", TestPlatforms.Windows, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
         [InlineData(CodeLanguage.JScript)]
         [InlineData(CodeLanguage.Mcpp)]
         [InlineData(CodeLanguage.VJSharp)]
@@ -96,7 +94,6 @@ namespace System.Management.Tests
         }
 
         [ConditionalFact(typeof(WmiTestHelper), nameof(WmiTestHelper.IsWmiSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34689", TestPlatforms.Windows, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
         public void ClassMembers_For_Win32_LogicalDisk()
         {
             var managementClass = new ManagementClass(new ManagementPath("Win32_LogicalDisk"));
@@ -117,7 +114,6 @@ namespace System.Management.Tests
         }
 
         [ConditionalFact(typeof(WmiTestHelper), nameof(WmiTestHelper.IsWmiSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34689", TestPlatforms.Windows, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
         public void EnumerateInstances_For_Win32_LogicalDisk()
         {
             using (var managementClass = new ManagementClass(new ManagementPath("Win32_LogicalDisk")))
@@ -135,8 +131,34 @@ namespace System.Management.Tests
             }
         }
 
+#if NET
+        [ConditionalFact(typeof(WmiTestHelper), nameof(WmiTestHelper.IsWmiSupported))]
+        public void MoveNext_ThrowsManagementException_ForEmptySuccessfulBatch()
+        {
+            ManagementObjectCollection collection = CreateManagementObjectCollection(EmptySuccessfulWbemEnumeratorProxy.Create());
+            ManagementObjectCollection.ManagementObjectEnumerator enumerator = null;
+
+            try
+            {
+                enumerator = collection.GetEnumerator();
+                ManagementException exception = Assert.Throws<ManagementException>(() => enumerator.MoveNext());
+                Assert.Equal(ManagementStatus.Failed, exception.ErrorCode);
+
+                ManagementException retryException = Assert.Throws<ManagementException>(() => enumerator.MoveNext());
+                Assert.Equal(ManagementStatus.Failed, retryException.ErrorCode);
+            }
+            finally
+            {
+                // The managed proxy is not a COM RCW, so its owners must not call ReleaseComObject in their finalizers.
+                if (enumerator is not null)
+                    GC.SuppressFinalize(enumerator);
+
+                GC.SuppressFinalize(collection);
+            }
+        }
+#endif
+
         [ConditionalFact(typeof(WmiTestHelper), nameof(WmiTestHelper.IsElevatedAndSupportsWmi))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34689", TestPlatforms.Windows, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
         public void Create_Delete_Namespace()
         {
             using (var rootNamespace = new ManagementClass("root:__namespace"))
@@ -156,6 +178,42 @@ namespace System.Management.Tests
                 Assert.Equal(ManagementStatus.NotFound, managementException.ErrorCode);
             }
         }
+
+#if NET
+        private static ManagementObjectCollection CreateManagementObjectCollection(object enumWbem)
+        {
+            Type enumWbemType = typeof(ManagementObjectCollection).Assembly.GetType("System.Management.IEnumWbemClassObject", throwOnError: true);
+            ConstructorInfo constructor = Assert.IsAssignableFrom<ConstructorInfo>(
+                typeof(ManagementObjectCollection).GetConstructor(
+                    BindingFlags.Instance | BindingFlags.NonPublic,
+                    binder: null,
+                    new Type[] { typeof(ManagementScope), typeof(EnumerationOptions), enumWbemType },
+                    modifiers: null));
+
+            return (ManagementObjectCollection)constructor.Invoke(new object[] { null, new EnumerationOptions { Rewindable = false }, enumWbem });
+        }
+
+        [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "The test uses DispatchProxy only to create a fake internal WMI enumerator for this reflection-based regression test.")]
+        private class EmptySuccessfulWbemEnumeratorProxy : DispatchProxy
+        {
+            public static object Create()
+            {
+                Type enumWbemType = typeof(ManagementObjectCollection).Assembly.GetType("System.Management.IEnumWbemClassObject", throwOnError: true);
+                return DispatchProxy.Create(enumWbemType, typeof(EmptySuccessfulWbemEnumeratorProxy));
+            }
+
+            protected override object Invoke(MethodInfo targetMethod, object[] args)
+            {
+                if (targetMethod.Name == "Next_")
+                {
+                    args[3] = (uint)0;
+                    return 0;
+                }
+
+                throw new NotImplementedException(targetMethod.Name);
+            }
+        }
+#endif
 
         private static void AssertDisposableWrapper(CodeTypeDeclaration wrapper, string wrappedFieldName)
         {

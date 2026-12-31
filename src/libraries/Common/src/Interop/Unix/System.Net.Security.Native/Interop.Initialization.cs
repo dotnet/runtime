@@ -12,7 +12,7 @@ internal static partial class Interop
     internal static partial class Ssl
     {
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EnsureLibSslInitialized")]
-        internal static partial void EnsureLibSslInitialized();
+        internal static unsafe partial void EnsureLibSslInitialized();
 
         static Ssl()
         {
@@ -28,7 +28,11 @@ internal static partial class Interop
             CryptoInitializer.Initialize();
 
             //Call ssl specific initializer
-            Ssl.EnsureLibSslInitialized();
+            // SAFETY: To be audited
+            unsafe
+            {
+                Ssl.EnsureLibSslInitialized();
+            }
         }
 #endif
 

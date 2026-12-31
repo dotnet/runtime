@@ -69,11 +69,15 @@ namespace System.Reflection.PortableExecutable.Tests
         }
 
         [Fact]
-        public unsafe void Ctor_Loaded()
+        public void Ctor_Loaded()
         {
             byte b = 1;
-            Assert.True(new PEReader(&b, 1, isLoadedImage: true).IsLoadedImage);
-            Assert.False(new PEReader(&b, 1, isLoadedImage: false).IsLoadedImage);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(new PEReader(&b, 1, isLoadedImage: true).IsLoadedImage);
+                Assert.False(new PEReader(&b, 1, isLoadedImage: false).IsLoadedImage);
+            }
 
             Assert.True(new PEReader(new MemoryStream(), PEStreamOptions.IsLoadedImage).IsLoadedImage);
             Assert.False(new PEReader(new MemoryStream()).IsLoadedImage);
@@ -236,7 +240,7 @@ namespace System.Reflection.PortableExecutable.Tests
             LoaderUtilities.LoadPEAndValidate(Misc.Members, ValidateSectionData);
         }
 
-        private unsafe void ValidateSectionData(PEReader reader)
+        private void ValidateSectionData(PEReader reader)
         {
             var relocBlob1 = reader.GetSectionData(".reloc").GetContent();
             var relocBlob2 = reader.GetSectionData(0x6000).GetContent();
@@ -251,37 +255,65 @@ namespace System.Reflection.PortableExecutable.Tests
             AssertEx.Equal(relocBlob1, relocBlob2);
 
             var data = reader.GetSectionData(0x5fff);
-            Assert.True(data.Pointer == null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(data.Pointer == null);
+            }
             Assert.Equal(0, data.Length);
             AssertEx.Equal(new byte[0], data.GetContent());
 
             data = reader.GetSectionData(0x600B);
-            Assert.True(data.Pointer != null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(data.Pointer != null);
+            }
             Assert.Equal(1, data.Length);
             AssertEx.Equal(new byte[] { 0x00 }, data.GetContent());
 
             data = reader.GetSectionData(0x600C);
-            Assert.True(data.Pointer == null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(data.Pointer == null);
+            }
             Assert.Equal(0, data.Length);
             AssertEx.Equal(new byte[0], data.GetContent());
 
             data = reader.GetSectionData(0x600D);
-            Assert.True(data.Pointer == null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(data.Pointer == null);
+            }
             Assert.Equal(0, data.Length);
             AssertEx.Equal(new byte[0], data.GetContent());
 
             data = reader.GetSectionData(int.MaxValue);
-            Assert.True(data.Pointer == null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(data.Pointer == null);
+            }
             Assert.Equal(0, data.Length);
             AssertEx.Equal(new byte[0], data.GetContent());
 
             data = reader.GetSectionData(".nonexisting");
-            Assert.True(data.Pointer == null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(data.Pointer == null);
+            }
             Assert.Equal(0, data.Length);
             AssertEx.Equal(new byte[0], data.GetContent());
 
             data = reader.GetSectionData("");
-            Assert.True(data.Pointer == null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(data.Pointer == null);
+            }
             Assert.Equal(0, data.Length);
             AssertEx.Equal(new byte[0], data.GetContent());
         }
@@ -404,7 +436,7 @@ namespace System.Reflection.PortableExecutable.Tests
         }
 
         [Fact]
-        public unsafe void TryOpenAssociatedPortablePdb_EmbeddedUnused()
+        public void TryOpenAssociatedPortablePdb_EmbeddedUnused()
         {
             var peStream = new MemoryStream(PortablePdbs.DocumentsEmbeddedDll);
             using (var reader = new PEReader(peStream))
@@ -412,7 +444,12 @@ namespace System.Reflection.PortableExecutable.Tests
                 using (MetadataReaderProvider embeddedProvider = reader.ReadEmbeddedPortablePdbDebugDirectoryData(reader.ReadDebugDirectory()[2]))
                 {
                     var embeddedReader = embeddedProvider.GetMetadataReader();
-                    var embeddedBytes = new BlobReader(embeddedReader.MetadataPointer, embeddedReader.MetadataLength).ReadBytes(embeddedReader.MetadataLength);
+                    byte[] embeddedBytes;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        embeddedBytes = new BlobReader(embeddedReader.MetadataPointer, embeddedReader.MetadataLength).ReadBytes(embeddedReader.MetadataLength);
+                    }
 
                     string pathQueried = null;
 
@@ -849,20 +886,24 @@ namespace System.Reflection.PortableExecutable.Tests
 
         [Fact]
         [PlatformSpecific(TestPlatforms.Windows)]  // Uses P/Invokes only suported on windows
-        public unsafe void InvokeCtorWithIsLoadedImageAndPrefetchMetadataOptions2()
+        public void InvokeCtorWithIsLoadedImageAndPrefetchMetadataOptions2()
         {
             using (var tempFile = new TempFile(Path.GetTempFileName()))
             {
                 File.WriteAllBytes(tempFile.Path, Misc.Members);
 
-                using (SafeLibraryHandle libHandle = global::Interop.Kernel32.LoadLibraryExW(tempFile.Path, IntPtr.Zero, 0))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    byte* peImagePtr = (byte*)global::Interop.Kernel32.GetModuleHandle(Path.GetFileName(tempFile.Path));
+                    using (SafeLibraryHandle libHandle = global::Interop.Kernel32.LoadLibraryExW(tempFile.Path, IntPtr.Zero, 0))
+                    {
+                        byte* peImagePtr = (byte*)global::Interop.Kernel32.GetModuleHandle(Path.GetFileName(tempFile.Path));
 
-                    Assert.True(peImagePtr != null);
+                        Assert.True(peImagePtr != null);
 
-                    var peReader = new PEReader(new UnmanagedMemoryStream(peImagePtr, int.MaxValue), PEStreamOptions.IsLoadedImage | PEStreamOptions.PrefetchMetadata);
-                    peReader.Dispose();
+                        var peReader = new PEReader(new UnmanagedMemoryStream(peImagePtr, int.MaxValue), PEStreamOptions.IsLoadedImage | PEStreamOptions.PrefetchMetadata);
+                        peReader.Dispose();
+                    }
                 }
             }
         }

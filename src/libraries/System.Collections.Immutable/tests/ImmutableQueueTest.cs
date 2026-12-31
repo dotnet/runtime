@@ -268,11 +268,15 @@ namespace System.Collections.Immutable.Tests
                 .Enqueue(3);
 
             ref readonly int safeRef = ref queue.PeekRef();
-            ref int unsafeRef = ref Unsafe.AsRef(in safeRef);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ref int unsafeRef = ref Unsafe.AsRef(in safeRef);
 
-            Assert.Equal(1, queue.PeekRef());
+                Assert.Equal(1, queue.PeekRef());
 
-            unsafeRef = 4;
+                unsafeRef = 4;
+            }
 
             Assert.Equal(4, queue.PeekRef());
         }

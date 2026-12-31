@@ -1750,28 +1750,32 @@ namespace System.ComponentModel
             {
                 Type type = instance.GetType();
 
-                if (type.IsCOMObject)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    if (!IsComObjectDescriptorSupported)
+                    if (type.IsCOMObject)
                     {
-                        throw new NotSupportedException(SR.ComObjectDescriptorsNotSupported);
+                        if (!IsComObjectDescriptorSupported)
+                        {
+                            throw new NotSupportedException(SR.ComObjectDescriptorsNotSupported);
+                        }
+                        type = ComObjectType;
                     }
-                    type = ComObjectType;
-                }
-                else if (OperatingSystem.IsWindows()
-                    && ComWrappers.TryGetComInstance(instance, out nint unknown))
-                {
-                    if (!IsComObjectDescriptorSupported)
+                    else if (OperatingSystem.IsWindows()
+                        && ComWrappers.TryGetComInstance(instance, out nint unknown))
                     {
-                        throw new NotSupportedException(SR.ComObjectDescriptorsNotSupported);
+                        if (!IsComObjectDescriptorSupported)
+                        {
+                            throw new NotSupportedException(SR.ComObjectDescriptorsNotSupported);
+                        }
+                        // ComObjectType uses the Windows Forms provided ComNativeDescriptor. It currently has hard Win32
+                        // API dependencies. Even though ComWrappers work with other platforms, restricting to Windows until
+                        // such time that the ComNativeDescriptor can handle basic COM types on other platforms.
+                        //
+                        // Tracked with https://github.com/dotnet/winforms/issues/9291
+                        Marshal.Release(unknown);
+                        type = ComObjectType;
                     }
-                    // ComObjectType uses the Windows Forms provided ComNativeDescriptor. It currently has hard Win32
-                    // API dependencies. Even though ComWrappers work with other platforms, restricting to Windows until
-                    // such time that the ComNativeDescriptor can handle basic COM types on other platforms.
-                    //
-                    // Tracked with https://github.com/dotnet/winforms/issues/9291
-                    Marshal.Release(unknown);
-                    type = ComObjectType;
                 }
 
                 if (createDelegator)
@@ -1948,12 +1952,12 @@ namespace System.ComponentModel
         }
 
         /// <summary>
-        /// Metdata filtering is the third stage of our pipeline.
+        /// Metadata filtering is the third stage of our pipeline.
         /// In this stage we check to see if the given object is a
         /// sited component that provides the ITypeDescriptorFilterService
         /// object. If it does, we allow the TDS to filter the metadata.
         /// This will use the cache, if available, to store filtered
-        /// metdata.
+        /// metadata.
         /// </summary>
         private static ICollection PipelineFilter(int pipelineType, ICollection members, object instance, IDictionary? cache)
         {
@@ -2187,7 +2191,7 @@ namespace System.ComponentModel
 
         /// <summary>
         /// Metadata merging is the second stage of our metadata pipeline. This stage
-        /// merges extended metdata with primary metadata, and stores it in
+        /// merges extended metadata with primary metadata, and stores it in
         /// the cache if it is available.
         /// </summary>
         private static ICollection PipelineMerge(int pipelineType, ICollection primary, ICollection secondary, IDictionary? cache)
@@ -2439,7 +2443,7 @@ namespace System.ComponentModel
             }
 
             // We only clear our filter and fire the refresh event if there was one or
-            // more type description providers that were populated with metdata.
+            // more type description providers that were populated with metadata.
             // This prevents us from doing a lot of extra work and raising
             // a ton more events than we need to.
             if (found)
@@ -3051,12 +3055,16 @@ namespace System.ComponentModel
                     throw new NotSupportedException(SR.ComObjectDescriptorsNotSupported);
                 }
 
-                _comNativeDescriptor = (TypeDescriptionProvider)CreateComNativeDescriptor();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _comNativeDescriptor = (TypeDescriptionProvider)CreateComNativeDescriptor();
+                }
 
                 [UnsafeAccessor(UnsafeAccessorKind.Constructor)]
                 [return: UnsafeAccessorType("System.Windows.Forms.ComponentModel.Com2Interop.ComNativeDescriptor, System.Windows.Forms")]
                 [MethodImpl(MethodImplOptions.NoInlining)]
-                static extern object CreateComNativeDescriptor();
+                static extern unsafe object CreateComNativeDescriptor();
             }
 
             [return: NotNullIfNotNull(nameof(instance))]

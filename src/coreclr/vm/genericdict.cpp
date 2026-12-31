@@ -538,8 +538,9 @@ Dictionary* Dictionary::GetTypeDictionaryWithSizeCheck(MethodTable* pMT, ULONG s
 {
     CONTRACTL
     {
-       THROWS;
-       GC_TRIGGERS;
+        THROWS;
+        GC_TRIGGERS;
+        MODE_ANY;
     }
     CONTRACTL_END;
 
@@ -668,11 +669,7 @@ Dictionary::PopulateEntry(
     DWORD              dictionaryIndexAndSlot, /* = -1 */
     Module *           pModule /* = NULL */)
 {
-     CONTRACTL {
-        MODE_PREEMPTIVE;
-        THROWS;
-        GC_TRIGGERS;
-    } CONTRACTL_END;
+     STANDARD_VM_CONTRACT;
 
     CORINFO_GENERIC_HANDLE result = NULL;
     *ppSlot = NULL;
@@ -1213,17 +1210,26 @@ Dictionary::PopulateEntry(
                 }
 #endif
 
+                if (isReadyToRunModule)
+                    pResolvedMD->PrepareForUseAsACallTargetOfANativeImage();
+
                 result = (CORINFO_GENERIC_HANDLE)pResolvedMD->GetMultiCallableAddrOfCode();
             }
             else
             if (kind == MethodEntrySlot)
             {
+                if (isReadyToRunModule)
+                    pMethod->PrepareForUseAsACallTargetOfANativeImage();
+
                 result = (CORINFO_GENERIC_HANDLE)pMethod->GetMultiCallableAddrOfCode();
             }
             else
             if (kind == DispatchStubAddrSlot)
             {
                 _ASSERTE((methodFlags & ENCODE_METHOD_SIG_SlotInsteadOfToken) == 0);
+                if (isReadyToRunModule)
+                    pMethod->PrepareForUseAsACallTargetOfANativeImage();
+
                 PCODE *ppCode = (PCODE*)(void*)pMethod->GetLoaderAllocator()->GetHighFrequencyHeap()->AllocMem(S_SIZE_T(sizeof(PCODE)));
                 *ppCode = pMethod->GetMultiCallableAddrOfCode();
                 result = (CORINFO_GENERIC_HANDLE)ppCode;
@@ -1288,7 +1294,7 @@ Dictionary::PopulateEntry(
             IfFailThrow(ptr.GetData(&slotIndex));
         }
 
-        MemoryBarrier();
+        minipal_memory_barrier();
 
         _ASSERTE(slotIndex != 0); // Technically this assert is invalid, but it will only happen if growing the dictionary layout attempts to grow beyond the capacity
                                   // of a 16 bit unsigned integer. This is highly unlikely to happen in practice, but possible, and will result in extremely degraded performance.

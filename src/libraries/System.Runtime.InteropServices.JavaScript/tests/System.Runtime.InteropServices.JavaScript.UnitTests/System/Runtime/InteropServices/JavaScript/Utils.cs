@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 
 namespace System.Runtime.InteropServices.JavaScript
 {
-    public static unsafe partial class Utils
+    public static partial class Utils
     {
         // replaces legacy Runtime.InvokeJS
         [JSImport("globalThis.App.invoke_js")]

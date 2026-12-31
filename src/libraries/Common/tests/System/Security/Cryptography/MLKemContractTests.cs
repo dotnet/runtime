@@ -764,7 +764,7 @@ namespace System.Security.Cryptography.Tests
         [InlineData(TryExportPkcs8PasswordKind.StringPassword)]
         [InlineData(TryExportPkcs8PasswordKind.SpanOfBytesPassword)]
         [InlineData(TryExportPkcs8PasswordKind.SpanOfCharsPassword)]
-        [SkipOnPlatform(TestPlatforms.Browser, "Browser does not support symmetric encryption")]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi, "Browser does not support symmetric encryption")]
         public static void TryExportEncryptedPkcs8PrivateKey_ExportsPkcs8(TryExportPkcs8PasswordKind kind)
         {
             using MLKemContract kem = new(MLKemAlgorithm.MLKem512)
@@ -794,7 +794,7 @@ namespace System.Security.Cryptography.Tests
         [InlineData(TryExportPkcs8PasswordKind.StringPassword)]
         [InlineData(TryExportPkcs8PasswordKind.SpanOfBytesPassword)]
         [InlineData(TryExportPkcs8PasswordKind.SpanOfCharsPassword)]
-        [SkipOnPlatform(TestPlatforms.Browser, "Browser does not support symmetric encryption")]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi, "Browser does not support symmetric encryption")]
         public static void TryExportEncryptedPkcs8PrivateKey_InnerBuffer_LargePkcs8(TryExportPkcs8PasswordKind kind)
         {
             using MLKemContract kem = new(MLKemAlgorithm.MLKem512);
@@ -827,7 +827,7 @@ namespace System.Security.Cryptography.Tests
         [InlineData(TryExportPkcs8PasswordKind.StringPassword)]
         [InlineData(TryExportPkcs8PasswordKind.SpanOfBytesPassword)]
         [InlineData(TryExportPkcs8PasswordKind.SpanOfCharsPassword)]
-        [SkipOnPlatform(TestPlatforms.Browser, "Browser does not support symmetric encryption")]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi, "Browser does not support symmetric encryption")]
         public static void TryExportEncryptedPkcs8PrivateKey_DestinationTooSmall(TryExportPkcs8PasswordKind kind)
         {
             using MLKemContract kem = new(MLKemAlgorithm.MLKem512)
@@ -951,7 +951,7 @@ namespace System.Security.Cryptography.Tests
         }
 
         [Fact]
-        [SkipOnPlatform(TestPlatforms.Browser, "Browser does not support symmetric encryption")]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi, "Browser does not support symmetric encryption")]
         public static void ExportEncryptedPkcs8PrivateKeyPem()
         {
             using MLKemContract kem = new(MLKemAlgorithm.MLKem512)
@@ -1117,9 +1117,11 @@ namespace System.Security.Cryptography.Tests
         internal int TryExportPkcs8PrivateKeyCoreCount { get; set; }
 
         private bool _disposed;
+        private bool _verifyCallsOnDispose;
 
-        public MLKemContract(MLKemAlgorithm algorithm) : base(algorithm)
+        public MLKemContract(MLKemAlgorithm algorithm, bool verifyCallsOnDispose = true) : base(algorithm)
         {
+            _verifyCallsOnDispose = verifyCallsOnDispose;
         }
 
         protected override void DecapsulateCore(ReadOnlySpan<byte> ciphertext, Span<byte> sharedSecret)
@@ -1161,7 +1163,12 @@ namespace System.Security.Cryptography.Tests
         protected override void Dispose(bool disposing)
         {
             GetCallback(OnDispose)(disposing);
-            VerifyCalledOnDispose();
+
+            if (_verifyCallsOnDispose)
+            {
+                VerifyCalledOnDispose();
+            }
+
             _disposed = true;
         }
 

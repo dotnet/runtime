@@ -223,7 +223,6 @@ namespace System.Tests
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
-        [SkipOnMono("Mono does not support getting DynamicMethod attributes via Attribute.GetCustomAttributes()")]
         public static void GetCustomAttributes_DynamicMethod()
         {
             var dynamicMethod = new DynamicMethod("test", typeof(void), Type.EmptyTypes);
@@ -290,7 +289,6 @@ namespace System.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/107095", TestRuntimes.Mono)]
         public static void GetCustomAttributesOnOpenGenericBaseTypeRetrievesDerivedAttributes()
         {
             Attribute[] attributes = Attribute.GetCustomAttributes(typeof(HasGenericAttribute), typeof(GenericAttribute<>));
@@ -339,10 +337,11 @@ namespace System.Tests
             List<CustomAttributeData> customAttributes = typeof(GetCustomAttribute).Module.CustomAttributes.ToList();
             // [System.Security.UnverifiableCodeAttribute()]
             // [System.Runtime.CompilerServices.RefSafetyRulesAttribute((Int32)11)]
+            // [System.Runtime.CompilerServices.MemorySafetyRulesAttribute((Int32)2)]
             // [TestAttributes.FooAttribute()]
             // [TestAttributes.ComplicatedAttribute((Int32)1, Stuff = 2)]
             // [System.Diagnostics.DebuggableAttribute((Boolean)True, (Boolean)False)]
-            Assert.Equal(5, customAttributes.Count);
+            Assert.Equal(6, customAttributes.Count);
         }
 
         [Fact]

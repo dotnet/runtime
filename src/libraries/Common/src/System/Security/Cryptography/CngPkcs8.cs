@@ -268,7 +268,7 @@ namespace System.Security.Cryptography
             }
         }
 
-        private static unsafe AsnWriter RewriteEncryptedPkcs8PrivateKey(
+        private static AsnWriter RewriteEncryptedPkcs8PrivateKey(
             AsymmetricAlgorithm key,
             ReadOnlySpan<byte> passwordBytes,
             PbeParameters pbeParameters)
@@ -373,7 +373,7 @@ namespace System.Security.Cryptography
         //
         // If the PKCS8 key does not meet the above criteria, null is returned,
         // signaling the original exception should be thrown.
-        private static unsafe AsnWriter? RewritePkcs8ECPrivateKeyWithZeroPublicKey(ReadOnlySpan<byte> source)
+        private static AsnWriter? RewritePkcs8ECPrivateKeyWithZeroPublicKey(ReadOnlySpan<byte> source)
         {
             ValuePrivateKeyInfoAsn.Decode(source, AsnEncodingRules.BER, out ValuePrivateKeyInfoAsn privateKeyInfo);
             ValueAlgorithmIdentifierAsn privateAlgorithm = privateKeyInfo.PrivateKeyAlgorithm;
@@ -407,7 +407,7 @@ namespace System.Security.Cryptography
             }
         }
 
-        private static unsafe void FillRandomAsciiString(Span<char> destination)
+        private static void FillRandomAsciiString(Span<char> destination)
         {
             Debug.Assert(destination.Length < 128);
             Span<byte> randomKey = stackalloc byte[destination.Length];

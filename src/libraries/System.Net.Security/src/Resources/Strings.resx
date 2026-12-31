@@ -227,6 +227,9 @@
   <data name="net_ssl_io_no_server_cert" xml:space="preserve">
     <value>The server mode SSL must use a certificate with the associated private key.</value>
   </data>
+  <data name="net_ssl_nw_identity_create_failed" xml:space="preserve">
+    <value>The TLS certificate identity could not be created.</value>
+  </data>
   <data name="net_ssl_io_already_shutdown" xml:space="preserve">
     <value>Write operations are not allowed after the channel was shutdown.</value>
   </data>
@@ -340,6 +343,9 @@
   </data>
   <data name="net_ssl_read_bio_failed_error" xml:space="preserve">
     <value>SSL Read BIO failed with OpenSSL error - {0}.</value>
+  </data>
+  <data name="net_ssl_read_client_hello_failed" xml:space="preserve">
+    <value>The TLS ClientHello could not be read from the socket.</value>
   </data>
   <data name="net_ssl_tlssession_context_not_set" xml:space="preserve">
     <value>The session has no TlsContext assigned. Call SetContext with a client or server TlsContext before invoking this operation.</value>

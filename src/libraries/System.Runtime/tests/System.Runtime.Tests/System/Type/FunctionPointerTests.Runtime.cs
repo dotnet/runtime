@@ -12,8 +12,7 @@ namespace System.Tests.Types
     public partial class FunctionPointerTests
     {
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/90308", TestRuntimes.Mono)]
-        public static unsafe void CompileTimeIdentity_Managed()
+        public static void CompileTimeIdentity_Managed()
         {
             object obj = new delegate*<int>[1];
             Assert.True(obj is delegate*<int>[]);
@@ -27,8 +26,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/90308", TestRuntimes.Mono)]
-        public static unsafe void CompileTimeIdentity_ManagedWithMods()
+        public static void CompileTimeIdentity_ManagedWithMods()
         {
             object obj = new delegate*<ref int, void>[1];
             Assert.True(obj is delegate*<out int, void>[]);
@@ -42,8 +40,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/90308", TestRuntimes.Mono)]
-        public static unsafe void CompileTimeIdentity_Unmanaged()
+        public static void CompileTimeIdentity_Unmanaged()
         {
             object obj = new delegate* unmanaged[MemberFunction]<void>[1];
             Assert.True(obj is delegate* unmanaged<void>[]);
@@ -59,8 +56,7 @@ namespace System.Tests.Types
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/90308", TestRuntimes.Mono)]
-        public static unsafe void CompileTimeIdentity_UnmanagedIsPartOfIdentity()
+        public static void CompileTimeIdentity_UnmanagedIsPartOfIdentity()
         {
             object obj = new delegate* unmanaged[MemberFunction]<void>[1];
             Assert.False(obj is delegate*<void>[]);

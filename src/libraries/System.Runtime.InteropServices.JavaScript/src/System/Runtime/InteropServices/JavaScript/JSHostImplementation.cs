@@ -1,6 +1,7 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Reflection;
@@ -98,7 +99,11 @@ namespace System.Runtime.InteropServices.JavaScript
             }
             using (var receiveRegistration = cancellationToken.Register(static s =>
             {
-                CancelablePromise.CancelPromise((Task<JSObject>)s!);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    CancelablePromise.CancelPromise((Task<JSObject>)s!);
+                }
             }, jsTask))
             {
                 return await jsTask.ConfigureAwait(false);
@@ -106,10 +111,28 @@ namespace System.Runtime.InteropServices.JavaScript
         }
 
         // res type is first argument
-        public static unsafe JSFunctionBinding GetMethodSignature(ReadOnlySpan<JSMarshalerType> types, string? functionName, string? moduleName)
+        public static JSFunctionBinding GetMethodSignature(ReadOnlySpan<JSMarshalerType> types, string? functionName, string? moduleName)
         {
+            // the first type is the result, so a signature has at least one. Check it before allocating anything, like the size limits below.
+            if (types.Length == 0)
+            {
+                throw new ArgumentException("The signature must start with the type of the result.", nameof(types));
+            }
+
             int argsCount = types.Length - 1;
-            int size = checked(JSFunctionBinding.JSBindingHeader.JSMarshalerSignatureHeaderSize + ((argsCount + 2) * sizeof(JSFunctionBinding.JSBindingType)));
+
+            // one type reference per argument slot: 0 the exception, 1 the result, 2 and up the arguments
+            var typeTable = new List<JSFunctionBinding.JSTypeEntry> { default }; // entry 0 is None, meaning no child
+            ushort[] typeRefs = new ushort[argsCount + 2];
+            typeRefs[0] = InternType(JSMarshalerType.Exception, typeTable);
+            for (int i = 0; i < types.Length; i++)
+            {
+                typeRefs[i + 1] = InternType(types[i], typeTable);
+            }
+
+            int typeRefsSize = (typeRefs.Length * sizeof(ushort) + 3) & ~3;
+            int typeTableOffset = checked(JSFunctionBinding.JSBindingHeader.JSMarshalerSignatureHeaderSize + typeRefsSize);
+            int size = checked(typeTableOffset + (typeTable.Count * sizeof(JSFunctionBinding.JSTypeEntry)));
 
             int functionNameBytes = 0;
             int functionNameOffset = 0;
@@ -128,19 +151,55 @@ namespace System.Runtime.InteropServices.JavaScript
                 size = checked(size + 4 + moduleNameBytes);
             }
 
+            // the header stores these as ushort; check them before allocating, so that an overflow doesn't leave the buffer without an owner
+            ushort typeTableOffsetField = checked((ushort)typeTableOffset);
+            ushort typeCountField = checked((ushort)typeTable.Count);
+
             // this is never unallocated
-            IntPtr buffer = (IntPtr)NativeMemory.Alloc((nuint)size);
+            IntPtr buffer;
 
-            var signature = new JSFunctionBinding
+            JSFunctionBinding? signature;
+            // SAFETY: To be audited
+            unsafe
             {
-                Header = (JSFunctionBinding.JSBindingHeader*)buffer,
-                Sigs = (JSFunctionBinding.JSBindingType*)(buffer + JSFunctionBinding.JSBindingHeader.JSMarshalerSignatureHeaderSize + (2 * sizeof(JSFunctionBinding.JSBindingType))),
-            };
+                buffer = (IntPtr)NativeMemory.Alloc((nuint)size);
+                signature = new JSFunctionBinding
+                {
+                    Header = (JSFunctionBinding.JSBindingHeader*)buffer,
+                };
 
-            signature.Version = 2;
-            signature.ArgumentCount = argsCount;
-            signature.Exception = JSMarshalerType.Exception._signatureType;
-            signature.Result = types[0]._signatureType;
+                signature.Version = 3;
+                signature.ArgumentCount = argsCount;
+                signature.Header[0].TypeTableOffset = typeTableOffsetField;
+                signature.Header[0].TypeCount = typeCountField;
+            }
+
+            ushort* refs = (ushort*)(buffer + JSFunctionBinding.JSBindingHeader.JSMarshalerSignatureHeaderSize);
+            for (int i = 0; i < typeRefs.Length; i++)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    refs[i] = typeRefs[i];
+                }
+            }
+            if ((typeRefs.Length & 1) != 0)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    refs[typeRefs.Length] = 0; // padding
+                }
+            }
+            JSFunctionBinding.JSTypeEntry* entries = (JSFunctionBinding.JSTypeEntry*)(buffer + typeTableOffset);
+            for (int i = 0; i < typeTable.Count; i++)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    entries[i] = typeTable[i];
+                }
+            }
 #if FEATURE_WASM_MANAGED_THREADS
             signature.ImportHandle = (int)Interlocked.Increment(ref JSFunctionBinding.nextImportHandle);
 #else
@@ -150,30 +209,38 @@ namespace System.Runtime.InteropServices.JavaScript
 #if DEBUG
             signature.FunctionName = functionName;
 #endif
-            for (int i = 0; i < argsCount; i++)
-            {
-                var type = signature.Sigs[i] = types[i + 1]._signatureType;
-            }
-            signature.IsAsync = types[0]._signatureType.Type == MarshalerType.Task;
-            signature.IsDiscardNoWait = types[0]._signatureType.Type == MarshalerType.DiscardNoWait;
+            signature.IsAsync = types[0]._kind == MarshalerKind.Task;
+            signature.IsDiscardNoWait = types[0]._kind == MarshalerKind.DiscardNoWait;
 
-            signature.Header[0].ImportHandle = signature.ImportHandle;
-            signature.Header[0].FunctionNameLength = functionNameBytes;
-            signature.Header[0].FunctionNameOffset = functionNameOffset;
-            signature.Header[0].ModuleNameLength = moduleNameBytes;
-            signature.Header[0].ModuleNameOffset = moduleNameOffset;
+            // SAFETY: To be audited
+            unsafe
+            {
+                signature.Header[0].ImportHandle = signature.ImportHandle;
+                signature.Header[0].FunctionNameLength = functionNameBytes;
+                signature.Header[0].FunctionNameOffset = functionNameOffset;
+                signature.Header[0].ModuleNameLength = moduleNameBytes;
+                signature.Header[0].ModuleNameOffset = moduleNameOffset;
+            }
             if (functionNameBytes != 0)
             {
                 fixed (void* fn = functionName)
                 {
-                    Unsafe.CopyBlock((byte*)buffer + functionNameOffset, fn, (uint)functionNameBytes);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Unsafe.CopyBlock((byte*)buffer + functionNameOffset, fn, (uint)functionNameBytes);
+                    }
                 }
             }
             if (moduleNameBytes != 0)
             {
                 fixed (void* mn = moduleName)
                 {
-                    Unsafe.CopyBlock((byte*)buffer + moduleNameOffset, mn, (uint)moduleNameBytes);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Unsafe.CopyBlock((byte*)buffer + moduleNameOffset, mn, (uint)moduleNameBytes);
+                    }
                 }
 
             }
@@ -181,11 +248,43 @@ namespace System.Runtime.InteropServices.JavaScript
             return signature;
         }
 
-        public static unsafe void FreeMethodSignatureBuffer(JSFunctionBinding signature)
+        // Adds the type tree to the table bottom-up and returns its reference.
+        // Children are added before their parent, so references only point backwards and the table has no cycles.
+        // Structurally equal subtrees share one entry. The table holds a handful of entries, so a linear scan is enough.
+        private static ushort InternType(JSMarshalerType type, List<JSFunctionBinding.JSTypeEntry> typeTable)
         {
-            NativeMemory.Free(signature.Header);
-            signature.Header = null;
-            signature.Sigs = null;
+            JSFunctionBinding.JSTypeEntry entry;
+            // SAFETY: To be audited
+            unsafe
+            {
+                entry = new JSFunctionBinding.JSTypeEntry
+                {
+                    Kind = type._kind,
+                    Result = type._result is null ? (ushort)0 : InternType(type._result, typeTable),
+                    Arg1 = type._arg1 is null ? (ushort)0 : InternType(type._arg1, typeTable),
+                    Arg2 = type._arg2 is null ? (ushort)0 : InternType(type._arg2, typeTable),
+                    Arg3 = type._arg3 is null ? (ushort)0 : InternType(type._arg3, typeTable),
+                };
+            }
+            for (int i = 1; i < typeTable.Count; i++)
+            {
+                if (typeTable[i].IsSameAs(entry))
+                {
+                    return (ushort)i;
+                }
+            }
+            typeTable.Add(entry);
+            return checked((ushort)(typeTable.Count - 1));
+        }
+
+        public static void FreeMethodSignatureBuffer(JSFunctionBinding signature)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeMemory.Free(signature.Header);
+                signature.Header = null;
+            }
         }
 
         [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "It's always part of the single compilation (and trimming) unit.")]
@@ -203,92 +302,19 @@ namespace System.Runtime.InteropServices.JavaScript
             AssemblyLoadContext.Default.LoadFromStream(new MemoryStream(dllBytes));
         }
 
-        public static unsafe Task<int>? CallEntrypoint(IntPtr assemblyNamePtr, string?[]? args, bool waitForDebugger)
-        {
-            try
-            {
-                void* ptr;
-                Interop.Runtime.AssemblyGetEntryPoint(assemblyNamePtr, waitForDebugger ? 1 : 0, &ptr);
-                RuntimeMethodHandle methodHandle = GetMethodHandleFromIntPtr((IntPtr)ptr);
-                // this would not work for generic types. But Main() could not be generic, so we are fine.
-                MethodInfo? method = MethodBase.GetMethodFromHandle(methodHandle) as MethodInfo;
-                if (method == null)
-                {
-                    throw new InvalidOperationException(SR.CannotResolveManagedEntrypointHandle);
-                }
-
-                object[] argsToPass = System.Array.Empty<object>();
-                Task<int>? result = null;
-                var parameterInfos = method.GetParameters();
-                if (parameterInfos.Length > 0 && parameterInfos[0].ParameterType == typeof(string[]))
-                {
-                    argsToPass = new object[] { args ?? System.Array.Empty<string>() };
-                }
-                if (method.ReturnType == typeof(void))
-                {
-                    method.Invoke(null, argsToPass);
-#if FEATURE_WASM_MANAGED_THREADS
-                    result = Task.FromResult(0);
-#endif
-                }
-                else if (method.ReturnType == typeof(int))
-                {
-                    int intResult = (int)method.Invoke(null, argsToPass)!;
-                    result = Task.FromResult(intResult);
-                }
-                else if (method.ReturnType == typeof(Task))
-                {
-                    Task methodResult = (Task)method.Invoke(null, argsToPass)!;
-                    TaskCompletionSource<int> tcs = new TaskCompletionSource<int>();
-                    result = tcs.Task;
-                    methodResult.ContinueWith((t) =>
-                    {
-                        if (t.IsFaulted)
-                        {
-                            tcs.SetException(t.Exception!);
-                        }
-                        else
-                        {
-                            tcs.SetResult(0);
-                        }
-                    }, TaskScheduler.Default);
-                }
-                else if (method.ReturnType == typeof(Task<int>))
-                {
-                    result = (Task<int>)method.Invoke(null, argsToPass)!;
-                }
-                else
-                {
-                    throw new InvalidOperationException(SR.Format(SR.ReturnTypeNotSupportedForMain, method.ReturnType.FullName));
-                }
-                return result;
-            }
-            catch (Exception ex)
-            {
-                if (ex is TargetInvocationException refEx && refEx.InnerException != null)
-                    ex = refEx.InnerException;
-                return Task.FromException<int>(ex);
-            }
-        }
-
 #if FEATURE_WASM_MANAGED_THREADS
         [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "external_eventloop")]
-        private static extern ref bool GetThreadExternalEventloop(Thread @this);
+        private static extern unsafe ref bool GetThreadExternalEventloop(Thread @this);
 
         public static void SetHasExternalEventLoop(Thread thread)
         {
-            GetThreadExternalEventloop(thread) = true;
+            // SAFETY: To be audited
+            unsafe
+            {
+                GetThreadExternalEventloop(thread) = true;
+            }
         }
 #endif
-
-#if !DEBUG
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-#endif
-        public static RuntimeMethodHandle GetMethodHandleFromIntPtr(IntPtr ptr)
-        {
-            var temp = new IntPtrAndHandle { ptr = ptr };
-            return temp.methodHandle;
-        }
 
         // The BCL implementations of IndexOf/LastIndexOf/Trim are vectorized & fast,
         //  but they pull in a bunch of code that is otherwise not necessarily

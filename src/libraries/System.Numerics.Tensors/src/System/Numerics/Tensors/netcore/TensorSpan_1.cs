@@ -36,9 +36,13 @@ namespace System.Numerics.Tensors
             ThrowHelper.ThrowIfArrayTypeMismatch(array);
 
             _shape = TensorShape.Create(array);
-            _reference = ref (array is not null)
-                       ? ref MemoryMarshal.GetArrayDataReference(array)
-                       : ref Unsafe.NullRef<T>();
+            // SAFETY: To be audited
+            unsafe
+            {
+                _reference = ref (array is not null)
+                           ? ref MemoryMarshal.GetArrayDataReference(array)
+                           : ref Unsafe.NullRef<T>();
+            }
         }
 
         /// <inheritdoc cref="ReadOnlyTensorSpan{T}.ReadOnlyTensorSpan(T[], ReadOnlySpan{nint})" />
@@ -53,9 +57,13 @@ namespace System.Numerics.Tensors
             ThrowHelper.ThrowIfArrayTypeMismatch(array);
 
             _shape = TensorShape.Create(array, lengths, strides);
-            _reference = ref (array is not null)
-                       ? ref MemoryMarshal.GetArrayDataReference(array)
-                       : ref Unsafe.NullRef<T>();
+            // SAFETY: To be audited
+            unsafe
+            {
+                _reference = ref (array is not null)
+                           ? ref MemoryMarshal.GetArrayDataReference(array)
+                           : ref Unsafe.NullRef<T>();
+            }
         }
 
         /// <inheritdoc cref="ReadOnlyTensorSpan{T}.ReadOnlyTensorSpan(T[], int, ReadOnlySpan{nint}, ReadOnlySpan{nint})" />
@@ -65,17 +73,25 @@ namespace System.Numerics.Tensors
             ThrowHelper.ThrowIfArrayTypeMismatch(array);
 
             _shape = TensorShape.Create(array, start, lengths, strides);
-            _reference = ref (array is not null)
-                       ? ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(array), (uint)start)
-                       : ref Unsafe.NullRef<T>();
+            // SAFETY: To be audited
+            unsafe
+            {
+                _reference = ref (array is not null)
+                           ? ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(array), (uint)start)
+                           : ref Unsafe.NullRef<T>();
+            }
         }
 
         /// <inheritdoc cref="ReadOnlyTensorSpan{T}.ReadOnlyTensorSpan(ReadOnlySpan{T})" />
         public TensorSpan(Span<T> span)
         {
-            ref T reference = ref MemoryMarshal.GetReference(span);
-            _shape = TensorShape.Create(ref reference, span.Length, pinned: false);
-            _reference = ref reference;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ref T reference = ref MemoryMarshal.GetReference(span);
+                _shape = TensorShape.Create(ref reference, span.Length, pinned: false);
+                _reference = ref reference;
+            }
         }
 
         /// <inheritdoc cref="ReadOnlyTensorSpan{T}.ReadOnlyTensorSpan(ReadOnlySpan{T}, ReadOnlySpan{nint})" />
@@ -85,41 +101,57 @@ namespace System.Numerics.Tensors
         /// <inheritdoc cref="ReadOnlyTensorSpan{T}.ReadOnlyTensorSpan(ReadOnlySpan{T}, ReadOnlySpan{nint}, ReadOnlySpan{nint})" />
         public TensorSpan(Span<T> span, scoped ReadOnlySpan<nint> lengths, scoped ReadOnlySpan<nint> strides)
         {
-            ref T reference = ref MemoryMarshal.GetReference(span);
-            _shape = TensorShape.Create(ref reference, span.Length, lengths, strides, pinned: false);
-            _reference = ref reference;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ref T reference = ref MemoryMarshal.GetReference(span);
+                _shape = TensorShape.Create(ref reference, span.Length, lengths, strides, pinned: false);
+                _reference = ref reference;
+            }
         }
 
         /// <inheritdoc cref="ReadOnlyTensorSpan{T}.ReadOnlyTensorSpan(Array)"/>
-        /// <exception cref="ArrayTypeMismatchException"><paramref name="array"/> is covariant and its type is not exactly T[].</exception>
+        /// <exception cref="ArrayTypeMismatchException"><paramref name="array"/> is not compatible with an array of <typeparamref name="T"/>, or is covariant.</exception>
         public TensorSpan(Array? array)
         {
-            ThrowHelper.ThrowIfArrayTypeMismatch<T>(array);
+            ThrowHelper.ThrowIfArrayTypeMismatch<T>(array, isReadOnly: false);
 
             _shape = TensorShape.Create(array);
-            _reference = ref (array is not null)
-                       ? ref Unsafe.As<byte, T>(ref MemoryMarshal.GetArrayDataReference(array))
-                       : ref Unsafe.NullRef<T>();
+            // SAFETY: To be audited
+            unsafe
+            {
+                _reference = ref (array is not null)
+                           ? ref Unsafe.As<byte, T>(ref MemoryMarshal.GetArrayDataReference(array))
+                           : ref Unsafe.NullRef<T>();
+            }
         }
 
         /// <inheritdoc cref="ReadOnlyTensorSpan{T}.ReadOnlyTensorSpan(Array, ReadOnlySpan{int}, ReadOnlySpan{nint}, ReadOnlySpan{nint})" />
-        /// <exception cref="ArrayTypeMismatchException"><paramref name="array"/> is covariant and its type is not exactly T[].</exception>
+        /// <exception cref="ArrayTypeMismatchException"><paramref name="array"/> is not compatible with an array of <typeparamref name="T"/>, or is covariant.</exception>
         public TensorSpan(Array? array, scoped ReadOnlySpan<int> start, scoped ReadOnlySpan<nint> lengths, scoped ReadOnlySpan<nint> strides)
         {
-            ThrowHelper.ThrowIfArrayTypeMismatch<T>(array);
+            ThrowHelper.ThrowIfArrayTypeMismatch<T>(array, isReadOnly: false);
 
             _shape = TensorShape.Create(array, start, lengths, strides, out nint linearOffset);
-            _reference = ref (array is not null)
-                       ? ref Unsafe.Add(ref Unsafe.As<byte, T>(ref MemoryMarshal.GetArrayDataReference(array)), linearOffset)
-                       : ref Unsafe.NullRef<T>();
+            // SAFETY: To be audited
+            unsafe
+            {
+                _reference = ref (array is not null)
+                           ? ref Unsafe.Add(ref Unsafe.As<byte, T>(ref MemoryMarshal.GetArrayDataReference(array)), linearOffset)
+                           : ref Unsafe.NullRef<T>();
+            }
         }
 
         /// <inheritdoc cref="ReadOnlyTensorSpan{T}.ReadOnlyTensorSpan(T*, nint)" />
         [CLSCompliant(false)]
         public unsafe TensorSpan(T* data, nint dataLength)
         {
-            _shape = TensorShape.Create(data, dataLength);
-            _reference = ref Unsafe.AsRef<T>(data);
+            // SAFETY: To be audited
+            unsafe
+            {
+                _shape = TensorShape.Create(data, dataLength);
+                _reference = ref Unsafe.AsRef<T>(data);
+            }
         }
 
         /// <inheritdoc cref="ReadOnlyTensorSpan{T}.ReadOnlyTensorSpan(T*, nint, ReadOnlySpan{nint})" />
@@ -131,13 +163,17 @@ namespace System.Numerics.Tensors
         [CLSCompliant(false)]
         public unsafe TensorSpan(T* data, nint dataLength, scoped ReadOnlySpan<nint> lengths, scoped ReadOnlySpan<nint> strides)
         {
-            _shape = TensorShape.Create(data, dataLength, lengths, strides);
-            _reference = ref Unsafe.AsRef<T>(data);
+            // SAFETY: To be audited
+            unsafe
+            {
+                _shape = TensorShape.Create(data, dataLength, lengths, strides);
+                _reference = ref Unsafe.AsRef<T>(data);
+            }
         }
 
         internal TensorSpan(ref T data, nint dataLength, scoped ReadOnlySpan<nint> lengths, scoped ReadOnlySpan<nint> strides, bool pinned)
         {
-            _shape = TensorShape.Create(ref data, dataLength, lengths, strides, pinned);
+            _shape = TensorShape.CreateForView(dataLength, lengths, strides, pinned);
             _reference = ref data;
         }
 
@@ -150,13 +186,27 @@ namespace System.Numerics.Tensors
         /// <inheritdoc cref="ITensor{TSelf, T}.this[ReadOnlySpan{nint}]" />
         public ref T this[params scoped ReadOnlySpan<nint> indexes]
         {
-            get => ref Unsafe.Add(ref _reference, _shape.GetLinearOffset<TensorShape.GetOffsetAndLengthForNInt, nint>(indexes));
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref Unsafe.Add(ref _reference, _shape.GetLinearOffset<TensorShape.GetOffsetAndLengthForNInt, nint>(indexes));
+                }
+            }
         }
 
         /// <inheritdoc cref="ITensor{TSelf, T}.this[ReadOnlySpan{NIndex}]" />
         public ref T this[params scoped ReadOnlySpan<NIndex> indexes]
         {
-            get => ref Unsafe.Add(ref _reference, _shape.GetLinearOffset<TensorShape.GetOffsetAndLengthForNIndex, NIndex>(indexes));
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref Unsafe.Add(ref _reference, _shape.GetLinearOffset<TensorShape.GetOffsetAndLengthForNIndex, NIndex>(indexes));
+                }
+            }
         }
 
         /// <inheritdoc cref="ITensor{TSelf, T}.this[ReadOnlySpan{NRange}]" />
@@ -298,31 +348,43 @@ namespace System.Numerics.Tensors
         /// <inheritdoc cref="IReadOnlyTensor{TSelf, T}.Slice(ReadOnlySpan{nint})" />
         public TensorSpan<T> Slice(params scoped ReadOnlySpan<nint> startIndexes)
         {
-            TensorShape shape = _shape.Slice<TensorShape.GetOffsetAndLengthForNInt, nint>(startIndexes, out nint linearOffset);
-            return new TensorSpan<T>(
-                ref Unsafe.Add(ref _reference, linearOffset),
-                shape
-            );
+            TensorShape shape = _shape.Slice<TensorShape.GetOffsetAndLengthForSlice, nint>(startIndexes, out nint linearOffset);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new TensorSpan<T>(
+                    ref Unsafe.Add(ref _reference, linearOffset),
+                    shape
+                );
+            }
         }
 
         /// <inheritdoc cref="IReadOnlyTensor{TSelf, T}.Slice(ReadOnlySpan{NIndex})" />
         public TensorSpan<T> Slice(params scoped ReadOnlySpan<NIndex> startIndexes)
         {
             TensorShape shape = _shape.Slice<TensorShape.GetOffsetAndLengthForNIndex, NIndex>(startIndexes, out nint linearOffset);
-            return new TensorSpan<T>(
-                ref Unsafe.Add(ref _reference, linearOffset),
-                shape
-            );
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new TensorSpan<T>(
+                    ref Unsafe.Add(ref _reference, linearOffset),
+                    shape
+                );
+            }
         }
 
         /// <inheritdoc cref="IReadOnlyTensor{TSelf, T}.Slice(ReadOnlySpan{NRange})" />
         public TensorSpan<T> Slice(params scoped ReadOnlySpan<NRange> ranges)
         {
             TensorShape shape = _shape.Slice<TensorShape.GetOffsetAndLengthForNRange, NRange>(ranges, out nint linearOffset);
-            return new TensorSpan<T>(
-                ref Unsafe.Add(ref _reference, linearOffset),
-                shape
-            );
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new TensorSpan<T>(
+                    ref Unsafe.Add(ref _reference, linearOffset),
+                    shape
+                );
+            }
         }
 
         /// <inheritdoc cref="ReadOnlyTensorSpan{T}.ToString()" />
@@ -349,7 +411,11 @@ namespace System.Numerics.Tensors
                 return false;
             }
 
-            span = MemoryMarshal.CreateSpan(ref Unsafe.Add(ref _reference, linearOffset), length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                span = MemoryMarshal.CreateSpan(ref Unsafe.Add(ref _reference, linearOffset), length);
+            }
             return true;
         }
 
@@ -365,7 +431,11 @@ namespace System.Numerics.Tensors
                 return false;
             }
 
-            span = MemoryMarshal.CreateSpan(ref Unsafe.Add(ref _reference, linearOffset), length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                span = MemoryMarshal.CreateSpan(ref Unsafe.Add(ref _reference, linearOffset), length);
+            }
             return true;
         }
 
@@ -464,46 +534,59 @@ namespace System.Numerics.Tensors
         public ref struct Enumerator : IEnumerator<T>
         {
             private readonly TensorSpan<T> _span;
-            private readonly nint[] _indexes;
             private nint _linearOffset;
             private nint _itemsEnumerated;
+            private bool _hasCurrent;
 
             internal Enumerator(TensorSpan<T> span)
             {
                 _span = span;
-                _indexes = new nint[span.Rank];
-
-                _indexes[^1] = -1;
-
-                _linearOffset = 0 - (!span.IsEmpty ? span.Strides[^1] : 0);
+                _linearOffset = 0;
                 _itemsEnumerated = 0;
+                _hasCurrent = false;
             }
 
             /// <summary>Gets the element at the current position of the enumerator.</summary>
-            public readonly ref T Current => ref Unsafe.Add(ref _span._reference, _linearOffset);
+            public readonly ref T Current
+            {
+                get
+                {
+                    if (!_hasCurrent)
+                    {
+                        ThrowHelper.ThrowInvalidOperation_EnumerationNotPositioned();
+                    }
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return ref Unsafe.Add(ref _span._reference, _linearOffset);
+                    }
+                }
+            }
 
             /// <summary>Advances the enumerator to the next element of the span.</summary>
             public bool MoveNext()
             {
                 if (_itemsEnumerated == _span._shape.FlattenedLength)
                 {
+                    _hasCurrent = false;
                     return false;
                 }
 
-                _linearOffset = _span._shape.AdjustToNextIndex(_span._shape, _linearOffset, _indexes);
+                _linearOffset = _span.IsDense
+                    ? _itemsEnumerated
+                    : _span._shape.GetLinearOffsetForDimension(_itemsEnumerated, _span.Rank);
 
                 _itemsEnumerated++;
+                _hasCurrent = true;
                 return true;
             }
 
             /// <summary>Sets the enumerator to its initial position, which is before the first element in the tensor span.</summary>
             public void Reset()
             {
-                Array.Clear(_indexes);
-                _indexes[^1] = -1;
-
-                _linearOffset = 0 - (!_span.IsEmpty ? _span.Strides[^1] : 0);
+                _linearOffset = 0;
                 _itemsEnumerated = 0;
+                _hasCurrent = false;
             }
 
             //

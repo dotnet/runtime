@@ -8,6 +8,7 @@ using System.Diagnostics;
 using Internal.Text;
 using Internal.TypeSystem;
 using Internal.Runtime;
+using ILCompiler.DependencyAnalysisFramework;
 
 namespace ILCompiler.DependencyAnalysis
 {
@@ -47,17 +48,14 @@ namespace ILCompiler.DependencyAnalysis
                 return ObjectNodeSection.DataSection;
         }
 
-        protected override DependencyList ComputeNonRelocationBasedDependencies(NodeFactory factory)
+        protected override void ComputeNonRelocationBasedDependencies(DependencySink sink, NodeFactory factory)
         {
-            var result = new DependencyList();
-
             // VTable slots of implemented interfaces are consulted during emission
             foreach (TypeDesc runtimeInterface in _type.RuntimeInterfaces)
             {
-                result.Add(factory.VTable(runtimeInterface), "Interface for a dispatch map");
+                sink.Add(factory.VTable(runtimeInterface), "Interface for a dispatch map");
             }
 
-            return result;
         }
 
         /// <summary>
@@ -155,6 +153,9 @@ namespace ILCompiler.DependencyAnalysis
             bool needsEntriesForInstanceInterfaceMethodImpls = !isInterface
                     || ((MetadataType)declType).IsDynamicInterfaceCastableImplementation();
 
+            // Arrays index into the interface map shared by all arrays.
+            ArrayInterfaceMapNode arrayInterfaceMap = _type.IsArray ? factory.ArrayInterfaceMap : null;
+
             int entryIndex = 0;
 
             // Resolve all the interfaces, but only emit non-static and non-default implementations
@@ -164,7 +165,10 @@ namespace ILCompiler.DependencyAnalysis
                 var definitionInterfaceType = declTypeDefinitionRuntimeInterfaces[interfaceIndex];
                 Debug.Assert(interfaceType.IsInterface);
 
-                if (!factory.InterfaceUse(interfaceType.GetTypeDefinition()).Marked)
+                bool isInterfacePresent = arrayInterfaceMap != null
+                    ? arrayInterfaceMap.IsInterfacePresent(factory, interfaceIndex)
+                    : factory.InterfaceUse(interfaceType.GetTypeDefinition()).Marked;
+                if (!isInterfacePresent)
                     continue;
 
                 VTableSliceNode interfaceVTable = factory.VTable(interfaceType);
@@ -191,7 +195,7 @@ namespace ILCompiler.DependencyAnalysis
                     // dispatch will walk the inheritance chain).
                     if (implMethod != null)
                     {
-                        TypeDesc implType = declType;
+                        DefType implType = declType;
                         while (!implType.HasSameTypeDefinition(implMethod.OwningType))
                             implType = implType.BaseType;
 

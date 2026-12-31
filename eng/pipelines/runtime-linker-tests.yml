@@ -58,6 +58,17 @@ extends:
         displayName: Evaluate Paths
         jobs:
           - template: /eng/pipelines/common/evaluate-default-paths.yml
+            parameters:
+              extraSubsets:
+              - subset: browser_trimming_tests
+                include:
+                - eng/pipelines/runtime-linker-tests.yml
+                - eng/pipelines/libraries/execute-trimming-tests-steps.yml
+                - eng/Subsets.props
+                - eng/testing/linker/*
+                - eng/wasm/WasmPInvokeModules.props
+                - src/libraries/tests.proj
+                - src/libraries/**/TrimmingTests/*
 
     - stage: Build
       jobs:
@@ -114,7 +125,7 @@ extends:
             nameSuffix: Runtime_Release
             condition:
               or(
-                eq(stageDependencies.EvaluatePaths.evaluate_paths.outputs['SetPathVars_non_mono_and_wasm.containsChange'], true),
+                eq(stageDependencies.EvaluatePaths.evaluate_paths.outputs['SetPathVars_non_wasm_and_mobile.containsChange'], true),
                 eq(variables['isRollingBuild'], true))
             # This replaces the previous `clr` subset (which expands to `clr.native` and builds every native component)
             # with a narrower CoreCLR subset list that the trimming/NativeAOT tests need.
@@ -127,7 +138,7 @@ extends:
                   extraTestArgs: '/p:ToolsConfiguration=Debug'
 
       #
-      # Build Release config vertical for Browser-wasm
+      # Build Release config vertical for Browser-wasm and run the trimmed apps on V8
       #
       - template: /eng/pipelines/common/platform-matrix.yml
         parameters:
@@ -139,16 +150,15 @@ extends:
             testGroup: innerloop
             timeoutInMinutes: 120
             nameSuffix: Runtime_Release
-            buildArgs: -s mono+libs+tools.illink -c $(_BuildConfig) -p:WasmBuildNative=false -p:AotHostArchitecture=x64 -p:AotHostOS=$(_hostedOS) /p:ToolsConfiguration=Debug
             condition:
               or(
-                eq(variables['isRollingBuild'], true),
-                eq(stageDependencies.EvaluatePaths.evaluate_paths.outputs['SetPathVars_libraries.containsChange'], true),
-                eq(stageDependencies.EvaluatePaths.evaluate_paths.outputs['SetPathVars_wasm_specific_except_wbt_dbg.containsChange'], true),
+                eq(stageDependencies.EvaluatePaths.evaluate_paths.outputs['SetPathVars_browser_trimming_tests.containsChange'], true),
+                eq(stageDependencies.EvaluatePaths.evaluate_paths.outputs['SetPathVars_wasm_specific_except_wbt.containsChange'], true),
                 eq(stageDependencies.EvaluatePaths.evaluate_paths.outputs['SetPathVars_tools_illink.containsChange'], true),
-                eq(stageDependencies.EvaluatePaths.evaluate_paths.outputs['DarcDependenciesChanged.Microsoft_NET_ILLink_Tasks'], true))
+                eq(variables['isRollingBuild'], true))
+            buildArgs: -s clr.runtime+clr.hosts+clr.nativecorelib+libs+host.native+tools.illink -c $(_BuildConfig) /p:ToolsConfiguration=Debug
             postBuildSteps:
               - template: /eng/pipelines/libraries/execute-trimming-tests-steps.yml
                 parameters:
-                    extraTestArgs: '/p:WasmBuildNative=false /p:RuntimeFlavor=Mono /p:ToolsConfiguration=Debug'
-                    runAotTests: false
+                  extraTestArgs: '/p:ToolsConfiguration=Debug'
+                  runAotTests: false

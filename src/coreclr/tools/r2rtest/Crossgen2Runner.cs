@@ -4,7 +4,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Runtime.InteropServices;
 
 namespace R2RTest
 {
@@ -31,7 +30,7 @@ namespace R2RTest
         protected override string CompilerFileName => "";
 
         protected override string CompilerPath => IsAssembly ? _options.DotNetCli : _options.Crossgen2Path?.FullName
-            ?? Path.Combine(_options.CoreRootDirectory.FullName, "crossgen2", RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "crossgen2.exe" : "crossgen2");
+            ?? Path.Combine(_options.CoreRootDirectory.FullName, "crossgen2", OperatingSystem.IsWindows() ? "crossgen2.exe" : "crossgen2");
 
         public override CompilerIndex Index => CompilerIndex.CPAOT;
 
@@ -154,7 +153,11 @@ namespace R2RTest
 
             if (_options.MibcPath != null && _options.MibcPath.Length > 0)
             {
-                yield return "--embed-pgo-data";
+                if (_options.TargetArch != "wasm")
+                {
+                    yield return "--embed-pgo-data";
+                }
+
                 foreach (FileInfo mibc in _options.MibcPath)
                 {
                     yield return $"-m:{mibc.FullName}";

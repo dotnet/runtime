@@ -44,7 +44,7 @@ export async function initPolyfillsEarly(): Promise<void> {
                 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
                 // @ts-ignore:
                 nodeCrypto = await import(/*! webpackIgnore: true */"node:crypto");
-            } catch (err: any) {
+            } catch {
                 // Noop, error throwing polyfill provided bellow
             }
 

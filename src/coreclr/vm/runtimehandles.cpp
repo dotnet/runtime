@@ -176,7 +176,7 @@ extern "C" BOOL QCALLTYPE RuntimeTypeHandle_IsEquivalentTo(QCall::TypeHandle rtT
 }
 #endif // FEATURE_TYPEEQUIVALENCE
 
-FCIMPL1(MethodDesc *, RuntimeTypeHandle::GetFirstIntroducedMethod, ReflectClassBaseObject *pTypeUNSAFE)
+FCIMPL1(MethodDesc *, RuntimeTypeHandle_GetFirstIntroducedMethod, ReflectClassBaseObject *pTypeUNSAFE)
 {
     CONTRACTL
     {
@@ -202,7 +202,7 @@ FCIMPL1(MethodDesc *, RuntimeTypeHandle::GetFirstIntroducedMethod, ReflectClassB
 FCIMPLEND
 
 #include <optsmallperfcritical.h>
-FCIMPL1(void, RuntimeTypeHandle::GetNextIntroducedMethod, MethodDesc ** ppMethod) {
+FCIMPL1(void, RuntimeTypeHandle_GetNextIntroducedMethod, MethodDesc ** ppMethod) {
     CONTRACTL {
         FCALL_CHECK;
         PRECONDITION(CheckPointer(ppMethod));
@@ -220,7 +220,7 @@ FCIMPL1(void, RuntimeTypeHandle::GetNextIntroducedMethod, MethodDesc ** ppMethod
 FCIMPLEND
 #include <optdefault.h>
 
-FCIMPL1(AssemblyBaseObject*, RuntimeTypeHandle::GetAssemblyIfExists, ReflectClassBaseObject *pTypeUNSAFE)
+FCIMPL1(AssemblyBaseObject*, RuntimeTypeHandle_GetAssemblyIfExists, ReflectClassBaseObject *pTypeUNSAFE)
 {
     FCALL_CONTRACT;
 
@@ -249,7 +249,7 @@ extern "C" void QCALLTYPE RuntimeTypeHandle_GetAssemblySlow(QCall::ObjectHandleO
     END_QCALL;
 }
 
-FCIMPL1(FC_BOOL_RET, RuntimeFieldHandle::AcquiresContextFromThis, FieldDesc* pField)
+FCIMPL1(FC_BOOL_RET, RuntimeFieldHandle_AcquiresContextFromThis, FieldDesc* pField)
 {
     CONTRACTL {
         FCALL_CHECK;
@@ -262,7 +262,7 @@ FCIMPL1(FC_BOOL_RET, RuntimeFieldHandle::AcquiresContextFromThis, FieldDesc* pFi
 }
 FCIMPLEND
 
-FCIMPL1(Object*, RuntimeFieldHandle::GetLoaderAllocatorInternal, FieldDesc* pField)
+FCIMPL1(Object*, RuntimeFieldHandle_GetLoaderAllocatorInternal, FieldDesc* pField)
 {
     CONTRACTL
     {
@@ -277,7 +277,7 @@ FCIMPL1(Object*, RuntimeFieldHandle::GetLoaderAllocatorInternal, FieldDesc* pFie
 }
 FCIMPLEND
 
-FCIMPL1(ReflectModuleBaseObject*, RuntimeTypeHandle::GetModuleIfExists, ReflectClassBaseObject *pTypeUNSAFE)
+FCIMPL1(ReflectModuleBaseObject*, RuntimeTypeHandle_GetModuleIfExists, ReflectClassBaseObject *pTypeUNSAFE)
 {
     FCALL_CONTRACT;
 
@@ -303,7 +303,7 @@ extern "C" void QCALLTYPE RuntimeTypeHandle_GetModuleSlow(QCall::ObjectHandleOnS
     END_QCALL;
 }
 
-FCIMPL1(EnregisteredTypeHandle, RuntimeTypeHandle::GetElementTypeHandle, EnregisteredTypeHandle th)
+FCIMPL1(EnregisteredTypeHandle, RuntimeTypeHandle_GetElementTypeHandle, EnregisteredTypeHandle th)
 {
     FCALL_CONTRACT;
 
@@ -331,7 +331,7 @@ FCIMPL1(EnregisteredTypeHandle, RuntimeTypeHandle::GetElementTypeHandle, Enregis
 }
 FCIMPLEND
 
-FCIMPL1(INT32, RuntimeTypeHandle::GetArrayRank, ReflectClassBaseObject *pTypeUNSAFE) {
+FCIMPL1(INT32, RuntimeTypeHandle_GetArrayRank, ReflectClassBaseObject *pTypeUNSAFE) {
     CONTRACTL {
         FCALL_CHECK;
         PRECONDITION(CheckPointer(pTypeUNSAFE));
@@ -345,7 +345,7 @@ FCIMPL1(INT32, RuntimeTypeHandle::GetArrayRank, ReflectClassBaseObject *pTypeUNS
 }
 FCIMPLEND
 
-FCIMPL1(INT32, RuntimeTypeHandle::GetNumVirtuals, ReflectClassBaseObject* pTypeUNSAFE) {
+FCIMPL1(INT32, RuntimeTypeHandle_GetNumVirtuals, ReflectClassBaseObject* pTypeUNSAFE) {
     CONTRACTL {
         FCALL_CHECK;
     }
@@ -624,7 +624,7 @@ extern "C" void QCALLTYPE RuntimeTypeHandle_GetConstraints(QCall::TypeHandle pTy
     return;
 }
 
-FCIMPL1(INT32, RuntimeTypeHandle::GetAttributes, ReflectClassBaseObject *pTypeUNSAFE)
+FCIMPL1(INT32, RuntimeTypeHandle_GetAttributes, ReflectClassBaseObject *pTypeUNSAFE)
 {
     FCALL_CONTRACT;
 
@@ -687,7 +687,7 @@ extern "C" void QCALLTYPE RuntimeTypeHandle_GetArgumentTypesFromFunctionPointer(
     END_QCALL;
 }
 
-FCIMPL1(FC_BOOL_RET, RuntimeTypeHandle::IsUnmanagedFunctionPointer, ReflectClassBaseObject *pTypeUNSAFE);
+FCIMPL1(FC_BOOL_RET, RuntimeTypeHandle_IsUnmanagedFunctionPointer, ReflectClassBaseObject *pTypeUNSAFE);
 {
     CONTRACTL {
         FCALL_CHECK;
@@ -731,7 +731,7 @@ extern "C" BOOL QCALLTYPE RuntimeTypeHandle_IsVisible(QCall::TypeHandle pTypeHan
     return fIsExternallyVisible;
 }
 
-FCIMPL1(LPCUTF8, RuntimeTypeHandle::GetUtf8Name, MethodTable* pMT)
+FCIMPL1(LPCUTF8, RuntimeTypeHandle_GetUtf8NameInternal, MethodTable* pMT)
 {
     CONTRACTL
     {
@@ -751,7 +751,7 @@ FCIMPL1(LPCUTF8, RuntimeTypeHandle::GetUtf8Name, MethodTable* pMT)
 }
 FCIMPLEND
 
-FCIMPL1(INT32, RuntimeTypeHandle::GetToken, ReflectClassBaseObject *pTypeUNSAFE)
+FCIMPL1(INT32, RuntimeTypeHandle_GetToken, ReflectClassBaseObject *pTypeUNSAFE)
 {
     FCALL_CONTRACT;
 
@@ -1148,7 +1148,7 @@ extern "C" void QCALLTYPE RuntimeTypeHandle_GetGenericTypeDefinition(QCall::Type
     return;
 }
 
-FCIMPL2(FC_BOOL_RET, RuntimeTypeHandle::CompareCanonicalHandles, ReflectClassBaseObject *pLeftUNSAFE, ReflectClassBaseObject *pRightUNSAFE)
+FCIMPL2(FC_BOOL_RET, RuntimeTypeHandle_CompareCanonicalHandles, ReflectClassBaseObject *pLeftUNSAFE, ReflectClassBaseObject *pRightUNSAFE)
 {
     FCALL_CONTRACT;
 
@@ -1158,7 +1158,7 @@ FCIMPL2(FC_BOOL_RET, RuntimeTypeHandle::CompareCanonicalHandles, ReflectClassBas
 }
 FCIMPLEND
 
-FCIMPL1(Object*, RuntimeTypeHandle::InternalAllocNoChecks_FastPath, MethodTable* pMT)
+FCIMPL1(Object*, RuntimeTypeHandle_AllocNoChecks_FastPath, MethodTable* pMT)
 {
     FCALL_CONTRACT;
 
@@ -1197,7 +1197,7 @@ FCIMPL1(Object*, RuntimeTypeHandle::InternalAllocNoChecks_FastPath, MethodTable*
 }
 FCIMPLEND
 
-FCIMPL1(FC_BOOL_RET, RuntimeTypeHandle::IsGenericVariable, PTR_ReflectClassBaseObject pTypeUNSAFE)
+FCIMPL1(FC_BOOL_RET, RuntimeTypeHandle_IsGenericVariable, PTR_ReflectClassBaseObject pTypeUNSAFE)
 {
     FCALL_CONTRACT;
 
@@ -1206,7 +1206,7 @@ FCIMPL1(FC_BOOL_RET, RuntimeTypeHandle::IsGenericVariable, PTR_ReflectClassBaseO
 }
 FCIMPLEND
 
-FCIMPL1(INT32, RuntimeTypeHandle::GetGenericVariableIndex, PTR_ReflectClassBaseObject pTypeUNSAFE)
+FCIMPL1(INT32, RuntimeTypeHandle_GetGenericVariableIndex, PTR_ReflectClassBaseObject pTypeUNSAFE)
 {
     FCALL_CONTRACT;
 
@@ -1215,7 +1215,7 @@ FCIMPL1(INT32, RuntimeTypeHandle::GetGenericVariableIndex, PTR_ReflectClassBaseO
 }
 FCIMPLEND
 
-FCIMPL1(FC_BOOL_RET, RuntimeTypeHandle::ContainsGenericVariables, PTR_ReflectClassBaseObject pTypeUNSAFE)
+FCIMPL1(FC_BOOL_RET, RuntimeTypeHandle_ContainsGenericVariables, PTR_ReflectClassBaseObject pTypeUNSAFE)
 {
     FCALL_CONTRACT;
 
@@ -1318,7 +1318,41 @@ extern "C" void * QCALLTYPE RuntimeMethodHandle_GetFunctionPointer(MethodDesc * 
     return funcPtr;
 }
 
-FCIMPL1(LPCUTF8, RuntimeMethodHandle::GetUtf8Name, MethodDesc* pMethod)
+extern "C" void* QCALLTYPE RuntimeMethodHandle_GetVirtualFunctionPointer(
+    MethodDesc* pMethod, QCall::TypeHandle declaringType, QCall::ObjectHandleOnStack target, QCallExceptionStatus* qcallError)
+{
+    QCALL_CONTRACT;
+
+    void* result = nullptr;
+    BEGIN_QCALL;
+
+    GCX_COOP();
+    OBJECTREF receiver = nullptr;
+    GCPROTECT_BEGIN(receiver);
+    receiver = target.Get();
+    _ASSERTE(receiver != nullptr);
+    MethodTable* pReceiverMT = receiver->GetMethodTable();
+    {
+        GCX_PREEMP();
+        MethodDesc* pTargetMethod = pMethod->IsVtableMethod()
+            ? pMethod->GetMethodDescOfVirtualizedCode(&receiver, pReceiverMT, declaringType.AsTypeHandle())
+            : pMethod;
+        pTargetMethod->EnsureActive();
+        pTargetMethod->PrepareForUseAsAFunctionPointer();
+        PCODE callTarget = pTargetMethod->GetSingleCallableAddrOfCode();
+#ifdef FEATURE_PORTABLE_ENTRYPOINTS
+        // Virtual dispatch can return an entrypoint whose R2R-to-interpreter thunk is not prepared yet.
+        MethodDesc::EnsurePortableEntryPointIsCallableFromR2R(callTarget);
+#endif // FEATURE_PORTABLE_ENTRYPOINTS
+        result = reinterpret_cast<void*>(callTarget);
+    }
+    GCPROTECT_END();
+
+    END_QCALL;
+    return result;
+}
+
+FCIMPL1(LPCUTF8, RuntimeMethodHandle_GetUtf8NameInternal, MethodDesc* pMethod)
 {
     CONTRACTL
     {
@@ -1331,7 +1365,7 @@ FCIMPL1(LPCUTF8, RuntimeMethodHandle::GetUtf8Name, MethodDesc* pMethod)
 }
 FCIMPLEND
 
-FCIMPL1(FC_BOOL_RET, RuntimeMethodHandle::IsCollectible, MethodDesc *pMethod)
+FCIMPL1(FC_BOOL_RET, RuntimeMethodHandle_IsCollectible, MethodDesc *pMethod)
 {
     FCALL_CONTRACT;
     _ASSERTE(pMethod != NULL);
@@ -1339,7 +1373,7 @@ FCIMPL1(FC_BOOL_RET, RuntimeMethodHandle::IsCollectible, MethodDesc *pMethod)
 }
 FCIMPLEND
 
-FCIMPL1(INT32, RuntimeMethodHandle::GetAttributes, MethodDesc *pMethod)
+FCIMPL1(INT32, RuntimeMethodHandle_GetAttributes, MethodDesc *pMethod)
 {
     FCALL_CONTRACT;
     _ASSERTE(pMethod != NULL);
@@ -1347,7 +1381,7 @@ FCIMPL1(INT32, RuntimeMethodHandle::GetAttributes, MethodDesc *pMethod)
 }
 FCIMPLEND
 
-FCIMPL1(INT32, RuntimeMethodHandle::GetImplAttributes, ReflectMethodObject *pMethodUNSAFE)
+FCIMPL1(INT32, RuntimeMethodHandle_GetImplAttributes, ReflectMethodObject *pMethodUNSAFE)
 {
     FCALL_CONTRACT;
 
@@ -1361,7 +1395,7 @@ FCIMPL1(INT32, RuntimeMethodHandle::GetImplAttributes, ReflectMethodObject *pMet
 }
 FCIMPLEND
 
-FCIMPL1(MethodTable*, RuntimeMethodHandle::GetMethodTable, MethodDesc *pMethod)
+FCIMPL1(MethodTable*, RuntimeMethodHandle_GetMethodTable, MethodDesc *pMethod)
 {
     FCALL_CONTRACT;
     _ASSERTE(pMethod != NULL);
@@ -1369,7 +1403,7 @@ FCIMPL1(MethodTable*, RuntimeMethodHandle::GetMethodTable, MethodDesc *pMethod)
 }
 FCIMPLEND
 
-FCIMPL1(INT32, RuntimeMethodHandle::GetSlot, MethodDesc *pMethod)
+FCIMPL1(INT32, RuntimeMethodHandle_GetSlot, MethodDesc *pMethod)
 {
     FCALL_CONTRACT;
     _ASSERTE(pMethod != NULL);
@@ -1377,111 +1411,9 @@ FCIMPL1(INT32, RuntimeMethodHandle::GetSlot, MethodDesc *pMethod)
 }
 FCIMPLEND
 
-FCIMPL3(INT32, SignatureNative::GetParameterOffsetInternal, PCCOR_SIGNATURE sig, DWORD csig, INT32 parameterIndex)
-{
-    FCALL_CONTRACT;
-
-    _ASSERTE(sig != NULL);
-    _ASSERTE(csig > 0);
-
-    HRESULT hr;
-    SigPointer sp(sig, csig);
-
-    uint32_t callConv;
-    IfFailRet(sp.GetCallingConvInfo(&callConv));
-    if ((callConv & IMAGE_CEE_CS_CALLCONV_MASK) != IMAGE_CEE_CS_CALLCONV_FIELD)
-    {
-        if (callConv & IMAGE_CEE_CS_CALLCONV_GENERIC)
-        {
-            IfFailRet(sp.GetData(NULL));
-        }
-
-        uint32_t numArgs;
-        IfFailRet(sp.GetData(&numArgs));
-        _ASSERTE((uint32_t)parameterIndex <= numArgs);
-
-        for (INT32 i = 0; i < parameterIndex; i++)
-            IfFailRet(sp.SkipExactlyOne());
-    }
-    else
-    {
-        _ASSERTE(parameterIndex == 0);
-    }
-
-    INT32 offset = (INT32)(sp.GetPtr() - sig);
-    return offset;
-}
-FCIMPLEND
-
-FCIMPL4(INT32, SignatureNative::GetTypeParameterOffsetInternal, PCCOR_SIGNATURE sig, DWORD csig, INT32 offset, INT32 index)
-{
-    FCALL_CONTRACT;
-    _ASSERTE(offset >= 0);
-
-    HRESULT hr;
-    SigPointer sp(sig + offset, csig - offset);
-
-    CorElementType etype;
-    IfFailRet(sp.GetElemType(&etype));
-
-    uint32_t argCnt;
-    switch (etype)
-    {
-    case ELEMENT_TYPE_FNPTR:
-        IfFailRet(sp.SkipMethodHeaderSignature(&argCnt, /* skipReturnType */ false));
-        _ASSERTE((uint32_t)index <= argCnt);
-        break;
-    case ELEMENT_TYPE_GENERICINST:
-        IfFailRet(sp.SkipExactlyOne());
-
-        IfFailRet(sp.GetData(&argCnt));
-        _ASSERTE((uint32_t)index < argCnt);
-        break;
-    case ELEMENT_TYPE_ARRAY:
-    case ELEMENT_TYPE_SZARRAY:
-    case ELEMENT_TYPE_BYREF:
-    case ELEMENT_TYPE_PTR:
-        _ASSERTE(index == 0);
-        break;
-    case ELEMENT_TYPE_VAR:
-    case ELEMENT_TYPE_MVAR:
-        return -1; // Use offset -1 to signal method substituted method variable. We do not have full signature for those.
-    default:
-        _ASSERTE(false); // Unexpected element type
-        return -1;
-    }
-
-    for (int i = 0; i < index; i++)
-        IfFailRet(sp.SkipExactlyOne());
-
-    offset = (INT32)(sp.GetPtr() - sig);
-    return offset;
-}
-FCIMPLEND
-
-FCIMPL3(INT32, SignatureNative::GetCallingConventionFromFunctionPointerAtOffsetInternal, PCCOR_SIGNATURE sig, DWORD csig, INT32 offset)
-{
-    FCALL_CONTRACT;
-    _ASSERTE(offset >= 0);
-
-    HRESULT hr;
-    uint32_t callConv = 0;
-    SigPointer sp(sig + offset, csig - offset);
-
-    CorElementType etype;
-    IfFailRet(sp.GetElemType(&etype));
-    _ASSERTE(etype == ELEMENT_TYPE_FNPTR);
-
-    IfFailRet(sp.GetCallingConv(&callConv));
-
-    return (INT32)callConv;
-}
-FCIMPLEND
-
-extern "C" void QCALLTYPE Signature_GetCustomModifiersAtOffset(
+extern "C" void QCALLTYPE Signature_ResolveCustomModifier(
     QCall::ObjectHandleOnStack sigObj,
-    INT32 offset,
-    BOOL fRequired,
+    INT32 token,
     QCall::ObjectHandleOnStack result,
     QCallExceptionStatus* qcallError)
 {
@@ -1491,111 +1423,21 @@ extern "C" void QCALLTYPE Signature_GetCustomModifiersAtOffset(
 
     GCX_COOP();
 
-    struct
-    {
-        SIGNATURENATIVEREF pSig;
-        PTRARRAYREF retVal;
-    } gc;
-    gc.pSig = (SIGNATURENATIVEREF)sigObj.Get();
-    gc.retVal = NULL;
-    GCPROTECT_BEGIN(gc);
+    SIGNATURENATIVEREF pSig = (SIGNATURENATIVEREF)sigObj.Get();
+    GCPROTECT_BEGIN(pSig);
+
     SigTypeContext typeContext;
-    gc.pSig->GetTypeContext(&typeContext);
-
-    SigPointer argument(gc.pSig->GetCorSig() + offset, gc.pSig->GetCorSigSize() - offset);
-
-    SigPointer sp = argument;
-    Module* pModule = gc.pSig->GetModule();
-    INT32 cMods = 0;
-    CorElementType cmodType;
-
-    CorElementType cmodTypeExpected = fRequired ? ELEMENT_TYPE_CMOD_REQD : ELEMENT_TYPE_CMOD_OPT;
-
-    // Discover the number of required and optional custom modifiers.
-    while (TRUE)
-    {
-        BYTE data;
-        IfFailThrow(sp.GetByte(&data));
-        cmodType = (CorElementType)data;
-
-        if (cmodType == ELEMENT_TYPE_CMOD_REQD || cmodType == ELEMENT_TYPE_CMOD_OPT)
-        {
-            if (cmodType == cmodTypeExpected)
-            {
-                cMods++;
-            }
-
-            IfFailThrow(sp.GetToken(NULL));
-        }
-        else if (cmodType == ELEMENT_TYPE_CMOD_INTERNAL)
-        {
-            BYTE required;
-            IfFailThrow(sp.GetByte(&required));
-            if (fRequired == (required != 0))
-            {
-                cMods++;
-            }
-
-            IfFailThrow(sp.GetPointer(NULL));
-        }
-        else if (cmodType != ELEMENT_TYPE_SENTINEL)
-        {
-            break;
-        }
-    }
-
-    // Reset sp and populate the arrays for the required and optional custom
-    // modifiers now that we know how long they should be.
-    sp = argument;
-
-    MethodTable *pMT = CoreLibBinder::GetClass(CLASS__TYPE);
-    TypeHandle arrayHandle = ClassLoader::LoadArrayTypeThrowing(TypeHandle(pMT), ELEMENT_TYPE_SZARRAY);
-
-    gc.retVal = (PTRARRAYREF) AllocateSzArray(arrayHandle, cMods);
-
-    while (cMods != 0)
-    {
-        BYTE data;
-        IfFailThrow(sp.GetByte(&data));
-        cmodType = (CorElementType)data;
-
-        if (cmodType == ELEMENT_TYPE_CMOD_INTERNAL)
-        {
-            BYTE required;
-            IfFailThrow(sp.GetByte(&required));
-
-            TypeHandle th;
-            IfFailThrow(sp.GetPointer((void**)&th));
-
-            if (fRequired == (required != 0))
-            {
-                OBJECTREF refType = th.GetManagedClassObject();
-                gc.retVal->SetAt(--cMods, refType);
-            }
-        }
-        else
-        {
-            mdToken token;
-            IfFailThrow(sp.GetToken(&token));
-
-            if (cmodType == cmodTypeExpected)
-            {
-                TypeHandle th = ClassLoader::LoadTypeDefOrRefOrSpecThrowing(pModule, token,
-                                                                            &typeContext,
-                                                                            ClassLoader::ThrowIfNotFound,
-                                                                            ClassLoader::FailIfUninstDefOrRef);
-
-                OBJECTREF refType = th.GetManagedClassObject();
-                gc.retVal->SetAt(--cMods, refType);
-            }
-        }
-    }
-    result.Set(gc.retVal);
+    pSig->GetTypeContext(&typeContext);
+    TypeHandle th = ClassLoader::LoadTypeDefOrRefOrSpecThrowing(pSig->GetModule(), token,
+                                                             &typeContext,
+                                                             ClassLoader::ThrowIfNotFound,
+                                                             ClassLoader::FailIfUninstDefOrRef);
+    result.Set(th.GetManagedClassObject());
     GCPROTECT_END();
     END_QCALL;
 }
 
-FCIMPL1(INT32, RuntimeMethodHandle::GetMethodDef, MethodDesc* pMethod)
+FCIMPL1(INT32, RuntimeMethodHandle_GetMethodDef, MethodDesc* pMethod)
 {
     FCALL_CONTRACT;
     _ASSERTE(pMethod != NULL);
@@ -1742,7 +1584,7 @@ extern "C" void QCALLTYPE RuntimeMethodHandle_GetMethodInstantiation(MethodDesc 
     return;
 }
 
-FCIMPL1(FC_BOOL_RET, RuntimeMethodHandle::HasMethodInstantiation, MethodDesc * pMethod)
+FCIMPL1(FC_BOOL_RET, RuntimeMethodHandle_HasMethodInstantiation, MethodDesc * pMethod)
 {
     FCALL_CONTRACT;
 
@@ -1750,7 +1592,7 @@ FCIMPL1(FC_BOOL_RET, RuntimeMethodHandle::HasMethodInstantiation, MethodDesc * p
 }
 FCIMPLEND
 
-FCIMPL1(FC_BOOL_RET, RuntimeMethodHandle::IsGenericMethodDefinition, MethodDesc * pMethod)
+FCIMPL1(FC_BOOL_RET, RuntimeMethodHandle_IsGenericMethodDefinition, MethodDesc * pMethod)
 {
     FCALL_CONTRACT;
 
@@ -1758,7 +1600,7 @@ FCIMPL1(FC_BOOL_RET, RuntimeMethodHandle::IsGenericMethodDefinition, MethodDesc 
 }
 FCIMPLEND
 
-FCIMPL1(INT32, RuntimeMethodHandle::GetGenericParameterCount, MethodDesc * pMethod)
+FCIMPL1(INT32, RuntimeMethodHandle_GetGenericParameterCount, MethodDesc * pMethod)
 {
     FCALL_CONTRACT;
 
@@ -1766,7 +1608,7 @@ FCIMPL1(INT32, RuntimeMethodHandle::GetGenericParameterCount, MethodDesc * pMeth
 }
 FCIMPLEND
 
-FCIMPL1(FC_BOOL_RET, RuntimeMethodHandle::IsDynamicMethod, MethodDesc * pMethod)
+FCIMPL1(FC_BOOL_RET, RuntimeMethodHandle_IsDynamicMethod, MethodDesc * pMethod)
 {
     FCALL_CONTRACT;
 
@@ -1774,7 +1616,7 @@ FCIMPL1(FC_BOOL_RET, RuntimeMethodHandle::IsDynamicMethod, MethodDesc * pMethod)
 }
 FCIMPLEND
 
-FCIMPL1(Object*, RuntimeMethodHandle::GetResolver, MethodDesc * pMethod)
+FCIMPL1(Object*, RuntimeMethodHandle_GetResolver, MethodDesc * pMethod)
 {
     FCALL_CONTRACT;
     _ASSERTE(pMethod != NULL);
@@ -1824,7 +1666,7 @@ extern "C" void QCALLTYPE RuntimeMethodHandle_Destroy(MethodDesc * pMethod, QCal
     END_QCALL;
 }
 
-FCIMPL1(FC_BOOL_RET, RuntimeMethodHandle::IsTypicalMethodDefinition, ReflectMethodObject *pMethodUNSAFE)
+FCIMPL1(FC_BOOL_RET, RuntimeMethodHandle_IsTypicalMethodDefinition, ReflectMethodObject *pMethodUNSAFE)
 {
     FCALL_CONTRACT;
     MethodDesc* pMethod = pMethodUNSAFE->GetMethod();
@@ -1911,7 +1753,7 @@ extern "C" void QCALLTYPE RuntimeMethodHandle_StripMethodInstantiation(MethodDes
 // 3. create an UnboxingStub for a method in a value type. In this case instArray will be null.
 // For case 2 and 3, an instantiating stub or unboxing stub might not be needed in which case the original
 // MethodDesc is returned.
-FCIMPL2(MethodDesc*, RuntimeMethodHandle::GetStubIfNeededInternal,
+FCIMPL2(MethodDesc*, RuntimeMethodHandle_GetStubIfNeededInternal,
     MethodDesc *pMethod,
     ReflectClassBaseObject *pTypeUNSAFE)
 {
@@ -1938,7 +1780,7 @@ FCIMPL2(MethodDesc*, RuntimeMethodHandle::GetStubIfNeededInternal,
 }
 FCIMPLEND
 
-// See RuntimeMethodHandle::GetStubIfNeededInternal for more details.
+// See RuntimeMethodHandle_GetStubIfNeededInternal for more details.
 extern "C" MethodDesc* QCALLTYPE RuntimeMethodHandle_GetStubIfNeededSlow(MethodDesc* pMethod, QCall::TypeHandle declaringTypeHandle, QCall::ObjectHandleOnStack methodInstantiation, QCallExceptionStatus* qcallError)
 {
     QCALL_CONTRACT;
@@ -1988,7 +1830,7 @@ extern "C" MethodDesc* QCALLTYPE RuntimeMethodHandle_GetStubIfNeededSlow(MethodD
     return pNewMethod;
 }
 
-FCIMPL2(MethodDesc*, RuntimeMethodHandle::GetMethodFromCanonical, MethodDesc *pMethod, ReflectClassBaseObject *pTypeUNSAFE)
+FCIMPL2(MethodDesc*, RuntimeMethodHandle_GetMethodFromCanonical, MethodDesc *pMethod, ReflectClassBaseObject *pTypeUNSAFE)
 {
     CONTRACTL {
         FCALL_CHECK;
@@ -2006,7 +1848,10 @@ FCIMPL2(MethodDesc*, RuntimeMethodHandle::GetMethodFromCanonical, MethodDesc *pM
 }
 FCIMPLEND
 
-extern "C" PCODE QCALLTYPE RuntimeMethodHandle_GetNativeCode(MethodDesc* pMethod, QCallExceptionStatus* qcallError)
+// Returns the code start address that diagnostic tools (e.g. profiler events) use to identify
+// the method. The result is only meaningful for diagnostic reporting and is not guaranteed to be
+// callable (e.g. on Wasm it may be interpreter bytecode or a synthetic virtual IP).
+extern "C" PCODE QCALLTYPE RuntimeMethodHandle_GetDiagnosticCodeStart(MethodDesc* pMethod, QCallExceptionStatus* qcallError)
 {
     QCALL_CONTRACT;
 
@@ -2026,7 +1871,11 @@ extern "C" PCODE QCALLTYPE RuntimeMethodHandle_GetNativeCode(MethodDesc* pMethod
         pMethod = pWrapped;
     }
 
-    result = GetInterpreterCodeFromEntryPointIfPresent(pMethod->GetNativeCodeAnyVersion());
+    PCODE entryPoint = pMethod->GetNativeCodeAnyVersion();
+    if (entryPoint != (PCODE)NULL)
+    {
+        result = GetDiagnosticCodeStartFromEntryPoint(pMethod, entryPoint);
+    }
 
     END_QCALL;
 
@@ -2191,7 +2040,7 @@ extern "C" void QCALLTYPE RuntimeMethodHandle_GetMethodBody(MethodDesc* pMethod,
     END_QCALL;
 }
 
-FCIMPL1(FC_BOOL_RET, RuntimeMethodHandle::IsConstructor, MethodDesc *pMethod)
+FCIMPL1(FC_BOOL_RET, RuntimeMethodHandle_IsConstructor, MethodDesc *pMethod)
 {
     CONTRACTL {
         FCALL_CHECK;
@@ -2203,7 +2052,7 @@ FCIMPL1(FC_BOOL_RET, RuntimeMethodHandle::IsConstructor, MethodDesc *pMethod)
 }
 FCIMPLEND
 
-FCIMPL1(FC_BOOL_RET, RuntimeMethodHandle::IsAsyncMethod, MethodDesc *pMethod)
+FCIMPL1(FC_BOOL_RET, RuntimeMethodHandle_IsAsyncMethod, MethodDesc *pMethod)
 {
     CONTRACTL {
         FCALL_CHECK;
@@ -2215,7 +2064,7 @@ FCIMPL1(FC_BOOL_RET, RuntimeMethodHandle::IsAsyncMethod, MethodDesc *pMethod)
 }
 FCIMPLEND
 
-FCIMPL1(Object*, RuntimeMethodHandle::GetLoaderAllocatorInternal, MethodDesc *pMethod)
+FCIMPL1(Object*, RuntimeMethodHandle_GetLoaderAllocatorInternal, MethodDesc *pMethod)
 {
     CONTRACTL
     {
@@ -2234,7 +2083,7 @@ FCIMPLEND
 //*********************************************************************************************
 //*********************************************************************************************
 
-FCIMPL1(LPCUTF8, RuntimeFieldHandle::GetUtf8Name, FieldDesc *pField)
+FCIMPL1(LPCUTF8, RuntimeFieldHandle_GetUtf8NameInternal, FieldDesc *pField)
 {
     CONTRACTL
     {
@@ -2251,7 +2100,7 @@ FCIMPL1(LPCUTF8, RuntimeFieldHandle::GetUtf8Name, FieldDesc *pField)
 }
 FCIMPLEND
 
-FCIMPL1(INT32, RuntimeFieldHandle::GetAttributes, FieldDesc *pField)
+FCIMPL1(INT32, RuntimeFieldHandle_GetAttributes, FieldDesc *pField)
 {
     FCALL_CONTRACT;
     _ASSERTE(pField != NULL);
@@ -2259,7 +2108,7 @@ FCIMPL1(INT32, RuntimeFieldHandle::GetAttributes, FieldDesc *pField)
 }
 FCIMPLEND
 
-FCIMPL1(MethodTable*, RuntimeFieldHandle::GetApproxDeclaringMethodTable, FieldDesc *pField)
+FCIMPL1(MethodTable*, RuntimeFieldHandle_GetApproxDeclaringMethodTable, FieldDesc *pField)
 {
     CONTRACTL
     {
@@ -2272,7 +2121,7 @@ FCIMPL1(MethodTable*, RuntimeFieldHandle::GetApproxDeclaringMethodTable, FieldDe
 }
 FCIMPLEND
 
-FCIMPL1(INT32, RuntimeFieldHandle::GetToken, FieldDesc* pField)
+FCIMPL1(INT32, RuntimeFieldHandle_GetToken, FieldDesc* pField)
 {
     CONTRACTL
     {
@@ -2287,7 +2136,7 @@ FCIMPL1(INT32, RuntimeFieldHandle::GetToken, FieldDesc* pField)
 }
 FCIMPLEND
 
-FCIMPL2(FieldDesc*, RuntimeFieldHandle::GetStaticFieldForGenericType, FieldDesc* pField, MethodTable* pMT)
+FCIMPL2(FieldDesc*, RuntimeFieldHandle_GetStaticFieldForGenericType, FieldDesc* pField, MethodTable* pMT)
 {
     FCALL_CONTRACT;
 
@@ -2302,7 +2151,7 @@ FCIMPL2(FieldDesc*, RuntimeFieldHandle::GetStaticFieldForGenericType, FieldDesc*
 }
 FCIMPLEND
 
-FCIMPL1(ReflectModuleBaseObject*, AssemblyHandle::GetManifestModule, AssemblyBaseObject* pAssemblyUNSAFE)
+FCIMPL1(ReflectModuleBaseObject*, RuntimeAssembly_GetManifestModule, AssemblyBaseObject* pAssemblyUNSAFE)
 {
     FCALL_CONTRACT;
 
@@ -2315,7 +2164,7 @@ FCIMPL1(ReflectModuleBaseObject*, AssemblyHandle::GetManifestModule, AssemblyBas
 }
 FCIMPLEND
 
-FCIMPL1(INT32, AssemblyHandle::GetTokenInternal, AssemblyBaseObject* pAssemblyUNSAFE)
+FCIMPL1(INT32, RuntimeAssembly_GetTokenInternal, AssemblyBaseObject* pAssemblyUNSAFE)
 {
     FCALL_CONTRACT;
 
@@ -2455,7 +2304,7 @@ extern "C" void QCALLTYPE ModuleHandle_ResolveField(QCall::ModuleHandle pModule,
     return;
 }
 
-extern "C" void QCALLTYPE ModuleHandle_GetDynamicMethod(QCall::ModuleHandle pModule, const char* name, byte* sig, INT32 sigLen, QCall::ObjectHandleOnStack resolver, QCall::ObjectHandleOnStack result, QCallExceptionStatus* qcallError)
+extern "C" void QCALLTYPE ModuleHandle_GetDynamicMethod(QCall::ModuleHandle pModule, const char* name, byte* sig, INT32 sigLen, QCall::ObjectHandleOnStack resolver, BOOL isDiagnosticsHidden, QCall::ObjectHandleOnStack result, QCallExceptionStatus* qcallError)
 {
     CONTRACTL
     {
@@ -2469,7 +2318,7 @@ extern "C" void QCALLTYPE ModuleHandle_GetDynamicMethod(QCall::ModuleHandle pMod
 
     // Make a copy of the name
     size_t nameLen = strlen(name) + 1;
-    NewArrayHolder<char> pName(new char[nameLen]);
+    AStringHolder pName(new char[nameLen]);
     memcpy(pName, name, nameLen * sizeof(char));
 
     // Make a copy of the signature
@@ -2480,8 +2329,13 @@ extern "C" void QCALLTYPE ModuleHandle_GetDynamicMethod(QCall::ModuleHandle pMod
     DynamicMethodDesc* pNewMD = pMTForDynamicMethods->GetDynamicMethod(pSig, sigLen, pName);
     _ASSERTE(pNewMD != NULL);
     // pNewMD now owns pSig and pName.
-    pSig.SuppressRelease();
-    pName.SuppressRelease();
+    pSig.Detach();
+    pName.Detach();
+
+    if (isDiagnosticsHidden)
+    {
+        pNewMD->SetFlags(DynamicMethodDesc::FlagIsDiagnosticsHidden);
+    }
 
     {
         GCX_COOP();

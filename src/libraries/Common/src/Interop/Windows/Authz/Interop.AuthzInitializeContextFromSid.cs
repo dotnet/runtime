@@ -15,7 +15,7 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.Authz, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool AuthzInitializeContextFromSid(
+        internal static unsafe partial bool AuthzInitializeContextFromSid(
             int Flags,
             IntPtr UserSid,
             IntPtr AuthzResourceManager,
@@ -27,6 +27,6 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.Authz)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool AuthzFreeContext(IntPtr AuthzClientContext);
+        internal static unsafe partial bool AuthzFreeContext(IntPtr AuthzClientContext);
     }
 }

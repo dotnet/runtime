@@ -218,24 +218,34 @@ namespace System.IO.Tests
         public async Task ReadAllBytes_NonSeekableFileStream_InUnix()
         {
             string fifoPath = GetTestFilePath();
-            Assert.Equal(0, mkfifo(fifoPath, 438 /* 666 in octal */ ));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(0, mkfifo(fifoPath, 438 /* 666 in octal */ ));
+            }
 
             var contentBytes = new byte[] { 1, 2, 3 };
 
-            await Task.WhenAll(
-                Task.Run(() =>
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+
+            Task readTask = Task.Factory.StartNew(() =>
+            {
+                byte[] readBytes = File.ReadAllBytes(fifoPath);
+                Assert.Equal<byte>(contentBytes, readBytes);
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)
+            .WaitAsync(cts.Token);
+
+            Task writeTask = Task.Factory.StartNew(() =>
+            {
+                using var fs = new FileStream(fifoPath, FileMode.Open, FileAccess.Write, FileShare.Read);
+                foreach (byte content in contentBytes)
                 {
-                    byte[] readBytes = File.ReadAllBytes(fifoPath);
-                    Assert.Equal<byte>(contentBytes, readBytes);
-                }),
-                Task.Run(() =>
-                {
-                    using var fs = new FileStream(fifoPath, FileMode.Open, FileAccess.Write, FileShare.Read);
-                    foreach (byte content in contentBytes)
-                    {
-                        fs.WriteByte(content);
-                    }
-                }));
+                    fs.WriteByte(content);
+                }
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)
+            .WaitAsync(cts.Token);
+
+            await new Task[] { readTask, writeTask }.WhenAllOrAnyFailed();
         }
     }
 }

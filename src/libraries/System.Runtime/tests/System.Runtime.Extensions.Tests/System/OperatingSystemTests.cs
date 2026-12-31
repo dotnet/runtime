@@ -15,12 +15,21 @@ namespace System.Tests
             "MacCatalyst",
             "iOS",
             "tvOS",
-            "watchOS",
             "Windows",
             "Linux",
             "FreeBSD",
+            "illumos",
+            "Solaris",
             "Browser",
             "Wasi",
+        };
+
+        private static readonly HashSet<string> AllApplePlatformNames = new()
+        {
+            "macOS",
+            "MacCatalyst",
+            "iOS",
+            "tvOS",
         };
 
         [Theory]
@@ -163,11 +172,31 @@ namespace System.Tests
         [Fact, PlatformSpecific(TestPlatforms.tvOS)]
         public static void TestIsOSVersionAtLeast_TvOS() => TestIsOSVersionAtLeast("tvOS");
 
+        [Fact]
+        public static void WatchOS_AlwaysReturnsFalse()
+        {
+            Assert.False(OperatingSystem.IsWatchOS());
+            Assert.False(OperatingSystem.IsWatchOSVersionAtLeast(0));
+            Assert.False(OperatingSystem.IsWatchOSVersionAtLeast(1, 2, 3));
+        }
+
         [Fact, PlatformSpecific(TestPlatforms.Windows)]
         public static void TestIsOSPlatform_Windows() => TestIsOSPlatform("Windows", OperatingSystem.IsWindows);
 
         [Fact, PlatformSpecific(TestPlatforms.Windows)]
         public static void TestIsOSVersionAtLeast_Windows() => TestIsOSVersionAtLeast("Windows");
+
+        [Fact, PlatformSpecific(TestPlatforms.illumos)]
+        public static void TestIsOSPlatform_Illumos() => TestIsOSPlatform("illumos", OperatingSystem.IsIllumos);
+
+        [Fact, PlatformSpecific(TestPlatforms.illumos)]
+        public static void TestIsOSVersionAtLeast_Illumos() => TestIsOSVersionAtLeast("illumos");
+
+        [Fact, PlatformSpecific(TestPlatforms.Solaris)]
+        public static void TestIsOSPlatform_Solaris() => TestIsOSPlatform("Solaris", OperatingSystem.IsSolaris);
+
+        [Fact, PlatformSpecific(TestPlatforms.Solaris)]
+        public static void TestIsOSVersionAtLeast_Solaris() => TestIsOSVersionAtLeast("Solaris");
 
         private static void TestIsOSPlatform(string currentOSName, Func<bool> currentOSCheck)
         {
@@ -188,11 +217,17 @@ namespace System.Tests
 
             Assert.True(currentOSCheck());
 
+            Assert.Equal(
+                AllApplePlatformNames.Contains(currentOSName),
+                OperatingSystem.IsApplePlatform());
+
             Dictionary<string, bool> allResults = new()
             {
                 { "IsBrowser", OperatingSystem.IsBrowser() },
                 { "IsLinux", OperatingSystem.IsLinux() },
                 { "IsFreeBSD", OperatingSystem.IsFreeBSD() },
+                { "IsIllumos", OperatingSystem.IsIllumos() },
+                { "IsSolaris", OperatingSystem.IsSolaris() },
                 { "IsAndroid", OperatingSystem.IsAndroid() },
                 { "IsIOS", OperatingSystem.IsIOS() },
                 { "IsMacCatalyst", OperatingSystem.IsMacCatalyst() },
@@ -248,11 +283,12 @@ namespace System.Tests
             }
 
             AssertVersionChecks(currentOSName.Equals("Android", StringComparison.OrdinalIgnoreCase), OperatingSystem.IsAndroidVersionAtLeast);
+            AssertVersionChecks(currentOSName.Equals("illumos", StringComparison.OrdinalIgnoreCase), OperatingSystem.IsIllumosVersionAtLeast);
+            AssertVersionChecks(currentOSName.Equals("Solaris", StringComparison.OrdinalIgnoreCase), OperatingSystem.IsSolarisVersionAtLeast);
             AssertVersionChecks(currentOSName == "MacCatalyst" || currentOSName.Equals("iOS", StringComparison.OrdinalIgnoreCase), OperatingSystem.IsIOSVersionAtLeast);
             AssertVersionChecks(currentOSName.Equals("macOS", StringComparison.OrdinalIgnoreCase), OperatingSystem.IsMacOSVersionAtLeast);
             AssertVersionChecks(currentOSName.Equals("MacCatalyst", StringComparison.OrdinalIgnoreCase), OperatingSystem.IsMacCatalystVersionAtLeast);
             AssertVersionChecks(currentOSName.Equals("tvOS", StringComparison.OrdinalIgnoreCase), OperatingSystem.IsTvOSVersionAtLeast);
-            AssertVersionChecks(currentOSName.Equals("watchOS", StringComparison.OrdinalIgnoreCase), OperatingSystem.IsWatchOSVersionAtLeast);
             AssertVersionChecks(currentOSName.Equals("Windows", StringComparison.OrdinalIgnoreCase), OperatingSystem.IsWindowsVersionAtLeast);
         }
 

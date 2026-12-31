@@ -2,11 +2,14 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Runtime.InteropServices;
+using System.Security.Cryptography.Tests;
 
 namespace System.Security.Cryptography.EcDsa.Tests
 {
     public partial class DefaultECDsaProvider : ECDsaProvider
     {
+        private static readonly Lazy<bool> s_explicitCurvesSupported = new(ProbeExplicitCurveImport);
+
         public override bool IsCurveValid(Oid oid)
         {
             if (PlatformDetection.IsApplePlatform)
@@ -21,17 +24,31 @@ namespace System.Security.Cryptography.EcDsa.Tests
             return IsValueOrFriendlyNameValid(oid.FriendlyName);
         }
 
-        public override bool ExplicitCurvesSupported
+        public override bool ExplicitCurvesSupported => !PlatformDetection.IsApplePlatform && OpenSslExplicitCurvesSupported;
+
+        internal static bool OpenSslExplicitCurvesSupported => !PlatformDetection.IsSymCryptOpenSsl || s_explicitCurvesSupported.Value;
+
+        // Azure Linux can have SymCrypt installed without OpenSSL selecting it for EC.
+        // SymCrypt rejects explicit curves, so probe support by importing an explicit P-256 key.
+        private static bool ProbeExplicitCurveImport()
         {
-            get
+            using (ECDsa key = ECDsa.Create())
             {
-                if (PlatformDetection.IsApplePlatform || PlatformDetection.IsSymCryptOpenSsl)
+                try
+                {
+                    key.ImportParameters(EccTestData.GetNistP256ExplicitTestData());
+                }
+                catch (CryptographicException)
                 {
                     return false;
                 }
-
-                return true;
+                catch (PlatformNotSupportedException)
+                {
+                    return false;
+                }
             }
+
+            return true;
         }
 
         private static bool IsValueOrFriendlyNameValid(string friendlyNameOrValue)
@@ -41,10 +58,19 @@ namespace System.Security.Cryptography.EcDsa.Tests
                 return false;
             }
 
-            IntPtr key = Interop.Crypto.EcKeyCreateByOid(friendlyNameOrValue);
+            IntPtr key;
+            // SAFETY: To be audited
+            unsafe
+            {
+                key = Interop.Crypto.EcKeyCreateByOid(friendlyNameOrValue);
+            }
             if (key != IntPtr.Zero)
             {
-                Interop.Crypto.EcKeyDestroy(key);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Crypto.EcKeyDestroy(key);
+                }
                 return true;
             }
             return false;
@@ -57,9 +83,9 @@ internal static partial class Interop
     internal static partial class Crypto
     {
         [DllImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EcKeyCreateByOid")]
-        internal static extern System.IntPtr EcKeyCreateByOid(string oid);
+        internal static extern unsafe System.IntPtr EcKeyCreateByOid(string oid);
 
         [DllImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EcKeyDestroy")]
-        internal static extern void EcKeyDestroy(System.IntPtr r);
+        internal static extern unsafe void EcKeyDestroy(System.IntPtr r);
     }
 }

@@ -16,9 +16,19 @@ namespace System.Reflection.Tests
     {
         [UnsafeAccessor(UnsafeAccessorKind.Constructor)]
         [return: UnsafeAccessorType("System.OleAutBinder")]
-        private static extern object CreateOleAutBinder();
+        private static extern unsafe object CreateOleAutBinder();
 
-        private static Binder OleAutBinder => (Binder)CreateOleAutBinder();
+        private static Binder OleAutBinder
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (Binder)CreateOleAutBinder();
+                }
+            }
+        }
 
         [Theory]
         [InlineData(-1, TestEnum.Value1)]

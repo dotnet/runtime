@@ -19,6 +19,7 @@
     <MergedWrapperProjectReference Include="FaultHandlers\CallOrder\CallOrder.ilproj" />
     <MergedWrapperProjectReference Include="FaultHandlers\Nesting\Nesting.ilproj" />
     <MergedWrapperProjectReference Include="FaultHandlers\Simple\Simple.ilproj" />
+    <MergedWrapperProjectReference Include="IL\CallSiteEH\CallSiteEH.ilproj" />
     <MergedWrapperProjectReference Include="IL\leave\leave1.ilproj" />
     <MergedWrapperProjectReference Include="IL\mutualrecur-tailcall\MutualRecur-TailCall.ilproj" />
     <MergedWrapperProjectReference Include="IL\PInvokeTail\PInvokeTail.ilproj" />
@@ -112,9 +113,9 @@
     <MergedWrapperProjectReference Include="throwbox\filter.ilproj" />
     <MergedWrapperProjectReference Include="throwbox\finally.ilproj" />
     <MergedWrapperProjectReference Include="throwbox\rethrow.ilproj" />
-    <MergedWrapperProjectReference Include="tls\mutualrecurthd-tls.ilproj" />
+    <MergedWrapperProjectReference Include="tls\MixedMode\MutualRecurThd-TLS.csproj" />
+    <MergedWrapperProjectReference Include="tls\MixedMode\Test-TLS.csproj" />
     <MergedWrapperProjectReference Include="tls\StaticTlsResolver.csproj" />
-    <MergedWrapperProjectReference Include="tls\test-tls.ilproj" />
     <MergedWrapperProjectReference Include="tls\TestTLSWithLoadedDlls.csproj" />
     <MergedWrapperProjectReference Include="UnrollLoop\loop2_cs_ro.csproj" />
     <MergedWrapperProjectReference Include="zeroinit\Dev10_863995.ilproj" />
