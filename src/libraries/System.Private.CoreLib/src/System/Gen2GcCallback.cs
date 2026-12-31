@@ -56,7 +56,12 @@ namespace System
             Func<bool>? callback = _callback;
             if (callback is null)
             {
-                Debug.Assert(_weakCallback.IsAllocated);
+                if (!_weakCallback.IsAllocated)
+                {
+                    // Constructor failed before allocating the weak handle (e.g. OutOfMemoryException).
+                    return;
+                }
+
                 if (!_weakCallback.TryGetTarget(out callback))
                 {
                     // The callback delegate is dead, so this Gen2GcCallback object is no longer needed.
