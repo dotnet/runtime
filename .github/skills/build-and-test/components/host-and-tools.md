@@ -1,9 +1,7 @@
 # Host, Tools, and Build Tasks
 
 Covers `src/native/corehost/`, `src/installer/`, `src/tools`, `src/native/managed`, and
-`src/tasks`. Confirm the relevant baseline sentinel in
-[the build-and-test guide](../SKILL.md#baseline-sentinels) first. Managed
-ILAssembler has its own focused baseline and workflow below.
+`src/tasks`. Check the [baseline for your component](../SKILL.md#baseline-sentinels) first.
 
 ## Host
 
@@ -21,9 +19,20 @@ targeting, or polyfills, use the focused subset rather than the general Tools ba
 **Test:** `./build.sh tools.ilasm -test`
 
 On Windows, use `.\build.cmd tools.ilasm` and `.\build.cmd tools.ilasm -test`.
-The subset builds the ILAssembler library, CLI, package, and test project. Linking
-shared source from another component does not by itself require that component's
-baseline; add one only when the changed code's validation actually depends on its outputs.
+The subset selects the ILAssembler library, CLI, package project, and test projects.
+
+## Managed ILDisassembler
+
+For changes under `src/tools/ildasm/**`, use the dedicated subset for the library,
+CLI, package project, and tests.
+
+**Build:** `./build.sh tools.ildasm`
+
+**Test:** `./build.sh tools.ildasm -test`
+
+On Windows, use `.\build.cmd tools.ildasm` and `.\build.cmd tools.ildasm -test`.
+The round-trip tests use ILAssembler via a project reference, so they don't
+require a separate `tools.ilasm` build.
 
 ## Tools
 
@@ -31,8 +40,7 @@ baseline; add one only when the changed code's validation actually depends on it
 
 **Test:** `./build.sh tools+tools.ilasm+tools.illinktests+tools.cdactests -test`
 
-These combined commands include broader tool coverage. Use the focused Managed
-ILAssembler commands above when only that component is being changed.
+Use the focused commands above for changes limited to one managed IL tool.
 
 ## Build Tasks
 

@@ -44,9 +44,8 @@ A successful baseline build of the affected component is required for incrementa
 > branch; Mono product build instructions apply only to `release/11.0` and earlier branches. Names
 > such as `Mono.Linker` refer to ILLink tooling, not the retired Mono runtime.
 
-Pick the most specific row matching the files you will modify. In particular,
-`src/tools/ilasm/**` uses the Managed ILAssembler row rather than the generic
-Tools row, even when it links shared source from another area.
+Pick the most specific row matching the files you will modify. The managed IL tool
+rows take precedence over the generic Tools row.
 
 | Files Changed | Component | Baseline Build |
 |---------------|-----------|----------------|
@@ -55,14 +54,15 @@ Tools row, even when it links shared source from another area.
 | `src/libraries/` with Browser/WASM or WASI targets in the affected `.csproj`; `src/wasm/`; `src/native/libs/Common/JavaScript/` | Browser/WASI | Browser: `./build.sh clr+libs -os browser`<br>WASI: `./build.sh clr+libs -os wasi` |
 | `src/native/corehost/`, `src/installer/` | Host | `./build.sh clr+libs+host -rc release -lc release` |
 | `src/tools/ilasm/**` | Managed ILAssembler | `./build.sh tools.ilasm` |
-| `src/tools/**` (excluding `src/tools/ilasm/**`), `src/native/managed/` | Tools | `./build.sh clr+libs -rc release` |
+| `src/tools/ildasm/**` | Managed ILDisassembler | `./build.sh tools.ildasm` |
+| Other `src/tools/**`, `src/native/managed/` | Tools | `./build.sh clr+libs -rc release` |
 | `src/tasks` | Build Tasks | None — `./build.sh tasks` is self-contained |
 | `src/tests` | Runtime Tests | `./build.sh clr+libs -lc release -rc checked` |
 
-Use the Managed ILAssembler row for its library, CLI, tests, and related targeting or
-polyfill changes. Linking shared source does not by itself require the owning
-component's baseline; build that component only when the changed code's validation
-actually depends on its outputs.
+Use the matching managed IL tool subset for library, CLI, test, targeting, or
+polyfill changes. Linking existing shared source does not by itself require the
+owning component's baseline; build that component only if the validation being
+run requires its outputs.
 
 **WASM/WASI Library Detection:** A change under `src/libraries/` is Browser/WASM- or
 WASI-relevant if the library's `.csproj` has the corresponding target
@@ -88,16 +88,15 @@ Then check `artifacts/build.status`, `tail -20 artifacts/build.log`, or grep the
 
 ### Baseline sentinels
 
-A path under `artifacts/` whose absence means the baseline is missing, or the
-successful build evidence required for components without a single sentinel.
+Check the paths under `artifacts/` or the build evidence listed for your component.
 
-| Component | Sentinel |
-|-----------|----------|
+| Component | Sentinel or build evidence |
+|-----------|----------------------------|
 | Libraries | `artifacts/bin/testhost/` and `artifacts/bin/microsoft.netcore.app.runtime.<RID>/<config>/`. Building a single library usually works without one; running its tests does not. |
 | CoreCLR | `artifacts/bin/coreclr/<OS>.<arch>.<config>/`, plus `artifacts/tests/coreclr/<OS>.<arch>.<config>/Tests/Core_Root/` to run tests |
 | Browser/WASI | `artifacts/bin/microsoft.netcore.app.runtime.browser-wasm/<config>/` or `artifacts/bin/microsoft.netcore.app.runtime.wasi-wasm/<config>/` |
 | Host | `artifacts/bin/coreclr/<OS>.<arch>.<config>/` and `artifacts/bin/testhost/` |
-| Managed ILAssembler | Successful completion of `./build.sh tools.ilasm` for the configuration and target framework being validated. Check the build output for the expected outputs; directory existence alone is not evidence. CoreCLR `Core_Root` and the general Tools `testhost` sentinel do not apply by default. |
+| Managed ILAssembler, Managed ILDisassembler | A successful build of `tools.ilasm` or `tools.ildasm`, respectively, and the expected outputs for the configuration and target framework being validated. Directory existence alone is not evidence. The runtime's `Core_Root` and `artifacts/bin/testhost/` are not required for the focused workflows. |
 | Tools | `artifacts/bin/coreclr/<OS>.<arch>.<config>/` and `artifacts/bin/testhost/` |
 | Build Tasks | None — `./build.sh tasks` is self-contained |
 | Runtime Tests | `artifacts/tests/coreclr/<OS>.<arch>.<config>/Tests/Core_Root/`, produced by the baseline build plus `src/tests/build.sh -GenerateLayoutOnly` |
@@ -141,10 +140,14 @@ Do not mark a regression test task as complete until both conditions are confirm
 
 | Error | Solution |
 |-------|----------|
-| "shared framework must be built" | Run the baseline for the component that actually needs it. For a `src/tools/ilasm/**` change, do not run `clr+libs` unless validation evidence shows those outputs are required. |
-| "testhost" missing / FileNotFoundException | Run the applicable component baseline from Step 1. For `src/tools/ilasm/**`, first use `./build.sh tools.ilasm`; run `clr+libs` only if the failure shows that runtime/library outputs are also required. |
+| "shared framework must be built" | Run the baseline for the component that requires the shared framework (see Step 1). |
+| "testhost" missing / FileNotFoundException | Check which output is missing, then run the applicable component baseline (see Step 1). |
 | Build timeout | Wait up to 40 min; only fail if no output for 5 min |
-| "Target does not exist" | Avoid specifying a target framework; let the project select its default (for example, `$(NetCoreAppCurrent)` or `$(NetCoreAppToolCurrent)` for Managed ILAssembler). |
+| "Target does not exist" | Let the project select its default target framework (`$(NetCoreAppToolCurrent)` for the managed IL tools). |
 | "0 test projects" after `build.sh -Test` | The test has `<CLRTestPriority>` > 0; add `-priority1` to the build command |
+
+For managed IL tool changes, use the matching subset first. Missing CoreCLR or
+runtime testhost artifacts alone do not justify `clr+libs`; run it only if the
+validation you're running requires those outputs.
 
 **When reporting failures:** Include logs from `artifacts/log/` and console output for diagnostics.
