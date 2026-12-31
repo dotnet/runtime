@@ -7896,6 +7896,19 @@ DONE_MORPHING_CHILDREN:
             op1  = tree->gtGetOp1();
             op2  = tree->gtGetOp2IfPresent();
 
+            // Assertions about this store make later loads of a "normalize on load" local skip the cast,
+            // so the constant has to be in the range of the local's type.
+            if (tree->OperIs(GT_STORE_LCL_VAR) && varTypeIsSmall(tree))
+            {
+                GenTree* const value = op1->gtEffectiveVal();
+                if (value->OperIs(GT_CNS_INT) && !value->IsIconHandle())
+                {
+                    value->AsIntCon()->SetIconValue(
+                        optCastConstantSmall(value->AsIntCon()->IconValue(), tree->TypeGet()));
+                    fgUpdateConstTreeValueNumber(value);
+                }
+            }
+
             if (tree->OperIs(GT_STOREIND))
             {
                 GenTree* optimizedTree = fgMorphFinalizeIndir(tree->AsIndir());
