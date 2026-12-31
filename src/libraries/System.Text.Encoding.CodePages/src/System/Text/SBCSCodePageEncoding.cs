@@ -67,104 +67,80 @@ namespace System.Text
         //              byte == 0 is unknown.  (doesn't override initial WCHAR[256] table!
         protected override void LoadManagedCodePage()
         {
-            Debug.Assert(m_codePageHeader?.Length > 0);
+            // Should be loading OUR code page
+            Debug.Assert(m_codePageHeader.CodePage == dataTableCodePage,
+                "[SBCSCodePageEncoding.LoadManagedCodePage]Expected to load data table code page");
 
-            fixed (byte* pBytes = &m_codePageHeader![0])
+            // Make sure we're really a 1 byte code page
+            if (m_codePageHeader.ByteCount != 1)
+                throw new NotSupportedException(SR.Format(SR.NotSupported_NoCodepageData, CodePage));
+
+            // Remember our unknown bytes & chars
+            _byteUnknown = (byte)m_codePageHeader.ByteReplace;
+            _charUnknown = m_codePageHeader.UnicodeReplace;
+
+            // Get our mapped section 65536 bytes for unicode->bytes, 256 * 2 bytes for bytes->unicode
+            // Plus 4 byte to remember CP # when done loading it. (Don't want to get IA64 or anything out of alignment)
+            const int UnicodeToBytesMappingSize = 65536;
+            const int BytesToUnicodeMappingSize = 256 * 2;
+            const int CodePageNumberSize = 4;
+            int bytesToAllocate = UnicodeToBytesMappingSize + BytesToUnicodeMappingSize + CodePageNumberSize + iExtraBytes;
+            byte* pNativeMemory;
+            // SAFETY: To be audited
+            unsafe
             {
-                CodePageHeader* pCodePage = (CodePageHeader*)pBytes;
-                // Should be loading OUR code page
-                // SAFETY: To be audited
-                unsafe
+                pNativeMemory = GetNativeMemory(bytesToAllocate);
+                Unsafe.InitBlockUnaligned(pNativeMemory, 0, (uint)bytesToAllocate);
+            }
+
+            char* mapBytesToUnicode = (char*)pNativeMemory;
+            byte* mapUnicodeToBytes = (byte*)(pNativeMemory + 256 * 2);
+
+            // Need to read our data file and fill in our section.
+            // WARNING: Multiple code pieces could do this at once (so we don't have to lock machine-wide)
+            //          so be careful here.  Only stick legal values in here, don't stick temporary values.
+
+            // Read our data file and set mapBytesToUnicode and mapUnicodeToBytes appropriately
+            // First table is just all 256 mappings
+
+            ReadOnlySpan<byte> buffer = CodePageData.Slice(0, 256 * sizeof(char));
+
+            for (int b = 0; b < 256; b++)
+            {
+                char c = (char)BinaryPrimitives.ReadUInt16LittleEndian(buffer.Slice(sizeof(char) * b));
+                // Don't want to force 0's to map Unicode wrong.  0 byte == 0 unicode already taken care of
+                if (c != 0 || b == 0)
                 {
-                    Debug.Assert(pCodePage->CodePage == dataTableCodePage,
-                        "[SBCSCodePageEncoding.LoadManagedCodePage]Expected to load data table code page");
-
-                    // Make sure we're really a 1 byte code page
-                    if (pCodePage->ByteCount != 1)
-                        throw new NotSupportedException(SR.Format(SR.NotSupported_NoCodepageData, CodePage));
-
-                    // Remember our unknown bytes & chars
-                    _byteUnknown = (byte)pCodePage->ByteReplace;
-                    _charUnknown = pCodePage->UnicodeReplace;
-                }
-
-                // Get our mapped section 65536 bytes for unicode->bytes, 256 * 2 bytes for bytes->unicode
-                // Plus 4 byte to remember CP # when done loading it. (Don't want to get IA64 or anything out of alignment)
-                const int UnicodeToBytesMappingSize = 65536;
-                const int BytesToUnicodeMappingSize = 256 * 2;
-                const int CodePageNumberSize = 4;
-                int bytesToAllocate = UnicodeToBytesMappingSize + BytesToUnicodeMappingSize + CodePageNumberSize + iExtraBytes;
-                byte* pNativeMemory;
-                // SAFETY: To be audited
-                unsafe
-                {
-                    pNativeMemory = GetNativeMemory(bytesToAllocate);
-                    Unsafe.InitBlockUnaligned(pNativeMemory, 0, (uint)bytesToAllocate);
-                }
-
-                char* mapBytesToUnicode = (char*)pNativeMemory;
-                byte* mapUnicodeToBytes = (byte*)(pNativeMemory + 256 * 2);
-
-                // Need to read our data file and fill in our section.
-                // WARNING: Multiple code pieces could do this at once (so we don't have to lock machine-wide)
-                //          so be careful here.  Only stick legal values in here, don't stick temporary values.
-
-                // Read our data file and set mapBytesToUnicode and mapUnicodeToBytes appropriately
-                // First table is just all 256 mappings
-
-                byte[] buffer = new byte[256 * sizeof(char)];
-                lock (s_streamLock)
-                {
-                    s_codePagesEncodingDataStream.Seek(m_firstDataWordOffset, SeekOrigin.Begin);
-                    int bytesRead = s_codePagesEncodingDataStream.Read(buffer, 0, buffer.Length);
-                    Debug.Assert(bytesRead == buffer.Length, "s_codePagesEncodingDataStream.Read should have read a full buffer.");
-                }
-
-                fixed (byte* pBuffer = &buffer[0])
-                {
-                    for (int b = 0; b < 256; b++)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        char c;
+                        mapBytesToUnicode[b] = c;
+                    }
+
+                    if (c != UNKNOWN_CHAR)
+                    {
                         // SAFETY: To be audited
                         unsafe
                         {
-                            c = (char)ReadUInt16(pBuffer + 2 * b);
-                        }
-                        // Don't want to force 0's to map Unicode wrong.  0 byte == 0 unicode already taken care of
-                        if (c != 0 || b == 0)
-                        {
-                            // SAFETY: To be audited
-                            unsafe
-                            {
-                                mapBytesToUnicode[b] = c;
-                            }
-
-                            if (c != UNKNOWN_CHAR)
-                            {
-                                // SAFETY: To be audited
-                                unsafe
-                                {
-                                    mapUnicodeToBytes[c] = (byte)b;
-                                }
-                            }
-                        }
-                        else
-                        {
-                            // SAFETY: To be audited
-                            unsafe
-                            {
-                                mapBytesToUnicode[b] = UNKNOWN_CHAR;
-                            }
+                            mapUnicodeToBytes[c] = (byte)b;
                         }
                     }
                 }
-
-                // SAFETY: To be audited
-                unsafe
+                else
                 {
-                    _mapBytesToUnicode = mapBytesToUnicode;
-                    _mapUnicodeToBytes = mapUnicodeToBytes;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        mapBytesToUnicode[b] = UNKNOWN_CHAR;
+                    }
                 }
+            }
+
+            // SAFETY: To be audited
+            unsafe
+            {
+                _mapBytesToUnicode = mapBytesToUnicode;
+                _mapUnicodeToBytes = mapUnicodeToBytes;
             }
         }
 
@@ -188,13 +164,7 @@ namespace System.Text
                     // First check the SBCS->Unicode best fit table, which starts right after the
                     // 256 word data table.  This table looks like word, word where 1st word is byte and 2nd
                     // word is replacement for that word.  It ends when byte == 0.
-                    byte[] buffer = new byte[m_dataSize - 512];
-                    lock (s_streamLock)
-                    {
-                        s_codePagesEncodingDataStream.Seek(m_firstDataWordOffset + 512, SeekOrigin.Begin);
-                        int bytesRead = s_codePagesEncodingDataStream.Read(buffer, 0, buffer.Length);
-                        Debug.Assert(bytesRead == buffer.Length, "s_codePagesEncodingDataStream.Read should have read a full buffer.");
-                    }
+                    ReadOnlySpan<byte> buffer = CodePageData.Slice(512);
 
                     fixed (byte* pBuffer = buffer)
                     {

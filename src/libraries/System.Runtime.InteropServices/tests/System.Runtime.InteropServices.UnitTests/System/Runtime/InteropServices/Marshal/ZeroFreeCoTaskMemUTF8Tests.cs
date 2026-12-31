@@ -11,7 +11,11 @@ namespace System.Runtime.InteropServices.Tests
         public void ZeroFreeCoTaskMemUTF8_ValidPointer_Success()
         {
             IntPtr ptr = Marshal.StringToCoTaskMemUTF8("hello");
-            Marshal.ZeroFreeCoTaskMemUTF8(ptr);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.ZeroFreeCoTaskMemUTF8(ptr);
+            }
         }
     }
 }

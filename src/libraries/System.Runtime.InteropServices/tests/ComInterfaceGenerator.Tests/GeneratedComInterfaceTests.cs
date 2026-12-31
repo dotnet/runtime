@@ -11,21 +11,31 @@ using Xunit;
 
 namespace ComInterfaceGenerator.Tests;
 
-internal unsafe partial class NativeExportsNE
+internal partial class NativeExportsNE
 {
     [LibraryImport(NativeExportsNE_Binary, EntryPoint = "get_com_object")]
-    public static partial void* NewNativeObject();
+    public static unsafe partial void* NewNativeObject();
 }
 
 
 public partial class GeneratedComInterfaceTests
 {
     [Fact]
-    public unsafe void CallNativeComObjectThroughGeneratedStub()
+    public void CallNativeComObjectThroughGeneratedStub()
     {
-        var ptr = NativeExportsNE.NewNativeObject(); // new_native_object
+        void* ptr;
+        // SAFETY: To be audited
+        unsafe
+        {
+            ptr = NativeExportsNE.NewNativeObject(); // new_native_object
+        }
         var cw = new StrategyBasedComWrappers();
-        var obj = cw.GetOrCreateObjectForComInstance((nint)ptr, CreateObjectFlags.None);
+        object obj;
+        // SAFETY: To be audited
+        unsafe
+        {
+            obj = cw.GetOrCreateObjectForComInstance((nint)ptr, CreateObjectFlags.None);
+        }
 
         var intObj = (IGetAndSetInt)obj;
         Assert.Equal(0, intObj.GetInt());

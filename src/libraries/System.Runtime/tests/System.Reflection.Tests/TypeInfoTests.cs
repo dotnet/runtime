@@ -1984,13 +1984,13 @@ namespace System.Reflection.Tests
         public struct StructWithExplicitStructLayout
         {
             [FieldOffset(0)]
-            public byte x;
+            public unsafe byte x;
 
             [FieldOffset(1)]
-            public short y;
+            public unsafe short y;
 
             [FieldOffset(3)]
-            public byte z;
+            public unsafe byte z;
         }
 
         public class ClassWithoutExplicitStructLayout
@@ -2003,10 +2003,10 @@ namespace System.Reflection.Tests
         public class ClassWithExplicitStructLayout
         {
             [FieldOffset(0)]
-            public byte x;
+            public unsafe byte x;
 
             [FieldOffset(1)]
-            public short y;
+            public unsafe short y;
         }
     }
     public struct TI_Struct

@@ -17,11 +17,16 @@ public class StringTests
 
     [Theory]
     [MemberData(nameof(TestHelper.EncodedMemberData), MemberType = typeof(TestHelper))]
-    public unsafe void Ctor(byte[] encoded)
+    public void Ctor(byte[] encoded)
     {
         fixed (sbyte* p = (sbyte[])(object)encoded)
         {
-            string s = new string(p, 0, encoded.Length, TestHelper.GB18030Encoding);
+            string s;
+            // SAFETY: To be audited
+            unsafe
+            {
+                s = new string(p, 0, encoded.Length, TestHelper.GB18030Encoding);
+            }
             Assert.True(encoded.AsSpan().SequenceEqual(TestHelper.GB18030Encoding.GetBytes(s)));
         }
     }

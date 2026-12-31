@@ -38,7 +38,11 @@ namespace System.Runtime.InteropServices.Tests
             }
             finally
             {
-                Marshal.Release(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Release(ptr);
+                }
             }
         }
 
