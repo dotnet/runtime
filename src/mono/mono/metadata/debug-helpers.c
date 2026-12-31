@@ -674,6 +674,15 @@ dis_one (GString *str, MonoDisHelper *dh, MonoMethod *method, const unsigned cha
 		g_string_append_printf (str, dh->label_format, label);
 
 	i = mono_opcode_value (&ip, end);
+	if (i < 0 || i >= MONO_CEE_LAST) {
+		g_string_append_printf (str, "<invalid opcode %d>", i);
+
+		if (dh->newline)
+			g_string_append (str, dh->newline);
+
+		mono_metadata_free_mh (header);
+		return end;
+	}
 	ip++;
 	opcode = &mono_opcodes [i];
 	g_string_append_printf (str, "%-10s", mono_opcode_name (i));
