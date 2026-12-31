@@ -139,63 +139,67 @@ namespace System.Numerics.Tensors
 
             if (Vector512.IsHardwareAccelerated && Vector512<T>.IsSupported && x.Length >= Vector512<T>.Count)
             {
-                ref T xRef = ref MemoryMarshal.GetReference(x);
-
                 // Load the first vector as the initial set of results, and bail immediately
                 // to scalar handling if it contains any NaNs (which don't compare equally to themselves).
-                Vector512<T> result = Vector512.LoadUnsafe(ref xRef, 0);
-                Vector512<T> current;
-
-                Vector512<T> nanMask;
-                if (typeof(T) == typeof(float) || typeof(T) == typeof(double))
+                Vector512<T> result;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // Check for NaNs
-                    nanMask = Vector512.IsNaN(result);
-                    if (nanMask != Vector512<T>.Zero)
-                    {
-                        return result.GetElement(IndexOfFirstMatch(nanMask));
-                    }
-                }
+                    ref T xRef = ref MemoryMarshal.GetReference(x);
+                    result = Vector512.LoadUnsafe(ref xRef, 0);
+                    Vector512<T> current;
 
-                int oneVectorFromEnd = x.Length - Vector512<T>.Count;
-                int i = Vector512<T>.Count;
-
-                // Aggregate additional vectors into the result as long as there's at least one full vector left to process.
-                while (i <= oneVectorFromEnd)
-                {
-                    // Load the next vector, and early exit on NaN.
-                    current = Vector512.LoadUnsafe(ref xRef, (uint)i);
-
+                    Vector512<T> nanMask;
                     if (typeof(T) == typeof(float) || typeof(T) == typeof(double))
                     {
                         // Check for NaNs
-                        nanMask = ~Vector512.Equals(current, current);
+                        nanMask = Vector512.IsNaN(result);
                         if (nanMask != Vector512<T>.Zero)
                         {
-                            return current.GetElement(IndexOfFirstMatch(nanMask));
+                            return result.GetElement(IndexOfFirstMatch(nanMask));
                         }
                     }
 
-                    result = TMinMaxOperator.Invoke(result, current);
-                    i += Vector512<T>.Count;
-                }
+                    int oneVectorFromEnd = x.Length - Vector512<T>.Count;
+                    int i = Vector512<T>.Count;
 
-                // If any elements remain, handle them in one final vector.
-                if (i != x.Length)
-                {
-                    current = Vector512.LoadUnsafe(ref xRef, (uint)(x.Length - Vector512<T>.Count));
-
-                    if (typeof(T) == typeof(float) || typeof(T) == typeof(double))
+                    // Aggregate additional vectors into the result as long as there's at least one full vector left to process.
+                    while (i <= oneVectorFromEnd)
                     {
-                        // Check for NaNs
-                        nanMask = ~Vector512.Equals(current, current);
-                        if (nanMask != Vector512<T>.Zero)
+                        // Load the next vector, and early exit on NaN.
+                        current = Vector512.LoadUnsafe(ref xRef, (uint)i);
+
+                        if (typeof(T) == typeof(float) || typeof(T) == typeof(double))
                         {
-                            return current.GetElement(IndexOfFirstMatch(nanMask));
+                            // Check for NaNs
+                            nanMask = ~Vector512.Equals(current, current);
+                            if (nanMask != Vector512<T>.Zero)
+                            {
+                                return current.GetElement(IndexOfFirstMatch(nanMask));
+                            }
                         }
+
+                        result = TMinMaxOperator.Invoke(result, current);
+                        i += Vector512<T>.Count;
                     }
 
-                    result = TMinMaxOperator.Invoke(result, current);
+                    // If any elements remain, handle them in one final vector.
+                    if (i != x.Length)
+                    {
+                        current = Vector512.LoadUnsafe(ref xRef, (uint)(x.Length - Vector512<T>.Count));
+
+                        if (typeof(T) == typeof(float) || typeof(T) == typeof(double))
+                        {
+                            // Check for NaNs
+                            nanMask = ~Vector512.Equals(current, current);
+                            if (nanMask != Vector512<T>.Zero)
+                            {
+                                return current.GetElement(IndexOfFirstMatch(nanMask));
+                            }
+                        }
+
+                        result = TMinMaxOperator.Invoke(result, current);
+                    }
                 }
 
                 // Aggregate the lanes in the vector to create the final scalar result.
@@ -204,64 +208,68 @@ namespace System.Numerics.Tensors
 
             if (Vector256.IsHardwareAccelerated && Vector256<T>.IsSupported && x.Length >= Vector256<T>.Count)
             {
-                ref T xRef = ref MemoryMarshal.GetReference(x);
-
                 // Load the first vector as the initial set of results, and bail immediately
                 // to scalar handling if it contains any NaNs (which don't compare equally to themselves).
-                Vector256<T> result = Vector256.LoadUnsafe(ref xRef, 0);
-                Vector256<T> current;
-
-                Vector256<T> nanMask;
-                if (typeof(T) == typeof(float) || typeof(T) == typeof(double))
+                Vector256<T> result;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // Check for NaNs
-                    nanMask = ~Vector256.Equals(result, result);
-                    if (nanMask != Vector256<T>.Zero)
-                    {
-                        return result.GetElement(IndexOfFirstMatch(nanMask));
-                    }
-                }
+                    ref T xRef = ref MemoryMarshal.GetReference(x);
+                    result = Vector256.LoadUnsafe(ref xRef, 0);
+                    Vector256<T> current;
 
-                int oneVectorFromEnd = x.Length - Vector256<T>.Count;
-                int i = Vector256<T>.Count;
-
-                // Aggregate additional vectors into the result as long as there's at least one full vector left to process.
-                while (i <= oneVectorFromEnd)
-                {
-                    // Load the next vector, and early exit on NaN.
-                    current = Vector256.LoadUnsafe(ref xRef, (uint)i);
-
+                    Vector256<T> nanMask;
                     if (typeof(T) == typeof(float) || typeof(T) == typeof(double))
                     {
                         // Check for NaNs
-                        nanMask = ~Vector256.Equals(current, current);
+                        nanMask = ~Vector256.Equals(result, result);
                         if (nanMask != Vector256<T>.Zero)
                         {
-                            return current.GetElement(IndexOfFirstMatch(nanMask));
+                            return result.GetElement(IndexOfFirstMatch(nanMask));
                         }
                     }
 
-                    result = TMinMaxOperator.Invoke(result, current);
-                    i += Vector256<T>.Count;
-                }
+                    int oneVectorFromEnd = x.Length - Vector256<T>.Count;
+                    int i = Vector256<T>.Count;
 
-                // If any elements remain, handle them in one final vector.
-                if (i != x.Length)
-                {
-                    current = Vector256.LoadUnsafe(ref xRef, (uint)(x.Length - Vector256<T>.Count));
-
-
-                    if (typeof(T) == typeof(float) || typeof(T) == typeof(double))
+                    // Aggregate additional vectors into the result as long as there's at least one full vector left to process.
+                    while (i <= oneVectorFromEnd)
                     {
-                        // Check for NaNs
-                        nanMask = ~Vector256.Equals(current, current);
-                        if (nanMask != Vector256<T>.Zero)
+                        // Load the next vector, and early exit on NaN.
+                        current = Vector256.LoadUnsafe(ref xRef, (uint)i);
+
+                        if (typeof(T) == typeof(float) || typeof(T) == typeof(double))
                         {
-                            return current.GetElement(IndexOfFirstMatch(nanMask));
+                            // Check for NaNs
+                            nanMask = ~Vector256.Equals(current, current);
+                            if (nanMask != Vector256<T>.Zero)
+                            {
+                                return current.GetElement(IndexOfFirstMatch(nanMask));
+                            }
                         }
+
+                        result = TMinMaxOperator.Invoke(result, current);
+                        i += Vector256<T>.Count;
                     }
 
-                    result = TMinMaxOperator.Invoke(result, current);
+                    // If any elements remain, handle them in one final vector.
+                    if (i != x.Length)
+                    {
+                        current = Vector256.LoadUnsafe(ref xRef, (uint)(x.Length - Vector256<T>.Count));
+
+
+                        if (typeof(T) == typeof(float) || typeof(T) == typeof(double))
+                        {
+                            // Check for NaNs
+                            nanMask = ~Vector256.Equals(current, current);
+                            if (nanMask != Vector256<T>.Zero)
+                            {
+                                return current.GetElement(IndexOfFirstMatch(nanMask));
+                            }
+                        }
+
+                        result = TMinMaxOperator.Invoke(result, current);
+                    }
                 }
 
                 // Aggregate the lanes in the vector to create the final scalar result.
@@ -270,63 +278,67 @@ namespace System.Numerics.Tensors
 
             if (Vector128.IsHardwareAccelerated && Vector128<T>.IsSupported && x.Length >= Vector128<T>.Count)
             {
-                ref T xRef = ref MemoryMarshal.GetReference(x);
-
                 // Load the first vector as the initial set of results, and bail immediately
                 // to scalar handling if it contains any NaNs (which don't compare equally to themselves).
-                Vector128<T> result = Vector128.LoadUnsafe(ref xRef, 0);
-                Vector128<T> current;
-
-                Vector128<T> nanMask;
-                if (typeof(T) == typeof(float) || typeof(T) == typeof(double))
+                Vector128<T> result;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // Check for NaNs
-                    nanMask = Vector128.IsNaN(result);
-                    if (nanMask != Vector128<T>.Zero)
-                    {
-                        return result.GetElement(IndexOfFirstMatch(nanMask));
-                    }
-                }
+                    ref T xRef = ref MemoryMarshal.GetReference(x);
+                    result = Vector128.LoadUnsafe(ref xRef, 0);
+                    Vector128<T> current;
 
-                int oneVectorFromEnd = x.Length - Vector128<T>.Count;
-                int i = Vector128<T>.Count;
-
-                // Aggregate additional vectors into the result as long as there's at least one full vector left to process.
-                while (i <= oneVectorFromEnd)
-                {
-                    // Load the next vector, and early exit on NaN.
-                    current = Vector128.LoadUnsafe(ref xRef, (uint)i);
-
+                    Vector128<T> nanMask;
                     if (typeof(T) == typeof(float) || typeof(T) == typeof(double))
                     {
                         // Check for NaNs
-                        nanMask = Vector128.IsNaN(current);
+                        nanMask = Vector128.IsNaN(result);
                         if (nanMask != Vector128<T>.Zero)
                         {
-                            return current.GetElement(IndexOfFirstMatch(nanMask));
+                            return result.GetElement(IndexOfFirstMatch(nanMask));
                         }
                     }
 
-                    result = TMinMaxOperator.Invoke(result, current);
-                    i += Vector128<T>.Count;
-                }
+                    int oneVectorFromEnd = x.Length - Vector128<T>.Count;
+                    int i = Vector128<T>.Count;
 
-                // If any elements remain, handle them in one final vector.
-                if (i != x.Length)
-                {
-                    current = Vector128.LoadUnsafe(ref xRef, (uint)(x.Length - Vector128<T>.Count));
-
-                    if (typeof(T) == typeof(float) || typeof(T) == typeof(double))
+                    // Aggregate additional vectors into the result as long as there's at least one full vector left to process.
+                    while (i <= oneVectorFromEnd)
                     {
-                        // Check for NaNs
-                        nanMask = Vector128.IsNaN(current);
-                        if (nanMask != Vector128<T>.Zero)
+                        // Load the next vector, and early exit on NaN.
+                        current = Vector128.LoadUnsafe(ref xRef, (uint)i);
+
+                        if (typeof(T) == typeof(float) || typeof(T) == typeof(double))
                         {
-                            return current.GetElement(IndexOfFirstMatch(nanMask));
+                            // Check for NaNs
+                            nanMask = Vector128.IsNaN(current);
+                            if (nanMask != Vector128<T>.Zero)
+                            {
+                                return current.GetElement(IndexOfFirstMatch(nanMask));
+                            }
                         }
+
+                        result = TMinMaxOperator.Invoke(result, current);
+                        i += Vector128<T>.Count;
                     }
 
-                    result = TMinMaxOperator.Invoke(result, current);
+                    // If any elements remain, handle them in one final vector.
+                    if (i != x.Length)
+                    {
+                        current = Vector128.LoadUnsafe(ref xRef, (uint)(x.Length - Vector128<T>.Count));
+
+                        if (typeof(T) == typeof(float) || typeof(T) == typeof(double))
+                        {
+                            // Check for NaNs
+                            nanMask = Vector128.IsNaN(current);
+                            if (nanMask != Vector128<T>.Zero)
+                            {
+                                return current.GetElement(IndexOfFirstMatch(nanMask));
+                            }
+                        }
+
+                        result = TMinMaxOperator.Invoke(result, current);
+                    }
                 }
 
                 // Aggregate the lanes in the vector to create the final scalar result.

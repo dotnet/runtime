@@ -909,9 +909,18 @@ namespace System.Numerics
             => nint.Size == 8 ? Pow3TableIndices64 : Pow3TableIndices32;
 
         internal static ReadOnlySpan<nuint> Pow3Table
-            => nint.Size == 8
-                ? MemoryMarshal.Cast<ulong, nuint>(Pow3TableStorage64)
-                : MemoryMarshal.Cast<uint, nuint>(Pow3TableStorage32);
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return nint.Size == 8
+                    ? MemoryMarshal.Cast<ulong, nuint>(Pow3TableStorage64)
+                    : MemoryMarshal.Cast<uint, nuint>(Pow3TableStorage32);
+                }
+            }
+        }
 
         internal static int Pow3TableStartIndex => nint.Size == 8 ? 5 : 4;
 
@@ -919,9 +928,18 @@ namespace System.Numerics
             => nint.Size == 8 ? Pow5TableIndices64 : Pow5TableIndices32;
 
         internal static ReadOnlySpan<nuint> Pow5Table
-            => nint.Size == 8
-                ? MemoryMarshal.Cast<ulong, nuint>(Pow5TableStorage64)
-                : MemoryMarshal.Cast<uint, nuint>(Pow5TableStorage32);
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return nint.Size == 8
+                    ? MemoryMarshal.Cast<ulong, nuint>(Pow5TableStorage64)
+                    : MemoryMarshal.Cast<uint, nuint>(Pow5TableStorage32);
+                }
+            }
+        }
 
         internal static int Pow5TableStartIndex => nint.Size == 8 ? 4 : 3;
 
@@ -929,9 +947,18 @@ namespace System.Numerics
             => nint.Size == 8 ? Pow7TableIndices64 : Pow7TableIndices32;
 
         internal static ReadOnlySpan<nuint> Pow7Table
-            => nint.Size == 8
-                ? MemoryMarshal.Cast<ulong, nuint>(Pow7TableStorage64)
-                : MemoryMarshal.Cast<uint, nuint>(Pow7TableStorage32);
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return nint.Size == 8
+                    ? MemoryMarshal.Cast<ulong, nuint>(Pow7TableStorage64)
+                    : MemoryMarshal.Cast<uint, nuint>(Pow7TableStorage32);
+                }
+            }
+        }
 
         internal static int Pow7TableStartIndex => nint.Size == 8 ? 4 : 3;
 

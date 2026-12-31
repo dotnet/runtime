@@ -18,14 +18,14 @@ internal static partial class Interop
     internal static partial class AppleCrypto
     {
         [LibraryImport(Libraries.AppleCryptoNative)]
-        private static partial int AppleCryptoNative_EccGenerateKey(
+        private static unsafe partial int AppleCryptoNative_EccGenerateKey(
             int keySizeInBits,
             out SafeSecKeyRefHandle pPublicKey,
             out SafeSecKeyRefHandle pPrivateKey,
             out SafeCFErrorHandle pErrorOut);
 
         [LibraryImport(Libraries.AppleCryptoNative, EntryPoint = "AppleCryptoNative_EccGetKeySizeInBits")]
-        internal static partial int EccGetKeySizeInBits(SafeSecKeyRefHandle publicKey);
+        internal static unsafe partial int EccGetKeySizeInBits(SafeSecKeyRefHandle publicKey);
 
         [LibraryImport(Libraries.AppleCryptoNative)]
         [UnmanagedCallConv(CallConvs = [ typeof(CallConvSwift) ])]
@@ -47,6 +47,7 @@ internal static partial class Interop
 
             int result;
 
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (byte* privateKeyPtr = privateKey)
@@ -81,11 +82,16 @@ internal static partial class Interop
             SafeSecKeyRefHandle privateKey;
             SafeCFErrorHandle error;
 
-            int result = AppleCryptoNative_EccGenerateKey(
-                keySizeInBits,
-                out publicKey,
-                out privateKey,
-                out error);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = AppleCryptoNative_EccGenerateKey(
+                    keySizeInBits,
+                    out publicKey,
+                    out privateKey,
+                    out error);
+            }
 
             using (error)
             {

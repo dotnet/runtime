@@ -4982,11 +4982,15 @@ namespace System.Threading.Tasks
         /// If the completed task is canceled or it has other exceptions, here we will add those
         /// into the passed in exception list (which will be lazily initialized here).
         /// </summary>
-        internal static void AddExceptionsForCompletedTask(ref List<Exception>? exceptions, Task t)
+        private static void AddExceptionsForCompletedTask(
+            ref List<Exception>? exceptions,
+            Task t,
+            ref TaskCanceledException? sharedCanceledException)
         {
-            AggregateException? ex = t.GetExceptions(true);
-            if (ex != null)
+            if (t.ExceptionRecorded)
             {
+                AggregateException ex = t.GetExceptions(true)!;
+
                 // make sure the task's exception observed status is set appropriately
                 // it's possible that WaitAll was called by the parent of an attached child,
                 // this will make sure it won't throw again in the implicit wait
@@ -4994,6 +4998,30 @@ namespace System.Threading.Tasks
 
                 exceptions ??= new List<Exception>(ex.InnerExceptionCount);
                 exceptions.AddRange(ex.InternalInnerExceptions);
+            }
+            else if (t.IsCanceled)
+            {
+                t.UpdateExceptionObservedStatus();
+
+                exceptions ??= new List<Exception>();
+
+                // Don't go through GetExceptions here: for a canceled task it allocates a
+                // TaskCanceledException, captures its stack trace, and wraps it in an
+                // AggregateException just to unwrap it again.
+                // To reduce memory allocations during mass cancellations (e.g. in WaitAll), capture the stack trace
+                // once and share it across all synthetic TaskCanceledException instances.
+                TaskCanceledException tce = new TaskCanceledException(t);
+                if (sharedCanceledException == null)
+                {
+                    tce.SetCurrentStackTrace();
+                    sharedCanceledException = tce;
+                }
+                else
+                {
+                    tce.CopyRemoteStackTraceFrom(sharedCanceledException);
+                }
+
+                exceptions.Add(tce);
             }
         }
 

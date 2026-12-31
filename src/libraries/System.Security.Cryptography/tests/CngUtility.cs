@@ -15,7 +15,13 @@ namespace System.Security.Cryptography.Tests
         {
             Assert.True(PlatformDetection.IsWindows, "Caller should not invoke this method for non-Windows platforms.");
 
-            int ntStatus = BCryptOpenAlgorithmProvider(out SafeBCryptAlgorithmHandle handle, algId, implementation, 0);
+            SafeBCryptAlgorithmHandle handle;
+            int ntStatus;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ntStatus = BCryptOpenAlgorithmProvider(out handle, algId, implementation, 0);
+            }
             bool isSupported = ntStatus == 0 && handle != null && !handle.IsInvalid;
             handle?.Dispose();
             return isSupported;
@@ -24,14 +30,14 @@ namespace System.Security.Cryptography.Tests
         // https://learn.microsoft.com/windows/win32/api/bcrypt/nf-bcrypt-bcryptclosealgorithmprovider
         [DllImport(BCRYPT_LIB, CallingConvention = CallingConvention.Winapi)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        private static extern int BCryptCloseAlgorithmProvider(
+        private static extern unsafe int BCryptCloseAlgorithmProvider(
             [In] IntPtr hAlgorithm,
             [In] uint dwFlags);
 
         // https://learn.microsoft.com/windows/win32/api/bcrypt/nf-bcrypt-bcryptopenalgorithmprovider
         [DllImport(BCRYPT_LIB, CallingConvention = CallingConvention.Winapi)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        private static extern int BCryptOpenAlgorithmProvider(
+        private static extern unsafe int BCryptOpenAlgorithmProvider(
             [Out] out SafeBCryptAlgorithmHandle phAlgorithm,
             [In, MarshalAs(UnmanagedType.LPWStr)] string pszAlgId,
             [In, MarshalAs(UnmanagedType.LPWStr)] string pszImplementation,
@@ -48,7 +54,12 @@ namespace System.Security.Cryptography.Tests
 
             protected sealed override bool ReleaseHandle()
             {
-                int ntStatus = BCryptCloseAlgorithmProvider(handle, 0);
+                int ntStatus;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ntStatus = BCryptCloseAlgorithmProvider(handle, 0);
+                }
                 return ntStatus == 0;
             }
         }

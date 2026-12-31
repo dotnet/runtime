@@ -12,13 +12,13 @@ namespace System.Xml.Schema
     internal struct StateUnion
     {
         [FieldOffset(0)]
-        public int State;  //DFA
+        public unsafe int State;  //DFA
         [FieldOffset(0)]
-        public int AllElementsRequired; //AllContentValidator
+        public unsafe int AllElementsRequired; //AllContentValidator
         [FieldOffset(0)]
-        public int CurPosIndex; //NFAContentValidator
+        public unsafe int CurPosIndex; //NFAContentValidator
         [FieldOffset(0)]
-        public int NumberOfRunningPos; //RangeContentValidator
+        public unsafe int NumberOfRunningPos; //RangeContentValidator
     }
 
     internal sealed class ValidationState

@@ -15,32 +15,50 @@ internal static partial class Interop
     {
         [LibraryImport(Libraries.AppleCryptoNative, EntryPoint = "AppleCryptoNative_DigestFree")]
         [UnmanagedCallConv(CallConvs = [ typeof(CallConvSwift) ])]
-        internal static partial void DigestFree(IntPtr handle);
+        internal static unsafe partial void DigestFree(IntPtr handle);
 
         [LibraryImport(Libraries.AppleCryptoNative, EntryPoint = "AppleCryptoNative_DigestCreate")]
         [UnmanagedCallConv(CallConvs = [ typeof(CallConvSwift) ])]
-        internal static partial SafeDigestCtxHandle DigestCreate(PAL_HashAlgorithm algorithm, out int cbDigest);
+        internal static unsafe partial SafeDigestCtxHandle DigestCreate(PAL_HashAlgorithm algorithm, out int cbDigest);
 
-        internal static int DigestUpdate(SafeDigestCtxHandle ctx, ReadOnlySpan<byte> data) =>
-            DigestUpdate(ctx, ref MemoryMarshal.GetReference(data), data.Length);
+        internal static int DigestUpdate(SafeDigestCtxHandle ctx, ReadOnlySpan<byte> data)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return DigestUpdate(ctx, ref MemoryMarshal.GetReference(data), data.Length);
+            }
+        }
 
         [LibraryImport(Libraries.AppleCryptoNative, EntryPoint = "AppleCryptoNative_DigestUpdate")]
         [UnmanagedCallConv(CallConvs = [ typeof(CallConvSwift) ])]
-        private static partial int DigestUpdate(SafeDigestCtxHandle ctx, ref byte pbData, int cbData);
+        private static unsafe partial int DigestUpdate(SafeDigestCtxHandle ctx, ref byte pbData, int cbData);
 
-        internal static int DigestFinal(SafeDigestCtxHandle ctx, Span<byte> output) =>
-            DigestFinal(ctx, ref MemoryMarshal.GetReference(output), output.Length);
+        internal static int DigestFinal(SafeDigestCtxHandle ctx, Span<byte> output)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return DigestFinal(ctx, ref MemoryMarshal.GetReference(output), output.Length);
+            }
+        }
 
         [LibraryImport(Libraries.AppleCryptoNative, EntryPoint = "AppleCryptoNative_DigestFinal")]
         [UnmanagedCallConv(CallConvs = [ typeof(CallConvSwift) ])]
-        private static partial int DigestFinal(SafeDigestCtxHandle ctx, ref byte pbOutput, int cbOutput);
+        private static unsafe partial int DigestFinal(SafeDigestCtxHandle ctx, ref byte pbOutput, int cbOutput);
 
-        internal static int DigestCurrent(SafeDigestCtxHandle ctx, Span<byte> output) =>
-            DigestCurrent(ctx, ref MemoryMarshal.GetReference(output), output.Length);
+        internal static int DigestCurrent(SafeDigestCtxHandle ctx, Span<byte> output)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return DigestCurrent(ctx, ref MemoryMarshal.GetReference(output), output.Length);
+            }
+        }
 
         [LibraryImport(Libraries.AppleCryptoNative, EntryPoint = "AppleCryptoNative_DigestCurrent")]
         [UnmanagedCallConv(CallConvs = [ typeof(CallConvSwift) ])]
-        private static partial int DigestCurrent(SafeDigestCtxHandle ctx, ref byte pbOutput, int cbOutput);
+        private static unsafe partial int DigestCurrent(SafeDigestCtxHandle ctx, ref byte pbOutput, int cbOutput);
 
         [LibraryImport(Libraries.AppleCryptoNative, EntryPoint = "AppleCryptoNative_DigestOneShot")]
         [UnmanagedCallConv(CallConvs = [ typeof(CallConvSwift) ])]
@@ -48,11 +66,11 @@ internal static partial class Interop
 
         [LibraryImport(Libraries.AppleCryptoNative, EntryPoint = "AppleCryptoNative_DigestReset")]
         [UnmanagedCallConv(CallConvs = [ typeof(CallConvSwift) ])]
-        internal static partial int DigestReset(SafeDigestCtxHandle ctx);
+        internal static unsafe partial int DigestReset(SafeDigestCtxHandle ctx);
 
         [LibraryImport(Libraries.AppleCryptoNative, EntryPoint = "AppleCryptoNative_DigestClone")]
         [UnmanagedCallConv(CallConvs = [ typeof(CallConvSwift) ])]
-        internal static partial SafeDigestCtxHandle DigestClone(SafeDigestCtxHandle ctx);
+        internal static unsafe partial SafeDigestCtxHandle DigestClone(SafeDigestCtxHandle ctx);
     }
 }
 
@@ -67,7 +85,11 @@ namespace System.Security.Cryptography.Apple
 
         protected override bool ReleaseHandle()
         {
-            Interop.AppleCrypto.DigestFree(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.AppleCrypto.DigestFree(handle);
+            }
             SetHandle(IntPtr.Zero);
             return true;
         }

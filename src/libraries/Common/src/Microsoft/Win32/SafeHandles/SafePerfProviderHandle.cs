@@ -13,7 +13,12 @@ namespace Microsoft.Win32.SafeHandles
 
         protected override bool ReleaseHandle()
         {
-            uint Status = Interop.PerfCounter.PerfStopProvider(handle);
+            uint Status;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Status = Interop.PerfCounter.PerfStopProvider(handle);
+            }
             Debug.Assert(Status == (uint)Interop.Errors.ERROR_SUCCESS, "PerfStopProvider() fails");
             return true;
         }

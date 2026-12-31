@@ -22,7 +22,11 @@ namespace System.Runtime.InteropServices.JavaScript
                 value = default;
                 return;
             }
-            value = slot.Value.BooleanValue;
+            // SAFETY: To be audited
+            unsafe
+            {
+                value = slot.Value.BooleanValue;
+            }
         }
 
         /// <summary>
@@ -36,7 +40,11 @@ namespace System.Runtime.InteropServices.JavaScript
         public void ToJS(bool value)
         {
             slot.Kind = MarshalerKind.Boolean;
-            slot.Value.BooleanValue = value;
+            // SAFETY: To be audited
+            unsafe
+            {
+                slot.Value.BooleanValue = value;
+            }
         }
 
         /// <summary>
@@ -54,7 +62,11 @@ namespace System.Runtime.InteropServices.JavaScript
                 value = null;
                 return;
             }
-            value = slot.Value.BooleanValue;
+            // SAFETY: To be audited
+            unsafe
+            {
+                value = slot.Value.BooleanValue;
+            }
         }
 
         /// <summary>
@@ -70,7 +82,11 @@ namespace System.Runtime.InteropServices.JavaScript
             if (value.HasValue)
             {
                 slot.Kind = MarshalerKind.Boolean;
-                slot.Value.BooleanValue = value.Value;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    slot.Value.BooleanValue = value.Value;
+                }
             }
             else
             {

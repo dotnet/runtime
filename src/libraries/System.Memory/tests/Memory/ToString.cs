@@ -51,7 +51,12 @@ namespace System.MemoryTests
         public static void ToStringMemoryFromReadOnlyMemory()
         {
             string testString = "abcdefg";
-            Memory<char> memory = MemoryMarshal.AsMemory(testString.AsMemory());
+            Memory<char> memory;
+            // SAFETY: To be audited
+            unsafe
+            {
+                memory = MemoryMarshal.AsMemory(testString.AsMemory());
+            }
             Assert.Equal(testString, memory.ToString());
             Assert.Equal(testString.Substring(1, 1), memory.Slice(1, 1).ToString());
             Assert.Equal(testString, memory.Span.ToString());
@@ -98,7 +103,12 @@ namespace System.MemoryTests
             string original = TestHelpers.BuildString(10, 42);
 
             ReadOnlyMemory<char> readOnlyMemory = original.AsMemory();
-            Memory<char> memory = MemoryMarshal.AsMemory(readOnlyMemory);
+            Memory<char> memory;
+            // SAFETY: To be audited
+            unsafe
+            {
+                memory = MemoryMarshal.AsMemory(readOnlyMemory);
+            }
 
             string returnedString = memory.ToString();
             string returnedStringUsingSlice = memory.Slice(0, original.Length).ToString();

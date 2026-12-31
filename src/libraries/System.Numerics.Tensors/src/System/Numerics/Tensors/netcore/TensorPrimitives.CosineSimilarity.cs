@@ -34,7 +34,11 @@ namespace System.Numerics.Tensors
             if (typeof(T) == typeof(Half))
             {
                 // Half is not implicitly vectorizable, but we can do so manually.
-                return (T)(object)CosineSimilarityHalfCore(Rename<T, Half>(x), Rename<T, Half>(y));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (T)(object)CosineSimilarityHalfCore(Rename<T, Half>(x), Rename<T, Half>(y));
+                }
             }
 
             return CosineSimilarityCore(x, y);
@@ -60,36 +64,42 @@ namespace System.Numerics.Tensors
 
             if (Vector512.IsHardwareAccelerated && Vector512<T>.IsSupported && x.Length >= Vector512<T>.Count)
             {
-                ref T xRef = ref MemoryMarshal.GetReference(x);
-                ref T yRef = ref MemoryMarshal.GetReference(y);
-
-                Vector512<T> dotProductVector = Vector512<T>.Zero;
-                Vector512<T> xSumOfSquaresVector = Vector512<T>.Zero;
-                Vector512<T> ySumOfSquaresVector = Vector512<T>.Zero;
-
-                // Process vectors, summing their dot products and squares, as long as there's a vector's worth remaining.
-                int oneVectorFromEnd = x.Length - Vector512<T>.Count;
-                int i = 0;
-                do
+                Vector512<T> dotProductVector;
+                Vector512<T> xSumOfSquaresVector;
+                Vector512<T> ySumOfSquaresVector;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Update(
-                        Vector512.LoadUnsafe(ref xRef, (uint)i),
-                        Vector512.LoadUnsafe(ref yRef, (uint)i),
-                        ref dotProductVector, ref xSumOfSquaresVector, ref ySumOfSquaresVector);
+                    ref T xRef = ref MemoryMarshal.GetReference(x);
+                    ref T yRef = ref MemoryMarshal.GetReference(y);
+                    dotProductVector = Vector512<T>.Zero;
+                    xSumOfSquaresVector = Vector512<T>.Zero;
+                    ySumOfSquaresVector = Vector512<T>.Zero;
 
-                    i += Vector512<T>.Count;
-                }
-                while (i <= oneVectorFromEnd);
+                    // Process vectors, summing their dot products and squares, as long as there's a vector's worth remaining.
+                    int oneVectorFromEnd = x.Length - Vector512<T>.Count;
+                    int i = 0;
+                    do
+                    {
+                        Update(
+                            Vector512.LoadUnsafe(ref xRef, (uint)i),
+                            Vector512.LoadUnsafe(ref yRef, (uint)i),
+                            ref dotProductVector, ref xSumOfSquaresVector, ref ySumOfSquaresVector);
 
-                // Process the last vector in the span, masking off elements already processed.
-                if (i != x.Length)
-                {
-                    Vector512<T> remainderMask = CreateRemainderMaskVector512<T>(x.Length - i);
+                        i += Vector512<T>.Count;
+                    }
+                    while (i <= oneVectorFromEnd);
 
-                    Update(
-                        Vector512.LoadUnsafe(ref xRef, (uint)(x.Length - Vector512<T>.Count)) & remainderMask,
-                        Vector512.LoadUnsafe(ref yRef, (uint)(x.Length - Vector512<T>.Count)) & remainderMask,
-                        ref dotProductVector, ref xSumOfSquaresVector, ref ySumOfSquaresVector);
+                    // Process the last vector in the span, masking off elements already processed.
+                    if (i != x.Length)
+                    {
+                        Vector512<T> remainderMask = CreateRemainderMaskVector512<T>(x.Length - i);
+
+                        Update(
+                            Vector512.LoadUnsafe(ref xRef, (uint)(x.Length - Vector512<T>.Count)) & remainderMask,
+                            Vector512.LoadUnsafe(ref yRef, (uint)(x.Length - Vector512<T>.Count)) & remainderMask,
+                            ref dotProductVector, ref xSumOfSquaresVector, ref ySumOfSquaresVector);
+                    }
                 }
 
                 return Finalize(dotProductVector, xSumOfSquaresVector, ySumOfSquaresVector);
@@ -97,36 +107,42 @@ namespace System.Numerics.Tensors
 
             if (Vector256.IsHardwareAccelerated && Vector256<T>.IsSupported && x.Length >= Vector256<T>.Count)
             {
-                ref T xRef = ref MemoryMarshal.GetReference(x);
-                ref T yRef = ref MemoryMarshal.GetReference(y);
-
-                Vector256<T> dotProductVector = Vector256<T>.Zero;
-                Vector256<T> xSumOfSquaresVector = Vector256<T>.Zero;
-                Vector256<T> ySumOfSquaresVector = Vector256<T>.Zero;
-
-                // Process vectors, summing their dot products and squares, as long as there's a vector's worth remaining.
-                int oneVectorFromEnd = x.Length - Vector256<T>.Count;
-                int i = 0;
-                do
+                Vector256<T> dotProductVector;
+                Vector256<T> xSumOfSquaresVector;
+                Vector256<T> ySumOfSquaresVector;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Update(
-                        Vector256.LoadUnsafe(ref xRef, (uint)i),
-                        Vector256.LoadUnsafe(ref yRef, (uint)i),
-                        ref dotProductVector, ref xSumOfSquaresVector, ref ySumOfSquaresVector);
+                    ref T xRef = ref MemoryMarshal.GetReference(x);
+                    ref T yRef = ref MemoryMarshal.GetReference(y);
+                    dotProductVector = Vector256<T>.Zero;
+                    xSumOfSquaresVector = Vector256<T>.Zero;
+                    ySumOfSquaresVector = Vector256<T>.Zero;
 
-                    i += Vector256<T>.Count;
-                }
-                while (i <= oneVectorFromEnd);
+                    // Process vectors, summing their dot products and squares, as long as there's a vector's worth remaining.
+                    int oneVectorFromEnd = x.Length - Vector256<T>.Count;
+                    int i = 0;
+                    do
+                    {
+                        Update(
+                            Vector256.LoadUnsafe(ref xRef, (uint)i),
+                            Vector256.LoadUnsafe(ref yRef, (uint)i),
+                            ref dotProductVector, ref xSumOfSquaresVector, ref ySumOfSquaresVector);
 
-                // Process the last vector in the span, masking off elements already processed.
-                if (i != x.Length)
-                {
-                    Vector256<T> remainderMask = CreateRemainderMaskVector256<T>(x.Length - i);
+                        i += Vector256<T>.Count;
+                    }
+                    while (i <= oneVectorFromEnd);
 
-                    Update(
-                        Vector256.LoadUnsafe(ref xRef, (uint)(x.Length - Vector256<T>.Count)) & remainderMask,
-                        Vector256.LoadUnsafe(ref yRef, (uint)(x.Length - Vector256<T>.Count)) & remainderMask,
-                        ref dotProductVector, ref xSumOfSquaresVector, ref ySumOfSquaresVector);
+                    // Process the last vector in the span, masking off elements already processed.
+                    if (i != x.Length)
+                    {
+                        Vector256<T> remainderMask = CreateRemainderMaskVector256<T>(x.Length - i);
+
+                        Update(
+                            Vector256.LoadUnsafe(ref xRef, (uint)(x.Length - Vector256<T>.Count)) & remainderMask,
+                            Vector256.LoadUnsafe(ref yRef, (uint)(x.Length - Vector256<T>.Count)) & remainderMask,
+                            ref dotProductVector, ref xSumOfSquaresVector, ref ySumOfSquaresVector);
+                    }
                 }
 
                 return Finalize(dotProductVector, xSumOfSquaresVector, ySumOfSquaresVector);
@@ -134,36 +150,42 @@ namespace System.Numerics.Tensors
 
             if (Vector128.IsHardwareAccelerated && Vector128<T>.IsSupported && x.Length >= Vector128<T>.Count)
             {
-                ref T xRef = ref MemoryMarshal.GetReference(x);
-                ref T yRef = ref MemoryMarshal.GetReference(y);
-
-                Vector128<T> dotProductVector = Vector128<T>.Zero;
-                Vector128<T> xSumOfSquaresVector = Vector128<T>.Zero;
-                Vector128<T> ySumOfSquaresVector = Vector128<T>.Zero;
-
-                // Process vectors, summing their dot products and squares, as long as there's a vector's worth remaining.
-                int oneVectorFromEnd = x.Length - Vector128<T>.Count;
-                int i = 0;
-                do
+                Vector128<T> dotProductVector;
+                Vector128<T> xSumOfSquaresVector;
+                Vector128<T> ySumOfSquaresVector;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Update(
-                        Vector128.LoadUnsafe(ref xRef, (uint)i),
-                        Vector128.LoadUnsafe(ref yRef, (uint)i),
-                        ref dotProductVector, ref xSumOfSquaresVector, ref ySumOfSquaresVector);
+                    ref T xRef = ref MemoryMarshal.GetReference(x);
+                    ref T yRef = ref MemoryMarshal.GetReference(y);
+                    dotProductVector = Vector128<T>.Zero;
+                    xSumOfSquaresVector = Vector128<T>.Zero;
+                    ySumOfSquaresVector = Vector128<T>.Zero;
 
-                    i += Vector128<T>.Count;
-                }
-                while (i <= oneVectorFromEnd);
+                    // Process vectors, summing their dot products and squares, as long as there's a vector's worth remaining.
+                    int oneVectorFromEnd = x.Length - Vector128<T>.Count;
+                    int i = 0;
+                    do
+                    {
+                        Update(
+                            Vector128.LoadUnsafe(ref xRef, (uint)i),
+                            Vector128.LoadUnsafe(ref yRef, (uint)i),
+                            ref dotProductVector, ref xSumOfSquaresVector, ref ySumOfSquaresVector);
 
-                // Process the last vector in the span, masking off elements already processed.
-                if (i != x.Length)
-                {
-                    Vector128<T> remainderMask = CreateRemainderMaskVector128<T>(x.Length - i);
+                        i += Vector128<T>.Count;
+                    }
+                    while (i <= oneVectorFromEnd);
 
-                    Update(
-                        Vector128.LoadUnsafe(ref xRef, (uint)(x.Length - Vector128<T>.Count)) & remainderMask,
-                        Vector128.LoadUnsafe(ref yRef, (uint)(x.Length - Vector128<T>.Count)) & remainderMask,
-                        ref dotProductVector, ref xSumOfSquaresVector, ref ySumOfSquaresVector);
+                    // Process the last vector in the span, masking off elements already processed.
+                    if (i != x.Length)
+                    {
+                        Vector128<T> remainderMask = CreateRemainderMaskVector128<T>(x.Length - i);
+
+                        Update(
+                            Vector128.LoadUnsafe(ref xRef, (uint)(x.Length - Vector128<T>.Count)) & remainderMask,
+                            Vector128.LoadUnsafe(ref yRef, (uint)(x.Length - Vector128<T>.Count)) & remainderMask,
+                            ref dotProductVector, ref xSumOfSquaresVector, ref ySumOfSquaresVector);
+                    }
                 }
 
                 return Finalize(dotProductVector, xSumOfSquaresVector, ySumOfSquaresVector);
@@ -200,41 +222,47 @@ namespace System.Numerics.Tensors
 
             if (Vector512.IsHardwareAccelerated && x.Length >= Vector512<short>.Count)
             {
-                ref short xRef = ref Unsafe.As<Half, short>(ref MemoryMarshal.GetReference(x));
-                ref short yRef = ref Unsafe.As<Half, short>(ref MemoryMarshal.GetReference(y));
-
                 // Accumulate with float vectors, casting at the very end back to Half.
-                Vector512<float> dotProductVector = Vector512<float>.Zero;
-                Vector512<float> xSumOfSquaresVector = Vector512<float>.Zero;
-                Vector512<float> ySumOfSquaresVector = Vector512<float>.Zero;
-
-                // Process vectors, summing their dot products and squares, as long as there's a vector's worth remaining.
-                int oneVectorFromEnd = x.Length - Vector512<short>.Count;
-                int i = 0;
-                do
+                Vector512<float> dotProductVector;
+                Vector512<float> xSumOfSquaresVector;
+                Vector512<float> ySumOfSquaresVector;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    (Vector512<float> xVecLower, Vector512<float> xVecUpper) = WidenHalfAsInt16ToSingleOperator.Invoke(Vector512.LoadUnsafe(ref xRef, (uint)i));
-                    (Vector512<float> yVecLower, Vector512<float> yVecUpper) = WidenHalfAsInt16ToSingleOperator.Invoke(Vector512.LoadUnsafe(ref yRef, (uint)i));
+                    ref short xRef = ref Unsafe.As<Half, short>(ref MemoryMarshal.GetReference(x));
+                    ref short yRef = ref Unsafe.As<Half, short>(ref MemoryMarshal.GetReference(y));
+                    dotProductVector = Vector512<float>.Zero;
+                    xSumOfSquaresVector = Vector512<float>.Zero;
+                    ySumOfSquaresVector = Vector512<float>.Zero;
 
-                    Update(xVecLower, yVecLower, ref dotProductVector, ref xSumOfSquaresVector, ref ySumOfSquaresVector);
-                    Update(xVecUpper, yVecUpper, ref dotProductVector, ref xSumOfSquaresVector, ref ySumOfSquaresVector);
+                    // Process vectors, summing their dot products and squares, as long as there's a vector's worth remaining.
+                    int oneVectorFromEnd = x.Length - Vector512<short>.Count;
+                    int i = 0;
+                    do
+                    {
+                        (Vector512<float> xVecLower, Vector512<float> xVecUpper) = WidenHalfAsInt16ToSingleOperator.Invoke(Vector512.LoadUnsafe(ref xRef, (uint)i));
+                        (Vector512<float> yVecLower, Vector512<float> yVecUpper) = WidenHalfAsInt16ToSingleOperator.Invoke(Vector512.LoadUnsafe(ref yRef, (uint)i));
 
-                    i += Vector512<short>.Count;
-                }
-                while (i <= oneVectorFromEnd);
+                        Update(xVecLower, yVecLower, ref dotProductVector, ref xSumOfSquaresVector, ref ySumOfSquaresVector);
+                        Update(xVecUpper, yVecUpper, ref dotProductVector, ref xSumOfSquaresVector, ref ySumOfSquaresVector);
 
-                // Process the last vector in the span, masking off elements already processed.
-                if (i != x.Length)
-                {
-                    Vector512<short> remainderMask = CreateRemainderMaskVector512<short>(x.Length - i);
+                        i += Vector512<short>.Count;
+                    }
+                    while (i <= oneVectorFromEnd);
 
-                    (Vector512<float> xVecLower, Vector512<float> xVecUpper) = WidenHalfAsInt16ToSingleOperator.Invoke(
-                        Vector512.LoadUnsafe(ref xRef, (uint)(x.Length - Vector512<short>.Count)) & remainderMask);
-                    (Vector512<float> yVecLower, Vector512<float> yVecUpper) = WidenHalfAsInt16ToSingleOperator.Invoke(
-                        Vector512.LoadUnsafe(ref yRef, (uint)(x.Length - Vector512<short>.Count)) & remainderMask);
+                    // Process the last vector in the span, masking off elements already processed.
+                    if (i != x.Length)
+                    {
+                        Vector512<short> remainderMask = CreateRemainderMaskVector512<short>(x.Length - i);
 
-                    Update(xVecLower, yVecLower, ref dotProductVector, ref xSumOfSquaresVector, ref ySumOfSquaresVector);
-                    Update(xVecUpper, yVecUpper, ref dotProductVector, ref xSumOfSquaresVector, ref ySumOfSquaresVector);
+                        (Vector512<float> xVecLower, Vector512<float> xVecUpper) = WidenHalfAsInt16ToSingleOperator.Invoke(
+                            Vector512.LoadUnsafe(ref xRef, (uint)(x.Length - Vector512<short>.Count)) & remainderMask);
+                        (Vector512<float> yVecLower, Vector512<float> yVecUpper) = WidenHalfAsInt16ToSingleOperator.Invoke(
+                            Vector512.LoadUnsafe(ref yRef, (uint)(x.Length - Vector512<short>.Count)) & remainderMask);
+
+                        Update(xVecLower, yVecLower, ref dotProductVector, ref xSumOfSquaresVector, ref ySumOfSquaresVector);
+                        Update(xVecUpper, yVecUpper, ref dotProductVector, ref xSumOfSquaresVector, ref ySumOfSquaresVector);
+                    }
                 }
 
                 return (Half)Finalize(dotProductVector, xSumOfSquaresVector, ySumOfSquaresVector);
@@ -242,41 +270,47 @@ namespace System.Numerics.Tensors
 
             if (Vector256.IsHardwareAccelerated && x.Length >= Vector256<short>.Count)
             {
-                ref short xRef = ref Unsafe.As<Half, short>(ref MemoryMarshal.GetReference(x));
-                ref short yRef = ref Unsafe.As<Half, short>(ref MemoryMarshal.GetReference(y));
-
                 // Accumulate with float vectors, casting at the very end back to Half.
-                Vector256<float> dotProductVector = Vector256<float>.Zero;
-                Vector256<float> xSumOfSquaresVector = Vector256<float>.Zero;
-                Vector256<float> ySumOfSquaresVector = Vector256<float>.Zero;
-
-                // Process vectors, summing their dot products and squares, as long as there's a vector's worth remaining.
-                int oneVectorFromEnd = x.Length - Vector256<short>.Count;
-                int i = 0;
-                do
+                Vector256<float> dotProductVector;
+                Vector256<float> xSumOfSquaresVector;
+                Vector256<float> ySumOfSquaresVector;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    (Vector256<float> xVecLower, Vector256<float> xVecUpper) = WidenHalfAsInt16ToSingleOperator.Invoke(Vector256.LoadUnsafe(ref xRef, (uint)i));
-                    (Vector256<float> yVecLower, Vector256<float> yVecUpper) = WidenHalfAsInt16ToSingleOperator.Invoke(Vector256.LoadUnsafe(ref yRef, (uint)i));
+                    ref short xRef = ref Unsafe.As<Half, short>(ref MemoryMarshal.GetReference(x));
+                    ref short yRef = ref Unsafe.As<Half, short>(ref MemoryMarshal.GetReference(y));
+                    dotProductVector = Vector256<float>.Zero;
+                    xSumOfSquaresVector = Vector256<float>.Zero;
+                    ySumOfSquaresVector = Vector256<float>.Zero;
 
-                    Update(xVecLower, yVecLower, ref dotProductVector, ref xSumOfSquaresVector, ref ySumOfSquaresVector);
-                    Update(xVecUpper, yVecUpper, ref dotProductVector, ref xSumOfSquaresVector, ref ySumOfSquaresVector);
+                    // Process vectors, summing their dot products and squares, as long as there's a vector's worth remaining.
+                    int oneVectorFromEnd = x.Length - Vector256<short>.Count;
+                    int i = 0;
+                    do
+                    {
+                        (Vector256<float> xVecLower, Vector256<float> xVecUpper) = WidenHalfAsInt16ToSingleOperator.Invoke(Vector256.LoadUnsafe(ref xRef, (uint)i));
+                        (Vector256<float> yVecLower, Vector256<float> yVecUpper) = WidenHalfAsInt16ToSingleOperator.Invoke(Vector256.LoadUnsafe(ref yRef, (uint)i));
 
-                    i += Vector256<short>.Count;
-                }
-                while (i <= oneVectorFromEnd);
+                        Update(xVecLower, yVecLower, ref dotProductVector, ref xSumOfSquaresVector, ref ySumOfSquaresVector);
+                        Update(xVecUpper, yVecUpper, ref dotProductVector, ref xSumOfSquaresVector, ref ySumOfSquaresVector);
 
-                // Process the last vector in the span, masking off elements already processed.
-                if (i != x.Length)
-                {
-                    Vector256<short> remainderMask = CreateRemainderMaskVector256<short>(x.Length - i);
+                        i += Vector256<short>.Count;
+                    }
+                    while (i <= oneVectorFromEnd);
 
-                    (Vector256<float> xVecLower, Vector256<float> xVecUpper) = WidenHalfAsInt16ToSingleOperator.Invoke(
-                        Vector256.LoadUnsafe(ref xRef, (uint)(x.Length - Vector256<short>.Count)) & remainderMask);
-                    (Vector256<float> yVecLower, Vector256<float> yVecUpper) = WidenHalfAsInt16ToSingleOperator.Invoke(
-                        Vector256.LoadUnsafe(ref yRef, (uint)(x.Length - Vector256<short>.Count)) & remainderMask);
+                    // Process the last vector in the span, masking off elements already processed.
+                    if (i != x.Length)
+                    {
+                        Vector256<short> remainderMask = CreateRemainderMaskVector256<short>(x.Length - i);
 
-                    Update(xVecLower, yVecLower, ref dotProductVector, ref xSumOfSquaresVector, ref ySumOfSquaresVector);
-                    Update(xVecUpper, yVecUpper, ref dotProductVector, ref xSumOfSquaresVector, ref ySumOfSquaresVector);
+                        (Vector256<float> xVecLower, Vector256<float> xVecUpper) = WidenHalfAsInt16ToSingleOperator.Invoke(
+                            Vector256.LoadUnsafe(ref xRef, (uint)(x.Length - Vector256<short>.Count)) & remainderMask);
+                        (Vector256<float> yVecLower, Vector256<float> yVecUpper) = WidenHalfAsInt16ToSingleOperator.Invoke(
+                            Vector256.LoadUnsafe(ref yRef, (uint)(x.Length - Vector256<short>.Count)) & remainderMask);
+
+                        Update(xVecLower, yVecLower, ref dotProductVector, ref xSumOfSquaresVector, ref ySumOfSquaresVector);
+                        Update(xVecUpper, yVecUpper, ref dotProductVector, ref xSumOfSquaresVector, ref ySumOfSquaresVector);
+                    }
                 }
 
                 return (Half)Finalize(dotProductVector, xSumOfSquaresVector, ySumOfSquaresVector);
@@ -284,41 +318,47 @@ namespace System.Numerics.Tensors
 
             if (Vector128.IsHardwareAccelerated && x.Length >= Vector128<short>.Count)
             {
-                ref short xRef = ref Unsafe.As<Half, short>(ref MemoryMarshal.GetReference(x));
-                ref short yRef = ref Unsafe.As<Half, short>(ref MemoryMarshal.GetReference(y));
-
                 // Accumulate with float vectors, casting at the very end back to Half.
-                Vector128<float> dotProductVector = Vector128<float>.Zero;
-                Vector128<float> xSumOfSquaresVector = Vector128<float>.Zero;
-                Vector128<float> ySumOfSquaresVector = Vector128<float>.Zero;
-
-                // Process vectors, summing their dot products and squares, as long as there's a vector's worth remaining.
-                int oneVectorFromEnd = x.Length - Vector128<short>.Count;
-                int i = 0;
-                do
+                Vector128<float> dotProductVector;
+                Vector128<float> xSumOfSquaresVector;
+                Vector128<float> ySumOfSquaresVector;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    (Vector128<float> xVecLower, Vector128<float> xVecUpper) = WidenHalfAsInt16ToSingleOperator.Invoke(Vector128.LoadUnsafe(ref xRef, (uint)i));
-                    (Vector128<float> yVecLower, Vector128<float> yVecUpper) = WidenHalfAsInt16ToSingleOperator.Invoke(Vector128.LoadUnsafe(ref yRef, (uint)i));
+                    ref short xRef = ref Unsafe.As<Half, short>(ref MemoryMarshal.GetReference(x));
+                    ref short yRef = ref Unsafe.As<Half, short>(ref MemoryMarshal.GetReference(y));
+                    dotProductVector = Vector128<float>.Zero;
+                    xSumOfSquaresVector = Vector128<float>.Zero;
+                    ySumOfSquaresVector = Vector128<float>.Zero;
 
-                    Update(xVecLower, yVecLower, ref dotProductVector, ref xSumOfSquaresVector, ref ySumOfSquaresVector);
-                    Update(xVecUpper, yVecUpper, ref dotProductVector, ref xSumOfSquaresVector, ref ySumOfSquaresVector);
+                    // Process vectors, summing their dot products and squares, as long as there's a vector's worth remaining.
+                    int oneVectorFromEnd = x.Length - Vector128<short>.Count;
+                    int i = 0;
+                    do
+                    {
+                        (Vector128<float> xVecLower, Vector128<float> xVecUpper) = WidenHalfAsInt16ToSingleOperator.Invoke(Vector128.LoadUnsafe(ref xRef, (uint)i));
+                        (Vector128<float> yVecLower, Vector128<float> yVecUpper) = WidenHalfAsInt16ToSingleOperator.Invoke(Vector128.LoadUnsafe(ref yRef, (uint)i));
 
-                    i += Vector128<short>.Count;
-                }
-                while (i <= oneVectorFromEnd);
+                        Update(xVecLower, yVecLower, ref dotProductVector, ref xSumOfSquaresVector, ref ySumOfSquaresVector);
+                        Update(xVecUpper, yVecUpper, ref dotProductVector, ref xSumOfSquaresVector, ref ySumOfSquaresVector);
 
-                // Process the last vector in the span, masking off elements already processed.
-                if (i != x.Length)
-                {
-                    Vector128<short> remainderMask = CreateRemainderMaskVector128<short>(x.Length - i);
+                        i += Vector128<short>.Count;
+                    }
+                    while (i <= oneVectorFromEnd);
 
-                    (Vector128<float> xVecLower, Vector128<float> xVecUpper) = WidenHalfAsInt16ToSingleOperator.Invoke(
-                        Vector128.LoadUnsafe(ref xRef, (uint)(x.Length - Vector128<short>.Count)) & remainderMask);
-                    (Vector128<float> yVecLower, Vector128<float> yVecUpper) = WidenHalfAsInt16ToSingleOperator.Invoke(
-                        Vector128.LoadUnsafe(ref yRef, (uint)(x.Length - Vector128<short>.Count)) & remainderMask);
+                    // Process the last vector in the span, masking off elements already processed.
+                    if (i != x.Length)
+                    {
+                        Vector128<short> remainderMask = CreateRemainderMaskVector128<short>(x.Length - i);
 
-                    Update(xVecLower, yVecLower, ref dotProductVector, ref xSumOfSquaresVector, ref ySumOfSquaresVector);
-                    Update(xVecUpper, yVecUpper, ref dotProductVector, ref xSumOfSquaresVector, ref ySumOfSquaresVector);
+                        (Vector128<float> xVecLower, Vector128<float> xVecUpper) = WidenHalfAsInt16ToSingleOperator.Invoke(
+                            Vector128.LoadUnsafe(ref xRef, (uint)(x.Length - Vector128<short>.Count)) & remainderMask);
+                        (Vector128<float> yVecLower, Vector128<float> yVecUpper) = WidenHalfAsInt16ToSingleOperator.Invoke(
+                            Vector128.LoadUnsafe(ref yRef, (uint)(x.Length - Vector128<short>.Count)) & remainderMask);
+
+                        Update(xVecLower, yVecLower, ref dotProductVector, ref xSumOfSquaresVector, ref ySumOfSquaresVector);
+                        Update(xVecUpper, yVecUpper, ref dotProductVector, ref xSumOfSquaresVector, ref ySumOfSquaresVector);
+                    }
                 }
 
                 return (Half)Finalize(dotProductVector, xSumOfSquaresVector, ySumOfSquaresVector);

@@ -14,17 +14,17 @@ namespace System.Diagnostics.Tests
 
         [UnsafeAccessor(UnsafeAccessorKind.StaticMethod)]
         [return: UnsafeAccessorType(DebugProviderTypeName)]
-        private static extern object GetProvider([UnsafeAccessorType(DebugTypeName)] object? _);
+        private static extern unsafe object GetProvider([UnsafeAccessorType(DebugTypeName)] object? _);
 
         [UnsafeAccessor(UnsafeAccessorKind.StaticMethod)]
         [return: UnsafeAccessorType(DebugProviderTypeName)]
-        private static extern object SetProvider([UnsafeAccessorType(DebugTypeName)] object? _, [UnsafeAccessorType(DebugProviderTypeName)] object provider);
+        private static extern unsafe object SetProvider([UnsafeAccessorType(DebugTypeName)] object? _, [UnsafeAccessorType(DebugProviderTypeName)] object provider);
 
         [UnsafeAccessor(UnsafeAccessorKind.StaticField, Name = "s_WriteCore")]
-        private static extern ref Action<string>? GetWriteCore([UnsafeAccessorType(DebugProviderTypeName)] object _);
+        private static extern unsafe ref Action<string>? GetWriteCore([UnsafeAccessorType(DebugProviderTypeName)] object _);
 
         [UnsafeAccessor(UnsafeAccessorKind.StaticField, Name = "s_FailCore")]
-        private static extern ref Action<string, string?, string?, string>? GetFailCore([UnsafeAccessorType(DebugProviderTypeName)] object _);
+        private static extern unsafe ref Action<string, string?, string?, string>? GetFailCore([UnsafeAccessorType(DebugProviderTypeName)] object _);
 
         protected abstract bool DebugUsesTraceListeners { get; }
         protected static readonly object _debugOnlyProvider;
@@ -33,10 +33,14 @@ namespace System.Diagnostics.Tests
         static DebugTests()
         {
             FieldInfo fieldInfo = typeof(Debug).GetField("s_provider", BindingFlags.Static | BindingFlags.NonPublic);
-            _debugOnlyProvider = GetProvider(null);
-            // Triggers code to wire up TraceListeners with Debug
-            Assert.Equal(1, Trace.Listeners.Count);
-            _debugTraceProvider = GetProvider(null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                _debugOnlyProvider = GetProvider(null);
+                // Triggers code to wire up TraceListeners with Debug
+                Assert.Equal(1, Trace.Listeners.Count);
+                _debugTraceProvider = GetProvider(null);
+            }
             Assert.NotEqual(_debugOnlyProvider.GetType(), _debugTraceProvider.GetType());
         }
 
@@ -44,31 +48,43 @@ namespace System.Diagnostics.Tests
         {
             if (DebugUsesTraceListeners)
             {
-                SetProvider(null, _debugTraceProvider);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    SetProvider(null, _debugTraceProvider);
+                }
             }
             else
             {
-                SetProvider(null, _debugOnlyProvider);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    SetProvider(null, _debugOnlyProvider);
+                }
             }
         }
 
         protected void VerifyLogged(Action test, string expectedOutput)
         {
-            ref Action<string>? writeCoreHook = ref GetWriteCore(null);
-
-            // First use our test logger to verify the output
-            var originalWriteCoreHook = writeCoreHook;
-            writeCoreHook = WriteLogger.s_instance.WriteCore;
-
-            try
+            // SAFETY: To be audited
+            unsafe
             {
-                WriteLogger.s_instance.Clear();
-                test();
-                Assert.Equal(expectedOutput, WriteLogger.s_instance.LoggedOutput);
-            }
-            finally
-            {
-                writeCoreHook = originalWriteCoreHook;
+                ref Action<string>? writeCoreHook = ref GetWriteCore(null);
+
+                // First use our test logger to verify the output
+                var originalWriteCoreHook = writeCoreHook;
+                writeCoreHook = WriteLogger.s_instance.WriteCore;
+
+                try
+                {
+                    WriteLogger.s_instance.Clear();
+                    test();
+                    Assert.Equal(expectedOutput, WriteLogger.s_instance.LoggedOutput);
+                }
+                finally
+                {
+                    writeCoreHook = originalWriteCoreHook;
+                }
             }
 
             // Then also use the actual logger for this platform, just to verify
@@ -78,29 +94,33 @@ namespace System.Diagnostics.Tests
 
         protected void VerifyAssert(Action test, params string[] expectedOutputStrings)
         {
-            ref Action<string>? writeCoreHook = ref GetWriteCore(null);
-            var originalWriteCoreHook = writeCoreHook;
-            writeCoreHook = WriteLogger.s_instance.WriteCore;
-
-            ref Action<string, string?, string?, string>? failCoreHook = ref GetFailCore(null);
-            var originalFailCoreHook = failCoreHook;
-            failCoreHook = WriteLogger.s_instance.FailCore;
-
-            try
+            // SAFETY: To be audited
+            unsafe
             {
-                WriteLogger.s_instance.Clear();
-                test();
-                for (int i = 0; i < expectedOutputStrings.Length; i++)
+                ref Action<string>? writeCoreHook = ref GetWriteCore(null);
+                var originalWriteCoreHook = writeCoreHook;
+                writeCoreHook = WriteLogger.s_instance.WriteCore;
+
+                ref Action<string, string?, string?, string>? failCoreHook = ref GetFailCore(null);
+                var originalFailCoreHook = failCoreHook;
+                failCoreHook = WriteLogger.s_instance.FailCore;
+
+                try
                 {
-                    Assert.Contains(expectedOutputStrings[i], WriteLogger.s_instance.LoggedOutput);
-                    Assert.Contains(expectedOutputStrings[i], WriteLogger.s_instance.AssertUIOutput);
-                }
+                    WriteLogger.s_instance.Clear();
+                    test();
+                    for (int i = 0; i < expectedOutputStrings.Length; i++)
+                    {
+                        Assert.Contains(expectedOutputStrings[i], WriteLogger.s_instance.LoggedOutput);
+                        Assert.Contains(expectedOutputStrings[i], WriteLogger.s_instance.AssertUIOutput);
+                    }
 
-            }
-            finally
-            {
-                writeCoreHook = originalWriteCoreHook;
-                failCoreHook = originalFailCoreHook;
+                }
+                finally
+                {
+                    writeCoreHook = originalWriteCoreHook;
+                    failCoreHook = originalFailCoreHook;
+                }
             }
         }
 

@@ -68,7 +68,11 @@ namespace System.IO.Tests
         public async Task NamedPipe_ReadWrite()
         {
             string fifoPath = GetTestFilePath();
-            Assert.Equal(0, mkfifo(fifoPath, 438 /* 666 in octal */ ));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(0, mkfifo(fifoPath, 438 /* 666 in octal */ ));
+            }
 
             await Task.WhenAll(
                 Task.Run(() => 
@@ -90,7 +94,11 @@ namespace System.IO.Tests
         public async Task NamedPipe_ReadWrite_Async()
         {
             string fifoPath = GetTestFilePath();
-            Assert.Equal(0, mkfifo(fifoPath, 438 /* 666 in octal */ ));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(0, mkfifo(fifoPath, 438 /* 666 in octal */ ));
+            }
 
             await Task.WhenAll(
                 Task.Run(async () => {
@@ -109,13 +117,17 @@ namespace System.IO.Tests
 
         [Fact]
         [PlatformSpecific(TestPlatforms.AnyUnix & ~TestPlatforms.Browser & ~TestPlatforms.Wasi)]
-        public unsafe void SocketPair_ReadWrite()
+        public void SocketPair_ReadWrite()
         {
             int* ptr = stackalloc int[2];
-            Assert.Equal(0, socketpair(AF_UNIX, SOCK_STREAM, 0, ptr));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(0, socketpair(AF_UNIX, SOCK_STREAM, 0, ptr));
+            }
 
-            using var readFileStream = new FileStream(new SafeFileHandle((IntPtr)ptr[0], ownsHandle: true), FileAccess.Read);
-            using var writeFileStream = new FileStream(new SafeFileHandle((IntPtr)ptr[1], ownsHandle: true), FileAccess.Write);
+            using var readFileStream = new FileStream(new SafeFileHandle((IntPtr)/* SAFETY: To be audited */ unsafe(ptr[0]), ownsHandle: true), FileAccess.Read);
+            using var writeFileStream = new FileStream(new SafeFileHandle((IntPtr)/* SAFETY: To be audited */ unsafe(ptr[1]), ownsHandle: true), FileAccess.Write);
 
             Task.WhenAll(
                 Task.Run(() => ReadByte(readFileStream, 42)),
@@ -126,6 +138,7 @@ namespace System.IO.Tests
         [PlatformSpecific(TestPlatforms.AnyUnix & ~TestPlatforms.Browser & ~TestPlatforms.Wasi)]
         public void SocketPair_ReadWrite_Async()
         {
+            // SAFETY: To be audited
             unsafe
             {
                 int* ptr = stackalloc int[2];

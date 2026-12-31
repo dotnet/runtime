@@ -104,7 +104,11 @@ namespace System.Memory.Tests.SequenceReader
             if (typeof(T) == typeof(byte))
             {
                 var builder = new StringBuilder();
-                SpanLiteralExtensions.AppendAsLiteral(MemoryMarshal.AsBytes(Memory.Span), builder);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    SpanLiteralExtensions.AppendAsLiteral(MemoryMarshal.AsBytes(Memory.Span), builder);
+                }
                 return builder.ToString();
             }
 

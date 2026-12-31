@@ -32,17 +32,21 @@ namespace System.Numerics.Tensors
 
             if (typeof(TSource) == typeof(TDestination))
             {
-                ref TSource destinationReference = ref Unsafe.As<TDestination, TSource>(ref destination._reference);
-                if (Unsafe.AreSame(ref Unsafe.AsRef(in source._reference), ref destinationReference)
-                    && TensorShape.AreLayoutsTheSame(source._shape, destination._shape))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    if (isCopy)
+                    ref TSource destinationReference = ref Unsafe.As<TDestination, TSource>(ref destination._reference);
+                    if (Unsafe.AreSame(ref Unsafe.AsRef(in source._reference), ref destinationReference)
+                        && TensorShape.AreLayoutsTheSame(source._shape, destination._shape))
                     {
-                        return true;
-                    }
-                    if (!source._shape.IsSelfOverlapping)
-                    {
-                        return false;
+                        if (isCopy)
+                        {
+                            return true;
+                        }
+                        if (!source._shape.IsSelfOverlapping)
+                        {
+                            return false;
+                        }
                     }
                 }
             }
@@ -51,7 +55,13 @@ namespace System.Numerics.Tensors
         }
 
         private static ReadOnlySpan<T> AsDenseSpan<T>(in ReadOnlyTensorSpan<T> source)
-            => MemoryMarshal.CreateReadOnlySpan(in source._reference, checked((int)source.FlattenedLength));
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return MemoryMarshal.CreateReadOnlySpan(in source._reference, checked((int)source.FlattenedLength));
+            }
+        }
 
         internal static ReadOnlySpan<T> AsDenseSpan<T>(in ReadOnlyTensorSpan<T> source, nint offset, int length)
         {
@@ -59,7 +69,11 @@ namespace System.Numerics.Tensors
             Debug.Assert(offset >= 0 && offset <= source.FlattenedLength);
             Debug.Assert(length >= 0 && length <= source.FlattenedLength - offset);
 
-            return MemoryMarshal.CreateReadOnlySpan(in Unsafe.Add(ref Unsafe.AsRef(in source._reference), offset), length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return MemoryMarshal.CreateReadOnlySpan(in Unsafe.Add(ref Unsafe.AsRef(in source._reference), offset), length);
+            }
         }
 
         internal static Span<T> AsDenseSpan<T>(in TensorSpan<T> destination)
@@ -71,7 +85,11 @@ namespace System.Numerics.Tensors
             Debug.Assert(offset >= 0 && offset <= destination.FlattenedLength);
             Debug.Assert(length >= 0 && length <= destination.FlattenedLength - offset);
 
-            return MemoryMarshal.CreateSpan(ref Unsafe.Add(ref destination._reference, offset), length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return MemoryMarshal.CreateSpan(ref Unsafe.Add(ref destination._reference, offset), length);
+            }
         }
 
         internal static void CopyDense<T>(in ReadOnlyTensorSpan<T> source, in TensorSpan<T> destination, nint copyLength, nint destinationOffset = 0)
@@ -80,8 +98,13 @@ namespace System.Numerics.Tensors
             Debug.Assert(copyLength >= 0 && copyLength <= source.FlattenedLength);
             Debug.Assert(destinationOffset >= 0 && copyLength <= destination.FlattenedLength - destinationOffset);
 
-            ref T target = ref Unsafe.Add(ref destination._reference, destinationOffset);
-            nint byteOffset = Unsafe.ByteOffset(ref Unsafe.AsRef(in source._reference), ref target);
+            nint byteOffset;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ref T target = ref Unsafe.Add(ref destination._reference, destinationOffset);
+                byteOffset = Unsafe.ByteOffset(ref Unsafe.AsRef(in source._reference), ref target);
+            }
             nuint byteLength = checked((nuint)copyLength * (nuint)Unsafe.SizeOf<T>());
             bool copyBackwards = byteOffset > 0 && (nuint)byteOffset < byteLength;
 
@@ -91,8 +114,12 @@ namespace System.Numerics.Tensors
             {
                 int count = (int)Math.Min(copyLength - copied, int.MaxValue);
                 nint offset = copyBackwards ? copyLength - copied - count : copied;
-                MemoryMarshal.CreateReadOnlySpan(in Unsafe.Add(ref Unsafe.AsRef(in source._reference), offset), count)
-                    .CopyTo(AsDenseSpan(destination, destinationOffset + offset, count));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.CreateReadOnlySpan(in Unsafe.Add(ref Unsafe.AsRef(in source._reference), offset), count)
+                        .CopyTo(AsDenseSpan(destination, destinationOffset + offset, count));
+                }
                 copied += count;
             }
         }
@@ -149,8 +176,12 @@ namespace System.Numerics.Tensors
             {
                 ReadOnlyTensorSpan<T> slice = slices[i];
                 int count = (int)Math.Min(slice.FlattenedLength, copyLength - copied);
-                MemoryMarshal.CreateReadOnlySpan(in slice._reference, count)
-                    .CopyTo(AsDenseSpan(destination, destinationOffset + copied, count));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.CreateReadOnlySpan(in slice._reference, count)
+                        .CopyTo(AsDenseSpan(destination, destinationOffset + copied, count));
+                }
                 copied += count;
             }
         }
@@ -250,8 +281,12 @@ namespace System.Numerics.Tensors
                     sourceReference = ref sourceSlices[sourceIndex]._reference;
                 }
 
-                MemoryMarshal.CreateReadOnlySpan(in Unsafe.Add(ref Unsafe.AsRef(in sourceReference), sourceOffset), count)
-                    .CopyTo(AsDenseSpan(destinationSlices[targetIndex], targetOffset, count));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.CreateReadOnlySpan(in Unsafe.Add(ref Unsafe.AsRef(in sourceReference), sourceOffset), count)
+                        .CopyTo(AsDenseSpan(destinationSlices[targetIndex], targetOffset, count));
+                }
                 copied += count;
                 sourceOffset += count;
                 targetOffset += count;
@@ -292,8 +327,12 @@ namespace System.Numerics.Tensors
                 Span<T> target = destination.IsDense
                     ? AsDenseSpan(destination, copied, count)
                     : AsDenseSpan(destinationSlices[targetIndex], targetOffset, count);
-                MemoryMarshal.CreateReadOnlySpan(in Unsafe.Add(ref Unsafe.AsRef(in sourceReference), sourceOffset - count), count)
-                    .CopyTo(target);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.CreateReadOnlySpan(in Unsafe.Add(ref Unsafe.AsRef(in sourceReference), sourceOffset - count), count)
+                        .CopyTo(target);
+                }
                 target.Reverse();
                 copied += count;
                 sourceOffset -= count;
@@ -386,14 +425,23 @@ namespace System.Numerics.Tensors
             Debug.Assert(length >= 0 && maximumChunkLength > 0);
             // Copy overlapping chunks in memmove order. Each span is bounded by
             // int.MaxValue, while offsets and the total length remain native-sized.
-            bool backwards = Unsafe.IsAddressGreaterThan(ref destination, ref Unsafe.AsRef(in source));
+            bool backwards;
+            // SAFETY: To be audited
+            unsafe
+            {
+                backwards = Unsafe.IsAddressGreaterThan(ref destination, ref Unsafe.AsRef(in source));
+            }
             nint remaining = length;
             while (remaining > 0)
             {
                 int count = (int)Math.Min(remaining, maximumChunkLength);
                 nint offset = backwards ? remaining - count : length - remaining;
-                MemoryMarshal.CreateReadOnlySpan(in Unsafe.Add(ref Unsafe.AsRef(in source), offset), count)
-                    .CopyTo(MemoryMarshal.CreateSpan(ref Unsafe.Add(ref destination, offset), count));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.CreateReadOnlySpan(in Unsafe.Add(ref Unsafe.AsRef(in source), offset), count)
+                        .CopyTo(MemoryMarshal.CreateSpan(ref Unsafe.Add(ref destination, offset), count));
+                }
                 remaining -= count;
             }
         }
@@ -501,10 +549,14 @@ namespace System.Numerics.Tensors
                 for (nint offset = 0; offset < flattenedLength;)
                 {
                     int length = (int)Math.Min(flattenedLength - offset, maximumChunkLength);
-                    ReadOnlySpan<T> chunk = MemoryMarshal.CreateReadOnlySpan(in Unsafe.Add(ref x._reference, offset), length);
-                    if (AggregateIndexOfMinMax<T, TOperator>(chunk, offset, ref result, ref resultIndex))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        return resultIndex;
+                        ReadOnlySpan<T> chunk = MemoryMarshal.CreateReadOnlySpan(in Unsafe.Add(ref x._reference, offset), length);
+                        if (AggregateIndexOfMinMax<T, TOperator>(chunk, offset, ref result, ref resultIndex))
+                        {
+                            return resultIndex;
+                        }
                     }
                     offset += length;
                 }
@@ -563,7 +615,11 @@ namespace System.Numerics.Tensors
                     for (int i = 0; i < chunk.Length; i++)
                     {
                         linearOffset = x._shape.AdjustToNextIndex(x._shape, linearOffset, indexes);
-                        chunk[i] = Unsafe.Add(ref x._reference, linearOffset);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            chunk[i] = Unsafe.Add(ref x._reference, linearOffset);
+                        }
                     }
                     if (AggregateIndexOfMinMax<T, TOperator>(chunk, offset, ref result, ref resultIndex))
                     {
@@ -636,9 +692,13 @@ namespace System.Numerics.Tensors
             for (nint i = 0; i < x.FlattenedLength; i++)
             {
                 linearOffset = x._shape.AdjustToNextIndex(x._shape, linearOffset, indexes);
-                TOperation.Invoke(
-                    ref Unsafe.Add(ref x._reference, linearOffset)
-                );
+                // SAFETY: To be audited
+                unsafe
+                {
+                    TOperation.Invoke(
+                        ref Unsafe.Add(ref x._reference, linearOffset)
+                    );
+                }
             }
 
             rentedBuffer.Dispose();
@@ -666,7 +726,11 @@ namespace System.Numerics.Tensors
             bool result = true;
             for (nint i = start; i < x.FlattenedLength; i++)
             {
-                TOperation.Invoke(in Unsafe.Add(ref x._reference, i), in Unsafe.Add(ref y._reference, i), ref result);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    TOperation.Invoke(in Unsafe.Add(ref x._reference, i), in Unsafe.Add(ref y._reference, i), ref result);
+                }
                 if (!result)
                 {
                     return false;
@@ -726,11 +790,15 @@ namespace System.Numerics.Tensors
                 xLinearOffset = x._shape.AdjustToNextIndex(destinationShape, xLinearOffset, xIndexes);
                 yLinearOffset = y._shape.AdjustToNextIndex(destinationShape, yLinearOffset, yIndexes);
 
-                 TOperation.Invoke(
-                    in Unsafe.Add(ref x._reference, xLinearOffset),
-                    in Unsafe.Add(ref y._reference, yLinearOffset),
-                    ref result
-                );
+                 // SAFETY: To be audited
+                 unsafe
+                 {
+                     TOperation.Invoke(
+                        in Unsafe.Add(ref x._reference, xLinearOffset),
+                        in Unsafe.Add(ref y._reference, yLinearOffset),
+                        ref result
+                    );
+                 }
 
                 if (!result)
                 {
@@ -792,7 +860,11 @@ namespace System.Numerics.Tensors
             bool result = true;
             for (nint i = start; i < x.FlattenedLength; i++)
             {
-                TOperation.Invoke(in Unsafe.Add(ref x._reference, i), y, ref result);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    TOperation.Invoke(in Unsafe.Add(ref x._reference, i), y, ref result);
+                }
                 if (!result)
                 {
                     return false;
@@ -835,11 +907,15 @@ namespace System.Numerics.Tensors
             {
                 xLinearOffset = x._shape.AdjustToNextIndex(x._shape, xLinearOffset, xIndexes);
 
-                TOperation.Invoke(
-                    in Unsafe.Add(ref x._reference, xLinearOffset),
-                    y,
-                    ref result
-                );
+                // SAFETY: To be audited
+                unsafe
+                {
+                    TOperation.Invoke(
+                        in Unsafe.Add(ref x._reference, xLinearOffset),
+                        y,
+                        ref result
+                    );
+                }
 
                 if (!result)
                 {
@@ -887,10 +963,14 @@ namespace System.Numerics.Tensors
             for (nint i = 0; i < destination.FlattenedLength; i++)
             {
                 linearOffset = destination._shape.AdjustToNextIndex(destination._shape, linearOffset, indexes);
-                TOperation.Invoke(
-                    ref Unsafe.Add(ref destination._reference, linearOffset),
-                    scalar
-                );
+                // SAFETY: To be audited
+                unsafe
+                {
+                    TOperation.Invoke(
+                        ref Unsafe.Add(ref destination._reference, linearOffset),
+                        scalar
+                    );
+                }
             }
 
             rentedBuffer.Dispose();
@@ -904,19 +984,23 @@ namespace System.Numerics.Tensors
             bool isCopy = typeof(TOperation) == typeof(CopyTo<TArg>) && typeof(TArg) == typeof(TResult);
             if (isCopy)
             {
-                ref TArg destinationReference = ref Unsafe.As<TResult, TArg>(ref destination._reference);
-                if (x.IsDense && destination.IsDense && sourceLength == destinationLength)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    if (sourceLength <= int.MaxValue)
+                    ref TArg destinationReference = ref Unsafe.As<TResult, TArg>(ref destination._reference);
+                    if (x.IsDense && destination.IsDense && sourceLength == destinationLength)
                     {
-                        MemoryMarshal.CreateReadOnlySpan(in x._reference, (int)sourceLength)
-                            .CopyTo(MemoryMarshal.CreateSpan(ref destinationReference, (int)destinationLength));
+                        if (sourceLength <= int.MaxValue)
+                        {
+                            MemoryMarshal.CreateReadOnlySpan(in x._reference, (int)sourceLength)
+                                .CopyTo(MemoryMarshal.CreateSpan(ref destinationReference, (int)destinationLength));
+                        }
+                        else
+                        {
+                            CopyDense(in x._reference, ref destinationReference, sourceLength);
+                        }
+                        return;
                     }
-                    else
-                    {
-                        CopyDense(in x._reference, ref destinationReference, sourceLength);
-                    }
-                    return;
                 }
             }
 
@@ -942,10 +1026,14 @@ namespace System.Numerics.Tensors
 
                 if (isCopy && destination.FlattenedLength >= MinSlicedOperationLength)
                 {
-                    ref TArg destinationReference = ref Unsafe.As<TResult, TArg>(ref destination._reference);
-                    if (TryCopyDenseSlices(optimizedSource, new TensorSpan<TArg>(ref destinationReference, destination._shape), destination.FlattenedLength))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        return;
+                        ref TArg destinationReference = ref Unsafe.As<TResult, TArg>(ref destination._reference);
+                        if (TryCopyDenseSlices(optimizedSource, new TensorSpan<TArg>(ref destinationReference, destination._shape), destination.FlattenedLength))
+                        {
+                            return;
+                        }
                     }
                 }
 
@@ -974,10 +1062,14 @@ namespace System.Numerics.Tensors
                     xLinearOffset = source._shape.AdjustToNextIndex(destination._shape, xLinearOffset, xIndexes);
                     destinationLinearOffset = destination._shape.AdjustToNextIndex(destination._shape, destinationLinearOffset, destinationIndexes);
 
-                    TOperation.Invoke(
-                        in Unsafe.Add(ref source._reference, xLinearOffset),
-                        ref Unsafe.Add(ref destination._reference, destinationLinearOffset)
-                    );
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        TOperation.Invoke(
+                            in Unsafe.Add(ref source._reference, xLinearOffset),
+                            ref Unsafe.Add(ref destination._reference, destinationLinearOffset)
+                        );
+                    }
                 }
                 xRentedBuffer.Dispose();
                 destinationRentedBuffer.Dispose();
@@ -1006,10 +1098,14 @@ namespace System.Numerics.Tensors
                 xLinearOffset = source._shape.AdjustToNextIndex(destination._shape, xLinearOffset, xIndexes);
                 destinationLinearOffset = destination._shape.AdjustToPreviousIndex(destination._shape, destinationLinearOffset, destinationIndexes);
 
-                TOperation.Invoke(
-                    in Unsafe.Add(ref source._reference, xLinearOffset),
-                    ref Unsafe.Add(ref destination._reference, destinationLinearOffset)
-                );
+                // SAFETY: To be audited
+                unsafe
+                {
+                    TOperation.Invoke(
+                        in Unsafe.Add(ref source._reference, xLinearOffset),
+                        ref Unsafe.Add(ref destination._reference, destinationLinearOffset)
+                    );
+                }
             }
 
             xRentedBuffer.Dispose();
@@ -1023,17 +1119,21 @@ namespace System.Numerics.Tensors
             Span<TResult> result = destination[..checked((int)x.FlattenedLength)];
             if (typeof(TOperation) == typeof(CopyTo<TArg>) && typeof(TArg) == typeof(TResult))
             {
-                ref TArg destinationReference = ref Unsafe.As<TResult, TArg>(ref MemoryMarshal.GetReference(result));
-                if (x.IsDense)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    MemoryMarshal.CreateReadOnlySpan(in x._reference, result.Length)
-                        .CopyTo(MemoryMarshal.CreateSpan(ref destinationReference, result.Length));
-                    return;
-                }
+                    ref TArg destinationReference = ref Unsafe.As<TResult, TArg>(ref MemoryMarshal.GetReference(result));
+                    if (x.IsDense)
+                    {
+                        MemoryMarshal.CreateReadOnlySpan(in x._reference, result.Length)
+                            .CopyTo(MemoryMarshal.CreateSpan(ref destinationReference, result.Length));
+                        return;
+                    }
 
-                if (x._shape.Overlaps(in x._reference, ref destinationReference, result.Length))
-                {
-                    ThrowHelper.ThrowArgument_OverlappingTensorLayoutsNotSupported();
+                    if (x._shape.Overlaps(in x._reference, ref destinationReference, result.Length))
+                    {
+                        ThrowHelper.ThrowArgument_OverlappingTensorLayoutsNotSupported();
+                    }
                 }
 
                 int dimension = result.Length >= MinSlicedOperationLength
@@ -1064,10 +1164,14 @@ namespace System.Numerics.Tensors
                 xLinearOffset = x._shape.AdjustToNextIndex(x._shape, xLinearOffset, xIndexes);
                 destinationIndex++;
 
-                TOperation.Invoke(
-                    in Unsafe.Add(ref x._reference, xLinearOffset),
-                    ref Unsafe.Add(ref result[0], destinationIndex)
-                );
+                // SAFETY: To be audited
+                unsafe
+                {
+                    TOperation.Invoke(
+                        in Unsafe.Add(ref x._reference, xLinearOffset),
+                        ref Unsafe.Add(ref result[0], destinationIndex)
+                    );
+                }
             }
 
             xRentedBuffer.Dispose();
@@ -1110,10 +1214,14 @@ namespace System.Numerics.Tensors
             {
                 xLinearOffset = x._shape.AdjustToNextIndex(x._shape, xLinearOffset, xIndexes);
 
-                TOperation.Invoke(
-                    in Unsafe.Add(ref x._reference, xLinearOffset),
-                    ref destination
-                );
+                // SAFETY: To be audited
+                unsafe
+                {
+                    TOperation.Invoke(
+                        in Unsafe.Add(ref x._reference, xLinearOffset),
+                        ref destination
+                    );
+                }
             }
 
             xRentedBuffer.Dispose();
@@ -1126,7 +1234,11 @@ namespace System.Numerics.Tensors
             // change rounding, overflow, and custom numeric operator side effects.
             for (nint i = 0; i < x.FlattenedLength; i++)
             {
-                TOperation.Invoke(in Unsafe.Add(ref x._reference, i), ref result);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    TOperation.Invoke(in Unsafe.Add(ref x._reference, i), ref result);
+                }
             }
         }
 
@@ -1135,7 +1247,11 @@ namespace System.Numerics.Tensors
         {
             for (nint i = 0; i < x.FlattenedLength; i++)
             {
-                TOperation.Invoke(in Unsafe.Add(ref x._reference, i), in Unsafe.Add(ref y._reference, i), ref result);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    TOperation.Invoke(in Unsafe.Add(ref x._reference, i), in Unsafe.Add(ref y._reference, i), ref result);
+                }
             }
         }
 
@@ -1144,7 +1260,11 @@ namespace System.Numerics.Tensors
         {
             for (nint i = 0; i < x.FlattenedLength; i++)
             {
-                TOperation.Invoke(in Unsafe.Add(ref x._reference, i), y, ref result);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    TOperation.Invoke(in Unsafe.Add(ref x._reference, i), y, ref result);
+                }
             }
         }
 
@@ -1201,11 +1321,15 @@ namespace System.Numerics.Tensors
                     yLinearOffset = right._shape.AdjustToNextIndex(destination._shape, yLinearOffset, yIndexes);
                     destinationLinearOffset = destination._shape.AdjustToNextIndex(destination._shape, destinationLinearOffset, destinationIndexes);
 
-                    TOperation.Invoke(
-                        in Unsafe.Add(ref left._reference, xLinearOffset),
-                        in Unsafe.Add(ref right._reference, yLinearOffset),
-                        ref Unsafe.Add(ref destination._reference, destinationLinearOffset)
-                    );
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        TOperation.Invoke(
+                            in Unsafe.Add(ref left._reference, xLinearOffset),
+                            in Unsafe.Add(ref right._reference, yLinearOffset),
+                            ref Unsafe.Add(ref destination._reference, destinationLinearOffset)
+                        );
+                    }
                 }
                 xRentedBuffer.Dispose();
                 yRentedBuffer.Dispose();
@@ -1266,11 +1390,15 @@ namespace System.Numerics.Tensors
                 xLinearOffset = x._shape.AdjustToNextIndex(destinationShape, xLinearOffset, xIndexes);
                 yLinearOffset = y._shape.AdjustToNextIndex(destinationShape, yLinearOffset, yIndexes);
 
-                TOperation.Invoke(
-                    in Unsafe.Add(ref x._reference, xLinearOffset),
-                    in Unsafe.Add(ref y._reference, yLinearOffset),
-                    ref result
-                );
+                // SAFETY: To be audited
+                unsafe
+                {
+                    TOperation.Invoke(
+                        in Unsafe.Add(ref x._reference, xLinearOffset),
+                        in Unsafe.Add(ref y._reference, yLinearOffset),
+                        ref result
+                    );
+                }
             }
 
             xRentedBuffer.Dispose();
@@ -1331,11 +1459,15 @@ namespace System.Numerics.Tensors
                     xLinearOffset = source._shape.AdjustToNextIndex(destination._shape, xLinearOffset, xIndexes);
                     destinationLinearOffset = destination._shape.AdjustToNextIndex(destination._shape, destinationLinearOffset, destinationIndexes);
 
-                    TOperation.Invoke(
-                        in Unsafe.Add(ref source._reference, xLinearOffset),
-                        y,
-                        ref Unsafe.Add(ref destination._reference, destinationLinearOffset)
-                    );
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        TOperation.Invoke(
+                            in Unsafe.Add(ref source._reference, xLinearOffset),
+                            y,
+                            ref Unsafe.Add(ref destination._reference, destinationLinearOffset)
+                        );
+                    }
                 }
                 xRentedBuffer.Dispose();
                 destinationRentedBuffer.Dispose();
@@ -1388,11 +1520,15 @@ namespace System.Numerics.Tensors
                     xLinearOffset = source._shape.AdjustToNextIndex(destination._shape, xLinearOffset, xIndexes);
                     destinationLinearOffset = destination._shape.AdjustToNextIndex(destination._shape, destinationLinearOffset, destinationIndexes);
 
-                    TOperation.Invoke(
-                        x,
-                        in Unsafe.Add(ref source._reference, xLinearOffset),
-                        ref Unsafe.Add(ref destination._reference, destinationLinearOffset)
-                    );
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        TOperation.Invoke(
+                            x,
+                            in Unsafe.Add(ref source._reference, xLinearOffset),
+                            ref Unsafe.Add(ref destination._reference, destinationLinearOffset)
+                        );
+                    }
                 }
                 xRentedBuffer.Dispose();
                 destinationRentedBuffer.Dispose();
@@ -1436,11 +1572,15 @@ namespace System.Numerics.Tensors
             {
                 xLinearOffset = x._shape.AdjustToNextIndex(x._shape, xLinearOffset, xIndexes);
 
-                TOperation.Invoke(
-                    in Unsafe.Add(ref x._reference, xLinearOffset),
-                    y,
-                    ref result
-                );
+                // SAFETY: To be audited
+                unsafe
+                {
+                    TOperation.Invoke(
+                        in Unsafe.Add(ref x._reference, xLinearOffset),
+                        y,
+                        ref result
+                    );
+                }
             }
 
             xRentedBuffer.Dispose();
@@ -3946,7 +4086,11 @@ namespace System.Numerics.Tensors
                 if (rank > TensorShape.MaxInlineRank)
                 {
                     rentedBuffer._array = ArrayPool<T>.Shared.Rent(rank);
-                    Unsafe.SkipInit(out rentedBuffer._inline);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Unsafe.SkipInit(out rentedBuffer._inline);
+                    }
 
                     Span<T> resultBuffer = rentedBuffer._array.AsSpan(0, rank);
                     resultBuffer.Clear();

@@ -47,7 +47,12 @@ namespace System.Security.Cryptography
         protected override byte[] UncheckedTransformFinalBlock(byte[] inputBuffer, int inputOffset, int inputCount)
         {
             int ciphertextLength = SymmetricPadding.GetCiphertextLength(inputCount, PaddingSizeBytes, PaddingMode);
-            byte[] buffer = GC.AllocateUninitializedArray<byte>(ciphertextLength);
+            byte[] buffer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                buffer = GC.AllocateUninitializedArray<byte>(ciphertextLength);
+            }
             int written = UncheckedTransformFinalBlock(inputBuffer.AsSpan(inputOffset, inputCount), buffer);
             Debug.Assert(written == buffer.Length);
             return buffer;

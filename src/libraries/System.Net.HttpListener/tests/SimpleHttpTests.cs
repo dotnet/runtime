@@ -124,11 +124,18 @@ namespace System.Net.Tests
             }
         }
 
-        [Theory]
+        [ConditionalTheory]
         [InlineData(100)]
         [InlineData(1000)]
         public async Task UnknownHeaders_Success(int numHeaders)
         {
+            // Since the December 2026 Windows update (KB5134635), HTTP.sys rejects HTTP/1.1 requests with more
+            // headers than its MaxHeadersCount setting (default 200) with 400 Bad Request, before HttpListener sees them.
+            if (Helpers.IsWindowsImplementation && numHeaders >= 200)
+            {
+                throw new SkipTestException("HTTP.sys limits the number of request headers.");
+            }
+
             Task<HttpListenerContext> server = _listener.GetContextAsync();
 
             using (HttpClient client = new HttpClient())
