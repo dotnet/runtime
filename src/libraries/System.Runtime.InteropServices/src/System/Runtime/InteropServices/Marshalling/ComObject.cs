@@ -14,7 +14,7 @@ namespace System.Runtime.InteropServices.Marshalling
     /// <summary>
     /// Base class for all COM source generated Runtime Callable Wrapper (RCWs).
     /// </summary>
-    public sealed unsafe class ComObject : IDynamicInterfaceCastable, IUnmanagedVirtualMethodTableProvider, ComImportInteropInterfaceDetailsStrategy.IComImportAdapter
+    public sealed class ComObject : IDynamicInterfaceCastable, IUnmanagedVirtualMethodTableProvider, ComImportInteropInterfaceDetailsStrategy.IComImportAdapter
     {
         [FeatureSwitchDefinition("System.Runtime.InteropServices.BuiltInComInterop.IsSupported")]
         internal static bool BuiltInComSupported { get; } = AppContext.TryGetSwitch("System.Runtime.InteropServices.BuiltInComInterop.IsSupported", out bool supported) ? supported : true;
@@ -22,7 +22,7 @@ namespace System.Runtime.InteropServices.Marshalling
         [FeatureSwitchDefinition("System.Runtime.InteropServices.Marshalling.EnableGeneratedComInterfaceComImportInterop")]
         internal static bool ComImportInteropEnabled { get; } = AppContext.TryGetSwitch("System.Runtime.InteropServices.Marshalling.EnableGeneratedComInterfaceComImportInterop", out bool enabled) ? enabled : false;
 
-        private readonly void* _instancePointer;
+        private readonly unsafe void* _instancePointer;
 
         private readonly object? _runtimeCallableWrapper;
 
@@ -35,12 +35,16 @@ namespace System.Runtime.InteropServices.Marshalling
         /// <param name="iunknownStrategy">Interaction strategy for IUnknown</param>
         /// <param name="cacheStrategy">Caching strategy</param>
         /// <param name="thisPointer">Pointer to the identity IUnknown interface for the object.</param>
-        internal ComObject(IIUnknownInterfaceDetailsStrategy interfaceDetailsStrategy, IIUnknownStrategy iunknownStrategy, IIUnknownCacheStrategy cacheStrategy, void* thisPointer)
+        internal unsafe ComObject(IIUnknownInterfaceDetailsStrategy interfaceDetailsStrategy, IIUnknownStrategy iunknownStrategy, IIUnknownCacheStrategy cacheStrategy, void* thisPointer)
         {
             InterfaceDetailsStrategy = interfaceDetailsStrategy;
             IUnknownStrategy = iunknownStrategy;
             CacheStrategy = cacheStrategy;
-            _instancePointer = IUnknownStrategy.CreateInstancePointer(thisPointer);
+            // SAFETY: To be audited
+            unsafe
+            {
+                _instancePointer = IUnknownStrategy.CreateInstancePointer(thisPointer);
+            }
             if (OperatingSystem.IsWindows() && BuiltInComSupported && ComImportInteropEnabled)
             {
                 _runtimeCallableWrapper = Marshal.GetObjectForIUnknown((nint)thisPointer);
@@ -54,7 +58,11 @@ namespace System.Runtime.InteropServices.Marshalling
         ~ComObject()
         {
             CacheStrategy.Clear(IUnknownStrategy);
-            IUnknownStrategy.Release(_instancePointer);
+            // SAFETY: To be audited
+            unsafe
+            {
+                IUnknownStrategy.Release(_instancePointer);
+            }
         }
 
         /// <summary>
@@ -87,7 +95,11 @@ namespace System.Runtime.InteropServices.Marshalling
             {
                 GC.SuppressFinalize(this);
                 CacheStrategy.Clear(IUnknownStrategy);
-                IUnknownStrategy.Release(_instancePointer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    IUnknownStrategy.Release(_instancePointer);
+                }
             }
         }
 
@@ -127,14 +139,24 @@ namespace System.Runtime.InteropServices.Marshalling
                 {
                     return false;
                 }
-                int hr = IUnknownStrategy.QueryInterface(_instancePointer, details.Iid, out void* ppv);
+                void* ppv;
+                int hr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    hr = IUnknownStrategy.QueryInterface(_instancePointer, details.Iid, out ppv);
+                }
                 if (hr < 0)
                 {
                     qiHResult = hr;
                     return false;
                 }
 
-                result = CacheStrategy.ConstructTableInfo(handle, details, ppv);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = CacheStrategy.ConstructTableInfo(handle, details, ppv);
+                }
 
                 // Update some local cache. If the update fails, we lost the race and
                 // then are responsible for calling Release().
@@ -142,7 +164,11 @@ namespace System.Runtime.InteropServices.Marshalling
                 {
                     bool found = CacheStrategy.TryGetTableInfo(handle, out result);
                     Debug.Assert(found);
-                    _ = IUnknownStrategy.Release(ppv);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        _ = IUnknownStrategy.Release(ppv);
+                    }
                 }
             }
 
@@ -157,7 +183,11 @@ namespace System.Runtime.InteropServices.Marshalling
                 Marshal.ThrowExceptionForHR(qiHResult);
             }
 
-            return new(result.ThisPtr, result.Table);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new(result.ThisPtr, result.Table);
+            }
         }
 
         object ComImportInteropInterfaceDetailsStrategy.IComImportAdapter.GetRuntimeCallableWrapper()

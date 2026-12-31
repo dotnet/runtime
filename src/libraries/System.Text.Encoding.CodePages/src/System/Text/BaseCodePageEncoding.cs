@@ -86,174 +86,146 @@ namespace System.Text
         //
         // This is the header for the native data table that we load from CODE_PAGE_DATA_FILE_NAME.
         //
-        // Explicit layout is used here since a syntax like char[16] can not be used in sequential layout.
-        [StructLayout(LayoutKind.Explicit)]
+        [StructLayout(LayoutKind.Sequential)]
         internal struct CodePageDataFileHeader
         {
-            [FieldOffset(0)]
-            internal unsafe char TableName;            // WORD[16]
-            [FieldOffset(0x20)]
-            internal unsafe ushort Version;            // WORD[4]
-            [FieldOffset(0x28)]
-            internal unsafe short CodePageCount;       // WORD
-            [FieldOffset(0x2A)]
-            internal unsafe short unused1;             // Add an unused WORD so that CodePages is aligned with DWORD boundary.
+            internal fixed char TableName[16];     // WORD[16]
+            internal fixed ushort Version[4];      // WORD[4]
+            internal short CodePageCount;          // WORD
+            internal short unused1;                // Add an unused WORD so that CodePages is aligned with DWORD boundary.
         }
-        private const int CODEPAGE_DATA_FILE_HEADER_SIZE = 44;
-        private static void ReadCodePageDataFileHeader(Stream stream, byte[] codePageDataFileHeader)
+        private static void ReadCodePageDataFileHeader(ReadOnlySpan<byte> file, out CodePageDataFileHeader codePageDataFileHeader)
         {
-            Debug.Assert(stream is UnmanagedMemoryStream, "UnmanagedMemoryStream will read a full buffer on one call to Read.");
-            int bytesRead = stream.Read(codePageDataFileHeader, 0, codePageDataFileHeader.Length);
-            Debug.Assert(bytesRead == codePageDataFileHeader.Length);
+            // SAFETY: CodePageDataFileHeader is a blittable struct whose fields are all of types where each bit pattern is a valid value
+            codePageDataFileHeader = unsafe (MemoryMarshal.Read<CodePageDataFileHeader>(file));
 
             if (!BitConverter.IsLittleEndian)
             {
-                fixed (byte* pBytes = &codePageDataFileHeader[0])
+                // SAFETY: Access of fixed buffers is within bounds
+                unsafe
                 {
-                    CodePageDataFileHeader* p = (CodePageDataFileHeader*)pBytes;
-                    // SAFETY: To be audited
-                    unsafe
+                    for (int i = 0; i < 16; i++)
                     {
-                        char *pTableName = &p->TableName;
-                        for (int i = 0; i < 16; i++)
-                        {
-                                pTableName[i] = (char)BinaryPrimitives.ReverseEndianness((ushort)pTableName[i]);
-                        }
-                        ushort *pVersion = &p->Version;
-                        for (int i = 0; i < 4; i++)
-                        {
-                                pVersion[i] = BinaryPrimitives.ReverseEndianness(pVersion[i]);
-                        }
-                        p->CodePageCount = BinaryPrimitives.ReverseEndianness(p->CodePageCount);
+                        codePageDataFileHeader.TableName[i] = (char)BinaryPrimitives.ReverseEndianness(codePageDataFileHeader.TableName[i]);
+                    }
+                    for (int i = 0; i < 4; i++)
+                    {
+                        codePageDataFileHeader.Version[i] = BinaryPrimitives.ReverseEndianness(codePageDataFileHeader.Version[i]);
                     }
                 }
+                codePageDataFileHeader.CodePageCount = BinaryPrimitives.ReverseEndianness(codePageDataFileHeader.CodePageCount);
             }
         }
 
-        [StructLayout(LayoutKind.Explicit, Pack = 2)]
+        [StructLayout(LayoutKind.Sequential)]
         internal struct CodePageIndex
         {
-            [FieldOffset(0)]
-            internal unsafe char CodePageName;     // WORD[16]
-            [FieldOffset(0x20)]
-            internal unsafe short CodePage;        // WORD
-            [FieldOffset(0x22)]
-            internal unsafe short ByteCount;       // WORD
-            [FieldOffset(0x24)]
-            internal unsafe int Offset;            // DWORD
+            internal fixed char CodePageName[16];     // WORD[16]
+            internal short CodePage;                  // WORD
+            internal short ByteCount;                 // WORD
+            internal int Offset;                      // DWORD
         }
-        private static void ReadCodePageIndex(Stream stream, byte[] codePageIndex)
+        private static void ReadCodePageIndex(ReadOnlySpan<byte> buffer, int index, out CodePageIndex codePageIndex)
         {
-            Debug.Assert(stream is UnmanagedMemoryStream, "UnmanagedMemoryStream will read a full buffer on one call to Read.");
-            int bytesRead = stream.Read(codePageIndex, 0, codePageIndex.Length);
-            Debug.Assert(bytesRead == codePageIndex.Length);
+            // SAFETY: CodePageIndex is a blittable struct whose fields are all of types where each bit pattern is a valid value
+            codePageIndex = unsafe (MemoryMarshal.Read<CodePageIndex>(buffer.Slice(sizeof(CodePageDataFileHeader) + index * sizeof(CodePageIndex))));
 
             if (!BitConverter.IsLittleEndian)
             {
-                fixed (byte* pBytes = &codePageIndex[0])
+                for (int i = 0; i < 16; i++)
                 {
-                    CodePageIndex* p = (CodePageIndex*)pBytes;
-                    // SAFETY: To be audited
+                    // SAFETY: Access of fixed buffer is within bounds
                     unsafe
                     {
-                        char *pCodePageName = &p->CodePageName;
-                        for (int i = 0; i < 16; i++)
-                        {
-                            pCodePageName[i] = (char)BinaryPrimitives.ReverseEndianness((ushort)pCodePageName[i]);
-                        }
-                        p->CodePage = BinaryPrimitives.ReverseEndianness(p->CodePage);
-                        p->ByteCount = BinaryPrimitives.ReverseEndianness(p->ByteCount);
-                        p->Offset = BinaryPrimitives.ReverseEndianness(p->Offset);
+                        codePageIndex.CodePageName[i] = (char)BinaryPrimitives.ReverseEndianness(codePageIndex.CodePageName[i]);
                     }
                 }
+                codePageIndex.CodePage = BinaryPrimitives.ReverseEndianness(codePageIndex.CodePage);
+                codePageIndex.ByteCount = BinaryPrimitives.ReverseEndianness(codePageIndex.ByteCount);
+                codePageIndex.Offset = BinaryPrimitives.ReverseEndianness(codePageIndex.Offset);
             }
         }
 
-        [StructLayout(LayoutKind.Explicit)]
+        [StructLayout(LayoutKind.Sequential)]
         internal struct CodePageHeader
         {
-            [FieldOffset(0)]
-            internal unsafe char CodePageName;     // WORD[16]
-            [FieldOffset(0x20)]
-            internal unsafe ushort VersionMajor;   // WORD
-            [FieldOffset(0x22)]
-            internal unsafe ushort VersionMinor;   // WORD
-            [FieldOffset(0x24)]
-            internal unsafe ushort VersionRevision; // WORD
-            [FieldOffset(0x26)]
-            internal unsafe ushort VersionBuild;   // WORD
-            [FieldOffset(0x28)]
-            internal unsafe short CodePage;        // WORD
-            [FieldOffset(0x2a)]
-            internal unsafe short ByteCount;       // WORD     // 1 or 2 byte code page (SBCS or DBCS)
-            [FieldOffset(0x2c)]
-            internal unsafe char UnicodeReplace;   // WORD     // default replacement unicode character
-            [FieldOffset(0x2e)]
-            internal unsafe ushort ByteReplace;    // WORD     // default replacement bytes
+            internal fixed char CodePageName[16];     // WORD[16]
+            internal ushort VersionMajor;             // WORD
+            internal ushort VersionMinor;             // WORD
+            internal ushort VersionRevision;          // WORD
+            internal ushort VersionBuild;             // WORD
+            internal short CodePage;                  // WORD
+            internal short ByteCount;                 // WORD     // 1 or 2 byte code page (SBCS or DBCS)
+            internal char UnicodeReplace;             // WORD     // default replacement unicode character
+            internal ushort ByteReplace;              // WORD     // default replacement bytes
         }
-        private const int CODEPAGE_HEADER_SIZE = 48;
-        private static void ReadCodePageHeader(Stream stream, byte[] codePageHeader)
+        private static void ReadCodePageHeader(ReadOnlySpan<byte> buffer, int offset, out CodePageHeader codePageHeader)
         {
-            Debug.Assert(stream is UnmanagedMemoryStream, "UnmanagedMemoryStream will read a full buffer on one call to Read.");
-            int bytesRead = stream.Read(codePageHeader, 0, codePageHeader!.Length);
-            Debug.Assert(bytesRead == codePageHeader.Length);
+            // SAFETY: CodePageHeader is a blittable struct whose fields are all of types where each bit pattern is a valid value
+            codePageHeader = unsafe (MemoryMarshal.Read<CodePageHeader>(buffer.Slice(offset)));
 
             if (!BitConverter.IsLittleEndian)
             {
-                fixed (byte* pBytes = &codePageHeader[0])
+                for (int i = 0; i < 16; i++)
                 {
-                    CodePageHeader* p = (CodePageHeader*)pBytes;
-                    // SAFETY: To be audited
+                    // SAFETY: Access of fixed buffer is within bounds
                     unsafe
                     {
-                        char *pCodePageName = &p->CodePageName;
-                        for (int i = 0; i < 16; i++)
-                        {
-                                pCodePageName[i] = (char)BinaryPrimitives.ReverseEndianness((ushort)pCodePageName[i]);
-                        }
-                        p->VersionMajor = BinaryPrimitives.ReverseEndianness(p->VersionMajor);
-                        p->VersionMinor = BinaryPrimitives.ReverseEndianness(p->VersionMinor);
-                        p->VersionRevision = BinaryPrimitives.ReverseEndianness(p->VersionRevision);
-                        p->VersionBuild = BinaryPrimitives.ReverseEndianness(p->VersionBuild);
-                        p->CodePage = BinaryPrimitives.ReverseEndianness(p->CodePage);
-                        p->ByteCount = BinaryPrimitives.ReverseEndianness(p->ByteCount);
-                        p->UnicodeReplace = (char)BinaryPrimitives.ReverseEndianness((ushort)p->UnicodeReplace);
-                        p->ByteReplace = BinaryPrimitives.ReverseEndianness(p->ByteReplace);
+                        codePageHeader.CodePageName[i] = (char)BinaryPrimitives.ReverseEndianness(codePageHeader.CodePageName[i]);
                     }
                 }
+                codePageHeader.VersionMajor = BinaryPrimitives.ReverseEndianness(codePageHeader.VersionMajor);
+                codePageHeader.VersionMinor = BinaryPrimitives.ReverseEndianness(codePageHeader.VersionMinor);
+                codePageHeader.VersionRevision = BinaryPrimitives.ReverseEndianness(codePageHeader.VersionRevision);
+                codePageHeader.VersionBuild = BinaryPrimitives.ReverseEndianness(codePageHeader.VersionBuild);
+                codePageHeader.CodePage = BinaryPrimitives.ReverseEndianness(codePageHeader.CodePage);
+                codePageHeader.ByteCount = BinaryPrimitives.ReverseEndianness(codePageHeader.ByteCount);
+                codePageHeader.UnicodeReplace = (char)BinaryPrimitives.ReverseEndianness(codePageHeader.UnicodeReplace);
+                codePageHeader.ByteReplace = BinaryPrimitives.ReverseEndianness(codePageHeader.ByteReplace);
             }
         }
 
         // Initialize our global stuff
-        private static readonly byte[] s_codePagesDataHeader = new byte[CODEPAGE_DATA_FILE_HEADER_SIZE];
-        protected static Stream s_codePagesEncodingDataStream = GetEncodingDataStream(CODE_PAGE_DATA_FILE_NAME);
-        protected static readonly object s_streamLock = new object(); // this lock used when reading from s_codePagesEncodingDataStream
+        private static CodePageDataFileHeader s_codePagesDataHeader;
+        private static readonly UnmanagedMemoryStream s_codePagesEncodingDataStream = GetEncodingDataStream(CODE_PAGE_DATA_FILE_NAME);
+        protected static ReadOnlySpan<byte> CodePagesEncodingData
+        {
+            get
+            {
+                Debug.Assert(s_codePagesEncodingDataStream.Position == 0);
+                // SAFETY: Wrapping read-only data from the assembly into a ReadOnlySpan<byte>, which causes the garbage collector to keep the assembly loaded.
+                unsafe
+                {
+                    return new ReadOnlySpan<byte>(s_codePagesEncodingDataStream.PositionPointer, (int)s_codePagesEncodingDataStream.Length);
+                }
+            }
+        }
 
         // Real variables
-        protected byte[] m_codePageHeader = new byte[CODEPAGE_HEADER_SIZE];
-        protected int m_firstDataWordOffset;
-        protected int m_dataSize;
+        protected CodePageHeader m_codePageHeader;
+        private int m_firstDataWordOffset;
+        protected ReadOnlySpan<byte> CodePageData => CodePagesEncodingData.Slice(m_firstDataWordOffset);
 
         // Safe handle wrapper around section map view
         protected SafeAllocHHandle? safeNativeMemoryHandle;
 
-        internal static Stream GetEncodingDataStream(string tableName)
+        private static UnmanagedMemoryStream GetEncodingDataStream(string tableName)
         {
             Debug.Assert(tableName != null, "table name can not be null");
 
             // NOTE: We must reflect on a public type that is exposed in the contract here
             // (i.e. CodePagesEncodingProvider), otherwise we will not get a reference to
             // the right assembly.
-            Stream? stream = typeof(CodePagesEncodingProvider).Assembly.GetManifestResourceStream(tableName);
-
-            if (stream == null)
-            {
+            UnmanagedMemoryStream stream = (UnmanagedMemoryStream?)typeof(CodePagesEncodingProvider).Assembly.GetManifestResourceStream(tableName) ??
                 // We can not continue if we can't get the resource.
                 throw new InvalidOperationException();
-            }
 
             // Read the header
-            ReadCodePageDataFileHeader(stream, s_codePagesDataHeader);
+            // SAFETY: Wrapping read-only data from the assembly into a ReadOnlySpan<byte>, which causes the garbage collector to keep the assembly loaded.
+            unsafe
+            {
+                ReadCodePageDataFileHeader(new ReadOnlySpan<byte>(stream.PositionPointer, (int)stream.Length), out s_codePagesDataHeader);
+            }
 
             return stream;
         }
@@ -275,62 +247,22 @@ namespace System.Text
         // Look up the code page pointer
         private bool FindCodePage(int codePage)
         {
-            Debug.Assert(m_codePageHeader != null && m_codePageHeader.Length == CODEPAGE_HEADER_SIZE, "m_codePageHeader expected to match in size the struct CodePageHeader");
-
             // Loop through all of the m_pCodePageIndex[] items to find our code page
-            byte[] codePageIndex = new byte[sizeof(CodePageIndex)];
 
-            lock (s_streamLock)
+            ReadOnlySpan<byte> file = CodePagesEncodingData;
+            int codePagesCount = s_codePagesDataHeader.CodePageCount;
+
+            for (int i = 0; i < codePagesCount; i++)
             {
-                // seek to the first CodePageIndex entry
-                s_codePagesEncodingDataStream.Seek(CODEPAGE_DATA_FILE_HEADER_SIZE, SeekOrigin.Begin);
+                ReadCodePageIndex(file, i, out CodePageIndex codePageIndex);
 
-                int codePagesCount;
-                fixed (byte* pBytes = &s_codePagesDataHeader[0])
+                if (codePageIndex.CodePage == codePage)
                 {
-                    CodePageDataFileHeader* pDataHeader = (CodePageDataFileHeader*)pBytes;
-                    // SAFETY: To be audited
-                    unsafe
-                    {
-                        codePagesCount = pDataHeader->CodePageCount;
-                    }
-                }
+                    // Found it!
+                    ReadCodePageHeader(file, codePageIndex.Offset, out m_codePageHeader);
+                    m_firstDataWordOffset = codePageIndex.Offset + sizeof(CodePageHeader);
 
-                fixed (byte* pBytes = &codePageIndex[0])
-                {
-                    CodePageIndex* pCodePageIndex = (CodePageIndex*)pBytes;
-                    for (int i = 0; i < codePagesCount; i++)
-                    {
-                        ReadCodePageIndex(s_codePagesEncodingDataStream, codePageIndex);
-
-                        // SAFETY: To be audited
-                        unsafe
-                        {
-                            if (pCodePageIndex->CodePage == codePage)
-                            {
-                                // Found it!
-                                long position = s_codePagesEncodingDataStream.Position;
-                                s_codePagesEncodingDataStream.Seek((long)pCodePageIndex->Offset, SeekOrigin.Begin);
-                                ReadCodePageHeader(s_codePagesEncodingDataStream, m_codePageHeader);
-                                m_firstDataWordOffset = (int)s_codePagesEncodingDataStream.Position; // stream now pointing to the codepage data
-
-                                if (i == codePagesCount - 1) // last codepage
-                                {
-                                    m_dataSize = (int)(s_codePagesEncodingDataStream.Length - pCodePageIndex->Offset - m_codePageHeader.Length);
-                                }
-                                else
-                                {
-                                    // Read Next codepage data to get the offset and then calculate the size
-                                    s_codePagesEncodingDataStream.Seek(position, SeekOrigin.Begin);
-                                    int currentOffset = pCodePageIndex->Offset;
-                                    ReadCodePageIndex(s_codePagesEncodingDataStream, codePageIndex);
-                                    m_dataSize = pCodePageIndex->Offset - currentOffset - m_codePageHeader.Length;
-                                }
-
-                                return true;
-                            }
-                        }
-                    }
+                    return true;
                 }
             }
 
@@ -342,43 +274,20 @@ namespace System.Text
         internal static int GetCodePageByteSize(int codePage)
         {
             // Loop through all of the m_pCodePageIndex[] items to find our code page
-            byte[] codePageIndex = new byte[sizeof(CodePageIndex)];
 
-            lock (s_streamLock)
+            ReadOnlySpan<byte> file = CodePagesEncodingData;
+            int codePagesCount = s_codePagesDataHeader.CodePageCount;
+
+            for (int i = 0; i < codePagesCount; i++)
             {
-                // seek to the first CodePageIndex entry
-                s_codePagesEncodingDataStream.Seek(CODEPAGE_DATA_FILE_HEADER_SIZE, SeekOrigin.Begin);
+                ReadCodePageIndex(file, i, out CodePageIndex codePageIndex);
 
-                int codePagesCount;
-                fixed (byte* pBytes = &s_codePagesDataHeader[0])
+                if (codePageIndex.CodePage == codePage)
                 {
-                    CodePageDataFileHeader* pDataHeader = (CodePageDataFileHeader*)pBytes;
-                    // SAFETY: To be audited
-                    unsafe
-                    {
-                        codePagesCount = pDataHeader->CodePageCount;
-                    }
-                }
-
-                fixed (byte* pBytes = &codePageIndex[0])
-                {
-                    CodePageIndex* pCodePageIndex = (CodePageIndex*)pBytes;
-                    for (int i = 0; i < codePagesCount; i++)
-                    {
-                        ReadCodePageIndex(s_codePagesEncodingDataStream, codePageIndex);
-
-                        // SAFETY: To be audited
-                        unsafe
-                        {
-                            if (pCodePageIndex->CodePage == codePage)
-                            {
-                                Debug.Assert(pCodePageIndex->ByteCount == 1 || pCodePageIndex->ByteCount == 2,
-                                    $"[BaseCodePageEncoding] Code page ({codePage}) has invalid byte size ({pCodePageIndex->ByteCount}) in table");
-                                // Return what it says for byte count
-                                return pCodePageIndex->ByteCount;
-                            }
-                        }
-                    }
+                    Debug.Assert(codePageIndex.ByteCount is 1 or 2,
+                        $"[BaseCodePageEncoding] Code page ({codePage}) has invalid byte size ({codePageIndex.ByteCount}) in table");
+                    // Return what it says for byte count
+                    return codePageIndex.ByteCount;
                 }
             }
 
@@ -390,7 +299,7 @@ namespace System.Text
         protected abstract void LoadManagedCodePage();
 
         // Allocate memory to load our code page
-        protected unsafe byte* GetNativeMemory(int iSize)
+        protected byte* GetNativeMemory(int iSize)
         {
             if (safeNativeMemoryHandle == null)
             {

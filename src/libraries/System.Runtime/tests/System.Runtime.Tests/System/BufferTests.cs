@@ -46,7 +46,7 @@ namespace System.Tests
             AssertExtensions.Throws<ArgumentException>(null, () => Buffer.BlockCopy(new byte[3], 0, new byte[3], 4, 0)); // DstOffset >= dst.Length
         }
 
-        public static unsafe IEnumerable<object[]> ByteLength_TestData()
+        public static IEnumerable<object[]> ByteLength_TestData()
         {
             return new object[][]
             {
@@ -133,7 +133,7 @@ namespace System.Tests
         [InlineData(100, 0, 100, 0, 15)]
         [InlineData(100, 0, 100, 0, 16)]
         [InlineData(100, 0, 100, 0, 17)]
-        public static unsafe void MemoryCopy(int sourceLength, int sourceIndexOffset, int destinationLength, int destinationIndexOffset, long sourceBytesToCopy)
+        public static void MemoryCopy(int sourceLength, int sourceIndexOffset, int destinationLength, int destinationIndexOffset, long sourceBytesToCopy)
         {
             var sourceArray = new byte[sourceLength];
             for (int i = 0; i < sourceArray.Length; i++)
@@ -148,7 +148,11 @@ namespace System.Tests
             }
             fixed (byte* sourceBase = sourceArray, destinationBase = destinationArray)
             {
-                Buffer.MemoryCopy(sourceBase + sourceIndexOffset, destinationBase + destinationIndexOffset, destinationLength, sourceBytesToCopy);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Buffer.MemoryCopy(sourceBase + sourceIndexOffset, destinationBase + destinationIndexOffset, destinationLength, sourceBytesToCopy);
+                }
             }
 
             for (int i = 0; i < destinationIndexOffset; i++)
@@ -168,7 +172,7 @@ namespace System.Tests
         [Theory]
         [InlineData(200, 50, 100)]
         [InlineData(200, 5, 15)]
-        public static unsafe void MemoryCopy_OverlappingBuffers(int sourceLength, int destinationIndexOffset, int sourceBytesToCopy)
+        public static void MemoryCopy_OverlappingBuffers(int sourceLength, int destinationIndexOffset, int sourceBytesToCopy)
         {
             var array = new int[sourceLength];
             for (int i = 0; i < array.Length; i++)
@@ -178,7 +182,11 @@ namespace System.Tests
 
             fixed (int* arrayBase = array)
             {
-                Buffer.MemoryCopy(arrayBase, arrayBase + destinationIndexOffset, sourceLength * 4, sourceBytesToCopy * 4);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Buffer.MemoryCopy(arrayBase, arrayBase + destinationIndexOffset, sourceLength * 4, sourceBytesToCopy * 4);
+                }
             }
 
             for (int i = 0; i < sourceBytesToCopy; i++)
@@ -188,7 +196,7 @@ namespace System.Tests
         }
 
         [Fact]
-        public static unsafe void MemoryCopy_Invalid()
+        public static void MemoryCopy_Invalid()
         {
             var sourceArray = new int[5000];
             var destinationArray = new int[1000];
@@ -197,7 +205,11 @@ namespace System.Tests
             {
                 fixed (int* sourceBase = sourceArray, destinationBase = destinationArray)
                 {
-                    Buffer.MemoryCopy(sourceBase, destinationBase, 5000 * 4, 20000 * 4); // Source bytes to copy > destination size in bytes
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Buffer.MemoryCopy(sourceBase, destinationBase, 5000 * 4, 20000 * 4); // Source bytes to copy > destination size in bytes
+                    }
             }
             });
 
@@ -205,7 +217,11 @@ namespace System.Tests
             {
                 fixed (int* sourceBase = sourceArray, destinationBase = destinationArray)
                 {
-                    Buffer.MemoryCopy(sourceBase, destinationBase, (ulong)5000 * 4, (ulong)20000 * 4); // Source bytes to copy > destination size in bytes
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Buffer.MemoryCopy(sourceBase, destinationBase, (ulong)5000 * 4, (ulong)20000 * 4); // Source bytes to copy > destination size in bytes
+                    }
             }
             });
         }

@@ -18,14 +18,28 @@ namespace System.Runtime.InteropServices.Tests
         public void CreateAggregatedObject_ThrowsNotSupportedException()
         {
             object value = new object();
-            Assert.Throws<PlatformNotSupportedException>(() => Marshal.CreateAggregatedObject(IntPtr.Zero, value));
+            Assert.Throws<PlatformNotSupportedException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.CreateAggregatedObject(IntPtr.Zero, value);
+                }
+            });
         }
 
         [Fact]
         public void CreateAggregatedObject_T_ThrowsNotSupportedException()
         {
             object value = new object();
-            Assert.Throws<PlatformNotSupportedException>(() => Marshal.CreateAggregatedObject<object>(IntPtr.Zero, value));
+            Assert.Throws<PlatformNotSupportedException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.CreateAggregatedObject<object>(IntPtr.Zero, value);
+                }
+            });
         }
 
 
@@ -68,13 +82,27 @@ namespace System.Runtime.InteropServices.Tests
         [Fact]
         public void GetNativeVariantForObject_ThrowsNotSupportedException()
         {
-            Assert.Throws<PlatformNotSupportedException>(() => Marshal.GetNativeVariantForObject(99, IntPtr.Zero));
+            Assert.Throws<PlatformNotSupportedException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.GetNativeVariantForObject(99, IntPtr.Zero);
+                }
+            });
         }
 
         [Fact]
         public void GetNativeVariantForObject_T_ThrowsNotSupportedException()
         {
-            Assert.Throws<PlatformNotSupportedException>(() => Marshal.GetNativeVariantForObject<double>(99, IntPtr.Zero));
+            Assert.Throws<PlatformNotSupportedException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.GetNativeVariantForObject<double>(99, IntPtr.Zero);
+                }
+            });
         }
 
         public struct NativeVariant{}
@@ -86,13 +114,28 @@ namespace System.Runtime.InteropServices.Tests
             IntPtr ptr = Marshal.AllocHGlobal(Marshal.SizeOf<NativeVariant>());
             try
             {
-                Marshal.StructureToPtr(variant, ptr, fDeleteOld: false);
-                Assert.Throws<PlatformNotSupportedException>(() => Marshal.GetObjectForNativeVariant(ptr));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.StructureToPtr(variant, ptr, fDeleteOld: false);
+                }
+                Assert.Throws<PlatformNotSupportedException>(() =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Marshal.GetObjectForNativeVariant(ptr);
+                    }
+                });
             }
             finally
             {
-                Marshal.DestroyStructure<NativeVariant>(ptr);
-                Marshal.FreeHGlobal(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.DestroyStructure<NativeVariant>(ptr);
+                    Marshal.FreeHGlobal(ptr);
+                }
             }
         }        
 
@@ -105,13 +148,28 @@ namespace System.Runtime.InteropServices.Tests
             IntPtr ptr = Marshal.AllocHGlobal(Marshal.SizeOf<NativeVariant_T>());
             try
             {
-                Marshal.StructureToPtr(variant, ptr, fDeleteOld: false);
-                Assert.Throws<PlatformNotSupportedException>(() => Marshal.GetObjectForNativeVariant<NativeVariant_T>(ptr));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.StructureToPtr(variant, ptr, fDeleteOld: false);
+                }
+                Assert.Throws<PlatformNotSupportedException>(() =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Marshal.GetObjectForNativeVariant<NativeVariant_T>(ptr);
+                    }
+                });
             }
             finally
             {
-                Marshal.DestroyStructure<NativeVariant_T>(ptr);
-                Marshal.FreeHGlobal(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.DestroyStructure<NativeVariant_T>(ptr);
+                    Marshal.FreeHGlobal(ptr);
+                }
             }
         }        
 
@@ -121,11 +179,22 @@ namespace System.Runtime.InteropServices.Tests
             IntPtr ptr = Marshal.AllocHGlobal(2 * Marshal.SizeOf<NativeVariant>());
             try
             {
-                Assert.Throws<PlatformNotSupportedException>(() => Marshal.GetObjectsForNativeVariants(ptr, 2));
+                Assert.Throws<PlatformNotSupportedException>(() =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Marshal.GetObjectsForNativeVariants(ptr, 2);
+                    }
+                });
             }
             finally
             {
-                Marshal.FreeHGlobal(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeHGlobal(ptr);
+                }
             }
         }        
 
@@ -135,11 +204,22 @@ namespace System.Runtime.InteropServices.Tests
             IntPtr ptr = Marshal.AllocHGlobal(2 * Marshal.SizeOf<NativeVariant_T>());
             try
             {
-                Assert.Throws<PlatformNotSupportedException>(() => Marshal.GetObjectsForNativeVariants<sbyte>(ptr, 2));
+                Assert.Throws<PlatformNotSupportedException>(() =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Marshal.GetObjectsForNativeVariants<sbyte>(ptr, 2);
+                    }
+                });
             }
             finally
             {
-                Marshal.FreeHGlobal(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeHGlobal(ptr);
+                }
             }
         }        
 
@@ -172,13 +252,28 @@ namespace System.Runtime.InteropServices.Tests
             IntPtr ptr = Marshal.AllocHGlobal(Marshal.SizeOf<StructForIUnknown>());
             try
             {
-                Marshal.StructureToPtr(test, ptr, fDeleteOld: false);
-                Assert.ThrowsAny<NotSupportedException>(() => Marshal.GetObjectForIUnknown(ptr));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.StructureToPtr(test, ptr, fDeleteOld: false);
+                }
+                Assert.ThrowsAny<NotSupportedException>(() =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Marshal.GetObjectForIUnknown(ptr);
+                    }
+                });
             }
             finally
             {
-                Marshal.DestroyStructure<StructForIUnknown>(ptr);
-                Marshal.FreeHGlobal(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.DestroyStructure<StructForIUnknown>(ptr);
+                    Marshal.FreeHGlobal(ptr);
+                }
             }
         }        
     }

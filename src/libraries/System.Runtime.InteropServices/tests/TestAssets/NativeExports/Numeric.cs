@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 
 namespace NativeExports
 {
-    public static unsafe class Numeric
+    public static class Numeric
     {
         [UnmanagedCallersOnly(EntryPoint = "subtract_return_byte")]
         public static byte SubtractReturnByte(byte a, byte b)
@@ -14,15 +14,23 @@ namespace NativeExports
         }
 
         [UnmanagedCallersOnly(EntryPoint = "subtract_out_byte")]
-        public static void SubtractReturnAsOutByte(byte a, byte b, byte* ret)
+        public static unsafe void SubtractReturnAsOutByte(byte a, byte b, byte* ret)
         {
-            *ret = (byte)(a - b);
+            // SAFETY: To be audited
+            unsafe
+            {
+                *ret = (byte)(a - b);
+            }
         }
 
         [UnmanagedCallersOnly(EntryPoint = "subtract_ref_byte")]
-        public static void SubtractRefByte(byte a, byte* b)
+        public static unsafe void SubtractRefByte(byte a, byte* b)
         {
-            *b = (byte)(a - *b);
+            // SAFETY: To be audited
+            unsafe
+            {
+                *b = (byte)(a - *b);
+            }
         }
 
         [UnmanagedCallersOnly(EntryPoint = "subtract_return_int")]
@@ -32,15 +40,23 @@ namespace NativeExports
         }
 
         [UnmanagedCallersOnly(EntryPoint = "subtract_out_int")]
-        public static void SubtractReturnAsOutInt(int a, int b, int* ret)
+        public static unsafe void SubtractReturnAsOutInt(int a, int b, int* ret)
         {
-            *ret = a - b;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *ret = a - b;
+            }
         }
 
         [UnmanagedCallersOnly(EntryPoint = "subtract_ref_int")]
-        public static void SubtractRefInt(int a, int* b)
+        public static unsafe void SubtractRefInt(int a, int* b)
         {
-            *b = a - *b;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *b = a - *b;
+            }
         }
     }
 }

@@ -198,14 +198,22 @@ namespace LibraryImportGenerator.IntegrationTests
         public static nint ConvertToUnmanaged(CleanupInput input)
         {
             nint value = Marshal.AllocCoTaskMem(sizeof(int));
-            Marshal.WriteInt32(value, input.Value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.WriteInt32(value, input.Value);
+            }
             return value;
         }
 
         public static void Free(nint value)
         {
             FreeCalled = true;
-            Marshal.FreeCoTaskMem(value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.FreeCoTaskMem(value);
+            }
         }
     }
 
@@ -230,75 +238,75 @@ namespace LibraryImportGenerator.IntegrationTests
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "return_error")]
             [ErrorHandler(typeof(CustomErrorMarshaller), ErrorLocation.ReturnValue)]
             [return: MarshalUsing(typeof(ObservedCustomErrorMarshaller))]
-            public static partial CustomError ReturnError(int error);
+            public static unsafe partial CustomError ReturnError(int error);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "return_error")]
             [ErrorHandler(typeof(CustomErrorMarshaller), ErrorLocation.ReturnValue)]
-            public static partial void HandleReturnError(int error);
+            public static unsafe partial void HandleReturnError(int error);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "set_error_out")]
             [ErrorHandler(typeof(CustomErrorMarshaller), ErrorLocation.LastParameter)]
-            public static partial void ErrorInOutParameter(
+            public static unsafe partial void ErrorInOutParameter(
                 int error,
                 [MarshalUsing(typeof(ObservedCustomErrorMarshaller))] out CustomError errorValue);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "set_error_ref")]
             [ErrorHandler(typeof(CustomErrorMarshaller), ErrorLocation.LastParameter)]
-            public static partial void ErrorInRefParameter(
+            public static unsafe partial void ErrorInRefParameter(
                 int error,
                 [MarshalUsing(typeof(ObservedCustomErrorMarshaller))] ref CustomError errorValue);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "set_constant_error_out")]
             [ErrorHandler(typeof(CustomErrorMarshaller), ErrorLocation.HiddenLastParameter)]
-            public static partial void InjectedErrorParameter();
+            public static unsafe partial void InjectedErrorParameter();
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "return_error_with_output")]
             [ErrorHandler(typeof(CustomErrorMarshaller), ErrorLocation.ReturnValue)]
-            public static partial void ReturnErrorBeforeOutput(
+            public static unsafe partial void ReturnErrorBeforeOutput(
                 int error,
                 [MarshalUsing(typeof(TrackedOutputMarshaller))] out TrackedOutput output);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "return_error_with_output")]
             [ErrorHandler(typeof(StatefulErrorMarshaller), ErrorLocation.ReturnValue)]
             [return: MarshalUsing(typeof(StatefulResultMarshaller))]
-            public static partial CustomError StatefulReturnErrorBeforeOutput(
+            public static unsafe partial CustomError StatefulReturnErrorBeforeOutput(
                 int error,
                 [MarshalUsing(typeof(TrackedOutputMarshaller))] out TrackedOutput output);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "return_error_with_input")]
             [ErrorHandler(typeof(CustomErrorMarshaller), ErrorLocation.ReturnValue)]
-            public static partial void ReturnErrorWithAllocatedInput(
+            public static unsafe partial void ReturnErrorWithAllocatedInput(
                 int error,
                 [MarshalUsing(typeof(CleanupInputMarshaller))] CleanupInput input);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "set_output_and_error_out")]
             [ErrorHandler(typeof(CustomErrorMarshaller), ErrorLocation.HiddenLastParameter)]
-            public static partial void HiddenLastParameterErrorBeforeOutput(
+            public static unsafe partial void HiddenLastParameterErrorBeforeOutput(
                 int error,
                 [MarshalUsing(typeof(TrackedOutputMarshaller))] out TrackedOutput output);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "set_error_out")]
             [ErrorHandler(typeof(StatefulErrorMarshaller), ErrorLocation.LastParameter)]
-            public static partial void StatefulLastParameterError(
+            public static unsafe partial void StatefulLastParameterError(
                 int error,
                 [MarshalUsing(typeof(StatefulResultMarshaller))] out CustomError errorValue);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "set_error", SetLastError = true)]
             [ErrorHandler(typeof(CaptureOnlyErrorMarshaller), ErrorLocation.ReturnValue)]
-            public static partial void CaptureOnlyErrorObservesLastPInvokeError(int error, byte shouldSetError);
+            public static unsafe partial void CaptureOnlyErrorObservesLastPInvokeError(int error, byte shouldSetError);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "set_error", SetLastError = true)]
             [ErrorHandler(typeof(SetLastErrorObservingErrorMarshaller), ErrorLocation.ReturnValue)]
-            public static partial void ErrorLifecycleObservesLastPInvokeError(int error, byte shouldSetError);
+            public static unsafe partial void ErrorLifecycleObservesLastPInvokeError(int error, byte shouldSetError);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "return_error")]
             [ErrorHandler(typeof(CustomErrorMarshaller), ErrorLocation.HiddenReturnValue)]
-            public static partial void HandleHiddenReturnError(int error);
+            public static unsafe partial void HandleHiddenReturnError(int error);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "return_error_with_hidden_return")]
             [ErrorHandler(typeof(CustomErrorMarshaller), ErrorLocation.HiddenReturnValue)]
             [return: MarshalUsing(typeof(TrackedOutputMarshaller))]
-            public static partial TrackedOutput HiddenReturnValue(int error);
+            public static unsafe partial TrackedOutput HiddenReturnValue(int error);
         }
     }
 
@@ -309,16 +317,31 @@ namespace LibraryImportGenerator.IntegrationTests
         {
             ObservedCustomErrorMarshaller.ConvertToManagedCalled = false;
 
-            Assert.Equal(new CustomError(1042), NativeExportsNE.ErrorHandling.ReturnError(42));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(new CustomError(1042), NativeExportsNE.ErrorHandling.ReturnError(42));
+            }
             Assert.True(ObservedCustomErrorMarshaller.ConvertToManagedCalled);
         }
 
         [Fact]
         public void ReturnValueCanBeHandledWithoutManagedReturn()
         {
-            NativeExportsNE.ErrorHandling.HandleReturnError(0);
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeExportsNE.ErrorHandling.HandleReturnError(0);
+            }
             CustomErrorException exception = Assert.Throws<CustomErrorException>(
-                () => NativeExportsNE.ErrorHandling.HandleReturnError(-1));
+                () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        NativeExportsNE.ErrorHandling.HandleReturnError(-1);
+                    }
+                });
             Assert.Equal(-1, exception.Error);
         }
 
@@ -327,7 +350,12 @@ namespace LibraryImportGenerator.IntegrationTests
         {
             ObservedCustomErrorMarshaller.ConvertToManagedCalled = false;
 
-            NativeExportsNE.ErrorHandling.ErrorInOutParameter(42, out CustomError error);
+            CustomError error;
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeExportsNE.ErrorHandling.ErrorInOutParameter(42, out error);
+            }
             Assert.Equal(new CustomError(1042), error);
             Assert.True(ObservedCustomErrorMarshaller.ConvertToManagedCalled);
         }
@@ -338,7 +366,11 @@ namespace LibraryImportGenerator.IntegrationTests
             ObservedCustomErrorMarshaller.ConvertToManagedCalled = false;
 
             CustomError error = new(1);
-            NativeExportsNE.ErrorHandling.ErrorInRefParameter(42, ref error);
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeExportsNE.ErrorHandling.ErrorInRefParameter(42, ref error);
+            }
             Assert.Equal(new CustomError(1043), error);
             Assert.True(ObservedCustomErrorMarshaller.ConvertToManagedCalled);
         }
@@ -353,9 +385,23 @@ namespace LibraryImportGenerator.IntegrationTests
             CustomErrorException exception = location switch
             {
                 0 => Assert.Throws<CustomErrorException>(
-                    () => NativeExportsNE.ErrorHandling.ReturnError(-2)),
+                    () =>
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            return NativeExportsNE.ErrorHandling.ReturnError(-2);
+                        }
+                    }),
                 1 => Assert.Throws<CustomErrorException>(
-                    () => NativeExportsNE.ErrorHandling.ErrorInOutParameter(-2, out _)),
+                    () =>
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            NativeExportsNE.ErrorHandling.ErrorInOutParameter(-2, out _);
+                        }
+                    }),
                 _ => throw new ArgumentOutOfRangeException(nameof(location)),
             };
 
@@ -366,7 +412,11 @@ namespace LibraryImportGenerator.IntegrationTests
         [Fact]
         public void HiddenLastParameterIsInjected()
         {
-            NativeExportsNE.ErrorHandling.InjectedErrorParameter();
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeExportsNE.ErrorHandling.InjectedErrorParameter();
+            }
         }
 
         [Theory]
@@ -379,9 +429,23 @@ namespace LibraryImportGenerator.IntegrationTests
             CustomErrorException exception = location switch
             {
                 0 => Assert.Throws<CustomErrorException>(
-                    () => NativeExportsNE.ErrorHandling.ReturnErrorBeforeOutput(-3, out _)),
+                    () =>
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            NativeExportsNE.ErrorHandling.ReturnErrorBeforeOutput(-3, out _);
+                        }
+                    }),
                 1 => Assert.Throws<CustomErrorException>(
-                    () => NativeExportsNE.ErrorHandling.HiddenLastParameterErrorBeforeOutput(-3, out _)),
+                    () =>
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            NativeExportsNE.ErrorHandling.HiddenLastParameterErrorBeforeOutput(-3, out _);
+                        }
+                    }),
                 _ => throw new ArgumentOutOfRangeException(nameof(location)),
             };
 
@@ -395,7 +459,14 @@ namespace LibraryImportGenerator.IntegrationTests
             CleanupInputMarshaller.FreeCalled = false;
 
             CustomErrorException exception = Assert.Throws<CustomErrorException>(
-                () => NativeExportsNE.ErrorHandling.ReturnErrorWithAllocatedInput(-4, new CleanupInput(42)));
+                () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        NativeExportsNE.ErrorHandling.ReturnErrorWithAllocatedInput(-4, new CleanupInput(42));
+                    }
+                });
 
             Assert.Equal(-4, exception.Error);
             Assert.True(CleanupInputMarshaller.FreeCalled);
@@ -413,7 +484,14 @@ namespace LibraryImportGenerator.IntegrationTests
             TrackedOutputMarshaller.ConvertToManagedCalled = false;
 
             CustomErrorException exception = Assert.Throws<CustomErrorException>(
-                () => NativeExportsNE.ErrorHandling.StatefulReturnErrorBeforeOutput(-5, out _));
+                () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return NativeExportsNE.ErrorHandling.StatefulReturnErrorBeforeOutput(-5, out _);
+                    }
+                });
 
             Assert.Equal(-5, exception.Error);
             Assert.True(StatefulErrorMarshaller.Marshaller.FromUnmanagedCalled);
@@ -436,7 +514,14 @@ namespace LibraryImportGenerator.IntegrationTests
             StatefulResultMarshaller.Marshaller.FreeCalled = false;
 
             CustomErrorException exception = Assert.Throws<CustomErrorException>(
-                () => NativeExportsNE.ErrorHandling.StatefulLastParameterError(-6, out _));
+                () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        NativeExportsNE.ErrorHandling.StatefulLastParameterError(-6, out _);
+                    }
+                });
 
             Assert.Equal(-6, exception.Error);
             Assert.True(StatefulErrorMarshaller.Marshaller.FromUnmanagedCalled);
@@ -453,7 +538,11 @@ namespace LibraryImportGenerator.IntegrationTests
             const int Error = 123;
             CaptureOnlyErrorMarshaller.Marshaller.LastPInvokeErrorDuringCapture = 0;
 
-            NativeExportsNE.ErrorHandling.CaptureOnlyErrorObservesLastPInvokeError(Error, shouldSetError: 1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeExportsNE.ErrorHandling.CaptureOnlyErrorObservesLastPInvokeError(Error, shouldSetError: 1);
+            }
 
             Assert.Equal(Error, CaptureOnlyErrorMarshaller.Marshaller.LastPInvokeErrorDuringCapture);
             Assert.Equal(Error, Marshal.GetLastPInvokeError());
@@ -469,7 +558,11 @@ namespace LibraryImportGenerator.IntegrationTests
             const int Error = 123;
             ResetSetLastErrorObservations();
 
-            NativeExportsNE.ErrorHandling.ErrorLifecycleObservesLastPInvokeError(Error, shouldSetError);
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeExportsNE.ErrorHandling.ErrorLifecycleObservesLastPInvokeError(Error, shouldSetError);
+            }
 
             Assert.Equal(expectedLastPInvokeError, SetLastErrorObservingErrorMarshaller.Marshaller.LastPInvokeErrorDuringCapture);
             Assert.Equal(expectedLastPInvokeError, SetLastErrorObservingErrorMarshaller.Marshaller.LastPInvokeErrorDuringConversion);
@@ -484,7 +577,14 @@ namespace LibraryImportGenerator.IntegrationTests
             ResetSetLastErrorObservations();
 
             CustomErrorException exception = Assert.Throws<CustomErrorException>(
-                () => NativeExportsNE.ErrorHandling.ErrorLifecycleObservesLastPInvokeError(Error, shouldSetError: 1));
+                () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        NativeExportsNE.ErrorHandling.ErrorLifecycleObservesLastPInvokeError(Error, shouldSetError: 1);
+                    }
+                });
 
             Assert.Equal(Error, exception.Error);
             Assert.Equal(Error, SetLastErrorObservingErrorMarshaller.Marshaller.LastPInvokeErrorDuringCapture);
@@ -495,9 +595,20 @@ namespace LibraryImportGenerator.IntegrationTests
         [Fact]
         public void HiddenReturnValueWithVoidManagedReturnHandlesNativeReturnError()
         {
-            NativeExportsNE.ErrorHandling.HandleHiddenReturnError(0);
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeExportsNE.ErrorHandling.HandleHiddenReturnError(0);
+            }
             CustomErrorException exception = Assert.Throws<CustomErrorException>(
-                () => NativeExportsNE.ErrorHandling.HandleHiddenReturnError(-5));
+                () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        NativeExportsNE.ErrorHandling.HandleHiddenReturnError(-5);
+                    }
+                });
             Assert.Equal(-5, exception.Error);
         }
 
@@ -505,12 +616,23 @@ namespace LibraryImportGenerator.IntegrationTests
         public void HiddenReturnValueMovesManagedReturnToNativeOutParameter()
         {
             TrackedOutputMarshaller.ConvertToManagedCalled = false;
-            Assert.Equal(new TrackedOutput(42), NativeExportsNE.ErrorHandling.HiddenReturnValue(0));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(new TrackedOutput(42), NativeExportsNE.ErrorHandling.HiddenReturnValue(0));
+            }
             Assert.True(TrackedOutputMarshaller.ConvertToManagedCalled);
 
             TrackedOutputMarshaller.ConvertToManagedCalled = false;
             CustomErrorException exception = Assert.Throws<CustomErrorException>(
-                () => NativeExportsNE.ErrorHandling.HiddenReturnValue(-5));
+                () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return NativeExportsNE.ErrorHandling.HiddenReturnValue(-5);
+                    }
+                });
             Assert.Equal(-5, exception.Error);
             Assert.False(TrackedOutputMarshaller.ConvertToManagedCalled);
         }

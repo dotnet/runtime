@@ -54,7 +54,7 @@ namespace SharedTypes.ComInterfaces
     [CustomMarshaller(typeof(StatelessCallerAllocatedBufferType), MarshalMode.UnmanagedToManagedIn, typeof(UnmanagedToManaged))]
     [CustomMarshaller(typeof(StatelessCallerAllocatedBufferType), MarshalMode.ManagedToUnmanagedIn, typeof(ManagedToUnmanagedIn))]
     [CustomMarshaller(typeof(StatelessCallerAllocatedBufferType), MarshalMode.UnmanagedToManagedOut, typeof(UnmanagedToManagedOut))]
-    internal static unsafe class StatelessCallerAllocatedBufferTypeMarshaller
+    internal static class StatelessCallerAllocatedBufferTypeMarshaller
     {
         static bool _canAllocate = true;
         public static void DisableAllocations() => _canAllocate = false;
@@ -70,17 +70,25 @@ namespace SharedTypes.ComInterfaces
 
         public static class UnmanagedToManaged
         {
-            public static StatelessCallerAllocatedBufferType ConvertToManaged(StatelessCallerAllocatedBufferNative* unmanaged)
+            public static unsafe StatelessCallerAllocatedBufferType ConvertToManaged(StatelessCallerAllocatedBufferNative* unmanaged)
             {
-                return new StatelessCallerAllocatedBufferType() { I = unmanaged->I };
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new StatelessCallerAllocatedBufferType() { I = unmanaged->I };
+                }
             }
 
-            public static void Free(StatelessCallerAllocatedBufferNative* unmanaged)
+            public static unsafe void Free(StatelessCallerAllocatedBufferNative* unmanaged)
             {
                 FreeCount++;
                 if (_ptrs.Contains((nint)unmanaged))
                 {
-                    Marshal.FreeHGlobal((nint)unmanaged);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal((nint)unmanaged);
+                    }
                     _ptrs.Remove((nint)unmanaged);
                 }
             }
@@ -90,20 +98,28 @@ namespace SharedTypes.ComInterfaces
         {
             public static int BufferSize => sizeof(StatelessCallerAllocatedBufferNative);
 
-            public static StatelessCallerAllocatedBufferNative* ConvertToUnmanaged(StatelessCallerAllocatedBufferType managed, Span<byte> buffer)
+            public static unsafe StatelessCallerAllocatedBufferNative* ConvertToUnmanaged(StatelessCallerAllocatedBufferType managed, Span<byte> buffer)
             {
                 var unmanaged = new StatelessCallerAllocatedBufferNative() { I = managed.I };
-                MemoryMarshal.Write(buffer, in unmanaged);
-                // Unsafe.AsPointer is safe since buffer is pinned
-                return (StatelessCallerAllocatedBufferNative*)Unsafe.AsPointer(ref MemoryMarshal.AsRef<StatelessCallerAllocatedBufferNative>(buffer));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Write(buffer, in unmanaged);
+                    // Unsafe.AsPointer is safe since buffer is pinned
+                    return (StatelessCallerAllocatedBufferNative*)Unsafe.AsPointer(ref MemoryMarshal.AsRef<StatelessCallerAllocatedBufferNative>(buffer));
+                }
             }
 
-            public static void Free(StatelessCallerAllocatedBufferNative* unmanaged)
+            public static unsafe void Free(StatelessCallerAllocatedBufferNative* unmanaged)
             {
                 FreeCount++;
                 if (_ptrs.Contains((nint)unmanaged))
                 {
-                    Marshal.FreeHGlobal((nint)unmanaged);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal((nint)unmanaged);
+                    }
                     _ptrs.Remove((nint)unmanaged);
                 }
             }
@@ -111,23 +127,31 @@ namespace SharedTypes.ComInterfaces
 
         public static class UnmanagedToManagedOut
         {
-            public static StatelessCallerAllocatedBufferNative* ConvertToUnmanaged(StatelessCallerAllocatedBufferType managed)
+            public static unsafe StatelessCallerAllocatedBufferNative* ConvertToUnmanaged(StatelessCallerAllocatedBufferType managed)
             {
                 if (!_canAllocate)
                     throw new InvalidOperationException("Marshalling used default ConverToUnmanaged when CallerAllocatedBuffer was expected");
                 nint ptr = Marshal.AllocHGlobal(sizeof(StatelessCallerAllocatedBufferNative));
                 _ptrs.Add(ptr);
                 var structPtr = (StatelessCallerAllocatedBufferNative*)ptr;
-                structPtr->I = managed.I;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    structPtr->I = managed.I;
+                }
                 return structPtr;
             }
 
-            public static void Free(StatelessCallerAllocatedBufferNative* unmanaged)
+            public static unsafe void Free(StatelessCallerAllocatedBufferNative* unmanaged)
             {
                 FreeCount++;
                 if (_ptrs.Contains((nint)unmanaged))
                 {
-                    Marshal.FreeHGlobal((nint)unmanaged);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal((nint)unmanaged);
+                    }
                     _ptrs.Remove((nint)unmanaged);
                 }
             }
@@ -135,28 +159,40 @@ namespace SharedTypes.ComInterfaces
 
         public static class Bidirectional
         {
-            public static StatelessCallerAllocatedBufferNative* ConvertToUnmanaged(StatelessCallerAllocatedBufferType managed)
+            public static unsafe StatelessCallerAllocatedBufferNative* ConvertToUnmanaged(StatelessCallerAllocatedBufferType managed)
             {
                 if (!_canAllocate)
                     throw new InvalidOperationException("Marshalling used default ConverToUnmanaged when CallerAllocatedBuffer was expected");
                 nint ptr = Marshal.AllocHGlobal(sizeof(StatelessCallerAllocatedBufferNative));
                 _ptrs.Add(ptr);
                 var structPtr = (StatelessCallerAllocatedBufferNative*)ptr;
-                structPtr->I = managed.I;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    structPtr->I = managed.I;
+                }
                 return structPtr;
             }
 
-            public static StatelessCallerAllocatedBufferType ConvertToManaged(StatelessCallerAllocatedBufferNative* unmanaged)
+            public static unsafe StatelessCallerAllocatedBufferType ConvertToManaged(StatelessCallerAllocatedBufferNative* unmanaged)
             {
-                return new StatelessCallerAllocatedBufferType() { I = unmanaged->I };
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new StatelessCallerAllocatedBufferType() { I = unmanaged->I };
+                }
             }
 
-            public static void Free(StatelessCallerAllocatedBufferNative* unmanaged)
+            public static unsafe void Free(StatelessCallerAllocatedBufferNative* unmanaged)
             {
                 FreeCount++;
                 if (_ptrs.Contains((nint)unmanaged))
                 {
-                    Marshal.FreeHGlobal((nint)unmanaged);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal((nint)unmanaged);
+                    }
                     _ptrs.Remove((nint)unmanaged);
                 }
             }

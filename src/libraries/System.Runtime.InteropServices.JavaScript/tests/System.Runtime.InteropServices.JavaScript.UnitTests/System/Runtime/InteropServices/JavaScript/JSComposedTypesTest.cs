@@ -351,180 +351,180 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
     {
         #region Composed types
 
-        [JSImport("deepWrap", "JavaScriptTestHelper")]
+        [JSImport("deepWrap", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Array<JSType.Number>, JSType.Array<JSType.Number>>>]
         internal static partial Func<int[], int[]> ComposedWrapFuncOfInt32Arrays([JSMarshalAs<JSType.Function<JSType.Array<JSType.Number>, JSType.Array<JSType.Number>>>] Func<int[], int[]> value);
-        [JSImport("invokeWrapped", "JavaScriptTestHelper")]
+        [JSImport("invokeWrapped", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Array<JSType.Number>, JSType.Array<JSType.Number>>>]
         internal static partial Func<int[], int[]> ComposedInvokeFuncOfInt32Arrays([JSMarshalAs<JSType.Function<JSType.Array<JSType.Number>, JSType.Array<JSType.Number>>>] Func<int[], int[]> value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
         [return: JSMarshalAs<JSType.Function<JSType.Array<JSType.Number>, JSType.Array<JSType.Number>>>]
         internal static Func<int[], int[]> ComposedExportFuncOfInt32Arrays([JSMarshalAs<JSType.Function<JSType.Array<JSType.Number>, JSType.Array<JSType.Number>>>] Func<int[], int[]> value) => value;
 
-        [JSImport("deepWrap", "JavaScriptTestHelper")]
+        [JSImport("deepWrap", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Array<JSType.String>, JSType.Array<JSType.String>>>]
         internal static partial Func<string[], string[]> ComposedWrapFuncOfStringArrays([JSMarshalAs<JSType.Function<JSType.Array<JSType.String>, JSType.Array<JSType.String>>>] Func<string[], string[]> value);
-        [JSImport("invokeWrapped", "JavaScriptTestHelper")]
+        [JSImport("invokeWrapped", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Array<JSType.String>, JSType.Array<JSType.String>>>]
         internal static partial Func<string[], string[]> ComposedInvokeFuncOfStringArrays([JSMarshalAs<JSType.Function<JSType.Array<JSType.String>, JSType.Array<JSType.String>>>] Func<string[], string[]> value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
         [return: JSMarshalAs<JSType.Function<JSType.Array<JSType.String>, JSType.Array<JSType.String>>>]
         internal static Func<string[], string[]> ComposedExportFuncOfStringArrays([JSMarshalAs<JSType.Function<JSType.Array<JSType.String>, JSType.Array<JSType.String>>>] Func<string[], string[]> value) => value;
 
-        [JSImport("deepWrap", "JavaScriptTestHelper")]
+        [JSImport("deepWrap", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Array<JSType.Number>>>]
         internal static partial Action<double[]> ComposedWrapActionOfDoubleArray([JSMarshalAs<JSType.Function<JSType.Array<JSType.Number>>>] Action<double[]> value);
-        [JSImport("invokeWrapped", "JavaScriptTestHelper")]
+        [JSImport("invokeWrapped", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Array<JSType.Number>>>]
         internal static partial Action<double[]> ComposedInvokeActionOfDoubleArray([JSMarshalAs<JSType.Function<JSType.Array<JSType.Number>>>] Action<double[]> value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
         [return: JSMarshalAs<JSType.Function<JSType.Array<JSType.Number>>>]
         internal static Action<double[]> ComposedExportActionOfDoubleArray([JSMarshalAs<JSType.Function<JSType.Array<JSType.Number>>>] Action<double[]> value) => value;
 
-        [JSImport("deepWrap", "JavaScriptTestHelper")]
+        [JSImport("deepWrap", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Array<JSType.Number>>>]
         internal static partial Func<byte[]> ComposedWrapFuncReturningByteArray([JSMarshalAs<JSType.Function<JSType.Array<JSType.Number>>>] Func<byte[]> value);
-        [JSImport("invokeWrapped", "JavaScriptTestHelper")]
+        [JSImport("invokeWrapped", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Array<JSType.Number>>>]
         internal static partial Func<byte[]> ComposedInvokeFuncReturningByteArray([JSMarshalAs<JSType.Function<JSType.Array<JSType.Number>>>] Func<byte[]> value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
         [return: JSMarshalAs<JSType.Function<JSType.Array<JSType.Number>>>]
         internal static Func<byte[]> ComposedExportFuncReturningByteArray([JSMarshalAs<JSType.Function<JSType.Array<JSType.Number>>>] Func<byte[]> value) => value;
 
-        [JSImport("deepWrap", "JavaScriptTestHelper")]
+        [JSImport("deepWrap", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Function<JSType.Number>>>]
         internal static partial Action<Action<int>> ComposedWrapActionOfAction([JSMarshalAs<JSType.Function<JSType.Function<JSType.Number>>>] Action<Action<int>> value);
-        [JSImport("invokeWrapped", "JavaScriptTestHelper")]
+        [JSImport("invokeWrapped", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Function<JSType.Number>>>]
         internal static partial Action<Action<int>> ComposedInvokeActionOfAction([JSMarshalAs<JSType.Function<JSType.Function<JSType.Number>>>] Action<Action<int>> value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
         [return: JSMarshalAs<JSType.Function<JSType.Function<JSType.Number>>>]
         internal static Action<Action<int>> ComposedExportActionOfAction([JSMarshalAs<JSType.Function<JSType.Function<JSType.Number>>>] Action<Action<int>> value) => value;
 
-        [JSImport("deepWrap", "JavaScriptTestHelper")]
+        [JSImport("deepWrap", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Function<JSType.Number>>>]
         internal static partial Func<Func<int>> ComposedWrapFuncOfFuncResult([JSMarshalAs<JSType.Function<JSType.Function<JSType.Number>>>] Func<Func<int>> value);
-        [JSImport("invokeWrapped", "JavaScriptTestHelper")]
+        [JSImport("invokeWrapped", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Function<JSType.Number>>>]
         internal static partial Func<Func<int>> ComposedInvokeFuncOfFuncResult([JSMarshalAs<JSType.Function<JSType.Function<JSType.Number>>>] Func<Func<int>> value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
         [return: JSMarshalAs<JSType.Function<JSType.Function<JSType.Number>>>]
         internal static Func<Func<int>> ComposedExportFuncOfFuncResult([JSMarshalAs<JSType.Function<JSType.Function<JSType.Number>>>] Func<Func<int>> value) => value;
 
-        [JSImport("deepWrap", "JavaScriptTestHelper")]
+        [JSImport("deepWrap", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Function<JSType.Number, JSType.Number>, JSType.Number>>]
         internal static partial Func<Func<int, int>, int> ComposedWrapFuncOfFuncArgument([JSMarshalAs<JSType.Function<JSType.Function<JSType.Number, JSType.Number>, JSType.Number>>] Func<Func<int, int>, int> value);
-        [JSImport("invokeWrapped", "JavaScriptTestHelper")]
+        [JSImport("invokeWrapped", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Function<JSType.Number, JSType.Number>, JSType.Number>>]
         internal static partial Func<Func<int, int>, int> ComposedInvokeFuncOfFuncArgument([JSMarshalAs<JSType.Function<JSType.Function<JSType.Number, JSType.Number>, JSType.Number>>] Func<Func<int, int>, int> value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
         [return: JSMarshalAs<JSType.Function<JSType.Function<JSType.Number, JSType.Number>, JSType.Number>>]
         internal static Func<Func<int, int>, int> ComposedExportFuncOfFuncArgument([JSMarshalAs<JSType.Function<JSType.Function<JSType.Number, JSType.Number>, JSType.Number>>] Func<Func<int, int>, int> value) => value;
 
-        [JSImport("deepWrap", "JavaScriptTestHelper")]
+        [JSImport("deepWrap", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>]
         internal static partial Func<int?, int?> ComposedWrapFuncOfNullable([JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>] Func<int?, int?> value);
-        [JSImport("invokeWrapped", "JavaScriptTestHelper")]
+        [JSImport("invokeWrapped", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>]
         internal static partial Func<int?, int?> ComposedInvokeFuncOfNullable([JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>] Func<int?, int?> value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
         [return: JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>]
         internal static Func<int?, int?> ComposedExportFuncOfNullable([JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>] Func<int?, int?> value) => value;
 
-        [JSImport("deepWrap", "JavaScriptTestHelper")]
+        [JSImport("deepWrap", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Number>>]
         internal static partial Action<int?> ComposedWrapActionOfNullable([JSMarshalAs<JSType.Function<JSType.Number>>] Action<int?> value);
-        [JSImport("invokeWrapped", "JavaScriptTestHelper")]
+        [JSImport("invokeWrapped", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Number>>]
         internal static partial Action<int?> ComposedInvokeActionOfNullable([JSMarshalAs<JSType.Function<JSType.Number>>] Action<int?> value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
         [return: JSMarshalAs<JSType.Function<JSType.Number>>]
         internal static Action<int?> ComposedExportActionOfNullable([JSMarshalAs<JSType.Function<JSType.Number>>] Action<int?> value) => value;
 
-        [JSImport("deepWrap", "JavaScriptTestHelper")]
+        [JSImport("deepWrap", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Array<JSType.Number>, JSType.Function<JSType.String>, JSType.Number, JSType.Promise<JSType.String>>>]
         internal static partial Func<int[], Action<string>, int?, Task<string>> ComposedWrapFuncOfMixedArguments([JSMarshalAs<JSType.Function<JSType.Array<JSType.Number>, JSType.Function<JSType.String>, JSType.Number, JSType.Promise<JSType.String>>>] Func<int[], Action<string>, int?, Task<string>> value);
-        [JSImport("invokeWrapped", "JavaScriptTestHelper")]
+        [JSImport("invokeWrapped", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Array<JSType.Number>, JSType.Function<JSType.String>, JSType.Number, JSType.Promise<JSType.String>>>]
         internal static partial Func<int[], Action<string>, int?, Task<string>> ComposedInvokeFuncOfMixedArguments([JSMarshalAs<JSType.Function<JSType.Array<JSType.Number>, JSType.Function<JSType.String>, JSType.Number, JSType.Promise<JSType.String>>>] Func<int[], Action<string>, int?, Task<string>> value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
         [return: JSMarshalAs<JSType.Function<JSType.Array<JSType.Number>, JSType.Function<JSType.String>, JSType.Number, JSType.Promise<JSType.String>>>]
         internal static Func<int[], Action<string>, int?, Task<string>> ComposedExportFuncOfMixedArguments([JSMarshalAs<JSType.Function<JSType.Array<JSType.Number>, JSType.Function<JSType.String>, JSType.Number, JSType.Promise<JSType.String>>>] Func<int[], Action<string>, int?, Task<string>> value) => value;
 
-        [JSImport("deepWrap", "JavaScriptTestHelper")]
+        [JSImport("deepWrap", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.MemoryView>>]
         internal static partial Task<ArraySegment<byte>> ComposedWrapTaskOfArraySegment([JSMarshalAs<JSType.Promise<JSType.MemoryView>>] Task<ArraySegment<byte>> value);
-        [JSImport("invokeWrapped", "JavaScriptTestHelper")]
+        [JSImport("invokeWrapped", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.MemoryView>>]
         internal static partial Task<ArraySegment<byte>> ComposedInvokeTaskOfArraySegment([JSMarshalAs<JSType.Promise<JSType.MemoryView>>] Task<ArraySegment<byte>> value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
         [return: JSMarshalAs<JSType.Promise<JSType.MemoryView>>]
         internal static Task<ArraySegment<byte>> ComposedExportTaskOfArraySegment([JSMarshalAs<JSType.Promise<JSType.MemoryView>>] Task<ArraySegment<byte>> value) => value;
 
-        [JSImport("deepWrap", "JavaScriptTestHelper")]
+        [JSImport("deepWrap", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.MemoryView>>]
         internal static partial Action<ArraySegment<byte>> ComposedWrapActionOfArraySegment([JSMarshalAs<JSType.Function<JSType.MemoryView>>] Action<ArraySegment<byte>> value);
-        [JSImport("invokeWrapped", "JavaScriptTestHelper")]
+        [JSImport("invokeWrapped", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.MemoryView>>]
         internal static partial Action<ArraySegment<byte>> ComposedInvokeActionOfArraySegment([JSMarshalAs<JSType.Function<JSType.MemoryView>>] Action<ArraySegment<byte>> value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
         [return: JSMarshalAs<JSType.Function<JSType.MemoryView>>]
         internal static Action<ArraySegment<byte>> ComposedExportActionOfArraySegment([JSMarshalAs<JSType.Function<JSType.MemoryView>>] Action<ArraySegment<byte>> value) => value;
 
-        [JSImport("deepWrap", "JavaScriptTestHelper")]
+        [JSImport("deepWrap", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.MemoryView>>]
         internal static partial Func<ArraySegment<double>> ComposedWrapFuncReturningArraySegment([JSMarshalAs<JSType.Function<JSType.MemoryView>>] Func<ArraySegment<double>> value);
-        [JSImport("invokeWrapped", "JavaScriptTestHelper")]
+        [JSImport("invokeWrapped", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.MemoryView>>]
         internal static partial Func<ArraySegment<double>> ComposedInvokeFuncReturningArraySegment([JSMarshalAs<JSType.Function<JSType.MemoryView>>] Func<ArraySegment<double>> value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
         [return: JSMarshalAs<JSType.Function<JSType.MemoryView>>]
         internal static Func<ArraySegment<double>> ComposedExportFuncReturningArraySegment([JSMarshalAs<JSType.Function<JSType.MemoryView>>] Func<ArraySegment<double>> value) => value;
 
-        [JSImport("deepWrap", "JavaScriptTestHelper")]
+        [JSImport("deepWrap", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.Array<JSType.Number>>>>>]
         internal static partial Task<Func<Task<int[]>>> ComposedWrapTaskOfFuncOfTaskOfArray([JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.Array<JSType.Number>>>>>] Task<Func<Task<int[]>>> value);
-        [JSImport("invokeWrapped", "JavaScriptTestHelper")]
+        [JSImport("invokeWrapped", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.Array<JSType.Number>>>>>]
         internal static partial Task<Func<Task<int[]>>> ComposedInvokeTaskOfFuncOfTaskOfArray([JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.Array<JSType.Number>>>>>] Task<Func<Task<int[]>>> value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
         [return: JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.Array<JSType.Number>>>>>]
         internal static Task<Func<Task<int[]>>> ComposedExportTaskOfFuncOfTaskOfArray([JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.Array<JSType.Number>>>>>] Task<Func<Task<int[]>>> value) => value;
 
-        [JSImport("deepWrap", "JavaScriptTestHelper")]
+        [JSImport("deepWrap", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Function<JSType.Function<JSType.Array<JSType.Number>>>>>]
         internal static partial Func<Func<Func<int[]>>> ComposedWrapFuncOfFuncOfFuncOfArray([JSMarshalAs<JSType.Function<JSType.Function<JSType.Function<JSType.Array<JSType.Number>>>>>] Func<Func<Func<int[]>>> value);
-        [JSImport("invokeWrapped", "JavaScriptTestHelper")]
+        [JSImport("invokeWrapped", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Function<JSType.Function<JSType.Array<JSType.Number>>>>>]
         internal static partial Func<Func<Func<int[]>>> ComposedInvokeFuncOfFuncOfFuncOfArray([JSMarshalAs<JSType.Function<JSType.Function<JSType.Function<JSType.Array<JSType.Number>>>>>] Func<Func<Func<int[]>>> value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
         [return: JSMarshalAs<JSType.Function<JSType.Function<JSType.Function<JSType.Array<JSType.Number>>>>>]
         internal static Func<Func<Func<int[]>>> ComposedExportFuncOfFuncOfFuncOfArray([JSMarshalAs<JSType.Function<JSType.Function<JSType.Function<JSType.Array<JSType.Number>>>>>] Func<Func<Func<int[]>>> value) => value;
 
-        [JSImport("deepWrap", "JavaScriptTestHelper")]
+        [JSImport("deepWrap", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Function<JSType.Array<JSType.Number>>, JSType.Promise<JSType.Array<JSType.Number>>>>]
         internal static partial Func<Action<int[]>, Task<int[]>> ComposedWrapFuncOfActionOfArray([JSMarshalAs<JSType.Function<JSType.Function<JSType.Array<JSType.Number>>, JSType.Promise<JSType.Array<JSType.Number>>>>] Func<Action<int[]>, Task<int[]>> value);
-        [JSImport("invokeWrapped", "JavaScriptTestHelper")]
+        [JSImport("invokeWrapped", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Function<JSType.Array<JSType.Number>>, JSType.Promise<JSType.Array<JSType.Number>>>>]
         internal static partial Func<Action<int[]>, Task<int[]>> ComposedInvokeFuncOfActionOfArray([JSMarshalAs<JSType.Function<JSType.Function<JSType.Array<JSType.Number>>, JSType.Promise<JSType.Array<JSType.Number>>>>] Func<Action<int[]>, Task<int[]>> value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
         [return: JSMarshalAs<JSType.Function<JSType.Function<JSType.Array<JSType.Number>>, JSType.Promise<JSType.Array<JSType.Number>>>>]
         internal static Func<Action<int[]>, Task<int[]>> ComposedExportFuncOfActionOfArray([JSMarshalAs<JSType.Function<JSType.Function<JSType.Array<JSType.Number>>, JSType.Promise<JSType.Array<JSType.Number>>>>] Func<Action<int[]>, Task<int[]>> value) => value;
 
-        [JSImport("deepWrap", "JavaScriptTestHelper")]
+        [JSImport("deepWrap", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Function<JSType.Promise<JSType.MemoryView>>, JSType.Promise<JSType.Number>>>]
         internal static partial Func<Func<Task<ArraySegment<byte>>>, Task<int>> ComposedWrapFuncOfFuncOfTaskOfArraySegment([JSMarshalAs<JSType.Function<JSType.Function<JSType.Promise<JSType.MemoryView>>, JSType.Promise<JSType.Number>>>] Func<Func<Task<ArraySegment<byte>>>, Task<int>> value);
-        [JSImport("invokeWrapped", "JavaScriptTestHelper")]
+        [JSImport("invokeWrapped", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Function<JSType.Promise<JSType.MemoryView>>, JSType.Promise<JSType.Number>>>]
         internal static partial Func<Func<Task<ArraySegment<byte>>>, Task<int>> ComposedInvokeFuncOfFuncOfTaskOfArraySegment([JSMarshalAs<JSType.Function<JSType.Function<JSType.Promise<JSType.MemoryView>>, JSType.Promise<JSType.Number>>>] Func<Func<Task<ArraySegment<byte>>>, Task<int>> value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
         [return: JSMarshalAs<JSType.Function<JSType.Function<JSType.Promise<JSType.MemoryView>>, JSType.Promise<JSType.Number>>>]
         internal static Func<Func<Task<ArraySegment<byte>>>, Task<int>> ComposedExportFuncOfFuncOfTaskOfArraySegment([JSMarshalAs<JSType.Function<JSType.Function<JSType.Promise<JSType.MemoryView>>, JSType.Promise<JSType.Number>>>] Func<Func<Task<ArraySegment<byte>>>, Task<int>> value) => value;
 
-        [JSImport("deepWrap", "JavaScriptTestHelper")]
+        [JSImport("deepWrap", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Function<JSType.MemoryView>>>]
         internal static partial Task<Action<ArraySegment<byte>>> ComposedWrapTaskOfActionOfArraySegment([JSMarshalAs<JSType.Promise<JSType.Function<JSType.MemoryView>>>] Task<Action<ArraySegment<byte>>> value);
-        [JSImport("invokeWrapped", "JavaScriptTestHelper")]
+        [JSImport("invokeWrapped", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Function<JSType.MemoryView>>>]
         internal static partial Task<Action<ArraySegment<byte>>> ComposedInvokeTaskOfActionOfArraySegment([JSMarshalAs<JSType.Promise<JSType.Function<JSType.MemoryView>>>] Task<Action<ArraySegment<byte>>> value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]

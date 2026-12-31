@@ -51,39 +51,51 @@ namespace System.Runtime.InteropServices.Tests.Common
     /// <summary>
     /// Class factory used to provide a unmanaged IClassFactory instance for testing with <see cref="ComObject"/>.
     /// </summary>
-    internal unsafe struct ComObjectFactory
+    internal struct ComObjectFactory
     {
         public const string CLSID = "3DCAAC37-F484-49E9-9257-273BA9618162";
 
         [ModuleInitializer]
-        internal static unsafe void RegisterInProcCOMServer()
+        internal static void RegisterInProcCOMServer()
         {
             var clsid = new Guid(ComObjectFactory.CLSID);
             const int CLSCTX_INPROC_SERVER = 1;
             const int REGCLS_MULTIPLEUSE = 1;
-            void* classFactory = ComObjectFactory.Create();
-            int res = CoRegisterClassObject(in clsid, classFactory, CLSCTX_INPROC_SERVER, REGCLS_MULTIPLEUSE, out int cookie);
-            Xunit.Assert.Equal(ComConstants.S_OK, res);
-            Marshal.Release((IntPtr)classFactory);
+            // SAFETY: To be audited
+            unsafe
+            {
+                void* classFactory = ComObjectFactory.Create();
+                int res = CoRegisterClassObject(in clsid, classFactory, CLSCTX_INPROC_SERVER, REGCLS_MULTIPLEUSE, out int cookie);
+                Xunit.Assert.Equal(ComConstants.S_OK, res);
+                Marshal.Release((IntPtr)classFactory);
+            }
 
             [DllImport("Ole32")]
-            static extern int CoRegisterClassObject(in Guid clsid, void* factory, int clsContext, int flags, out int registerCookie);
+            static unsafe extern int CoRegisterClassObject(in Guid clsid, void* factory, int clsContext, int flags, out int registerCookie);
         }
 
         // Create an instance of a COM object class factory
-        public static void* Create()
+        public static unsafe void* Create()
         {
             var vtable = (VTable*)NativeMemory.Alloc((nuint)sizeof(VTable));
-            vtable->QueryInterface = &QueryInterface;
-            vtable->AddRef = &AddRef;
-            vtable->Release = &Release;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vtable->QueryInterface = &QueryInterface;
+                vtable->AddRef = &AddRef;
+                vtable->Release = &Release;
 
-            vtable->CreateInstance = &CreateInstance;
-            vtable->LockServer = &LockServer;
+                vtable->CreateInstance = &CreateInstance;
+                vtable->LockServer = &LockServer;
+            }
 
             var instance = (ComObjectFactory*)NativeMemory.Alloc((nuint)sizeof(ComObjectFactory));
-            instance->_vtable = vtable;
-            instance->_refCount = 1;
+            // SAFETY: To be audited
+            unsafe
+            {
+                instance->_vtable = vtable;
+                instance->_refCount = 1;
+            }
             return instance;
         }
 
@@ -91,91 +103,127 @@ namespace System.Runtime.InteropServices.Tests.Common
         private struct VTable
         {
             // IUnknown
-            public delegate* unmanaged<void*, Guid*, void**, int> QueryInterface;
-            public delegate* unmanaged<void*, uint> AddRef;
-            public delegate* unmanaged<void*, uint> Release;
+            public unsafe delegate* unmanaged<void*, Guid*, void**, int> QueryInterface;
+            public unsafe delegate* unmanaged<void*, uint> AddRef;
+            public unsafe delegate* unmanaged<void*, uint> Release;
 
             // IClassFactory
-            public delegate* unmanaged<void*, void*, Guid*, void**, int> CreateInstance;
-            public delegate* unmanaged<void*, int, int> LockServer;
+            public unsafe delegate* unmanaged<void*, void*, Guid*, void**, int> CreateInstance;
+            public unsafe delegate* unmanaged<void*, int, int> LockServer;
         }
 
         // The COM ABI requires the first pointer field to be the vtable
-        private VTable* _vtable;
+        private unsafe VTable* _vtable;
 
         // Additional instance fields for this COM object
         private uint _refCount;
 
         [UnmanagedCallersOnly]
-        private static int QueryInterface(void* instance, Guid* iid, void** obj)
+        private static unsafe int QueryInterface(void* instance, Guid* iid, void** obj)
         {
-            if (ComConstants.IID_IUnknown == *iid || ComConstants.IID_IClassFactory == *iid)
+            // SAFETY: To be audited
+            unsafe
             {
-                *obj = instance;
-            }
-            else
-            {
-                return ComConstants.E_NOINTERFACE;
-            }
+                if (ComConstants.IID_IUnknown == *iid || ComConstants.IID_IClassFactory == *iid)
+                {
+                    *obj = instance;
+                }
+                else
+                {
+                    return ComConstants.E_NOINTERFACE;
+                }
 
-            _AddRef(instance);
+                _AddRef(instance);
+            }
             return ComConstants.S_OK;
         }
 
         [UnmanagedCallersOnly]
-        private static uint AddRef(void* instance) => _AddRef(instance);
+        private static unsafe uint AddRef(void* instance)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return _AddRef(instance);
+            }
+        }
 
-        private static uint _AddRef(void* instance)
+        private static unsafe uint _AddRef(void* instance)
         {
             var inst = (ComObjectFactory*)instance;
-            return Interlocked.Increment(ref inst->_refCount);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interlocked.Increment(ref inst->_refCount);
+            }
         }
 
         [UnmanagedCallersOnly]
-        private static uint Release(void* instance)
+        private static unsafe uint Release(void* instance)
         {
             var inst = (ComObjectFactory*)instance;
-            uint c = Interlocked.Decrement(ref inst->_refCount);
+            uint c;
+            // SAFETY: To be audited
+            unsafe
+            {
+                c = Interlocked.Decrement(ref inst->_refCount);
+            }
             if (c == 0)
             {
-                NativeMemory.Free(inst->_vtable);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeMemory.Free(inst->_vtable);
+                }
                 NativeMemory.Free(inst);
             }
             return c;
         }
 
         [UnmanagedCallersOnly]
-        private static int CreateInstance(void* instance, void* outer, Guid* riid, void** obj)
+        private static unsafe int CreateInstance(void* instance, void* outer, Guid* riid, void** obj)
         {
-            *obj = ComObject.Create();
+            // SAFETY: To be audited
+            unsafe
+            {
+                *obj = ComObject.Create();
+            }
             return ComConstants.S_OK;
         }
 
         [UnmanagedCallersOnly]
-        private static int LockServer(void* instance, int shouldLock) => ComConstants.S_OK;
+        private static unsafe int LockServer(void* instance, int shouldLock) => ComConstants.S_OK;
     }
 
     /// <summary>
     /// ComObject defined entirely in managed code to avoid requiring a known registered COM server.
     /// </summary>
-    internal unsafe struct ComObject
+    internal struct ComObject
     {
         // Create an instance of a COM object
-        public static void* Create()
+        public static unsafe void* Create()
         {
             var vtable = (VTable*)NativeMemory.Alloc((nuint)sizeof(VTable));
-            vtable->QueryInterface = &QueryInterface;
-            vtable->AddRef = &AddRef;
-            vtable->Release = &Release;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vtable->QueryInterface = &QueryInterface;
+                vtable->AddRef = &AddRef;
+                vtable->Release = &Release;
 
-            vtable->GetTypeInfoCount = &GetTypeInfoCount;
-            vtable->GetTypeInfo = &GetTypeInfo;
-            vtable->GetIDsOfNames = &GetIDsOfNames;
-            vtable->Invoke = &Invoke;
+                vtable->GetTypeInfoCount = &GetTypeInfoCount;
+                vtable->GetTypeInfo = &GetTypeInfo;
+                vtable->GetIDsOfNames = &GetIDsOfNames;
+                vtable->Invoke = &Invoke;
+            }
 
             var instance = (ComObject*)NativeMemory.Alloc((nuint)sizeof(ComObject));
-            instance->_vtable = vtable;
-            instance->_refCount = 1;
+            // SAFETY: To be audited
+            unsafe
+            {
+                instance->_vtable = vtable;
+                instance->_refCount = 1;
+            }
             return instance;
         }
 
@@ -183,69 +231,93 @@ namespace System.Runtime.InteropServices.Tests.Common
         private struct VTable
         {
             // IUnknown
-            public delegate* unmanaged<void*, Guid*, void**, int> QueryInterface;
-            public delegate* unmanaged<void*, uint> AddRef;
-            public delegate* unmanaged<void*, uint> Release;
+            public unsafe delegate* unmanaged<void*, Guid*, void**, int> QueryInterface;
+            public unsafe delegate* unmanaged<void*, uint> AddRef;
+            public unsafe delegate* unmanaged<void*, uint> Release;
 
             // IDispatch
-            public delegate* unmanaged<void*, uint*, int> GetTypeInfoCount;
-            public delegate* unmanaged<void*, int, int, void**, int> GetTypeInfo;
-            public delegate* unmanaged<void*, Guid*, void**, uint, uint, int*, int> GetIDsOfNames;
-            public delegate* unmanaged<void*, int, Guid*, uint, short, void*, void*, void*, uint*, int> Invoke;
+            public unsafe delegate* unmanaged<void*, uint*, int> GetTypeInfoCount;
+            public unsafe delegate* unmanaged<void*, int, int, void**, int> GetTypeInfo;
+            public unsafe delegate* unmanaged<void*, Guid*, void**, uint, uint, int*, int> GetIDsOfNames;
+            public unsafe delegate* unmanaged<void*, int, Guid*, uint, short, void*, void*, void*, uint*, int> Invoke;
         }
 
         // The COM ABI requires the first pointer field to be the vtable
-        private VTable* _vtable;
+        private unsafe VTable* _vtable;
 
         // Additional instance fields for this COM object
         private uint _refCount;
 
         [UnmanagedCallersOnly]
-        private static int QueryInterface(void* instance, Guid* iid, void** obj)
+        private static unsafe int QueryInterface(void* instance, Guid* iid, void** obj)
         {
-            if (ComConstants.IID_IUnknown == *iid || ComConstants.IID_IDispatch == *iid)
+            // SAFETY: To be audited
+            unsafe
             {
-                *obj = instance;
-            }
-            else
-            {
-                return ComConstants.E_NOINTERFACE;
-            }
+                if (ComConstants.IID_IUnknown == *iid || ComConstants.IID_IDispatch == *iid)
+                {
+                    *obj = instance;
+                }
+                else
+                {
+                    return ComConstants.E_NOINTERFACE;
+                }
 
-            _AddRef(instance);
+                _AddRef(instance);
+            }
             return ComConstants.S_OK;
         }
 
         [UnmanagedCallersOnly]
-        private static uint AddRef(void* instance) => _AddRef(instance);
+        private static unsafe uint AddRef(void* instance)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return _AddRef(instance);
+            }
+        }
 
-        private static uint _AddRef(void* instance)
+        private static unsafe uint _AddRef(void* instance)
         {
             var inst = (ComObject*)instance;
-            return Interlocked.Increment(ref inst->_refCount);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Interlocked.Increment(ref inst->_refCount);
+            }
         }
 
         [UnmanagedCallersOnly]
-        private static uint Release(void* instance)
+        private static unsafe uint Release(void* instance)
         {
             var inst = (ComObject*)instance;
-            uint c = Interlocked.Decrement(ref inst->_refCount);
+            uint c;
+            // SAFETY: To be audited
+            unsafe
+            {
+                c = Interlocked.Decrement(ref inst->_refCount);
+            }
             if (c == 0)
             {
-                NativeMemory.Free(inst->_vtable);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeMemory.Free(inst->_vtable);
+                }
                 NativeMemory.Free(inst);
             }
             return c;
         }
 
         [UnmanagedCallersOnly]
-        private static int GetTypeInfoCount(void* instance, uint* i) => ComConstants.E_NOTIMPL;
+        private static unsafe int GetTypeInfoCount(void* instance, uint* i) => ComConstants.E_NOTIMPL;
 
         [UnmanagedCallersOnly]
-        private static int GetTypeInfo(void* instance, int itinfo, int lcid, void** i) => ComConstants.E_NOTIMPL;
+        private static unsafe int GetTypeInfo(void* instance, int itinfo, int lcid, void** i) => ComConstants.E_NOTIMPL;
 
         [UnmanagedCallersOnly]
-        private static int GetIDsOfNames(
+        private static unsafe int GetIDsOfNames(
             void* instance,
             Guid* iid,
             void** namesRaw,
@@ -254,7 +326,7 @@ namespace System.Runtime.InteropServices.Tests.Common
             int* dispIdsRaw) => ComConstants.E_NOTIMPL;
 
         [UnmanagedCallersOnly]
-        private static int Invoke(
+        private static unsafe int Invoke(
             void* instance,
             int dispIdMember,
             Guid* riid,

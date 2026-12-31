@@ -15,7 +15,7 @@ using static System.Runtime.InteropServices.ComWrappers;
 
 namespace NativeExports;
 
-public static unsafe class ComInterfaces
+public static class ComInterfaces
 {
     interface IComInterface1
     {
@@ -28,7 +28,7 @@ public static unsafe class ComInterfaces
 
     // Call from another assembly to get a ptr to make an RCW
     [UnmanagedCallersOnly(EntryPoint = "get_com_object")]
-    public static void* CreateComObject()
+    public static unsafe void* CreateComObject()
     {
         var myObject = new MyObject();
         nint ptr = ComWrappersInstance.GetOrCreateComInterfaceForObject(myObject, CreateComInterfaceFlags.None);
@@ -37,16 +37,26 @@ public static unsafe class ComInterfaces
     }
 
     [UnmanagedCallersOnly(EntryPoint = "set_com_object_data")]
-    public static void SetComObjectData(void* ptr, int value)
+    public static unsafe void SetComObjectData(void* ptr, int value)
     {
-        IComInterface1 obj = (IComInterface1)ComWrappersInstance.GetOrCreateObjectForComInstance((nint)ptr, CreateObjectFlags.None);
+        IComInterface1 obj;
+        // SAFETY: To be audited
+        unsafe
+        {
+            obj = (IComInterface1)ComWrappersInstance.GetOrCreateObjectForComInstance((nint)ptr, CreateObjectFlags.None);
+        }
         obj.SetData(value);
     }
 
     [UnmanagedCallersOnly(EntryPoint = "get_com_object_data")]
-    public static int GetComObjectData(void* ptr)
+    public static unsafe int GetComObjectData(void* ptr)
     {
-        IComInterface1 obj = (IComInterface1)ComWrappersInstance.GetOrCreateObjectForComInstance((nint)ptr, CreateObjectFlags.None);
+        IComInterface1 obj;
+        // SAFETY: To be audited
+        unsafe
+        {
+            obj = (IComInterface1)ComWrappersInstance.GetOrCreateObjectForComInstance((nint)ptr, CreateObjectFlags.None);
+        }
         return obj.GetData();
     }
 
@@ -54,53 +64,79 @@ public static unsafe class ComInterfaces
 
     class MyComWrapper : System.Runtime.InteropServices.ComWrappers
     {
-        static volatile void* s_comInterface1VTable = null;
-        static void* IComInterface1VTable
+        static volatile unsafe void* s_comInterface1VTable = null;
+        static unsafe void* IComInterface1VTable
         {
             get
             {
-                if (s_comInterface1VTable != null)
-                    return s_comInterface1VTable;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (s_comInterface1VTable != null)
+                        return s_comInterface1VTable;
+                }
                 void** vtable = (void**)RuntimeHelpers.AllocateTypeAssociatedMemory(typeof(ComInterfaces), sizeof(void*) * 5);
                 GetIUnknownImpl(out var fpQueryInterface, out var fpAddReference, out var fpRelease);
-                vtable[0] = (void*)fpQueryInterface;
-                vtable[1] = (void*)fpAddReference;
-                vtable[2] = (void*)fpRelease;
-                vtable[3] = (delegate* unmanaged<void*, int*, int>)&MyObject.ABI.GetData;
-                vtable[4] = (delegate* unmanaged<void*, int, int>)&MyObject.ABI.SetData;
-                s_comInterface1VTable = vtable;
-                return s_comInterface1VTable;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vtable[0] = (void*)fpQueryInterface;
+                    vtable[1] = (void*)fpAddReference;
+                    vtable[2] = (void*)fpRelease;
+                    vtable[3] = (delegate* unmanaged<void*, int*, int>)&MyObject.ABI.GetData;
+                    vtable[4] = (delegate* unmanaged<void*, int, int>)&MyObject.ABI.SetData;
+                    s_comInterface1VTable = vtable;
+                    return s_comInterface1VTable;
+                }
             }
         }
 
-        static volatile ComInterfaceEntry* s_myObjectComInterfaceEntries = null;
-        static ComInterfaceEntry* MyObjectComInterfaceEntries
+        static volatile unsafe ComInterfaceEntry* s_myObjectComInterfaceEntries = null;
+        static unsafe ComInterfaceEntry* MyObjectComInterfaceEntries
         {
             get
             {
-                if (s_myObjectComInterfaceEntries != null)
-                    return s_myObjectComInterfaceEntries;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (s_myObjectComInterfaceEntries != null)
+                        return s_myObjectComInterfaceEntries;
+                }
 
                 ComInterfaceEntry* comInterfaceEntry = (ComInterfaceEntry*)RuntimeHelpers.AllocateTypeAssociatedMemory(typeof(MyObject), sizeof(ComInterfaceEntry));
-                comInterfaceEntry->IID = IComInterface1.IID;
-                comInterfaceEntry->Vtable = (nint)IComInterface1VTable;
-                s_myObjectComInterfaceEntries = comInterfaceEntry;
-                return s_myObjectComInterfaceEntries;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    comInterfaceEntry->IID = IComInterface1.IID;
+                    comInterfaceEntry->Vtable = (nint)IComInterface1VTable;
+                    s_myObjectComInterfaceEntries = comInterfaceEntry;
+                    return s_myObjectComInterfaceEntries;
+                }
             }
         }
-        protected override ComInterfaceEntry* ComputeVtables(object obj, CreateComInterfaceFlags flags, out int count)
+        protected override unsafe ComInterfaceEntry* ComputeVtables(object obj, CreateComInterfaceFlags flags, out int count)
         {
             if (obj is MyObject)
             {
                 count = 1;
-                return MyObjectComInterfaceEntries;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return MyObjectComInterfaceEntries;
+                }
             }
             count = 0;
             return null;
         }
         protected override object CreateObject(nint ptr, CreateObjectFlags flags)
         {
-            int hr = Marshal.QueryInterface(ptr, IComInterface1.IID, out IntPtr IComInterfaceImpl);
+            IntPtr IComInterfaceImpl;
+            int hr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                hr = Marshal.QueryInterface(ptr, IComInterface1.IID, out IComInterfaceImpl);
+            }
             if (hr != 0)
             {
                 return null;
@@ -123,13 +159,22 @@ public static unsafe class ComInterfaces
 
         ~IComInterface1Impl()
         {
-            int refCount = Marshal.Release(_ptr);
+            // SAFETY: To be audited
+            unsafe
+            {
+                int refCount = Marshal.Release(_ptr);
+            }
         }
 
         int GetData(nint inst)
         {
             int value;
-            int hr = ((delegate* unmanaged<nint, int*, int>)(*(*(void***)inst + 3)))(inst, &value);
+            int hr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                hr = ((delegate* unmanaged<nint, int*, int>)(*(*(void***)inst + 3)))(inst, &value);
+            }
             if (hr != 0)
             {
                 Marshal.GetExceptionForHR(hr);
@@ -139,7 +184,12 @@ public static unsafe class ComInterfaces
 
         void SetData(nint inst, int newValue)
         {
-            int hr = ((delegate* unmanaged<nint, int, int>)(*(*(void***)inst + 4)))(inst, newValue);
+            int hr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                hr = ((delegate* unmanaged<nint, int, int>)(*(*(void***)inst + 4)))(inst, newValue);
+            }
             if (hr != 0)
             {
                 Marshal.GetExceptionForHR(hr);
@@ -169,11 +219,15 @@ public static unsafe class ComInterfaces
         {
 
             [UnmanagedCallersOnly]
-            public static int GetData(void* @this, int* value)
+            public static unsafe int GetData(void* @this, int* value)
             {
                 try
                 {
-                    *value = ComInterfaceDispatch.GetInstance<IComInterface1>((ComInterfaceDispatch*)@this).GetData();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *value = ComInterfaceDispatch.GetInstance<IComInterface1>((ComInterfaceDispatch*)@this).GetData();
+                    }
                     return 0;
                 }
                 catch (Exception e)
@@ -183,7 +237,7 @@ public static unsafe class ComInterfaces
             }
 
             [UnmanagedCallersOnly]
-            public static int SetData(void* @this, int newValue)
+            public static unsafe int SetData(void* @this, int newValue)
             {
                 try
                 {

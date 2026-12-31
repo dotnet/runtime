@@ -264,24 +264,28 @@ namespace System.Tests
 
         private static void SetEnvironmentVariableWithPInvoke(string name, string value)
         {
-            bool success =
+            // SAFETY: To be audited
+            unsafe
+            {
+                bool success =
 #if !Unix
-                    SetEnvironmentVariable(name, value);
+                        SetEnvironmentVariable(name, value);
 #else
-                    (value != null ? setenv(name, value, 1) : unsetenv(name)) == 0;
+                        (value != null ? setenv(name, value, 1) : unsetenv(name)) == 0;
 #endif
-            Assert.True(success);
+                Assert.True(success);
+            }
         }
 
         [DllImport("kernel32.dll", EntryPoint = "SetEnvironmentVariableW" , CharSet = CharSet.Unicode, SetLastError = true)]
-        private static extern bool SetEnvironmentVariable(string lpName, string lpValue);
+        private static extern unsafe bool SetEnvironmentVariable(string lpName, string lpValue);
 
 #if Unix
         [DllImport("libc")]
-        private static extern int setenv(string name, string value, int overwrite);
+        private static extern unsafe int setenv(string name, string value, int overwrite);
 
         [DllImport("libc")]
-        private static extern int unsetenv(string name);
+        private static extern unsafe int unsetenv(string name);
 #endif
     }
 }

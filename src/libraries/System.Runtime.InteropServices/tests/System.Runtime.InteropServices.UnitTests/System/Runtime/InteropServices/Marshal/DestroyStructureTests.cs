@@ -20,12 +20,20 @@ namespace System.Runtime.InteropServices.Tests
             {
                 structure.s = null;
 
-                Marshal.StructureToPtr(structure, ptr, fDeleteOld: false);
-                Marshal.DestroyStructure<TestStruct>(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.StructureToPtr(structure, ptr, fDeleteOld: false);
+                    Marshal.DestroyStructure<TestStruct>(ptr);
+                }
             }
             finally
             {
-                Marshal.FreeHGlobal(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeHGlobal(ptr);
+                }
             }
         }
 
@@ -38,33 +46,66 @@ namespace System.Runtime.InteropServices.Tests
             {
                 structure.s = null;
 
-                Marshal.StructureToPtr(structure, ptr, fDeleteOld: false);
-                Marshal.DestroyStructure(ptr, typeof(TestStruct));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.StructureToPtr(structure, ptr, fDeleteOld: false);
+                    Marshal.DestroyStructure(ptr, typeof(TestStruct));
+                }
             }
             finally
             {
-                Marshal.FreeHGlobal(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeHGlobal(ptr);
+                }
             }
         }
 
         [Fact]
         public void DestroyStructure_Blittable_Success()
         {
-            Marshal.DestroyStructure<int>((IntPtr)1);
-            Marshal.DestroyStructure((IntPtr)1, typeof(int));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.DestroyStructure<int>((IntPtr)1);
+                Marshal.DestroyStructure((IntPtr)1, typeof(int));
+            }
         }
 
         [Fact]
         public void DestroyStructure_ZeroPointer_ThrowsArgumentNullException()
         {
-            AssertExtensions.Throws<ArgumentNullException>("ptr", () => Marshal.DestroyStructure<TestStruct>(IntPtr.Zero));
-            AssertExtensions.Throws<ArgumentNullException>("ptr", () => Marshal.DestroyStructure(IntPtr.Zero, typeof(TestStruct)));
+            AssertExtensions.Throws<ArgumentNullException>("ptr", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.DestroyStructure<TestStruct>(IntPtr.Zero);
+                }
+            });
+            AssertExtensions.Throws<ArgumentNullException>("ptr", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.DestroyStructure(IntPtr.Zero, typeof(TestStruct));
+                }
+            });
         }
 
         [Fact]
         public void DestroyStructure_NullStructureType_ThrowsArgumentNullException()
         {
-            AssertExtensions.Throws<ArgumentNullException>("structuretype", () => Marshal.DestroyStructure((IntPtr)1, null));
+            AssertExtensions.Throws<ArgumentNullException>("structuretype", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.DestroyStructure((IntPtr)1, null);
+                }
+            });
         }
 
         public static IEnumerable<object[]> DestroyStructure_InvalidType_TestData()
@@ -98,15 +139,36 @@ namespace System.Runtime.InteropServices.Tests
         [MemberData(nameof(DestroyStructure_InvalidType_TestData))]
         public void DestroyStructure_NonRuntimeType_ThrowsArgumentException(Type invalidType)
         {
-            AssertExtensions.Throws<ArgumentException>("structuretype", () => Marshal.DestroyStructure((IntPtr)1, invalidType));
+            AssertExtensions.Throws<ArgumentException>("structuretype", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.DestroyStructure((IntPtr)1, invalidType);
+                }
+            });
         }
 
         [Fact]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/75666", typeof(PlatformDetection), nameof(PlatformDetection.IsNativeAot))]
         public void DestroyStructure_AutoLayout_ThrowsArgumentException()
         {
-            AssertExtensions.Throws<ArgumentException>("structuretype", () => Marshal.DestroyStructure<AutoLayoutStruct>((IntPtr)1));
-            AssertExtensions.Throws<ArgumentException>("structuretype", () => Marshal.DestroyStructure((IntPtr)1, typeof(AutoLayoutStruct)));
+            AssertExtensions.Throws<ArgumentException>("structuretype", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.DestroyStructure<AutoLayoutStruct>((IntPtr)1);
+                }
+            });
+            AssertExtensions.Throws<ArgumentException>("structuretype", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.DestroyStructure((IntPtr)1, typeof(AutoLayoutStruct));
+                }
+            });
         }
 
         [Fact]
@@ -124,11 +186,15 @@ namespace System.Runtime.InteropServices.Tests
             wbi.pcwszDisplayName = "bar";
 
             IntPtr pBlob = Marshal.AllocCoTaskMem(Marshal.SizeOf(wbi));
-            Marshal.StructureToPtr(wbi, pBlob, false);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.StructureToPtr(wbi, pBlob, false);
 
-            Marshal.DestroyStructure<WINTRUST_BLOB_INFO>(pBlob);
+                Marshal.DestroyStructure<WINTRUST_BLOB_INFO>(pBlob);
 
-            Marshal.FreeCoTaskMem(pBlob);
+                Marshal.FreeCoTaskMem(pBlob);
+            }
         }
 
         [StructLayout(LayoutKind.Sequential)]

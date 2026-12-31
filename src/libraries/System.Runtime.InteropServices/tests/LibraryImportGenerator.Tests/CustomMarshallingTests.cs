@@ -19,38 +19,38 @@ namespace LibraryImportGenerator.IntegrationTests
             public static string System = "Make sure generated code prefixes type references with global::";
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "stringcontainer_deepduplicate")]
-            public static partial void DeepDuplicateStrings(StringContainer strings, out StringContainer pStringsOut);
+            public static unsafe partial void DeepDuplicateStrings(StringContainer strings, out StringContainer pStringsOut);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "stringcontainer_reverse_strings")]
-            public static partial void ReverseStrings(ref StringContainer strings);
+            public static unsafe partial void ReverseStrings(ref StringContainer strings);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "get_long_bytes_as_double")]
-            public static partial double GetLongBytesAsDouble([MarshalUsing(typeof(DoubleToLongMarshaller))] double d);
+            public static unsafe partial double GetLongBytesAsDouble([MarshalUsing(typeof(DoubleToLongMarshaller))] double d);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "get_bytes_as_double_big_endian")]
-            public static partial double GetBytesAsDoubleBigEndian([MarshalUsing(typeof(DoubleToBytesBigEndianMarshaller))] double d);
+            public static unsafe partial double GetBytesAsDoubleBigEndian([MarshalUsing(typeof(DoubleToBytesBigEndianMarshaller))] double d);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "negate_bools")]
-            public static partial void NegateBools(
+            public static unsafe partial void NegateBools(
                 BoolStruct boolStruct,
                 out BoolStruct pBoolStructOut);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "and_bools_ref")]
             [return: MarshalAs(UnmanagedType.U1)]
-            public static partial bool AndBoolsRef(in BoolStruct boolStruct);
+            public static unsafe partial bool AndBoolsRef(in BoolStruct boolStruct);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "double_int_ref")]
-            public static partial IntWrapper DoubleIntRef(IntWrapper pInt);
+            public static unsafe partial IntWrapper DoubleIntRef(IntWrapper pInt);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "double_int_ref")]
-            public static partial IntWrapperWithoutGetPinnableReference DoubleIntRef(IntWrapperWithoutGetPinnableReference pInt);
+            public static unsafe partial IntWrapperWithoutGetPinnableReference DoubleIntRef(IntWrapperWithoutGetPinnableReference pInt);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "return_zero")]
             [return: MarshalUsing(typeof(IntGuaranteedUnmarshal))]
-            public static partial int GuaranteedUnmarshal([MarshalUsing(typeof(ExceptionOnUnmarshal))] out int ret);
+            public static unsafe partial int GuaranteedUnmarshal([MarshalUsing(typeof(ExceptionOnUnmarshal))] out int ret);
 
             [CustomMarshaller(typeof(int), MarshalMode.ManagedToUnmanagedOut, typeof(IntGuaranteedUnmarshal))]
-            public static unsafe class IntGuaranteedUnmarshal
+            public static class IntGuaranteedUnmarshal
             {
                 public static bool ConvertToManagedFinallyCalled = false;
                 public static int ConvertToManagedFinally(int unmanaged)
@@ -64,37 +64,37 @@ namespace LibraryImportGenerator.IntegrationTests
         internal partial class Stateful
         {
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "subtract_return_int")]
-            public static partial IntWrapperWithNotification SubtractInts(IntWrapperWithNotification x, IntWrapperWithNotification y);
+            public static unsafe partial IntWrapperWithNotification SubtractInts(IntWrapperWithNotification x, IntWrapperWithNotification y);
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "subtract_out_int")]
-            public static partial void SubtractInts(IntWrapperWithNotification x, IntWrapperWithNotification y, out IntWrapperWithNotification result);
+            public static unsafe partial void SubtractInts(IntWrapperWithNotification x, IntWrapperWithNotification y, out IntWrapperWithNotification result);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "negate_bools")]
-            public static partial void NegateBools(
+            public static unsafe partial void NegateBools(
                 [MarshalUsing(typeof(BoolStructMarshallerStateful))] BoolStruct boolStruct,
                 [MarshalUsing(typeof(BoolStructMarshallerStateful))] out BoolStruct pBoolStructOut);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "and_bools_ref")]
             [return: MarshalAs(UnmanagedType.U1)]
-            public static partial bool AndBoolsRef([MarshalUsing(typeof(BoolStructMarshallerStateful))] in BoolStruct boolStruct);
+            public static unsafe partial bool AndBoolsRef([MarshalUsing(typeof(BoolStructMarshallerStateful))] in BoolStruct boolStruct);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "double_int_ref")]
-            public static partial IntWrapperWithoutGetPinnableReference DoubleIntRef([MarshalUsing(typeof(IntWrapperWithoutGetPinnableReferenceStatefulMarshaller))] IntWrapperWithoutGetPinnableReference pInt);
+            public static unsafe partial IntWrapperWithoutGetPinnableReference DoubleIntRef([MarshalUsing(typeof(IntWrapperWithoutGetPinnableReferenceStatefulMarshaller))] IntWrapperWithoutGetPinnableReference pInt);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "double_int_ref")]
-            public static partial IntWrapperWithoutGetPinnableReference DoubleIntRefNoAlloc([MarshalUsing(typeof(IntWrapperWithoutGetPinnableReferenceStatefulNoAllocMarshaller))] IntWrapperWithoutGetPinnableReference pInt);
+            public static unsafe partial IntWrapperWithoutGetPinnableReference DoubleIntRefNoAlloc([MarshalUsing(typeof(IntWrapperWithoutGetPinnableReferenceStatefulNoAllocMarshaller))] IntWrapperWithoutGetPinnableReference pInt);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "double_int_ref")]
             [return: MarshalUsing(typeof(IntWrapperMarshallerStateful))]
-            public static partial IntWrapper DoubleIntRef([MarshalUsing(typeof(IntWrapperMarshallerStateful))] IntWrapper pInt);
+            public static unsafe partial IntWrapper DoubleIntRef([MarshalUsing(typeof(IntWrapperMarshallerStateful))] IntWrapper pInt);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "return_zero")]
             [return: MarshalUsing(typeof(IntGuaranteedUnmarshal))]
-            public static partial int GuaranteedUnmarshal([MarshalUsing(typeof(ExceptionOnUnmarshal))] out int ret);
+            public static unsafe partial int GuaranteedUnmarshal([MarshalUsing(typeof(ExceptionOnUnmarshal))] out int ret);
 
             [CustomMarshaller(typeof(int), MarshalMode.ManagedToUnmanagedOut, typeof(IntGuaranteedUnmarshal.Marshaller))]
             public static class IntGuaranteedUnmarshal
             {
-                public unsafe struct Marshaller
+                public struct Marshaller
                 {
                     public static bool ToManagedFinallyCalled = false;
                     public int ToManagedFinally()
@@ -111,10 +111,10 @@ namespace LibraryImportGenerator.IntegrationTests
         }
 
         [LibraryImport(NativeExportsNE_Binary, EntryPoint = "reverse_replace_ref_ushort")]
-        public static partial void ReverseReplaceString([MarshalUsing(typeof(Utf16StringMarshaller))] ref string s);
+        public static unsafe partial void ReverseReplaceString([MarshalUsing(typeof(Utf16StringMarshaller))] ref string s);
 
         [LibraryImport(NativeExportsNE_Binary, EntryPoint = "return_length_ushort")]
-        public static partial int ReturnStringLength([MarshalUsing(typeof(Utf16StringMarshaller))] string s);
+        public static unsafe partial int ReturnStringLength([MarshalUsing(typeof(Utf16StringMarshaller))] string s);
     }
 
     public class CustomMarshallingTests
@@ -128,7 +128,12 @@ namespace LibraryImportGenerator.IntegrationTests
                 str2 = "Bar"
             };
 
-            NativeExportsNE.Stateless.DeepDuplicateStrings(stringContainer, out var stringContainer2);
+            StringContainer stringContainer2;
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeExportsNE.Stateless.DeepDuplicateStrings(stringContainer, out stringContainer2);
+            }
 
             Assert.Equal(stringContainer, stringContainer2);
         }
@@ -138,7 +143,11 @@ namespace LibraryImportGenerator.IntegrationTests
         {
             double d = 1234.56789;
 
-            Assert.Equal(d, NativeExportsNE.Stateless.GetLongBytesAsDouble(d));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(d, NativeExportsNE.Stateless.GetLongBytesAsDouble(d));
+            }
         }
 
         [Fact]
@@ -146,18 +155,36 @@ namespace LibraryImportGenerator.IntegrationTests
         {
             double d = 1234.56789;
 
-            Assert.Equal(d, NativeExportsNE.Stateless.GetBytesAsDoubleBigEndian(d));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(d, NativeExportsNE.Stateless.GetBytesAsDoubleBigEndian(d));
+            }
         }
 
         [Fact]
         public void GuaranteedUnmarshal()
         {
             NativeExportsNE.Stateless.IntGuaranteedUnmarshal.ConvertToManagedFinallyCalled = false;
-            Assert.Throws<Exception>(() => NativeExportsNE.Stateless.GuaranteedUnmarshal(out _));
+            Assert.Throws<Exception>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return NativeExportsNE.Stateless.GuaranteedUnmarshal(out _);
+                }
+            });
             Assert.True(NativeExportsNE.Stateless.IntGuaranteedUnmarshal.ConvertToManagedFinallyCalled);
 
             NativeExportsNE.Stateful.IntGuaranteedUnmarshal.Marshaller.ToManagedFinallyCalled = false;
-            Assert.Throws<Exception>(() => NativeExportsNE.Stateful.GuaranteedUnmarshal(out _));
+            Assert.Throws<Exception>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return NativeExportsNE.Stateful.GuaranteedUnmarshal(out _);
+                }
+            });
             Assert.True(NativeExportsNE.Stateful.IntGuaranteedUnmarshal.Marshaller.ToManagedFinallyCalled);
         }
 
@@ -171,7 +198,12 @@ namespace LibraryImportGenerator.IntegrationTests
                 b3 = true
             };
 
-            NativeExportsNE.Stateless.NegateBools(boolStruct, out BoolStruct boolStructNegated);
+            BoolStruct boolStructNegated;
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeExportsNE.Stateless.NegateBools(boolStruct, out boolStructNegated);
+            }
 
             Assert.Equal(!boolStruct.b1, boolStructNegated.b1);
             Assert.Equal(!boolStruct.b2, boolStructNegated.b2);
@@ -184,7 +216,12 @@ namespace LibraryImportGenerator.IntegrationTests
             int originalValue = 42;
             var wrapper = new IntWrapperWithoutGetPinnableReference { i = originalValue };
 
-            var retVal = NativeExportsNE.Stateless.DoubleIntRef(wrapper);
+            IntWrapperWithoutGetPinnableReference retVal;
+            // SAFETY: To be audited
+            unsafe
+            {
+                retVal = NativeExportsNE.Stateless.DoubleIntRef(wrapper);
+            }
 
             Assert.Equal(originalValue * 2, wrapper.i);
             Assert.Equal(originalValue * 2, retVal.i);
@@ -207,7 +244,11 @@ namespace LibraryImportGenerator.IntegrationTests
 
             var stringContainerCopy = stringContainer;
 
-            NativeExportsNE.Stateless.ReverseStrings(ref stringContainerCopy);
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeExportsNE.Stateless.ReverseStrings(ref stringContainerCopy);
+            }
 
             Assert.Equal(expected, stringContainerCopy);
         }
@@ -230,14 +271,22 @@ namespace LibraryImportGenerator.IntegrationTests
                 b3 = b3
             };
 
-            Assert.Equal(b1 && b2 && b3, NativeExportsNE.Stateless.AndBoolsRef(container));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(b1 && b2 && b3, NativeExportsNE.Stateless.AndBoolsRef(container));
+            }
         }
 
         [Fact]
         public void NonBlittableStructStackallocPinnableNativeMarshalling()
         {
             string str = "Hello world!";
-            Assert.Equal(str.Length, NativeExportsNE.ReturnStringLength(str));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(str.Length, NativeExportsNE.ReturnStringLength(str));
+            }
         }
 
         [Fact]
@@ -245,7 +294,11 @@ namespace LibraryImportGenerator.IntegrationTests
         {
             string str = "Hello world!";
             string expected = ReverseChars(str);
-            NativeExportsNE.ReverseReplaceString(ref str);
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeExportsNE.ReverseReplaceString(ref str);
+            }
             Assert.Equal(expected, str);
         }
 
@@ -261,7 +314,12 @@ namespace LibraryImportGenerator.IntegrationTests
 
             int oldNumInvokeSucceededOnUninitialized = IntWrapperWithNotification.NumInvokeSucceededOnUninitialized;
 
-            int result = NativeExportsNE.Stateful.SubtractInts(x, y).Value;
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = NativeExportsNE.Stateful.SubtractInts(x, y).Value;
+            }
 
             Assert.Equal(x.Value - y.Value, result);
             Assert.True(xNotified);
@@ -281,7 +339,12 @@ namespace LibraryImportGenerator.IntegrationTests
 
             int oldNumInvokeSucceededOnUninitialized = IntWrapperWithNotification.NumInvokeSucceededOnUninitialized;
 
-            NativeExportsNE.Stateful.SubtractInts(x, y, out IntWrapperWithNotification result);
+            IntWrapperWithNotification result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeExportsNE.Stateful.SubtractInts(x, y, out result);
+            }
 
             Assert.Equal(x.Value - y.Value, result.Value);
             Assert.True(xNotified);
@@ -299,7 +362,12 @@ namespace LibraryImportGenerator.IntegrationTests
                 b3 = true
             };
 
-            NativeExportsNE.Stateful.NegateBools(boolStruct, out BoolStruct boolStructNegated);
+            BoolStruct boolStructNegated;
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeExportsNE.Stateful.NegateBools(boolStruct, out boolStructNegated);
+            }
 
             Assert.Equal(!boolStruct.b1, boolStructNegated.b1);
             Assert.Equal(!boolStruct.b2, boolStructNegated.b2);
@@ -324,7 +392,11 @@ namespace LibraryImportGenerator.IntegrationTests
                 b3 = b3
             };
 
-            Assert.Equal(b1 && b2 && b3, NativeExportsNE.Stateful.AndBoolsRef(container));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(b1 && b2 && b3, NativeExportsNE.Stateful.AndBoolsRef(container));
+            }
         }
 
         [Fact]
@@ -333,7 +405,12 @@ namespace LibraryImportGenerator.IntegrationTests
             int originalValue = 42;
             var wrapper = new IntWrapper { i = originalValue };
 
-            var retVal = NativeExportsNE.Stateful.DoubleIntRef(wrapper);
+            IntWrapper retVal;
+            // SAFETY: To be audited
+            unsafe
+            {
+                retVal = NativeExportsNE.Stateful.DoubleIntRef(wrapper);
+            }
 
             // We don't pin the managed value, so it shouldn't update.
             Assert.Equal(originalValue, wrapper.i);
@@ -346,7 +423,12 @@ namespace LibraryImportGenerator.IntegrationTests
             int originalValue = 42;
             var wrapper = new IntWrapperWithoutGetPinnableReference { i = originalValue };
 
-            var retVal = NativeExportsNE.Stateful.DoubleIntRef(wrapper);
+            IntWrapperWithoutGetPinnableReference retVal;
+            // SAFETY: To be audited
+            unsafe
+            {
+                retVal = NativeExportsNE.Stateful.DoubleIntRef(wrapper);
+            }
 
             Assert.Equal(originalValue * 2, wrapper.i);
             Assert.Equal(originalValue * 2, retVal.i);
@@ -358,7 +440,12 @@ namespace LibraryImportGenerator.IntegrationTests
             int originalValue = 42;
             var wrapper = new IntWrapperWithoutGetPinnableReference { i = originalValue };
 
-            var retVal = NativeExportsNE.Stateful.DoubleIntRefNoAlloc(wrapper);
+            IntWrapperWithoutGetPinnableReference retVal;
+            // SAFETY: To be audited
+            unsafe
+            {
+                retVal = NativeExportsNE.Stateful.DoubleIntRefNoAlloc(wrapper);
+            }
 
             Assert.Equal(originalValue * 2, wrapper.i);
             Assert.Equal(originalValue * 2, retVal.i);

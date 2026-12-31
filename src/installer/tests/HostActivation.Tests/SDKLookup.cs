@@ -1191,6 +1191,7 @@ namespace HostActivation.Tests
             RunTest()
                 .Should().Pass()
                 .And.HaveStdErrContaining($"Using AOT-ed SDK=[{aotSdkPath}]")
+                .And.HaveStdOutContaining("mock AOT SDK loaded")
                 .And.HaveStdOutContaining("mock AOT SDK invoked")
                 .And.HaveStdOutContaining($"mock host_path: {ExecutableDotNet.DotnetExecutablePath}")
                 .And.HaveStdOutContaining($"mock dotnet_root: {ExecutableDotNet.BinPath}")
@@ -1199,6 +1200,33 @@ namespace HostActivation.Tests
                 .And.HaveStdOutContaining("mock argc: 1")
                 .And.HaveStdOutContaining("mock argv[0]: help")
                 .And.NotHaveStdErrContaining("Using .NET SDK dll=");
+        }
+
+        [Theory]
+        [InlineData("0")]
+        [InlineData("false")]
+        [InlineData("no")]
+        [InlineData("OFF")]
+        public void AotSdkDisabled_UsesManagedSdk(string enableAot)
+        {
+            GlobalJson.CreateEmpty(SharedState.CurrentWorkingDir);
+
+            AddAvailableSdkVersions("9999.1.0");
+
+            string aotSdkPath = Path.Combine(ExecutableDotNet.BinPath, "sdk", "9999.1.0", Binaries.DotNetAot.FileName);
+            File.Copy(Binaries.DotNetAot.MockPath, aotSdkPath);
+
+            ExecutableDotNet.Exec("help")
+                .WorkingDirectory(SharedState.CurrentWorkingDir)
+                .EnvironmentVariable("DOTNET_CLI_ENABLEAOT", enableAot)
+                .EnableTracingAndCaptureOutputs()
+                .Execute()
+                .Should().Pass()
+                .And.HaveStdErrContaining($"Not using AOT-ed SDK [{aotSdkPath}]")
+                .And.HaveStdErrContaining(ExpectedResolvedSdkOutput("9999.1.0"))
+                .And.NotHaveStdErrContaining("Using AOT-ed SDK=")
+                .And.NotHaveStdOutContaining("mock AOT SDK loaded")
+                .And.NotHaveStdOutContaining("mock AOT SDK invoked");
         }
 
         private static void AddSdkToCustomPath(string sdkRoot, string version)
@@ -1228,6 +1256,7 @@ namespace HostActivation.Tests
         {
             return ExecutableDotNet.Exec(command)
                 .WorkingDirectory(SharedState.CurrentWorkingDir)
+                .RemoveEnvironmentVariable("DOTNET_CLI_ENABLEAOT")
                 .EnableTracingAndCaptureOutputs()
                 .Execute(caller);
         }

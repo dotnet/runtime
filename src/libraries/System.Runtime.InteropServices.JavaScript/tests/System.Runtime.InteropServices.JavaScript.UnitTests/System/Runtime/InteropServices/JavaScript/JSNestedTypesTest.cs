@@ -837,7 +837,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [Fact]
         public void BindJSFunctionWithoutResultTypeThrows()
         {
-            Assert.Throws<ArgumentException>(() => JSFunctionBinding.BindJSFunction("promiseOfValue", "JavaScriptTestHelper", ReadOnlySpan<JSMarshalerType>.Empty));
+            Assert.Throws<ArgumentException>(() => JSFunctionBinding.BindJSFunction("promiseOfValue", Utils.TestHelperModule, ReadOnlySpan<JSMarshalerType>.Empty));
         }
 
         #endregion
@@ -854,77 +854,77 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         #region Nested types: Task of an array
 
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>]
         internal static partial Task<int[]> invoke1_TaskOfInt32Array([JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>] Task<int[]> value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
         [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>]
         internal static async Task<int[]> AwaitTaskOfInt32Array([JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>] Task<int[]> value) => await value;
 
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>]
         internal static partial Task<double[]> invoke1_TaskOfDoubleArray([JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>] Task<double[]> value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
         [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>]
         internal static async Task<double[]> AwaitTaskOfDoubleArray([JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>] Task<double[]> value) => await value;
 
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>]
         internal static partial Task<float[]> invoke1_TaskOfSingleArray([JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>] Task<float[]> value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
         [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>]
         internal static async Task<float[]> AwaitTaskOfSingleArray([JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>] Task<float[]> value) => await value;
 
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>]
         internal static partial Task<byte[]> invoke1_TaskOfByteArray([JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>] Task<byte[]> value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
         [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>]
         internal static async Task<byte[]> AwaitTaskOfByteArray([JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>] Task<byte[]> value) => await value;
 
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.String>>>]
         internal static partial Task<string[]> invoke1_TaskOfStringArray([JSMarshalAs<JSType.Promise<JSType.Array<JSType.String>>>] Task<string[]> value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
         [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.String>>>]
         internal static async Task<string[]> AwaitTaskOfStringArray([JSMarshalAs<JSType.Promise<JSType.Array<JSType.String>>>] Task<string[]> value) => await value;
 
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Any>>>]
         internal static partial Task<object[]> invoke1_TaskOfObjectArray([JSMarshalAs<JSType.Promise<JSType.Array<JSType.Any>>>] Task<object[]> value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
         [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Any>>>]
         internal static async Task<object[]> AwaitTaskOfObjectArray([JSMarshalAs<JSType.Promise<JSType.Array<JSType.Any>>>] Task<object[]> value) => await value;
 
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Object>>>]
         internal static partial Task<JSObject[]> invoke1_TaskOfJSObjectArray([JSMarshalAs<JSType.Promise<JSType.Array<JSType.Object>>>] Task<JSObject[]> value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
         [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Object>>>]
         internal static async Task<JSObject[]> AwaitTaskOfJSObjectArray([JSMarshalAs<JSType.Promise<JSType.Array<JSType.Object>>>] Task<JSObject[]> value) => await value;
 
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>]
         internal static partial Task<int[]> invoke1_Int32ArrayToTaskOfInt32Array([JSMarshalAs<JSType.Array<JSType.Number>>] int[] value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
         [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>]
         internal static Task<int[]> CompletedTaskOfInt32Array([JSMarshalAs<JSType.Array<JSType.Number>>] int[] value) => Task.FromResult(value);
 
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.String>>>]
         internal static partial Task<string[]> invoke1_StringArrayToTaskOfStringArray([JSMarshalAs<JSType.Array<JSType.String>>] string[] value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
         [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.String>>>]
         internal static Task<string[]> CompletedTaskOfStringArray([JSMarshalAs<JSType.Array<JSType.String>>] string[] value) => Task.FromResult(value);
 
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Any>>>]
         internal static partial Task<object[]> invoke1_ObjectArrayToTaskOfObjectArray([JSMarshalAs<JSType.Array<JSType.Any>>] object[] value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
         [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Any>>>]
         internal static Task<object[]> CompletedTaskOfObjectArray([JSMarshalAs<JSType.Array<JSType.Any>>] object[] value) => Task.FromResult(value);
 
-        [JSImport("echo1", "JavaScriptTestHelper")]
+        [JSImport("echo1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>]
         internal static partial Task<int[]>? echo1_TaskOfInt32Array([JSMarshalAs<JSType.Promise<JSType.Array<JSType.Number>>>] Task<int[]>? value);
 
@@ -932,7 +932,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         #region Nested types: Task results of exports, as JS sees them
 
-        [JSImport("describeExportedTaskOfInt32Array", "JavaScriptTestHelper")]
+        [JSImport("describeExportedTaskOfInt32Array", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.String>>]
         internal static partial Task<string> describeExportedTaskOfInt32Array([JSMarshalAs<JSType.Boolean>] bool pending);
 
@@ -941,7 +941,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         internal static Task<int[]> ExportedTaskOfInt32Array([JSMarshalAs<JSType.Boolean>] bool pending)
             => pending ? Delayed(new[] { 1, 2, 3 }) : Task.FromResult(new[] { 1, 2, 3 });
 
-        [JSImport("describeExportedTaskOfNullable", "JavaScriptTestHelper")]
+        [JSImport("describeExportedTaskOfNullable", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.String>>]
         internal static partial Task<string> describeExportedTaskOfNullable([JSMarshalAs<JSType.Number>] int? value, [JSMarshalAs<JSType.Boolean>] bool pending);
 
@@ -954,24 +954,24 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         #region Nested types: array inside a delegate
 
-        [JSImport("callWithNumbers", "JavaScriptTestHelper")]
+        [JSImport("callWithNumbers", Utils.TestHelperModule)]
         internal static partial void callWithNumbers([JSMarshalAs<JSType.Function<JSType.Array<JSType.Number>>>] Action<int[]> callback);
 
-        [JSImport("callWithNullElementArray", "JavaScriptTestHelper")]
+        [JSImport("callWithNullElementArray", Utils.TestHelperModule)]
         internal static partial void callWithNullElementArray_Object([JSMarshalAs<JSType.Function<JSType.Array<JSType.Any>>>] Action<object[]> callback);
 
-        [JSImport("callWithNullElementArray", "JavaScriptTestHelper")]
+        [JSImport("callWithNullElementArray", Utils.TestHelperModule)]
         internal static partial void callWithNullElementArray_JSObject([JSMarshalAs<JSType.Function<JSType.Array<JSType.Object>>>] Action<JSObject[]> callback);
 
-        [JSImport("getArrayRecorder", "JavaScriptTestHelper")]
+        [JSImport("getArrayRecorder", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Array<JSType.Any>>>]
         internal static partial Action<object[]> getArrayRecorder_Object();
 
-        [JSImport("getArrayRecorder", "JavaScriptTestHelper")]
+        [JSImport("getArrayRecorder", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Array<JSType.Object>>>]
         internal static partial Action<JSObject[]> getArrayRecorder_JSObject();
 
-        [JSImport("describeLastArray", "JavaScriptTestHelper")]
+        [JSImport("describeLastArray", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.String>]
         internal static partial string describeLastArray();
 
@@ -979,39 +979,39 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         #region Nested types: ArraySegment inside a Task or a delegate
 
-        [JSImport("editSegmentOfTask", "JavaScriptTestHelper")]
+        [JSImport("editSegmentOfTask", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.MemoryView>>]
         internal static partial Task<ArraySegment<byte>> editSegmentOfTask([JSMarshalAs<JSType.Promise<JSType.MemoryView>>] Task<ArraySegment<byte>> value);
 
-        [JSImport("getSegmentDoubler", "JavaScriptTestHelper")]
+        [JSImport("getSegmentDoubler", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.MemoryView>>]
         internal static partial Action<ArraySegment<byte>> getSegmentDoubler();
 
-        [JSImport("sumSegmentFromCallback", "JavaScriptTestHelper")]
+        [JSImport("sumSegmentFromCallback", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial int sumSegmentFromCallback([JSMarshalAs<JSType.Function<JSType.MemoryView>>] Func<ArraySegment<byte>> callback);
 
-        [JSImport("sumSegmentFromAsyncCallback", "JavaScriptTestHelper")]
+        [JSImport("sumSegmentFromAsyncCallback", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
         internal static partial Task<int> sumSegmentFromAsyncCallback([JSMarshalAs<JSType.Function<JSType.Promise<JSType.MemoryView>>>] Func<Task<ArraySegment<byte>>> callback);
 
-        [JSImport("describeSegmentOfTask", "JavaScriptTestHelper")]
+        [JSImport("describeSegmentOfTask", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.String>>]
         internal static partial Task<string> describeSegmentOfTask([JSMarshalAs<JSType.Promise<JSType.MemoryView>>] Task<ArraySegment<byte>> value);
 
-        [JSImport("getSegmentRecorder", "JavaScriptTestHelper")]
+        [JSImport("getSegmentRecorder", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.MemoryView>>]
         internal static partial Action<ArraySegment<byte>> getSegmentRecorder();
 
-        [JSImport("describeLastSegment", "JavaScriptTestHelper")]
+        [JSImport("describeLastSegment", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.String>]
         internal static partial string describeLastSegment();
 
-        [JSImport("describeSegmentFromCallback", "JavaScriptTestHelper")]
+        [JSImport("describeSegmentFromCallback", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.String>]
         internal static partial string describeSegmentFromCallback([JSMarshalAs<JSType.Function<JSType.MemoryView>>] Func<ArraySegment<byte>> callback);
 
-        [JSImport("describeSegmentFromAsyncCallback", "JavaScriptTestHelper")]
+        [JSImport("describeSegmentFromAsyncCallback", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.String>>]
         internal static partial Task<string> describeSegmentFromAsyncCallback([JSMarshalAs<JSType.Function<JSType.Promise<JSType.MemoryView>>>] Func<Task<ArraySegment<byte>>> callback);
 
@@ -1019,18 +1019,18 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         #region Nested types: a Task without a result inside a delegate
 
-        [JSImport("describeAsyncCallbackResult", "JavaScriptTestHelper")]
+        [JSImport("describeAsyncCallbackResult", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.String>>]
         internal static partial Task<string> describeAsyncCallbackResult([JSMarshalAs<JSType.Function<JSType.Promise<JSType.Void>>>] Func<Task> callback);
 
-        [JSImport("callActionOfTask", "JavaScriptTestHelper")]
+        [JSImport("callActionOfTask", Utils.TestHelperModule)]
         internal static partial void callActionOfTaskWithoutResult([JSMarshalAs<JSType.Function<JSType.Promise<JSType.Void>>>] Action<Task> callback, [JSMarshalAs<JSType.String>] string mode, [JSMarshalAs<JSType.Number>] int value);
 
-        [JSImport("getTaskObserver", "JavaScriptTestHelper")]
+        [JSImport("getTaskObserver", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Promise<JSType.Void>>>]
         internal static partial Action<Task> getTaskObserver();
 
-        [JSImport("getLastTaskOutcome", "JavaScriptTestHelper")]
+        [JSImport("getLastTaskOutcome", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.String>>]
         internal static partial Task<string> getLastTaskOutcome();
 
@@ -1038,57 +1038,57 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         #region Nested types: nullable
 
-        [JSImport("callWithNullables", "JavaScriptTestHelper")]
+        [JSImport("callWithNullables", Utils.TestHelperModule)]
         internal static partial void callWithNullables([JSMarshalAs<JSType.Function<JSType.Number>>] Action<int?> callback);
 
-        [JSImport("awaitTask", "JavaScriptTestHelper")]
+        [JSImport("awaitTask", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.BigInt>>]
         internal static partial Task<long?> awaitTask_NullableBigInt64([JSMarshalAs<JSType.Promise<JSType.BigInt>>] Task<long?> value);
 
-        [JSImport("getBigIntMapper", "JavaScriptTestHelper")]
+        [JSImport("getBigIntMapper", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.BigInt, JSType.BigInt>>]
         internal static partial Func<long?, long?> getBigIntMapper();
 
-        [JSImport("promiseOfValue", "JavaScriptTestHelper")]
+        [JSImport("promiseOfValue", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Date>>]
         internal static partial Task<DateTime?> promiseOfValue_NullableDateTime([JSMarshalAs<JSType.Date>] DateTime? value);
 
-        [JSImport("awaitCallbackResult", "JavaScriptTestHelper")]
+        [JSImport("awaitCallbackResult", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Boolean>>]
         internal static partial Task<bool?> awaitCallbackResult([JSMarshalAs<JSType.Function<JSType.Promise<JSType.Boolean>>>] Func<Task<bool?>> callback);
 
-        [JSImport("getAsyncProducer", "JavaScriptTestHelper")]
+        [JSImport("getAsyncProducer", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Promise<JSType.Number>>>]
         internal static partial Func<Task<int?>> getAsyncProducer_NullableInt32([JSMarshalAs<JSType.Number>] int? value, [JSMarshalAs<JSType.Boolean>] bool delayed);
 
-        [JSImport("promiseOfValue", "JavaScriptTestHelper")]
+        [JSImport("promiseOfValue", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
         internal static partial Task<int?> promiseOfValue_NullableInt32([JSMarshalAs<JSType.Number>] int? value);
 
-        [JSImport("promiseOfValue", "JavaScriptTestHelper")]
+        [JSImport("promiseOfValue", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.BigInt>>]
         internal static partial Task<long?> promiseOfValue_NullableBigInt64([JSMarshalAs<JSType.BigInt>] long? value);
 
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
         internal static partial Task<int?> invoke1_TaskOfNullableInt32([JSMarshalAs<JSType.Promise<JSType.Number>>] Task<int?> value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
         [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
         internal static async Task<int?> AwaitTaskOfNullableInt32([JSMarshalAs<JSType.Promise<JSType.Number>>] Task<int?> value) => await value;
 
-        [JSImport("getNullableMapper", "JavaScriptTestHelper")]
+        [JSImport("getNullableMapper", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>]
         internal static partial Func<int?, int?> getNullableMapper();
 
-        [JSImport("callNullableMapper", "JavaScriptTestHelper")]
+        [JSImport("callNullableMapper", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.String>]
         internal static partial string callNullableMapper([JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>] Func<int?, int?> callback);
 
-        [JSImport("getNullableRecorder", "JavaScriptTestHelper")]
+        [JSImport("getNullableRecorder", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Number>>]
         internal static partial Action<int?> getNullableRecorder();
 
-        [JSImport("describeLastNullable", "JavaScriptTestHelper")]
+        [JSImport("describeLastNullable", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.String>]
         internal static partial string describeLastNullable();
 
@@ -1096,31 +1096,31 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         #region Nested types: Task of a delegate
 
-        [JSImport("promiseOfAction", "JavaScriptTestHelper")]
+        [JSImport("promiseOfAction", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Function>>]
         internal static partial Task<Action> promiseOfAction([JSMarshalAs<JSType.Boolean>] bool isNull);
 
-        [JSImport("getActionCalls", "JavaScriptTestHelper")]
+        [JSImport("getActionCalls", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial int getActionCalls();
 
-        [JSImport("awaitAndCallPlainAction", "JavaScriptTestHelper")]
+        [JSImport("awaitAndCallPlainAction", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.String>>]
         internal static partial Task<string> awaitAndCallPlainAction([JSMarshalAs<JSType.Promise<JSType.Function>>] Task<Action> task);
 
-        [JSImport("taskOfAdder", "JavaScriptTestHelper")]
+        [JSImport("taskOfAdder", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Function<JSType.Number, JSType.Number>>>]
         internal static partial Task<Func<int, int>> taskOfAdder([JSMarshalAs<JSType.Number>] int value, [JSMarshalAs<JSType.Number>] int delayMs);
 
-        [JSImport("taskOfNull", "JavaScriptTestHelper")]
+        [JSImport("taskOfNull", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Function<JSType.Number, JSType.Number>>>]
         internal static partial Task<Func<int, int>> taskOfNull();
 
-        [JSImport("awaitAndCallAction", "JavaScriptTestHelper")]
+        [JSImport("awaitAndCallAction", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Void>>]
         internal static partial Task awaitAndCallAction([JSMarshalAs<JSType.Promise<JSType.Function<JSType.String>>>] Task<Action<string>> action, [JSMarshalAs<JSType.String>] string value);
 
-        [JSImport("invokeExportedTaskOfFunc", "JavaScriptTestHelper")]
+        [JSImport("invokeExportedTaskOfFunc", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
         internal static partial Task<int> invokeExportedTaskOfFunc([JSMarshalAs<JSType.String>] string name, [JSMarshalAs<JSType.String>] string value);
 
@@ -1140,18 +1140,18 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         #region Nested types: delegate with a Task
 
-        [JSImport("getAsyncProducer", "JavaScriptTestHelper")]
+        [JSImport("getAsyncProducer", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Promise<JSType.Number>>>]
         internal static partial Func<Task<int>> getAsyncProducer_Int32([JSMarshalAs<JSType.Number>] int value, [JSMarshalAs<JSType.Boolean>] bool delayed);
 
-        [JSImport("awaitFuncOfTask", "JavaScriptTestHelper")]
+        [JSImport("awaitFuncOfTask", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
         internal static partial Task<int> awaitFuncOfTask([JSMarshalAs<JSType.Function<JSType.Promise<JSType.Number>>>] Func<Task<int>> callback);
 
-        [JSImport("callActionOfTask", "JavaScriptTestHelper")]
+        [JSImport("callActionOfTask", Utils.TestHelperModule)]
         internal static partial void callActionOfTask([JSMarshalAs<JSType.Function<JSType.Promise<JSType.Number>>>] Action<Task<int>> callback, [JSMarshalAs<JSType.String>] string mode, [JSMarshalAs<JSType.Number>] int value);
 
-        [JSImport("invokeExportedFuncOfTask", "JavaScriptTestHelper")]
+        [JSImport("invokeExportedFuncOfTask", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.BigInt>>]
         internal static partial Task<long> invokeExportedFuncOfTask([JSMarshalAs<JSType.String>] string name, [JSMarshalAs<JSType.Number>] int value);
 
@@ -1167,7 +1167,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             return ((long)value << 40) + 1;
         };
 
-        [JSImport("invokeExportWithTaskCallback", "JavaScriptTestHelper")]
+        [JSImport("invokeExportWithTaskCallback", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
         internal static partial Task<int> invokeExportWithTaskCallback([JSMarshalAs<JSType.String>] string name);
 
@@ -1197,31 +1197,31 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         #region Nested types: composed
 
-        [JSImport("getTaskOfAsyncCallback", "JavaScriptTestHelper")]
+        [JSImport("getTaskOfAsyncCallback", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.Number>>>>]
         internal static partial Task<Func<Task<int>>> getTaskOfAsyncCallback([JSMarshalAs<JSType.String>] string mode, [JSMarshalAs<JSType.Number>] int value);
 
-        [JSImport("getFunctionOfTaskResolvedWith", "JavaScriptTestHelper")]
+        [JSImport("getFunctionOfTaskResolvedWith", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Promise<JSType.Void>>>]
         internal static partial Func<Task> getFunctionOfTaskResolvedWith(string kind);
 
-        [JSImport("sumTaskOfAsyncCallback", "JavaScriptTestHelper")]
+        [JSImport("sumTaskOfAsyncCallback", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
         internal static partial Task<int> sumTaskOfAsyncCallback([JSMarshalAs<JSType.Promise<JSType.Function<JSType.Promise<JSType.Number>>>>] Task<Func<Task<int>>> task);
 
-        [JSImport("sumExportedTaskOfAsyncCallback", "JavaScriptTestHelper")]
+        [JSImport("sumExportedTaskOfAsyncCallback", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
         internal static partial Task<int> sumExportedTaskOfAsyncCallback([JSMarshalAs<JSType.Boolean>] bool outerPending, [JSMarshalAs<JSType.Boolean>] bool innerPending);
 
-        [JSImport("sumTaskOfAsyncCallbackInExport", "JavaScriptTestHelper")]
+        [JSImport("sumTaskOfAsyncCallbackInExport", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
         internal static partial Task<int> sumTaskOfAsyncCallbackInExport([JSMarshalAs<JSType.String>] string mode, [JSMarshalAs<JSType.Number>] int value);
 
-        [JSImport("sumArrayFromAsyncCallback", "JavaScriptTestHelper")]
+        [JSImport("sumArrayFromAsyncCallback", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
         internal static partial Task<int> sumArrayFromAsyncCallback([JSMarshalAs<JSType.Function<JSType.Promise<JSType.Array<JSType.Number>>>>] Func<Task<int[]>> callback);
 
-        [JSImport("callActionFromAsyncCallback", "JavaScriptTestHelper")]
+        [JSImport("callActionFromAsyncCallback", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Void>>]
         internal static partial Task callActionFromAsyncCallback([JSMarshalAs<JSType.Function<JSType.Promise<JSType.Function<JSType.Number>>>>] Func<Task<Action<int>>> callback, [JSMarshalAs<JSType.Number>] int value);
 

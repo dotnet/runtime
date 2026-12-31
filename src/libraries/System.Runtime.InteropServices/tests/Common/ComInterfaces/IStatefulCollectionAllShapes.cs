@@ -29,7 +29,7 @@ namespace SharedTypes.ComInterfaces
 
     [ContiguousCollectionMarshaller]
     [CustomMarshaller(typeof(StatefulCollectionAllShapes<>), MarshalMode.Default, typeof(StatefulCollectionAllShapesMarshaller<,>))]
-    internal unsafe struct StatefulCollectionAllShapesMarshaller<TManagedElement, TUnmanagedElement> where TUnmanagedElement : unmanaged
+    internal struct StatefulCollectionAllShapesMarshaller<TManagedElement, TUnmanagedElement> where TUnmanagedElement : unmanaged
     {
         public StatefulCollectionAllShapesMarshaller() { }
         public void OnInvoked() { }
@@ -43,9 +43,9 @@ namespace SharedTypes.ComInterfaces
 
         public ref nint GetPinnableReference() => throw new NotImplementedException();
 
-        public TUnmanagedElement* ToUnmanaged() => throw new NotImplementedException();
+        public unsafe TUnmanagedElement* ToUnmanaged() => throw new NotImplementedException();
 
-        public static ref TUnmanagedElement* GetPinnableReference(StatefulCollectionAllShapes<TManagedElement> collection) => throw new NotImplementedException();
+        public static unsafe ref TUnmanagedElement* GetPinnableReference(StatefulCollectionAllShapes<TManagedElement> collection) => throw new NotImplementedException();
 
 
         // ManagedToUnmanaged with Caller Allocated Buffer
@@ -55,7 +55,7 @@ namespace SharedTypes.ComInterfaces
 
 
         // UnmanagedToManaged
-        public void FromUnmanaged(TUnmanagedElement* value) => throw new NotImplementedException(); // Should not throw exceptions.
+        public unsafe void FromUnmanaged(TUnmanagedElement* value) => throw new NotImplementedException(); // Should not throw exceptions.
 
         public ReadOnlySpan<TUnmanagedElement> GetUnmanagedValuesSource(int numElements) => throw new NotImplementedException(); // Can throw exceptions.
 

@@ -165,12 +165,16 @@ namespace System.Text.Tests
             AssertExtensions.Throws<ArgumentException>("bytes", () => VerificationFixedEncodingHelper(encoder, chars, length, b, byteLength));
         }
 
-        private static unsafe void VerificationFixedEncodingHelper(Encoder encoder, char[] c, int charCount, byte[] b, int byteCount)
+        private static void VerificationFixedEncodingHelper(Encoder encoder, char[] c, int charCount, byte[] b, int byteCount)
         {
             fixed (char* pChar = c)
             fixed (byte* pByte = b)
             {
-                Assert.Equal(byteCount, encoder.GetBytes(pChar, charCount, pByte, byteCount, flush: true));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(byteCount, encoder.GetBytes(pChar, charCount, pByte, byteCount, flush: true));
+                }
             }
         }
 
