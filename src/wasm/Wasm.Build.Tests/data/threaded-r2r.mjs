@@ -5,7 +5,7 @@ function assert(condition, message) {
     if (!condition) throw new Error(message);
 }
 
-function instantiate(module, memory, payloadPtr, tableBase, tableSize) {
+async function instantiate(module, memory, payloadPtr, tableBase, tableSize) {
     const table = new WebAssembly.Table({ initial: tableBase + tableSize, element: "anyfunc" });
     const i32 = (value, mutable = false) => new WebAssembly.Global({ value: "i32", mutable }, value);
     const imports = {
@@ -19,7 +19,7 @@ function instantiate(module, memory, payloadPtr, tableBase, tableSize) {
             __coreclr_wasm_rtlrestorecontext_tag: new WebAssembly.Tag({ parameters: [] }),
         },
     };
-    const instance = new WebAssembly.Instance(module, imports);
+    const instance = await WebAssembly.instantiate(module, imports);
     return { table, instance };
 }
 
@@ -31,7 +31,7 @@ export async function verify(payloadSize, tableSize) {
     const pages = Math.ceil((payloadPtr + payloadSize) / 65536);
     const memory = new WebAssembly.Memory({ initial: pages, maximum: pages, shared: true });
     const view = new DataView(memory.buffer);
-    const { instance, table } = instantiate(module, memory, payloadPtr, tableBase, tableSize);
+    const { instance, table } = await instantiate(module, memory, payloadPtr, tableBase, tableSize);
     assert(view.getUint32(payloadPtr, true) === 0, "Instantiation wrote the payload before the owner installed it.");
     assert(instance.exports.webcilVersion.value === 3, "Expected the owner-installed wrapper.");
 
@@ -79,9 +79,9 @@ export async function verify(payloadSize, tableSize) {
 }
 
 if (typeof document === "undefined") {
-    globalThis.onmessage = ({ data: { module, memory, payloadPtr, tableBase, tableSize, sizeSlot } }) => {
+    globalThis.onmessage = async ({ data: { module, memory, payloadPtr, tableBase, tableSize, sizeSlot } }) => {
         try {
-            const { table, instance } = instantiate(module, memory, payloadPtr, tableBase, tableSize);
+            const { table, instance } = await instantiate(module, memory, payloadPtr, tableBase, tableSize);
             const size = table.get(sizeSlot);
             assert(size === instance.exports.getWebcilSize, "Worker table did not install the size stub at the same slot.");
             size(0);
