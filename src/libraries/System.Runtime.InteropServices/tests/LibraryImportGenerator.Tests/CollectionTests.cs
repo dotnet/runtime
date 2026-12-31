@@ -21,155 +21,155 @@ namespace LibraryImportGenerator.IntegrationTests
             public partial class Stateless
             {
                 [LibraryImport(NativeExportsNE_Binary, EntryPoint = "sum_int_array")]
-                public static partial int Sum([MarshalUsing(typeof(ListMarshaller<,>))] List<int> values, int numValues);
+                public static unsafe partial int Sum([MarshalUsing(typeof(ListMarshaller<,>))] List<int> values, int numValues);
 
                 [LibraryImport(NativeExportsNE_Binary, EntryPoint = "sum_int_array")]
-                public static partial int SumWithBuffer([MarshalUsing(typeof(ListMarshallerWithBuffer<,>))] List<int> values, int numValues);
+                public static unsafe partial int SumWithBuffer([MarshalUsing(typeof(ListMarshallerWithBuffer<,>))] List<int> values, int numValues);
 
                 [LibraryImport(NativeExportsNE_Binary, EntryPoint = "sum_int_ptr_array")]
                 public static unsafe partial int SumWithFreeTracking([MarshalUsing(typeof(ListMarshaller<,>)), MarshalUsing(typeof(IntWrapperMarshallerWithFreeCounts), ElementIndirectionDepth = 1)] List<IntWrapper> values, int numValues);
 
                 [LibraryImport(NativeExportsNE_Binary, EntryPoint = "double_values")]
-                public static partial int DoubleValues([MarshalUsing(typeof(ListMarshallerWithPinning<,>))] List<BlittableIntWrapper> values, int length);
+                public static unsafe partial int DoubleValues([MarshalUsing(typeof(ListMarshallerWithPinning<,>))] List<BlittableIntWrapper> values, int length);
 
                 [LibraryImport(NativeExportsNE_Binary, EntryPoint = "sum_int_array_ref")]
-                public static partial int SumInArray([MarshalUsing(typeof(ListMarshaller<,>))] in List<int> values, int numValues);
+                public static unsafe partial int SumInArray([MarshalUsing(typeof(ListMarshaller<,>))] in List<int> values, int numValues);
 
                 [LibraryImport(NativeExportsNE_Binary, EntryPoint = "duplicate_int_array")]
-                public static partial void Duplicate([MarshalUsing(typeof(ListMarshaller<,>), CountElementName = "numValues")] ref List<int> values, int numValues);
+                public static unsafe partial void Duplicate([MarshalUsing(typeof(ListMarshaller<,>), CountElementName = "numValues")] ref List<int> values, int numValues);
 
                 [LibraryImport(NativeExportsNE_Binary, EntryPoint = "create_range_array")]
                 [return: MarshalUsing(typeof(ListMarshaller<,>), CountElementName = "numValues")]
-                public static partial List<int> CreateRange(int start, int end, out int numValues);
+                public static unsafe partial List<int> CreateRange(int start, int end, out int numValues);
 
                 [LibraryImport(NativeExportsNE_Binary, EntryPoint = "create_range_array_out")]
-                public static partial void CreateRange_Out(int start, int end, out int numValues, [MarshalUsing(typeof(ListMarshaller<,>), CountElementName = "numValues")] out List<int> res);
+                public static unsafe partial void CreateRange_Out(int start, int end, out int numValues, [MarshalUsing(typeof(ListMarshaller<,>), CountElementName = "numValues")] out List<int> res);
 
                 [LibraryImport(NativeExportsNE_Binary, EntryPoint = "get_long_bytes")]
                 [return: MarshalUsing(typeof(ListMarshaller<,>), ConstantElementCount = sizeof(long))]
-                public static partial List<byte> GetLongBytes(long l);
+                public static unsafe partial List<byte> GetLongBytes(long l);
 
                 [LibraryImport(NativeExportsNE_Binary, EntryPoint = "and_bool_struct_array")]
                 [return: MarshalAs(UnmanagedType.U1)]
-                public static partial bool AndAllMembers([MarshalUsing(typeof(ListMarshaller<,>))] List<BoolStruct> pArray, int length);
+                public static unsafe partial bool AndAllMembers([MarshalUsing(typeof(ListMarshaller<,>))] List<BoolStruct> pArray, int length);
 
                 [LibraryImport(NativeExportsNE_Binary, EntryPoint = "and_bool_struct_array_in")]
                 [return: MarshalAs(UnmanagedType.U1)]
-                public static partial bool AndAllMembersIn([MarshalUsing(typeof(ListMarshaller<,>))] in List<BoolStruct> pArray, int length);
+                public static unsafe partial bool AndAllMembersIn([MarshalUsing(typeof(ListMarshaller<,>))] in List<BoolStruct> pArray, int length);
 
                 [LibraryImport(NativeExportsNE_Binary, EntryPoint = "negate_bool_struct_array_ref")]
-                public static partial void NegateBools(
+                public static unsafe partial void NegateBools(
                     [MarshalUsing(typeof(ListMarshaller<,>), CountElementName = "numValues")] ref List<BoolStruct> boolStruct,
                     int numValues);
 
                 [LibraryImport(NativeExportsNE_Binary, EntryPoint = "negate_bool_struct_array_out")]
-                public static partial void NegateBools(
+                public static unsafe partial void NegateBools(
                     [MarshalUsing(typeof(ListMarshaller<,>))] List<BoolStruct> boolStruct,
                     int numValues,
                     [MarshalUsing(typeof(ListMarshaller<,>), CountElementName = "numValues")] out List<BoolStruct> pBoolStructOut);
 
                 [LibraryImport(NativeExportsNE_Binary, EntryPoint = "negate_bool_struct_array_return")]
                 [return: MarshalUsing(typeof(ListMarshaller<,>), CountElementName = "numValues")]
-                public static partial List<BoolStruct> NegateBools(
+                public static unsafe partial List<BoolStruct> NegateBools(
                     [MarshalUsing(typeof(ListMarshaller<,>))] List<BoolStruct> boolStruct,
                     int numValues);
 
                 [LibraryImport(NativeExportsNE_Binary, EntryPoint = "return_zero")]
                 [return: MarshalUsing(typeof(ExceptionOnUnmarshal))]
-                public static partial int GuaranteedUnmarshal([MarshalUsing(typeof(ListGuaranteedUnmarshal<,>), ConstantElementCount = 1)] out List<int> ret);
+                public static unsafe partial int GuaranteedUnmarshal([MarshalUsing(typeof(ListGuaranteedUnmarshal<,>), ConstantElementCount = 1)] out List<int> ret);
 
                 [LibraryImport(NativeExportsNE_Binary, EntryPoint = "return_zero")]
                 [return: MarshalUsing(typeof(ExceptionOnUnmarshal))]
-                public static partial int GuaranteedUnmarshal([MarshalUsing(typeof(ListGuaranteedUnmarshal<,>), ConstantElementCount = 1)] out List<BoolStruct> ret);
+                public static unsafe partial int GuaranteedUnmarshal([MarshalUsing(typeof(ListGuaranteedUnmarshal<,>), ConstantElementCount = 1)] out List<BoolStruct> ret);
 
                 [ContiguousCollectionMarshaller]
                 [CustomMarshaller(typeof(List<>), MarshalMode.ManagedToUnmanagedOut, typeof(ListGuaranteedUnmarshal<,>))]
-                public unsafe static class ListGuaranteedUnmarshal<T, TUnmanagedElement> where TUnmanagedElement : unmanaged
+                public static class ListGuaranteedUnmarshal<T, TUnmanagedElement> where TUnmanagedElement : unmanaged
                 {
                     public static bool AllocateContainerForManagedElementsFinallyCalled = false;
-                    public static List<T> AllocateContainerForManagedElementsFinally(byte* unmanaged, int length)
+                    public static unsafe List<T> AllocateContainerForManagedElementsFinally(byte* unmanaged, int length)
                     {
                         AllocateContainerForManagedElementsFinallyCalled = true;
                         return null;
                     }
 
                     public static Span<T> GetManagedValuesDestination(List<T> managed) => default;
-                    public static ReadOnlySpan<TUnmanagedElement> GetUnmanagedValuesSource(byte* nativeValue, int numElements) => default;
+                    public static unsafe ReadOnlySpan<TUnmanagedElement> GetUnmanagedValuesSource(byte* nativeValue, int numElements) => default;
                 }
             }
 
             public partial class Stateful
             {
                 [LibraryImport(NativeExportsNE_Binary, EntryPoint = "sum_int_array")]
-                public static partial int Sum([MarshalUsing(typeof(ListMarshallerStateful<,>))] List<int> values, int numValues);
+                public static unsafe partial int Sum([MarshalUsing(typeof(ListMarshallerStateful<,>))] List<int> values, int numValues);
 
                 [LibraryImport(NativeExportsNE_Binary, EntryPoint = "sum_int_ptr_array")]
                 public static unsafe partial int SumWithFreeTracking([MarshalUsing(typeof(ListMarshallerStateful<,>)), MarshalUsing(typeof(IntWrapperMarshallerWithFreeCounts), ElementIndirectionDepth = 1)] List<IntWrapper> values, int numValues);
 
                 [LibraryImport(NativeExportsNE_Binary, EntryPoint = "sum_int_array_ref")]
-                public static partial int SumInArray([MarshalUsing(typeof(ListMarshallerStateful<,>))] in List<int> values, int numValues);
+                public static unsafe partial int SumInArray([MarshalUsing(typeof(ListMarshallerStateful<,>))] in List<int> values, int numValues);
 
                 [LibraryImport(NativeExportsNE_Binary, EntryPoint = "duplicate_int_array")]
-                public static partial void Duplicate([MarshalUsing(typeof(ListMarshallerStateful<,>), CountElementName = "numValues")] ref List<int> values, int numValues);
+                public static unsafe partial void Duplicate([MarshalUsing(typeof(ListMarshallerStateful<,>), CountElementName = "numValues")] ref List<int> values, int numValues);
 
                 [LibraryImport(NativeExportsNE_Binary, EntryPoint = "create_range_array")]
                 [return: MarshalUsing(typeof(ListMarshallerStateful<,>), CountElementName = "numValues")]
-                public static partial List<int> CreateRange(int start, int end, out int numValues);
+                public static unsafe partial List<int> CreateRange(int start, int end, out int numValues);
 
                 [LibraryImport(NativeExportsNE_Binary, EntryPoint = "create_range_array")]
                 [return: MarshalUsing(CountElementName = nameof(numValues))]
-                public static partial ReadOnlySpan<int> CreateRangeReadOnlySpan(int start, int end, out int numValues);
+                public static unsafe partial ReadOnlySpan<int> CreateRangeReadOnlySpan(int start, int end, out int numValues);
 
                 [LibraryImport(NativeExportsNE_Binary, EntryPoint = "create_range_array_out")]
-                public static partial void CreateRange_Out(int start, int end, out int numValues, [MarshalUsing(typeof(ListMarshallerStateful<,>), CountElementName = "numValues")] out List<int> res);
+                public static unsafe partial void CreateRange_Out(int start, int end, out int numValues, [MarshalUsing(typeof(ListMarshallerStateful<,>), CountElementName = "numValues")] out List<int> res);
 
                 [LibraryImport(NativeExportsNE_Binary, EntryPoint = "create_range_array_out")]
-                public static partial void CreateRange_Out_ReadOnlySpan(int start, int end, out int numValues, [MarshalUsing(CountElementName = nameof(numValues))] out ReadOnlySpan<int> res);
+                public static unsafe partial void CreateRange_Out_ReadOnlySpan(int start, int end, out int numValues, [MarshalUsing(CountElementName = nameof(numValues))] out ReadOnlySpan<int> res);
 
                 [LibraryImport(NativeExportsNE_Binary, EntryPoint = "get_long_bytes")]
                 [return: MarshalUsing(typeof(ListMarshallerStateful<,>), ConstantElementCount = sizeof(long))]
-                public static partial List<byte> GetLongBytes(long l);
+                public static unsafe partial List<byte> GetLongBytes(long l);
 
                 [LibraryImport(NativeExportsNE_Binary, EntryPoint = "get_long_bytes")]
                 [return: MarshalUsing(ConstantElementCount = sizeof(long))]
-                public static partial ReadOnlySpan<byte> GetLongBytesReadOnlySpan(long l);
+                public static unsafe partial ReadOnlySpan<byte> GetLongBytesReadOnlySpan(long l);
 
                 [LibraryImport(NativeExportsNE_Binary, EntryPoint = "and_bool_struct_array")]
                 [return: MarshalAs(UnmanagedType.U1)]
-                public static partial bool AndAllMembers([MarshalUsing(typeof(ListMarshallerStateful<,>))] List<BoolStruct> pArray, int length);
+                public static unsafe partial bool AndAllMembers([MarshalUsing(typeof(ListMarshallerStateful<,>))] List<BoolStruct> pArray, int length);
 
                 [LibraryImport(NativeExportsNE_Binary, EntryPoint = "and_bool_struct_array_in")]
                 [return: MarshalAs(UnmanagedType.U1)]
-                public static partial bool AndAllMembersIn([MarshalUsing(typeof(ListMarshallerStateful<,>))] in List<BoolStruct> pArray, int length);
+                public static unsafe partial bool AndAllMembersIn([MarshalUsing(typeof(ListMarshallerStateful<,>))] in List<BoolStruct> pArray, int length);
 
                 [LibraryImport(NativeExportsNE_Binary, EntryPoint = "negate_bool_struct_array_ref")]
-                public static partial void NegateBools(
+                public static unsafe partial void NegateBools(
                     [MarshalUsing(typeof(ListMarshallerStateful<,>), CountElementName = "numValues")] ref List<BoolStruct> boolStruct,
                     int numValues);
 
                 [LibraryImport(NativeExportsNE_Binary, EntryPoint = "negate_bool_struct_array_out")]
-                public static partial void NegateBools(
+                public static unsafe partial void NegateBools(
                     [MarshalUsing(typeof(ListMarshallerStateful<,>))] List<BoolStruct> boolStruct,
                     int numValues,
                     [MarshalUsing(typeof(ListMarshallerStateful<,>), CountElementName = "numValues")] out List<BoolStruct> pBoolStructOut);
 
                 [LibraryImport(NativeExportsNE_Binary, EntryPoint = "negate_bool_struct_array_return")]
                 [return: MarshalUsing(typeof(ListMarshallerStateful<,>), CountElementName = "numValues")]
-                public static partial List<BoolStruct> NegateBools(
+                public static unsafe partial List<BoolStruct> NegateBools(
                     [MarshalUsing(typeof(ListMarshallerStateful<,>))] List<BoolStruct> boolStruct,
                     int numValues);
 
                 [LibraryImport(NativeExportsNE_Binary, EntryPoint = "return_zero")]
                 [return: MarshalUsing(typeof(ExceptionOnUnmarshal))]
-                public static partial int GuaranteedUnmarshal([MarshalUsing(typeof(ListGuaranteedUnmarshal<,>), ConstantElementCount = 1)] out List<int> ret);
+                public static unsafe partial int GuaranteedUnmarshal([MarshalUsing(typeof(ListGuaranteedUnmarshal<,>), ConstantElementCount = 1)] out List<int> ret);
 
                 [LibraryImport(NativeExportsNE_Binary, EntryPoint = "return_zero")]
                 [return: MarshalUsing(typeof(ExceptionOnUnmarshal))]
-                public static partial int GuaranteedUnmarshal([MarshalUsing(typeof(ListGuaranteedUnmarshal<,>), ConstantElementCount = 1)] out List<BoolStruct> ret);
+                public static unsafe partial int GuaranteedUnmarshal([MarshalUsing(typeof(ListGuaranteedUnmarshal<,>), ConstantElementCount = 1)] out List<BoolStruct> ret);
 
                 [ContiguousCollectionMarshaller]
                 [CustomMarshaller(typeof(List<>), MarshalMode.ManagedToUnmanagedOut, typeof(ListGuaranteedUnmarshal<,>.Marshaller))]
-                public unsafe static class ListGuaranteedUnmarshal<T, TUnmanagedElement> where TUnmanagedElement : unmanaged
+                public static class ListGuaranteedUnmarshal<T, TUnmanagedElement> where TUnmanagedElement : unmanaged
                 {
                     public struct Marshaller
                     {
@@ -182,7 +182,7 @@ namespace LibraryImportGenerator.IntegrationTests
 
                         public Span<T> GetManagedValuesDestination(int length) => default;
                         public ReadOnlySpan<TUnmanagedElement> GetUnmanagedValuesSource(int length) => default;
-                        public void FromUnmanaged(byte* value) { }
+                        public unsafe void FromUnmanaged(byte* value) { }
                         public void Free() { }
                     }
                 }
@@ -196,9 +196,13 @@ namespace LibraryImportGenerator.IntegrationTests
         public void BlittableElementColllection_ByValue()
         {
             var list = new List<int> { 1, 5, 79, 165, 32, 3 };
-            Assert.Equal(list.Sum(), NativeExportsNE.Collections.Stateless.Sum(list, list.Count));
-            Assert.Equal(list.Sum(), NativeExportsNE.Collections.Stateless.SumWithBuffer(list, list.Count));
-            Assert.Equal(list.Sum(), NativeExportsNE.Collections.Stateful.Sum(list, list.Count));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(list.Sum(), NativeExportsNE.Collections.Stateless.Sum(list, list.Count));
+                Assert.Equal(list.Sum(), NativeExportsNE.Collections.Stateless.SumWithBuffer(list, list.Count));
+                Assert.Equal(list.Sum(), NativeExportsNE.Collections.Stateful.Sum(list, list.Count));
+            }
         }
 
         [Fact]
@@ -206,23 +210,35 @@ namespace LibraryImportGenerator.IntegrationTests
         {
             var data = new List<int> { 1, 5, 79, 165, 32, 3 };
             var list = data.Select(i => new BlittableIntWrapper { i = i }).ToList();
-            NativeExportsNE.Collections.Stateless.DoubleValues(list, list.Count);
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeExportsNE.Collections.Stateless.DoubleValues(list, list.Count);
+            }
             Assert.Equal(data.Select(i => i * 2), list.Select(wrapper => wrapper.i));
         }
 
         [Fact]
         public void BlittableElementColllection_ByValue_Null()
         {
-            Assert.Equal(-1, NativeExportsNE.Collections.Stateless.Sum(null, 0));
-            Assert.Equal(-1, NativeExportsNE.Collections.Stateful.Sum(null, 0));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(-1, NativeExportsNE.Collections.Stateless.Sum(null, 0));
+                Assert.Equal(-1, NativeExportsNE.Collections.Stateful.Sum(null, 0));
+            }
         }
 
         [Fact]
         public void BlittableElementColllection_In()
         {
             var list = new List<int> { 1, 5, 79, 165, 32, 3 };
-            Assert.Equal(list.Sum(), NativeExportsNE.Collections.Stateless.SumInArray(list, list.Count));
-            Assert.Equal(list.Sum(), NativeExportsNE.Collections.Stateful.SumInArray(list, list.Count));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(list.Sum(), NativeExportsNE.Collections.Stateless.SumInArray(list, list.Count));
+                Assert.Equal(list.Sum(), NativeExportsNE.Collections.Stateful.SumInArray(list, list.Count));
+            }
         }
 
         [Fact]
@@ -232,12 +248,20 @@ namespace LibraryImportGenerator.IntegrationTests
 
             {
                 List<int> list = original;
-                NativeExportsNE.Collections.Stateless.Duplicate(ref list, list.Count);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeExportsNE.Collections.Stateless.Duplicate(ref list, list.Count);
+                }
                 Assert.Equal((IEnumerable<int>)original, list);
             }
             {
                 List<int> list = original;
-                NativeExportsNE.Collections.Stateful.Duplicate(ref list, list.Count);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeExportsNE.Collections.Stateful.Duplicate(ref list, list.Count);
+                }
                 Assert.Equal((IEnumerable<int>)original, list);
             }
         }
@@ -249,22 +273,38 @@ namespace LibraryImportGenerator.IntegrationTests
             int end = 20;
             int[] expected = Enumerable.Range(start, end - start).ToArray();
 
-            Assert.Equal(expected, NativeExportsNE.Collections.Stateless.CreateRange(start, end, out _));
-            Assert.Equal(expected, NativeExportsNE.Collections.Stateful.CreateRange(start, end, out _));
-            Assert.Equal(expected, NativeExportsNE.Collections.Stateful.CreateRangeReadOnlySpan(start, end, out _));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(expected, NativeExportsNE.Collections.Stateless.CreateRange(start, end, out _));
+                Assert.Equal(expected, NativeExportsNE.Collections.Stateful.CreateRange(start, end, out _));
+                Assert.Equal(expected, NativeExportsNE.Collections.Stateful.CreateRangeReadOnlySpan(start, end, out _));
+            }
 
             List<int> res;
             ReadOnlySpan<int> resSpan;
             {
-                NativeExportsNE.Collections.Stateless.CreateRange_Out(start, end, out _, out res);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeExportsNE.Collections.Stateless.CreateRange_Out(start, end, out _, out res);
+                }
                 Assert.Equal(expected, res);
             }
             {
-                NativeExportsNE.Collections.Stateful.CreateRange_Out(start, end, out _, out res);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeExportsNE.Collections.Stateful.CreateRange_Out(start, end, out _, out res);
+                }
                 Assert.Equal(expected, res);
             }
             {
-                NativeExportsNE.Collections.Stateful.CreateRange_Out_ReadOnlySpan(start, end, out _, out resSpan);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeExportsNE.Collections.Stateful.CreateRange_Out_ReadOnlySpan(start, end, out _, out resSpan);
+                }
                 Assert.Equal(expected, resSpan);
             }
         }
@@ -272,21 +312,37 @@ namespace LibraryImportGenerator.IntegrationTests
         [Fact]
         public void BlittableElementCollection_OutReturn_Null()
         {
-            Assert.Null(NativeExportsNE.Collections.Stateless.CreateRange(1, 0, out _));
-            Assert.Null(NativeExportsNE.Collections.Stateful.CreateRange(1, 0, out _));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Null(NativeExportsNE.Collections.Stateless.CreateRange(1, 0, out _));
+                Assert.Null(NativeExportsNE.Collections.Stateful.CreateRange(1, 0, out _));
+            }
 
             List<int> res;
             ReadOnlySpan<int> resSpan;
             {
-                NativeExportsNE.Collections.Stateless.CreateRange_Out(1, 0, out _, out res);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeExportsNE.Collections.Stateless.CreateRange_Out(1, 0, out _, out res);
+                }
                 Assert.Null(res);
             }
             {
-                NativeExportsNE.Collections.Stateful.CreateRange_Out(1, 0, out _, out res);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeExportsNE.Collections.Stateful.CreateRange_Out(1, 0, out _, out res);
+                }
                 Assert.Null(res);
             }
             {
-                NativeExportsNE.Collections.Stateful.CreateRange_Out_ReadOnlySpan(1, 0, out _, out resSpan);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeExportsNE.Collections.Stateful.CreateRange_Out_ReadOnlySpan(1, 0, out _, out resSpan);
+                }
                 Assert.True(resSpan.IsEmpty);
             }
         }
@@ -295,11 +351,25 @@ namespace LibraryImportGenerator.IntegrationTests
         public void BlittableElementCollection_GuaranteedUnmarshal()
         {
             NativeExportsNE.Collections.Stateless.ListGuaranteedUnmarshal<int, int>.AllocateContainerForManagedElementsFinallyCalled = false;
-            Assert.Throws<Exception>(() => NativeExportsNE.Collections.Stateless.GuaranteedUnmarshal(out List<int> _));
+            Assert.Throws<Exception>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return NativeExportsNE.Collections.Stateless.GuaranteedUnmarshal(out List<int> _);
+                }
+            });
             Assert.True(NativeExportsNE.Collections.Stateless.ListGuaranteedUnmarshal<int, int>.AllocateContainerForManagedElementsFinallyCalled);
 
             NativeExportsNE.Collections.Stateful.ListGuaranteedUnmarshal<int, int>.Marshaller.ToManagedFinallyCalled = false;
-            Assert.Throws<Exception>(() => NativeExportsNE.Collections.Stateful.GuaranteedUnmarshal(out List<int> _));
+            Assert.Throws<Exception>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return NativeExportsNE.Collections.Stateful.GuaranteedUnmarshal(out List<int> _);
+                }
+            });
             Assert.True(NativeExportsNE.Collections.Stateful.ListGuaranteedUnmarshal<int, int>.Marshaller.ToManagedFinallyCalled);
         }
 
@@ -308,9 +378,13 @@ namespace LibraryImportGenerator.IntegrationTests
         {
             var longVal = 0x12345678ABCDEF10L;
 
-            Assert.Equal(longVal, MemoryMarshal.Read<long>(CollectionsMarshal.AsSpan(NativeExportsNE.Collections.Stateless.GetLongBytes(longVal))));
-            Assert.Equal(longVal, MemoryMarshal.Read<long>(CollectionsMarshal.AsSpan(NativeExportsNE.Collections.Stateful.GetLongBytes(longVal))));
-            Assert.Equal(longVal, MemoryMarshal.Read<long>(NativeExportsNE.Collections.Stateful.GetLongBytesReadOnlySpan(longVal)));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(longVal, MemoryMarshal.Read<long>(CollectionsMarshal.AsSpan(NativeExportsNE.Collections.Stateless.GetLongBytes(longVal))));
+                Assert.Equal(longVal, MemoryMarshal.Read<long>(CollectionsMarshal.AsSpan(NativeExportsNE.Collections.Stateful.GetLongBytes(longVal))));
+                Assert.Equal(longVal, MemoryMarshal.Read<long>(NativeExportsNE.Collections.Stateful.GetLongBytesReadOnlySpan(longVal)));
+            }
         }
 
         [Theory]
@@ -319,8 +393,12 @@ namespace LibraryImportGenerator.IntegrationTests
         public void NonBlittableElementCollection_ByValue(bool result)
         {
             List<BoolStruct> list = GetBoolStructsToAnd(result);
-            Assert.Equal(result, NativeExportsNE.Collections.Stateless.AndAllMembers(list, list.Count));
-            Assert.Equal(result, NativeExportsNE.Collections.Stateful.AndAllMembers(list, list.Count));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(result, NativeExportsNE.Collections.Stateless.AndAllMembers(list, list.Count));
+                Assert.Equal(result, NativeExportsNE.Collections.Stateful.AndAllMembers(list, list.Count));
+            }
         }
 
         [Theory]
@@ -329,8 +407,12 @@ namespace LibraryImportGenerator.IntegrationTests
         public void NonBlittableElementCollection_In(bool result)
         {
             List<BoolStruct> list = GetBoolStructsToAnd(result);
-            Assert.Equal(result, NativeExportsNE.Collections.Stateless.AndAllMembersIn(list, list.Count));
-            Assert.Equal(result, NativeExportsNE.Collections.Stateful.AndAllMembersIn(list, list.Count));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(result, NativeExportsNE.Collections.Stateless.AndAllMembersIn(list, list.Count));
+                Assert.Equal(result, NativeExportsNE.Collections.Stateful.AndAllMembersIn(list, list.Count));
+            }
         }
 
         [Fact]
@@ -341,12 +423,20 @@ namespace LibraryImportGenerator.IntegrationTests
 
             {
                 List<BoolStruct> list = original;
-                NativeExportsNE.Collections.Stateless.NegateBools(ref list, list.Count);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeExportsNE.Collections.Stateless.NegateBools(ref list, list.Count);
+                }
                 Assert.Equal(expected, list);
             }
             {
                 List<BoolStruct> list = original;
-                NativeExportsNE.Collections.Stateful.NegateBools(ref list, list.Count);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeExportsNE.Collections.Stateful.NegateBools(ref list, list.Count);
+                }
                 Assert.Equal(expected, list);
             }
         }
@@ -359,12 +449,20 @@ namespace LibraryImportGenerator.IntegrationTests
 
             {
                 List<BoolStruct> result;
-                NativeExportsNE.Collections.Stateless.NegateBools(list, list.Count, out result);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeExportsNE.Collections.Stateless.NegateBools(list, list.Count, out result);
+                }
                 Assert.Equal(expected, result);
             }
             {
                 List<BoolStruct> result;
-                NativeExportsNE.Collections.Stateful.NegateBools(list, list.Count, out result);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeExportsNE.Collections.Stateful.NegateBools(list, list.Count, out result);
+                }
                 Assert.Equal(expected, result);
             }
         }
@@ -376,11 +474,21 @@ namespace LibraryImportGenerator.IntegrationTests
             List<BoolStruct> expected = GetNegatedBoolStructs(list);
 
             {
-                List<BoolStruct> result = NativeExportsNE.Collections.Stateless.NegateBools(list, list.Count);
+                List<BoolStruct> result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = NativeExportsNE.Collections.Stateless.NegateBools(list, list.Count);
+                }
                 Assert.Equal(expected, result);
             }
             {
-                List<BoolStruct> result = NativeExportsNE.Collections.Stateful.NegateBools(list, list.Count);
+                List<BoolStruct> result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = NativeExportsNE.Collections.Stateful.NegateBools(list, list.Count);
+                }
                 Assert.Equal(expected, result);
             }
         }
@@ -389,11 +497,25 @@ namespace LibraryImportGenerator.IntegrationTests
         public void NonBlittableElementCollection_GuaranteedUnmarshal()
         {
             NativeExportsNE.Collections.Stateless.ListGuaranteedUnmarshal<BoolStruct, BoolStructMarshaller.BoolStructNative>.AllocateContainerForManagedElementsFinallyCalled = false;
-            Assert.Throws<Exception>(() => NativeExportsNE.Collections.Stateless.GuaranteedUnmarshal(out List<BoolStruct> _));
+            Assert.Throws<Exception>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return NativeExportsNE.Collections.Stateless.GuaranteedUnmarshal(out List<BoolStruct> _);
+                }
+            });
             Assert.True(NativeExportsNE.Collections.Stateless.ListGuaranteedUnmarshal<BoolStruct, BoolStructMarshaller.BoolStructNative>.AllocateContainerForManagedElementsFinallyCalled);
 
             NativeExportsNE.Collections.Stateful.ListGuaranteedUnmarshal<BoolStruct, BoolStructMarshaller.BoolStructNative>.Marshaller.ToManagedFinallyCalled = false;
-            Assert.Throws<Exception>(() => NativeExportsNE.Collections.Stateful.GuaranteedUnmarshal(out List<BoolStruct> _));
+            Assert.Throws<Exception>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return NativeExportsNE.Collections.Stateful.GuaranteedUnmarshal(out List<BoolStruct> _);
+                }
+            });
             Assert.True(NativeExportsNE.Collections.Stateful.ListGuaranteedUnmarshal<BoolStruct, BoolStructMarshaller.BoolStructNative>.Marshaller.ToManagedFinallyCalled);
         }
 
@@ -410,13 +532,17 @@ namespace LibraryImportGenerator.IntegrationTests
 
             int startingCount = IntWrapperMarshallerWithFreeCounts.NumCallsToFree;
 
-            NativeExportsNE.Collections.Stateless.SumWithFreeTracking(list, list.Count);
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeExportsNE.Collections.Stateless.SumWithFreeTracking(list, list.Count);
 
-            Assert.Equal(startingCount + list.Count, IntWrapperMarshallerWithFreeCounts.NumCallsToFree);
+                Assert.Equal(startingCount + list.Count, IntWrapperMarshallerWithFreeCounts.NumCallsToFree);
 
-            startingCount = IntWrapperMarshallerWithFreeCounts.NumCallsToFree;
+                startingCount = IntWrapperMarshallerWithFreeCounts.NumCallsToFree;
 
-            NativeExportsNE.Collections.Stateful.SumWithFreeTracking(list, list.Count);
+                NativeExportsNE.Collections.Stateful.SumWithFreeTracking(list, list.Count);
+            }
 
             Assert.Equal(startingCount + list.Count, IntWrapperMarshallerWithFreeCounts.NumCallsToFree);
         }

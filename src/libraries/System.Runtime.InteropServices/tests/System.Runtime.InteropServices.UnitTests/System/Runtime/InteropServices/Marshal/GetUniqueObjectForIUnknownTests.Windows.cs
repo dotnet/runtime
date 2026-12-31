@@ -36,14 +36,22 @@ namespace System.Runtime.InteropServices.Tests
             {
                 Assert.NotEqual(IntPtr.Zero, ptr);
 
-                object uniqueObject = Marshal.GetUniqueObjectForIUnknown(ptr);
-                Assert.NotNull(uniqueObject);
-                Assert.NotEqual(o, uniqueObject);
-                Assert.NotEqual(o, Marshal.GetUniqueObjectForIUnknown(ptr));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    object uniqueObject = Marshal.GetUniqueObjectForIUnknown(ptr);
+                    Assert.NotNull(uniqueObject);
+                    Assert.NotEqual(o, uniqueObject);
+                    Assert.NotEqual(o, Marshal.GetUniqueObjectForIUnknown(ptr));
+                }
             }
             finally
             {
-                Marshal.Release(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Release(ptr);
+                }
             }
         }
     }

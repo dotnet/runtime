@@ -25,20 +25,20 @@ namespace SharedTypes.ComInterfaces
     {
     }
 
-    internal unsafe struct StatefulAllShapesNative
+    internal struct StatefulAllShapesNative
     {
     }
 
     [CustomMarshaller(typeof(StatefulAllShapesType), MarshalMode.Default, typeof(AllStatefulMarshallerShapes))]
-    internal unsafe ref struct AllStatefulMarshallerShapes
+    internal ref struct AllStatefulMarshallerShapes
     {
         public static ref nint GetPinnableReference(StatefulAllShapesType managed) => throw new NotImplementedException();
         public ref nint GetPinnableReference() => throw new NotImplementedException("This is not currently used anywhere");
         public static int BufferSize => sizeof(StatefulAllShapesNative);
         public void FromManaged(StatefulAllShapesType managed, Span<byte> buffer) => throw new NotImplementedException();
         public void FromManaged(StatefulAllShapesType managed) => throw new NotImplementedException();
-        public StatefulAllShapesNative* ToUnmanaged() => throw new NotImplementedException();
-        public void FromUnmanaged(StatefulAllShapesNative* unmanaged) => throw new NotImplementedException();
+        public unsafe StatefulAllShapesNative* ToUnmanaged() => throw new NotImplementedException();
+        public unsafe void FromUnmanaged(StatefulAllShapesNative* unmanaged) => throw new NotImplementedException();
         public StatefulAllShapesType ToManaged() => throw new NotImplementedException();
         public StatefulAllShapesType ToManagedFinally() => throw new NotImplementedException();
         public void Free() => throw new NotImplementedException();
