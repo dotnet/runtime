@@ -16,7 +16,12 @@ namespace ComInterfaceGenerator.Tests
         {
             var cw = new StrategyBasedComWrappers();
             var comPtr = cw.GetOrCreateComInterfaceForObject(new TClass(), CreateComInterfaceFlags.None);
-            var comObject = cw.GetOrCreateObjectForComInstance(comPtr, CreateObjectFlags.None);
+            object comObject;
+            // SAFETY: To be audited
+            unsafe
+            {
+                comObject = cw.GetOrCreateObjectForComInstance(comPtr, CreateObjectFlags.None);
+            }
             var ifaceObject = (TInterface)comObject;
             return ifaceObject;
         }
@@ -388,7 +393,7 @@ namespace ComInterfaceGenerator.Tests
         }
 
         [Fact]
-        public unsafe void IHideWorksAsExpected()
+        public void IHideWorksAsExpected()
         {
             IHide obj = CreateWrapper<HideBaseMethods, IHide3>();
 
@@ -413,10 +418,20 @@ namespace ComInterfaceGenerator.Tests
             // Ensure each VTable method points to the correct method on HideBaseMethods
             for (int i = 3; i < 9; i++)
             {
-                var (__this, __vtable_native) = ((global::System.Runtime.InteropServices.Marshalling.IUnmanagedVirtualMethodTableProvider)obj3).GetVirtualMethodTableInfoForKey(typeof(global::SharedTypes.ComInterfaces.IHide3));
+                void* __this;
+                void** __vtable_native;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    (__this, __vtable_native) = ((global::System.Runtime.InteropServices.Marshalling.IUnmanagedVirtualMethodTableProvider)obj3).GetVirtualMethodTableInfoForKey(typeof(global::SharedTypes.ComInterfaces.IHide3));
+                }
                 int __retVal;
                 int __invokeRetVal;
-                __invokeRetVal = ((delegate* unmanaged[MemberFunction]<void*, int*, int>)__vtable_native[i])(__this, &__retVal);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    __invokeRetVal = ((delegate* unmanaged[MemberFunction]<void*, int*, int>)__vtable_native[i])(__this, &__retVal);
+                }
                 Assert.Equal(i, __retVal);
             }
         }

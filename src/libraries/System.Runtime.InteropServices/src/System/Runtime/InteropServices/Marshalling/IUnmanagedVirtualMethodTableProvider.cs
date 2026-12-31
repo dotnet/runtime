@@ -8,7 +8,7 @@ namespace System.Runtime.InteropServices.Marshalling
     /// This interface allows an object to provide information about a virtual method table for a managed interface to enable invoking methods in the virtual method table.
     /// </summary>
     [CLSCompliant(false)]
-    public unsafe interface IUnmanagedVirtualMethodTableProvider
+    public interface IUnmanagedVirtualMethodTableProvider
     {
         /// <summary>
         /// Get the information about the virtual method table for a given unmanaged interface type represented by <paramref name="type"/>.

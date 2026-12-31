@@ -14,14 +14,22 @@ namespace System.Runtime.InteropServices.Tests
             using (SecureString secureString = ToSecureString("hello"))
             {
                 IntPtr ptr = Marshal.SecureStringToGlobalAllocUnicode(secureString);
-                Marshal.ZeroFreeGlobalAllocUnicode(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.ZeroFreeGlobalAllocUnicode(ptr);
+                }
             }
         }
 
         [Fact]
         public void ZeroFreeGlobalAllocUnicode_Zero_Nop()
         {
-            Marshal.ZeroFreeGlobalAllocUnicode(IntPtr.Zero);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.ZeroFreeGlobalAllocUnicode(IntPtr.Zero);
+            }
         }
 
         private static SecureString ToSecureString(string data)

@@ -17,34 +17,46 @@ namespace LibraryImportGenerator.IntegrationTests
 
             protected override bool ReleaseHandle()
             {
-                bool didRelease = NativeExportsNE.ReleaseHandle(handle);
+                bool didRelease;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    didRelease = NativeExportsNE.ReleaseHandle(handle);
+                }
                 Assert.True(didRelease);
                 return didRelease;
             }
 
-            public static NativeExportsSafeHandle CreateNewHandle() => AllocateHandle();
+            public static NativeExportsSafeHandle CreateNewHandle()
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return AllocateHandle();
+                }
+            }
 
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "alloc_handle")]
-            private static partial NativeExportsSafeHandle AllocateHandle();
+            private static unsafe partial NativeExportsSafeHandle AllocateHandle();
         }
 
         [LibraryImport(NativeExportsNE_Binary, EntryPoint = "alloc_handle")]
-        public static partial NativeExportsSafeHandle AllocateHandle();
+        public static unsafe partial NativeExportsSafeHandle AllocateHandle();
 
         [LibraryImport(NativeExportsNE_Binary, EntryPoint = "alloc_handle_out")]
-        public static partial void AllocateHandle(out NativeExportsSafeHandle handle);
+        public static unsafe partial void AllocateHandle(out NativeExportsSafeHandle handle);
 
         [LibraryImport(NativeExportsNE_Binary, EntryPoint = "release_handle")]
         [return:MarshalAs(UnmanagedType.I1)]
-        private static partial bool ReleaseHandle(nint handle);
+        private static unsafe partial bool ReleaseHandle(nint handle);
 
         [LibraryImport(NativeExportsNE_Binary, EntryPoint = "is_handle_alive")]
         [return:MarshalAs(UnmanagedType.I1)]
-        public static partial bool IsHandleAlive(NativeExportsSafeHandle handle);
+        public static unsafe partial bool IsHandleAlive(NativeExportsSafeHandle handle);
 
         [LibraryImport(NativeExportsNE_Binary, EntryPoint = "modify_handle")]
-        public static partial void ModifyHandle(ref NativeExportsSafeHandle handle, [MarshalAs(UnmanagedType.I1)] bool newHandle);
+        public static unsafe partial void ModifyHandle(ref NativeExportsSafeHandle handle, [MarshalAs(UnmanagedType.I1)] bool newHandle);
     }
 
     public class SafeHandleTests
@@ -52,9 +64,13 @@ namespace LibraryImportGenerator.IntegrationTests
         [Fact]
         public void ReturnValue_CreatesSafeHandle()
         {
-            using NativeExportsNE.NativeExportsSafeHandle handle = NativeExportsNE.AllocateHandle();
-            Assert.False(handle.IsClosed);
-            Assert.False(handle.IsInvalid);
+            // SAFETY: To be audited
+            unsafe
+            {
+                using NativeExportsNE.NativeExportsSafeHandle handle = NativeExportsNE.AllocateHandle();
+                Assert.False(handle.IsClosed);
+                Assert.False(handle.IsInvalid);
+            }
         }
 
         [Fact]
@@ -68,15 +84,23 @@ namespace LibraryImportGenerator.IntegrationTests
         [Fact]
         public void ByValue_CorrectlyUnwrapsHandle()
         {
-            using NativeExportsNE.NativeExportsSafeHandle handle = NativeExportsNE.AllocateHandle();
-            Assert.True(NativeExportsNE.IsHandleAlive(handle));
+            // SAFETY: To be audited
+            unsafe
+            {
+                using NativeExportsNE.NativeExportsSafeHandle handle = NativeExportsNE.AllocateHandle();
+                Assert.True(NativeExportsNE.IsHandleAlive(handle));
+            }
         }
 
         [Fact]
         public void ByRefOut_CreatesSafeHandle()
         {
             NativeExportsNE.NativeExportsSafeHandle handle;
-            NativeExportsNE.AllocateHandle(out handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeExportsNE.AllocateHandle(out handle);
+            }
             Assert.False(handle.IsClosed);
             Assert.False(handle.IsInvalid);
             handle.Dispose();
@@ -85,20 +109,28 @@ namespace LibraryImportGenerator.IntegrationTests
         [Fact]
         public void ByRefSameValue_UsesSameHandleInstance()
         {
-            using NativeExportsNE.NativeExportsSafeHandle handleToDispose = NativeExportsNE.AllocateHandle();
-            NativeExportsNE.NativeExportsSafeHandle handle = handleToDispose;
-            NativeExportsNE.ModifyHandle(ref handle, newHandle: false);
-            Assert.Same(handleToDispose, handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                using NativeExportsNE.NativeExportsSafeHandle handleToDispose = NativeExportsNE.AllocateHandle();
+                NativeExportsNE.NativeExportsSafeHandle handle = handleToDispose;
+                NativeExportsNE.ModifyHandle(ref handle, newHandle: false);
+                Assert.Same(handleToDispose, handle);
+            }
         }
 
         [Fact]
         public void ByRefDifferentValue_UsesNewHandleInstance()
         {
-            using NativeExportsNE.NativeExportsSafeHandle handleToDispose = NativeExportsNE.AllocateHandle();
-            NativeExportsNE.NativeExportsSafeHandle handle = handleToDispose;
-            NativeExportsNE.ModifyHandle(ref handle, newHandle: true);
-            Assert.NotSame(handleToDispose, handle);
-            handle.Dispose();
+            // SAFETY: To be audited
+            unsafe
+            {
+                using NativeExportsNE.NativeExportsSafeHandle handleToDispose = NativeExportsNE.AllocateHandle();
+                NativeExportsNE.NativeExportsSafeHandle handle = handleToDispose;
+                NativeExportsNE.ModifyHandle(ref handle, newHandle: true);
+                Assert.NotSame(handleToDispose, handle);
+                handle.Dispose();
+            }
         }
     }
 }
