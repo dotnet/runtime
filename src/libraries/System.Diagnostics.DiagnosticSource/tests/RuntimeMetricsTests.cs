@@ -378,6 +378,28 @@ namespace System.Diagnostics.Metrics.Tests
             }
         }
 
+        [Theory]
+        [InlineData("dotnet.thread_pool.thread.count")]
+        [InlineData("dotnet.thread_pool.queue.length")]
+        public void ThreadPoolSnapshotMetricIsUpDownCounter(string metricName)
+        {
+            using MeterListener listener = new();
+            Instrument? instrument = null;
+
+            listener.InstrumentPublished = (candidate, _) =>
+            {
+                if (candidate.Meter.Name == "System.Runtime" && candidate.Name == metricName)
+                {
+                    instrument = candidate;
+                }
+            };
+
+            listener.Start();
+
+            Assert.NotNull(instrument);
+            Assert.IsType<ObservableUpDownCounter<long>>(instrument);
+        }
+
         private sealed class RuntimeMeterException() : Exception { }
 
         private sealed class InstrumentRecorderException() : Exception { }
