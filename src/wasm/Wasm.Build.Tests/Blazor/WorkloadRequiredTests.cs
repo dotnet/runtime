@@ -99,13 +99,12 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
         RuntimePackAssets runtimePack = AssertPrelinkedNativeAssets(publishOutput, GetBuildPaths(config, forPublish: true).BinFrameworkDir,
             expectDiagnostics: true, expectSymbolMap: false);
         const string SymbolMap = "dotnet.native.js.symbols";
-        const string NativeTracingSymbol = "BulkTypeEventLogger";
-        Assert.DoesNotContain(NativeTracingSymbol,
-            Encoding.UTF8.GetString(runtimePack.ReadBytes(RuntimePackAssets.GetPrelinkedNativePath(SymbolMap, diagnostics: false))),
-            StringComparison.Ordinal);
-        Assert.Contains(NativeTracingSymbol,
-            Encoding.UTF8.GetString(runtimePack.ReadBytes(RuntimePackAssets.GetPrelinkedNativePath(SymbolMap, diagnostics: true))),
-            StringComparison.Ordinal);
+        string productionSymbols = Encoding.UTF8.GetString(runtimePack.ReadBytes(RuntimePackAssets.GetPrelinkedNativePath(SymbolMap, diagnostics: false)));
+        string developmentSymbols = Encoding.UTF8.GetString(runtimePack.ReadBytes(RuntimePackAssets.GetPrelinkedNativePath(SymbolMap, diagnostics: true)));
+        Assert.DoesNotContain("BulkTypeEventLogger", productionSymbols, StringComparison.Ordinal);
+        Assert.Contains("BulkTypeEventLogger", developmentSymbols, StringComparison.Ordinal);
+        Assert.DoesNotContain("ds_server_init", productionSymbols, StringComparison.Ordinal);
+        Assert.Contains("ds_server_init", developmentSymbols, StringComparison.Ordinal);
 
         bool received = false;
         bool receivedDynamic = false;
