@@ -1759,14 +1759,22 @@ namespace System.Net.Http.Functional.Tests
     {
         public SocketsHttpHandlerTest_RequestRetry(ITestOutputHelper output) : base(output) { }
 
-        [Fact]
-        public async Task PostAsyncOnNewConnection_RetryOnConnectionClosed_DoesNotRetry()
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task PostAsyncOnNewConnection_RetryOnConnectionClosed_DoesNotRetry(bool expect100Continue)
         {
             await LoopbackServer.CreateClientAndServerAsync(async url =>
             {
                 using (HttpClient client = CreateHttpClient())
                 using (var request = new HttpRequestMessage(HttpMethod.Post, url))
                 {
+                    if (expect100Continue)
+                    {
+                        request.Headers.ExpectContinue = true;
+                        request.Content = new StringContent(new string('a', 1025));
+                    }
+
                     HttpRequestException exception = await Assert.ThrowsAsync<HttpRequestException>(
                         () => client.SendAsync(request));
 
