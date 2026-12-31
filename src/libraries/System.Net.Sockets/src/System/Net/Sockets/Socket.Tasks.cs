@@ -704,17 +704,7 @@ namespace System.Net.Sockets
             saea._socketAddress = socketAddress;
             saea.RemoteEndPoint = null;
             saea.WrapExceptionsForNetworkStream = false;
-            saea.ClearSocketAddressOnRelease = true;
-            try
-            {
-                return saea.SendToAsync(this, cancellationToken);
-            }
-            catch
-            {
-                saea._socketAddress = null;
-                saea.ClearSocketAddressOnRelease = false;
-                throw;
-            }
+            return saea.SendToAsync(this, cancellationToken);
         }
 
         /// <summary>
@@ -1013,8 +1003,6 @@ namespace System.Net.Sockets
 
             public bool WrapExceptionsForNetworkStream { get; set; }
 
-            internal bool ClearSocketAddressOnRelease { get; set; }
-
             /// <summary>Resets this instance after an asynchronous completion and puts it back into the pool.</summary>
             private void ReleaseForAsyncCompletion()
             {
@@ -1027,11 +1015,9 @@ namespace System.Net.Sockets
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             private void ReleaseForSyncCompletion()
             {
-                if (ClearSocketAddressOnRelease)
+                if (RemoteEndPoint is null)
                 {
-                    // Detach the user-provided address before another operation can acquire this instance.
                     _socketAddress = null;
-                    ClearSocketAddressOnRelease = false;
                 }
 
                 ref AwaitableSocketAsyncEventArgs? cache = ref _isReadForCaching ? ref _owner._singleBufferReceiveEventArgs : ref _owner._singleBufferSendEventArgs;
