@@ -108,28 +108,32 @@ namespace System.Runtime.InteropServices.Tests
 
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
         [MemberData(nameof(GetNativeVariantForObject_NonRoundtrippingPrimitives_TestData))]
-        public unsafe void GetNativeVariantForObject_ValidObject_Success(object primitive, VarEnum expectedVarType, IntPtr expectedValue, object expectedRoundtripValue)
+        public void GetNativeVariantForObject_ValidObject_Success(object primitive, VarEnum expectedVarType, IntPtr expectedValue, object expectedRoundtripValue)
         {
             ComVariant variant = default;
             bool variantInitialized = false;
             try
             {
-                Marshal.GetNativeVariantForObject(primitive, (nint)(&variant));
-                variantInitialized = true;
-
-                Assert.Equal(expectedVarType, variant.VarType);
-                if (expectedValue != (IntPtr)(-1))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Assert.Equal(expectedValue, variant.GetRawDataRef<IntPtr>());
-                }
-                else
-                {
-                    Assert.NotEqual((IntPtr)(-1), variant.GetRawDataRef<IntPtr>());
-                    Assert.NotEqual(IntPtr.Zero, variant.GetRawDataRef<IntPtr>());
-                }
+                    Marshal.GetNativeVariantForObject(primitive, (nint)(&variant));
+                    variantInitialized = true;
 
-                // Make sure it roundtrips.
-                Assert.Equal(expectedRoundtripValue, Marshal.GetObjectForNativeVariant((nint)(&variant)));
+                    Assert.Equal(expectedVarType, variant.VarType);
+                    if (expectedValue != (IntPtr)(-1))
+                    {
+                        Assert.Equal(expectedValue, variant.GetRawDataRef<IntPtr>());
+                    }
+                    else
+                    {
+                        Assert.NotEqual((IntPtr)(-1), variant.GetRawDataRef<IntPtr>());
+                        Assert.NotEqual(IntPtr.Zero, variant.GetRawDataRef<IntPtr>());
+                    }
+
+                    // Make sure it roundtrips.
+                    Assert.Equal(expectedRoundtripValue, Marshal.GetObjectForNativeVariant((nint)(&variant)));
+                }
             }
             finally
             {
@@ -143,19 +147,23 @@ namespace System.Runtime.InteropServices.Tests
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
         [InlineData("")]
         [InlineData("99")]
-        public unsafe void GetNativeVariantForObject_String_Success(string obj)
+        public void GetNativeVariantForObject_String_Success(string obj)
         {
             ComVariant variant = default;
             bool variantInitialized = false;
             try
             {
-                Marshal.GetNativeVariantForObject(obj, (nint)(&variant));
-                variantInitialized = true;
+                object o;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.GetNativeVariantForObject(obj, (nint)(&variant));
+                    variantInitialized = true;
 
-                Assert.Equal(VarEnum.VT_BSTR, variant.VarType);
-                Assert.Equal(obj, Marshal.PtrToStringBSTR(variant.GetRawDataRef<IntPtr>()));
-
-                object o = Marshal.GetObjectForNativeVariant((nint)(&variant));
+                    Assert.Equal(VarEnum.VT_BSTR, variant.VarType);
+                    Assert.Equal(obj, Marshal.PtrToStringBSTR(variant.GetRawDataRef<IntPtr>()));
+                    o = Marshal.GetObjectForNativeVariant((nint)(&variant));
+                }
                 Assert.Equal(obj, o);
             }
             finally
@@ -168,7 +176,7 @@ namespace System.Runtime.InteropServices.Tests
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
-        public unsafe void GetNativeVariantForObject_Guid_Success()
+        public void GetNativeVariantForObject_Guid_Success()
         {
             var guid = new Guid("0DD3E51B-3162-4D13-B906-030F402C5BA2");
             ComVariant variant = default;
@@ -178,21 +186,37 @@ namespace System.Runtime.InteropServices.Tests
             {
                 if (PlatformDetection.IsWindowsNanoServer)
                 {
-                    Assert.Throws<NotSupportedException>(() => Marshal.GetNativeVariantForObject(guid, pNative));
+                    Assert.Throws<NotSupportedException>(() =>
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.GetNativeVariantForObject(guid, pNative);
+                        }
+                    });
                 }
                 else
                 {
-                    Marshal.GetNativeVariantForObject(guid, pNative);
-                    variantInitialized = true;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.GetNativeVariantForObject(guid, pNative);
+                        variantInitialized = true;
 
-                    Assert.Equal(VarEnum.VT_RECORD, variant.VarType);
-                    Assert.NotEqual(nint.Zero, variant.GetRawDataRef<Record>()._recordInfo); // We should have an IRecordInfo instance.
+                        Assert.Equal(VarEnum.VT_RECORD, variant.VarType);
+                        Assert.NotEqual(nint.Zero, variant.GetRawDataRef<Record>()._recordInfo); // We should have an IRecordInfo instance.
+                    }
 
                     var expectedBytes = new ReadOnlySpan<byte>(guid.ToByteArray());
-                    var actualBytes = new ReadOnlySpan<byte>((void*)variant.GetRawDataRef<Record>()._record, expectedBytes.Length);
-                    Assert.Equal(expectedBytes, actualBytes);
 
-                    object o = Marshal.GetObjectForNativeVariant(pNative);
+                    object o;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        var actualBytes = new ReadOnlySpan<byte>((void*)variant.GetRawDataRef<Record>()._record, expectedBytes.Length);
+                        Assert.Equal(expectedBytes, actualBytes);
+                        o = Marshal.GetObjectForNativeVariant(pNative);
+                    }
                     Assert.Equal(guid, o);
                 }
             }
@@ -207,19 +231,23 @@ namespace System.Runtime.InteropServices.Tests
 
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
         [InlineData(3.14)]
-        public unsafe void GetNativeVariantForObject_Double_Success(double obj)
+        public void GetNativeVariantForObject_Double_Success(double obj)
         {
             ComVariant variant = default;
             bool variantInitialized = false;
             try
             {
-                Marshal.GetNativeVariantForObject(obj, (nint)(&variant));
-                variantInitialized = true;
+                object o;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.GetNativeVariantForObject(obj, (nint)(&variant));
+                    variantInitialized = true;
 
-                Assert.Equal(VarEnum.VT_R8, variant.VarType);
-                Assert.Equal(*((ulong*)&obj), variant.GetRawDataRef<ulong>());
-
-                object o = Marshal.GetObjectForNativeVariant((nint)(&variant));
+                    Assert.Equal(VarEnum.VT_R8, variant.VarType);
+                    Assert.Equal(*((ulong*)&obj), variant.GetRawDataRef<ulong>());
+                    o = Marshal.GetObjectForNativeVariant((nint)(&variant));
+                }
                 Assert.Equal(obj, o);
             }
             finally
@@ -233,19 +261,23 @@ namespace System.Runtime.InteropServices.Tests
 
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
         [InlineData(3.14f)]
-        public unsafe void GetNativeVariantForObject_Float_Success(float obj)
+        public void GetNativeVariantForObject_Float_Success(float obj)
         {
             ComVariant variant = default;
             bool variantInitialized = false;
             try
             {
-                Marshal.GetNativeVariantForObject(obj, (nint)(&variant));
-                variantInitialized = true;
+                object o;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.GetNativeVariantForObject(obj, (nint)(&variant));
+                    variantInitialized = true;
 
-                Assert.Equal(VarEnum.VT_R4, variant.VarType);
-                Assert.Equal(*((uint*)&obj), variant.GetRawDataRef<uint>());
-
-                object o = Marshal.GetObjectForNativeVariant((nint)(&variant));
+                    Assert.Equal(VarEnum.VT_R4, variant.VarType);
+                    Assert.Equal(*((uint*)&obj), variant.GetRawDataRef<uint>());
+                    o = Marshal.GetObjectForNativeVariant((nint)(&variant));
+                }
                 Assert.Equal(obj, o);
             }
             finally
@@ -261,15 +293,43 @@ namespace System.Runtime.InteropServices.Tests
         [PlatformSpecific(TestPlatforms.AnyUnix)]
         public void GetNativeVariantForObject_Unix_ThrowsPlatformNotSupportedException()
         {
-            Assert.Throws<PlatformNotSupportedException>(() => Marshal.GetNativeVariantForObject(new object(), IntPtr.Zero));
-            Assert.Throws<PlatformNotSupportedException>(() => Marshal.GetNativeVariantForObject(1, IntPtr.Zero));
+            Assert.Throws<PlatformNotSupportedException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.GetNativeVariantForObject(new object(), IntPtr.Zero);
+                }
+            });
+            Assert.Throws<PlatformNotSupportedException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.GetNativeVariantForObject(1, IntPtr.Zero);
+                }
+            });
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
         public void GetNativeVariantForObject_ZeroPointer_ThrowsArgumentNullException()
         {
-            AssertExtensions.Throws<ArgumentNullException>("pDstNativeVariant", () => Marshal.GetNativeVariantForObject(new object(), IntPtr.Zero));
-            AssertExtensions.Throws<ArgumentNullException>("pDstNativeVariant", () => Marshal.GetNativeVariantForObject<int>(1, IntPtr.Zero));
+            AssertExtensions.Throws<ArgumentNullException>("pDstNativeVariant", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.GetNativeVariantForObject(new object(), IntPtr.Zero);
+                }
+            });
+            AssertExtensions.Throws<ArgumentNullException>("pDstNativeVariant", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.GetNativeVariantForObject<int>(1, IntPtr.Zero);
+                }
+            });
         }
 
         public static IEnumerable<object[]> GetNativeVariantForObject_GenericObject_TestData()
@@ -282,18 +342,46 @@ namespace System.Runtime.InteropServices.Tests
         [MemberData(nameof(GetNativeVariantForObject_GenericObject_TestData))]
         public void GetNativeVariantForObject_GenericObject_ThrowsArgumentException(object obj)
         {
-            AssertExtensions.Throws<ArgumentException>("obj", () => Marshal.GetNativeVariantForObject(obj, (IntPtr)1));
-            AssertExtensions.Throws<ArgumentException>("obj", () => Marshal.GetNativeVariantForObject<object>(obj, (IntPtr)1));
+            AssertExtensions.Throws<ArgumentException>("obj", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.GetNativeVariantForObject(obj, (IntPtr)1);
+                }
+            });
+            AssertExtensions.Throws<ArgumentException>("obj", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.GetNativeVariantForObject<object>(obj, (IntPtr)1);
+                }
+            });
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
-        public unsafe void GetNativeVariant_InvalidArray_ThrowsSafeArrayTypeMismatchException()
+        public void GetNativeVariant_InvalidArray_ThrowsSafeArrayTypeMismatchException()
         {
             ComVariant variant = default;
             nint pNative = (nint)(&variant);
 
-            Assert.Throws<SafeArrayTypeMismatchException>(() => Marshal.GetNativeVariantForObject(new int[][] { }, pNative));
-            Assert.Throws<SafeArrayTypeMismatchException>(() => Marshal.GetNativeVariantForObject<object>(new int[][] { }, pNative));
+            Assert.Throws<SafeArrayTypeMismatchException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.GetNativeVariantForObject(new int[][] { }, pNative);
+                }
+            });
+            Assert.Throws<SafeArrayTypeMismatchException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.GetNativeVariantForObject<object>(new int[][] { }, pNative);
+                }
+            });
         }
 
         public static IEnumerable<object[]> GetNativeVariant_VariantWrapper_TestData()
@@ -304,13 +392,27 @@ namespace System.Runtime.InteropServices.Tests
 
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
         [MemberData(nameof(GetNativeVariant_VariantWrapper_TestData))]
-        public unsafe void GetNativeVariant_VariantWrapper_ThrowsArgumentException(object obj)
+        public void GetNativeVariant_VariantWrapper_ThrowsArgumentException(object obj)
         {
             ComVariant variant = default;
             nint pNative = (nint)(&variant);
 
-            AssertExtensions.Throws<ArgumentException>(null, () => Marshal.GetNativeVariantForObject(obj, pNative));
-            AssertExtensions.Throws<ArgumentException>(null, () => Marshal.GetNativeVariantForObject<object>(obj, pNative));
+            AssertExtensions.Throws<ArgumentException>(null, () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.GetNativeVariantForObject(obj, pNative);
+                }
+            });
+            AssertExtensions.Throws<ArgumentException>(null, () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.GetNativeVariantForObject<object>(obj, pNative);
+                }
+            });
         }
 
         public static IEnumerable<object[]> GetNativeVariant_HandleObject_TestData()
@@ -324,25 +426,50 @@ namespace System.Runtime.InteropServices.Tests
 
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
         [MemberData(nameof(GetNativeVariant_HandleObject_TestData))]
-        public unsafe void GetNativeVariant_HandleObject_ThrowsArgumentException(object obj)
+        public void GetNativeVariant_HandleObject_ThrowsArgumentException(object obj)
         {
             ComVariant variant = default;
             nint pNative = (nint)(&variant);
 
-            AssertExtensions.Throws<ArgumentException>(null, () => Marshal.GetNativeVariantForObject(obj, pNative));
-            AssertExtensions.Throws<ArgumentException>(null, () => Marshal.GetNativeVariantForObject<object>(obj, pNative));
+            AssertExtensions.Throws<ArgumentException>(null, () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.GetNativeVariantForObject(obj, pNative);
+                }
+            });
+            AssertExtensions.Throws<ArgumentException>(null, () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.GetNativeVariantForObject<object>(obj, pNative);
+                }
+            });
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
-        public static unsafe void GetNativeVariantForObject_CantCastToObject_ThrowsInvalidCastException()
+        public static void GetNativeVariantForObject_CantCastToObject_ThrowsInvalidCastException()
         {
             // While GetNativeVariantForObject supports taking chars, GetObjectForNativeVariant will
             // never return a char. The internal type is ushort, as mentioned above.
             ComVariant variant = default;
             nint pNative = (nint)(&variant);
 
-            Marshal.GetNativeVariantForObject<char>('a', pNative);
-            Assert.Throws<InvalidCastException>(() => Marshal.GetObjectForNativeVariant<char>(pNative));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.GetNativeVariantForObject<char>('a', pNative);
+            }
+            Assert.Throws<InvalidCastException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.GetObjectForNativeVariant<char>(pNative);
+                }
+            });
         }
 
         public class ClassWithInterface : INonGenericInterface { }

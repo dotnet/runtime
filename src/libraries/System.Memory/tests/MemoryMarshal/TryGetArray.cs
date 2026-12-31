@@ -14,7 +14,12 @@ namespace System.MemoryTests
         {
             int[] array = new int[10];
             ReadOnlyMemory<int> memory = array;
-            Assert.True(MemoryMarshal.TryGetArray(memory, out ArraySegment<int> segment));
+            ArraySegment<int> segment;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(MemoryMarshal.TryGetArray(memory, out segment));
+            }
             Assert.Equal(array.Length, segment.Count);
 
             for (int i = segment.Offset; i < segment.Count + segment.Offset; i++)
@@ -27,7 +32,12 @@ namespace System.MemoryTests
         public static void TryGetArrayFromDefaultMemory()
         {
             ReadOnlyMemory<int> memory = default;
-            Assert.True(MemoryMarshal.TryGetArray(memory, out ArraySegment<int> segment));
+            ArraySegment<int> segment;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(MemoryMarshal.TryGetArray(memory, out segment));
+            }
             Assert.Equal(0, segment.Array.Length);
         }
 
@@ -37,7 +47,12 @@ namespace System.MemoryTests
             int[] array = new int[10];
             MemoryManager<int> manager = new CustomMemoryForTest<int>(array);
             ReadOnlyMemory<int> memory = manager.Memory;
-            Assert.True(MemoryMarshal.TryGetArray(memory, out ArraySegment<int> segment));
+            ArraySegment<int> segment;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(MemoryMarshal.TryGetArray(memory, out segment));
+            }
             Assert.Equal(array.Length, segment.Count);
 
             for (int i = segment.Offset; i < segment.Count + segment.Offset; i++)
@@ -52,11 +67,16 @@ namespace System.MemoryTests
             int[] array = new int[0];
             ReadOnlyMemory<int> memory = array;
 
-            Assert.True(MemoryMarshal.TryGetArray(memory, out ArraySegment<int> segment));
-            Assert.Same(array, segment.Array);
-            Assert.Equal(0, segment.Array.Length);
 
-            Assert.True(MemoryMarshal.TryGetArray(ReadOnlyMemory<byte>.Empty, out ArraySegment<byte> byteSegment));
+            ArraySegment<byte> byteSegment;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(MemoryMarshal.TryGetArray(memory, out ArraySegment<int> segment));
+                Assert.Same(array, segment.Array);
+                Assert.Equal(0, segment.Array.Length);
+                Assert.True(MemoryMarshal.TryGetArray(ReadOnlyMemory<byte>.Empty, out byteSegment));
+            }
             Assert.Equal(0, byteSegment.Array.Length);
         }
 
@@ -66,7 +86,12 @@ namespace System.MemoryTests
             int[] array = new int[0];
             MemoryManager<int> manager = new CustomMemoryForTest<int>(array);
 
-            Assert.True(MemoryMarshal.TryGetArray(manager.Memory, out ArraySegment<int> segment));
+            ArraySegment<int> segment;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(MemoryMarshal.TryGetArray(manager.Memory, out segment));
+            }
             Assert.Same(array, segment.Array);
             Assert.Equal(0, segment.Array.Length);
         }
@@ -76,7 +101,12 @@ namespace System.MemoryTests
         {
             using (var manager = new NativeMemoryManager(0))
             {
-                Assert.True(MemoryMarshal.TryGetArray(manager.Memory, out ArraySegment<byte> segment));
+                ArraySegment<byte> segment;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.True(MemoryMarshal.TryGetArray(manager.Memory, out segment));
+                }
                 Assert.Equal(0, segment.Array.Length);
             }
         }

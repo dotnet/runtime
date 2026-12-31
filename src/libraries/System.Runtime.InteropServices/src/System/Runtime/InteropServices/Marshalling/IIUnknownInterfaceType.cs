@@ -10,7 +10,7 @@ namespace System.Runtime.InteropServices.Marshalling
     /// Type level information for an IUnknown-derived interface.
     /// </summary>
     [CLSCompliant(false)]
-    public unsafe interface IIUnknownInterfaceType
+    public interface IIUnknownInterfaceType
     {
         /// <summary>
         /// The Interface ID (IID) for the interface.
@@ -20,6 +20,6 @@ namespace System.Runtime.InteropServices.Marshalling
         /// <summary>
         /// A pointer to the virtual method table to enable unmanaged callers to call a managed implementation of the interface.
         /// </summary>
-        static abstract void** ManagedVirtualMethodTable { get; }
+        static abstract unsafe void** ManagedVirtualMethodTable { get; }
     }
 }

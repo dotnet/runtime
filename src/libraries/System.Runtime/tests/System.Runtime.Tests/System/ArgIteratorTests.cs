@@ -88,13 +88,17 @@ namespace System.Tests
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsArgIteratorNotSupported))]
-        public static unsafe void ArgIterator_Throws_PlatformNotSupportedException()
+        public static void ArgIterator_Throws_PlatformNotSupportedException()
         {
             Assert.Throws<PlatformNotSupportedException>(() => new ArgIterator(new RuntimeArgumentHandle()));
             Assert.Throws<PlatformNotSupportedException>(() => {
                 fixed (void* p = "test")
                 {
-                    new ArgIterator(new RuntimeArgumentHandle(), p);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        new ArgIterator(new RuntimeArgumentHandle(), p);
+                    }
                 }
             });
             Assert.Throws<PlatformNotSupportedException>(() => new ArgIterator().End());

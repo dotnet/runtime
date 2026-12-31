@@ -133,8 +133,11 @@ public abstract class EventListener : IDisposable
         }
 
 #if FEATURE_PERFTRACING
-        // Remove the listener from the EventPipe dispatcher. EventCommand.Update with enable==false removes it.
-        EventPipeEventDispatcher.Instance.SendCommand(this, EventCommand.Update, false, EventLevel.LogAlways, (EventKeywords)0);
+        if (EventSource.IsSupported)
+        {
+            // Remove the listener from the EventPipe dispatcher. EventCommand.Update with enable==false removes it.
+            EventPipeEventDispatcher.Instance.SendCommand(this, EventCommand.Update, false, EventLevel.LogAlways, EventKeywords.None);
+        }
 #endif // FEATURE_PERFTRACING
     }
     // We don't expose a Dispose(bool), because the contract is that you don't have any non-syncronous
@@ -188,7 +191,7 @@ public abstract class EventListener : IDisposable
         eventSource.SendCommand(this, EventProviderType.None, 0, EventCommand.Update, true, level, matchAnyKeyword, arguments);
 
 #if FEATURE_PERFTRACING
-        if (eventSource.GetType() == typeof(NativeRuntimeEventSource))
+        if (EventSource.IsSupported && eventSource.GetType() == typeof(NativeRuntimeEventSource))
         {
             EventPipeEventDispatcher.Instance.SendCommand(this, EventCommand.Update, true, level, matchAnyKeyword);
         }
@@ -206,7 +209,7 @@ public abstract class EventListener : IDisposable
         eventSource.SendCommand(this, EventProviderType.None, 0, EventCommand.Update, false, EventLevel.LogAlways, EventKeywords.None, null);
 
 #if FEATURE_PERFTRACING
-        if (eventSource.GetType() == typeof(NativeRuntimeEventSource))
+        if (EventSource.IsSupported && eventSource.GetType() == typeof(NativeRuntimeEventSource))
         {
             EventPipeEventDispatcher.Instance.SendCommand(this, EventCommand.Update, false, EventLevel.LogAlways, EventKeywords.None);
         }

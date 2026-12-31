@@ -1388,24 +1388,37 @@ namespace System.Threading.ThreadPools.Tests
                     RunQueueNativeOverlappedTest();
                     RunAsyncIOTest().Wait();
 
-                    static unsafe void RunQueueNativeOverlappedTest()
+                    static void RunQueueNativeOverlappedTest()
                     {
                         var done = new AutoResetEvent(false);
                         for (int i = 0; i < PretendProcessorCount; i++)
                         {
                             // Queue a NativeOverlapped, wait for the callback to run
                             var overlapped = new Overlapped();
-                            NativeOverlapped* nativeOverlapped = overlapped.Pack((_, _, _) => done.Set(), null);
+                            NativeOverlapped* nativeOverlapped;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                nativeOverlapped = overlapped.Pack((_, _, _) => done.Set(), null);
+                            }
                             try
                             {
-                                ThreadPool.UnsafeQueueNativeOverlapped(nativeOverlapped);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    ThreadPool.UnsafeQueueNativeOverlapped(nativeOverlapped);
+                                }
                                 done.CheckedWait();
                             }
                             finally
                             {
                                 if (nativeOverlapped != null)
                                 {
-                                    Overlapped.Free(nativeOverlapped);
+                                    // SAFETY: To be audited
+                                    unsafe
+                                    {
+                                        Overlapped.Free(nativeOverlapped);
+                                    }
                                 }
                             }
                         }
@@ -1464,7 +1477,7 @@ namespace System.Threading.ThreadPools.Tests
 
         [ConditionalFact(typeof(ThreadPoolTests), nameof(IsThreadingAndRemoteExecutorSupported))]
         [PlatformSpecific(TestPlatforms.Windows)]
-        public static unsafe void ThreadPoolCompletedWorkItemCountTest()
+        public static void ThreadPoolCompletedWorkItemCountTest()
         {
             // Run in a separate process to test in a clean thread pool environment such that we don't count external work items
             RemoteExecutor.Invoke(() =>
@@ -1477,7 +1490,11 @@ namespace System.Threading.ThreadPools.Tests
                 IOCompletionCallback callback =
                     (errorCode, numBytes, innerNativeOverlapped) =>
                     {
-                        Overlapped.Free(innerNativeOverlapped);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Overlapped.Free(innerNativeOverlapped);
+                        }
                         if (Interlocked.Increment(ref completedWorkItemCount) == WorkItemCount)
                         {
                             allWorkItemsCompleted.Set();
@@ -1485,7 +1502,11 @@ namespace System.Threading.ThreadPools.Tests
                     };
                 for (int i = 0; i < WorkItemCount; i++)
                 {
-                    ThreadPool.UnsafeQueueNativeOverlapped(new Overlapped().Pack(callback, null));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ThreadPool.UnsafeQueueNativeOverlapped(new Overlapped().Pack(callback, null));
+                    }
                 }
 
                 allWorkItemsCompleted.CheckedWait();

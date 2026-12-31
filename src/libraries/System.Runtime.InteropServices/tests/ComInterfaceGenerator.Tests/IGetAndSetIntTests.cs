@@ -14,25 +14,35 @@ using Xunit.Sdk;
 
 namespace ComInterfaceGenerator.Tests
 {
-    public unsafe partial class IGetAndSetIntTests
+    public partial class IGetAndSetIntTests
     {
 
         [LibraryImport(NativeExportsNE.NativeExportsNE_Binary, EntryPoint = "new_get_and_set_int")]
-        public static partial void* NewNativeObject();
+        public static unsafe partial void* NewNativeObject();
 
         [LibraryImport(NativeExportsNE.NativeExportsNE_Binary, EntryPoint = "new_get_and_set_int")]
-        internal static partial IGetAndSetInt NewNativeObjectWithMarshaller();
+        internal static unsafe partial IGetAndSetInt NewNativeObjectWithMarshaller();
 
         [LibraryImport(NativeExportsNE.NativeExportsNE_Binary, EntryPoint = "new_get_and_set_int")]
         [return:MarshalUsing(typeof(UniqueComInterfaceMarshaller<IGetAndSetInt>))]
-        internal static partial IGetAndSetInt NewNativeObjectWithUniqueMarshaller();
+        internal static unsafe partial IGetAndSetInt NewNativeObjectWithUniqueMarshaller();
 
         [Fact]
-        public unsafe void CallRcwFromGeneratedComInterface()
+        public void CallRcwFromGeneratedComInterface()
         {
-            var ptr = NewNativeObject(); // new_native_object
+            void* ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = NewNativeObject(); // new_native_object
+            }
             var cw = new StrategyBasedComWrappers();
-            var obj = cw.GetOrCreateObjectForComInstance((nint)ptr, CreateObjectFlags.None);
+            object obj;
+            // SAFETY: To be audited
+            unsafe
+            {
+                obj = cw.GetOrCreateObjectForComInstance((nint)ptr, CreateObjectFlags.None);
+            }
 
             var intObj = (IGetAndSetInt)obj;
             Assert.Equal(0, intObj.GetInt());
@@ -41,9 +51,14 @@ namespace ComInterfaceGenerator.Tests
         }
 
         [Fact]
-        public unsafe void CallRcwFromGeneratedComInterfaceConstructedByMarshaller()
+        public void CallRcwFromGeneratedComInterfaceConstructedByMarshaller()
         {
-            var intObj = NewNativeObjectWithMarshaller(); // new_native_object
+            IGetAndSetInt intObj;
+            // SAFETY: To be audited
+            unsafe
+            {
+                intObj = NewNativeObjectWithMarshaller(); // new_native_object
+            }
 
             Assert.Equal(0, intObj.GetInt());
             intObj.SetInt(2);
@@ -51,10 +66,16 @@ namespace ComInterfaceGenerator.Tests
         }
 
         [Fact]
-        public unsafe void CallRcwFromGeneratedComInterfaceConstructedByUniqueMarshaller()
+        public void CallRcwFromGeneratedComInterfaceConstructedByUniqueMarshaller()
         {
-            var intObj = NewNativeObjectWithUniqueMarshaller(); // new_native_object
-            var intObj2 = NewNativeObjectWithUniqueMarshaller(); // new_native_object
+            IGetAndSetInt intObj;
+            IGetAndSetInt intObj2;
+            // SAFETY: To be audited
+            unsafe
+            {
+                intObj = NewNativeObjectWithUniqueMarshaller(); // new_native_object
+                intObj2 = NewNativeObjectWithUniqueMarshaller(); // new_native_object
+            }
             Assert.NotSame(intObj, intObj2);
 
             Assert.Equal(0, intObj.GetInt());

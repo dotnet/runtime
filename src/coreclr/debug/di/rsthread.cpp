@@ -572,13 +572,13 @@ bool CordbThread::OwnsFrame(CordbFrame * pFrame)
         if (m_stackFrames.Count() != 0)
         {
             // get the stack range of this thread
-            FramePointer fpLeaf = (*(m_stackFrames.Get(0)))->GetFramePointer();
-            FramePointer fpRoot = (*(m_stackFrames.Get(m_stackFrames.Count() - 1)))->GetFramePointer();
+            CORDB_ADDRESS fpLeaf = (*(m_stackFrames.Get(0)))->GetFramePointer();
+            CORDB_ADDRESS fpRoot = (*(m_stackFrames.Get(m_stackFrames.Count() - 1)))->GetFramePointer();
 
-            FramePointer fpCurrent = pFrame->GetFramePointer();
+            CORDB_ADDRESS fpCurrent = pFrame->GetFramePointer();
 
             // compare the stack range against the frame pointer of the specified frame
-            if (IsEqualOrCloserToLeaf(fpLeaf, fpCurrent) && IsEqualOrCloserToRoot(fpRoot, fpCurrent))
+            if ((fpLeaf <= fpCurrent) && (fpRoot >= fpCurrent))
             {
                 return true;
             }
@@ -1359,11 +1359,11 @@ void CordbThread::SetExInfo(VMPTR_OBJECTHANDLE vmExcepObjHandle)
 // CordbThread::FindFrame
 //
 // Description:
-// Given a FramePointer, find the matching CordbFrame.
+// Given a target frame address, find the matching CordbFrame.
 //
 // Arguments:
 //    * ppFrame - out parameter; the CordbFrame to be returned
-//    * fp      - the input FramePointer
+//    * fp      - the input target frame address
 //
 // Return Value:
 //    Return S_OK on success.
@@ -1373,12 +1373,12 @@ void CordbThread::SetExInfo(VMPTR_OBJECTHANDLE vmExcepObjHandle)
 //    * This function is only called from the shim.
 //
 // Notes:
-//    * Currently this function is only used by the shim to map the FramePointer it gets via the
+//    * Currently this function is only used by the shim to map the frame address it gets via the
 //        DB_IPCE_EXCEPTION_CALLBACK2 callback.  When we figure out what to do with the
 //        DB_IPCE_EXCEPTION_CALLBACK2, we should remove this function.
 //
 
-HRESULT CordbThread::FindFrame(ICorDebugFrame ** ppFrame, FramePointer fp)
+HRESULT CordbThread::FindFrame(ICorDebugFrame ** ppFrame, CORDB_ADDRESS fp)
 {
     FAIL_IF_NEUTERED(this);
 
@@ -1392,10 +1392,7 @@ HRESULT CordbThread::FindFrame(ICorDebugFrame ** ppFrame, FramePointer fp)
     PRIVATE_SHIM_CALLBACK_IN_THIS_SCOPE0(GetProcess());
     ShimStackWalk * pSSW = GetProcess()->GetShim()->LookupOrCreateShimStackWalk(this);
 
-    IDacDbiInterface::TargetInfo targetInfo;
-    HRESULT hr = GetProcess()->GetTargetInfo(&targetInfo);
-    if (FAILED(hr))
-        return hr;
+    const IDacDbiInterface::TargetInfo & targetInfo = GetProcess()->GetTargetInfo();
 
     for (UINT32 i = 0; i < pSSW->GetFrameCount(); i++)
     {
@@ -2003,7 +2000,7 @@ HRESULT CordbThread::InterceptCurrentException(ICorDebugFrame * pFrame)
             GetProcess()->InitIPCEvent(&event, DB_IPCE_INTERCEPT_EXCEPTION, true, VMPTR_AppDomain::NullPtr());
 
             event.InterceptException.vmThreadToken = m_vmThreadToken;
-            event.InterceptException.frameToken  = PTR_TO_CORDB_ADDRESS(pRealFrame->GetFramePointer().GetSPValue());
+            event.InterceptException.frameToken  = pRealFrame->GetFramePointer();
 
             hr = GetProcess()->m_cordb->SendIPCEvent(GetProcess(), &event, sizeof(DebuggerIPCEvent));
 
@@ -2123,7 +2120,7 @@ void CordbThread::GetActiveInternalFramesCallback(const Debugger_STRData * pFram
 
     // Create a CordbInternalFrame.
     CordbInternalFrame * pInternalFrame = new CordbInternalFrame(pThis,
-                                                                 FramePointer::MakeFramePointer(CORDB_ADDRESS_TO_PTR(pFrameData->fp)),
+                                                                 pFrameData->fp,
                                                                  pAppDomain,
                                                                  pFrameData);
 
@@ -3385,8 +3382,7 @@ HRESULT CordbUnmanagedThread::SetupFirstChanceHijack(EHijackReason::EHijackReaso
     {
 // We save off the SEH handler on X86 to make sure we restore it properly after the hijack is complete
 // The hijacks don't return normally and the SEH chain might have handlers added that don't get removed by default
-        IDacDbiInterface::TargetInfo targetInfo;
-        IfFailThrow(GetProcess()->GetTargetInfo(&targetInfo));
+        const IDacDbiInterface::TargetInfo & targetInfo = GetProcess()->GetTargetInfo();
         if (targetInfo.arch == IDacDbiInterface::kArchX86)
         {
             hr = SaveCurrentLeafSeh();
@@ -3444,10 +3440,7 @@ HRESULT CordbUnmanagedThread::SetupGenericHijack(DWORD eventCode, const EXCEPTIO
         return HRESULT_FROM_WIN32(GetLastError());
     }
 
-    IDacDbiInterface::TargetInfo targetInfo;
-    HRESULT hr = GetProcess()->GetTargetInfo(&targetInfo);
-    if (FAILED(hr))
-        return hr;
+    const IDacDbiInterface::TargetInfo & targetInfo = GetProcess()->GetTargetInfo();
     if (targetInfo.arch == IDacDbiInterface::kArchAMD64 || targetInfo.arch == IDacDbiInterface::kArchArm64)
     {
         // On X86 Debugger::GenericHijackFunc() ensures the stack is walkable
@@ -3943,8 +3936,8 @@ HRESULT RemoveRemotePatch(CordbProcess * pProcess, const void * pRemoteAddress, 
  * ------------------------------------------------------------------------- */
 
 
-// This is just used as a proxy object to pass a FramePointer around.
-CordbFrame::CordbFrame(CordbProcess * pProcess, FramePointer fp)
+// This is just used as a proxy object to pass a target frame address around.
+CordbFrame::CordbFrame(CordbProcess * pProcess, CORDB_ADDRESS fp)
  : CordbBase(pProcess, 0, enumCordbFrame),
  m_fp(fp)
 {
@@ -3953,7 +3946,7 @@ CordbFrame::CordbFrame(CordbProcess * pProcess, FramePointer fp)
 
 
 CordbFrame::CordbFrame(CordbThread *    pThread,
-                       FramePointer     fp,
+                       CORDB_ADDRESS    fp,
                        SIZE_T           ip,
                        CordbAppDomain * pCurrentAppDomain)
   : CordbBase(pThread->GetProcess(), 0, enumCordbFrame),
@@ -4239,7 +4232,7 @@ HRESULT CordbFrame::CreateStepper(ICorDebugStepper **ppStepper)
 //    whether the specified frame pointer is in the stack range or not
 //
 
-bool CordbFrame::IsContainedInFrame(FramePointer fp)
+bool CordbFrame::IsContainedInFrame(CORDB_ADDRESS fp)
 {
     CORDB_ADDRESS stackStart;
     CORDB_ADDRESS stackEnd;
@@ -4249,7 +4242,7 @@ bool CordbFrame::IsContainedInFrame(FramePointer fp)
     hr = GetStackRange(&stackStart, &stackEnd);
     _ASSERTE(SUCCEEDED(hr));
 
-    CORDB_ADDRESS sp  = PTR_TO_CORDB_ADDRESS(fp.GetSPValue());
+    CORDB_ADDRESS sp = fp;
 
     // On x86, the runtime sends CallerSP - sizeof(TADDR) as the frame pointer
     // for exception notifications (see GetSpForDiagnosticReporting). Since this
@@ -4281,7 +4274,7 @@ bool CordbFrame::IsContainedInFrame(FramePointer fp)
 }
 
 // Reads an integer register from this frame's CONTEXT buffer via the DAC.
-HRESULT CordbFrame::ReadContextRegister(CorDebugRegister reg, TADDR * pValue) const
+HRESULT CordbFrame::ReadContextRegister(CorDebugRegister reg, CORDB_REGISTER * pValue) const
 {
     if (pValue == NULL)
         return E_POINTER;
@@ -4294,7 +4287,7 @@ HRESULT CordbFrame::ReadContextRegister(CorDebugRegister reg, TADDR * pValue) co
         1,
         &value);
     if (SUCCEEDED(hr))
-        *pValue = (TADDR)value;
+        *pValue = value;
     return hr;
 }
 
@@ -4586,7 +4579,7 @@ HRESULT CordbValueEnum::Next(ULONG celt, ICorDebugValue *values[], ULONG *pceltF
 // CordbInternalFrame
 //-----------------------------------------------------------------------------
 CordbInternalFrame::CordbInternalFrame(CordbThread *          pThread,
-                                       FramePointer           fp,
+                                       CORDB_ADDRESS          fp,
                                        CordbAppDomain *       pCurrentAppDomain,
                                        const Debugger_STRData * pData)
   : CordbFrame(pThread, fp, 0, pCurrentAppDomain)
@@ -4631,7 +4624,7 @@ CordbInternalFrame::CordbInternalFrame(CordbThread *          pThread,
 }
 
 CordbInternalFrame::CordbInternalFrame(CordbThread *             pThread,
-                                       FramePointer              fp,
+                                       CORDB_ADDRESS             fp,
                                        CordbAppDomain *          pCurrentAppDomain,
                                        CorDebugInternalFrameType frameType,
                                        mdMethodDef               funcMetadataToken,
@@ -4713,7 +4706,7 @@ HRESULT CordbInternalFrame::GetStackRange(CORDB_ADDRESS *pStart,
 
     if (GetProcess()->GetShim() != NULL)
     {
-        CORDB_ADDRESS pFramePointer = PTR_TO_CORDB_ADDRESS(GetFramePointer().GetSPValue());
+        CORDB_ADDRESS pFramePointer = GetFramePointer();
         if (pStart)
         {
             *pStart = pFramePointer;
@@ -4829,7 +4822,7 @@ HRESULT CordbInternalFrame::GetAddress(CORDB_ADDRESS * pAddress)
         return E_INVALIDARG;
     }
 
-    *pAddress = PTR_TO_CORDB_ADDRESS(GetFramePointer().GetSPValue());
+    *pAddress = GetFramePointer();
     return S_OK;
 }
 
@@ -4841,7 +4834,7 @@ HRESULT CordbInternalFrame::GetAddress(CORDB_ADDRESS * pAddress)
 BOOL CordbInternalFrame::IsCloserToLeafWorker(ICorDebugFrame * pFrameToCompare)
 {
     // Get the address of the "this" internal frame.
-    CORDB_ADDRESS thisFrameAddr = PTR_TO_CORDB_ADDRESS(this->GetFramePointer().GetSPValue());
+    CORDB_ADDRESS thisFrameAddr = this->GetFramePointer();
 
     // Note that a QI on ICorDebugJITILFrame for ICorDebugNativeFrame will work.
     RSExtSmartPtr<ICorDebugNativeFrame> pNativeFrame;
@@ -4866,9 +4859,9 @@ BOOL CordbInternalFrame::IsCloserToLeafWorker(ICorDebugFrame * pFrameToCompare)
         CordbRuntimeUnwindableFrame * pCRUFrame =
             static_cast<CordbRuntimeUnwindableFrame *>(pRUFrame.GetValue());
 
-        TADDR sp = 0;
+        CORDB_REGISTER sp = 0;
         IfFailThrow(pCRUFrame->ReadContextRegister(REGISTER_STACK_POINTER, &sp));
-        CORDB_ADDRESS stackFrameSP = PTR_TO_CORDB_ADDRESS(sp);
+        CORDB_ADDRESS stackFrameSP = sp;
         return (thisFrameAddr < stackFrameSP);
     }
 
@@ -4880,7 +4873,7 @@ BOOL CordbInternalFrame::IsCloserToLeafWorker(ICorDebugFrame * pFrameToCompare)
         CordbInternalFrame * pCInternalFrame =
             static_cast<CordbInternalFrame *>(pInternalFrame.GetValue());
 
-        CORDB_ADDRESS frameAddr = PTR_TO_CORDB_ADDRESS(pCInternalFrame->GetFramePointer().GetSPValue());
+        CORDB_ADDRESS frameAddr = pCInternalFrame->GetFramePointer();
         return (thisFrameAddr < frameAddr);
     }
 
@@ -4925,7 +4918,7 @@ HRESULT CordbInternalFrame::IsCloserToLeaf(ICorDebugFrame * pFrameToCompare,
 
 
 CordbRuntimeUnwindableFrame::CordbRuntimeUnwindableFrame(CordbThread *    pThread,
-                                                         FramePointer     fp,
+                                                         CORDB_ADDRESS    fp,
                                                          CordbAppDomain * pCurrentAppDomain,
                                                          ContextBuffer    contextBuffer)
   : CordbFrame(pThread, fp, 0, pCurrentAppDomain)
@@ -4987,7 +4980,7 @@ const ContextBuffer CordbRuntimeUnwindableFrame::GetContext() const
 CordbMiscFrame::CordbMiscFrame()
 {
     this->parentIP       = 0;
-    this->fpParentOrSelf = LEAF_MOST_FRAME;
+    this->fpParentOrSelf = 0;
     this->fIsFilterFunclet = false;
 }
 
@@ -4995,7 +4988,7 @@ CordbMiscFrame::CordbMiscFrame()
 CordbMiscFrame::CordbMiscFrame(Debugger_JITFuncData * pJITFuncData)
 {
     this->parentIP       = (SIZE_T)pJITFuncData->parentNativeOffset;
-    this->fpParentOrSelf = FramePointer::MakeFramePointer(CORDB_ADDRESS_TO_PTR(pJITFuncData->fpParentOrSelf));
+    this->fpParentOrSelf = pJITFuncData->fpParentOrSelf;
     this->fIsFilterFunclet = (pJITFuncData->fIsFilterFrame == TRUE);
 }
 
@@ -5005,10 +4998,10 @@ CordbMiscFrame::CordbMiscFrame(Debugger_JITFuncData * pJITFuncData)
 
 
 CordbNativeFrame::CordbNativeFrame(CordbThread *        pThread,
-                                   FramePointer         fp,
+                                   CORDB_ADDRESS        fp,
                                    CordbNativeCode *    pNativeCode,
                                    SIZE_T               ip,
-                                   TADDR                taAmbientESP,
+                                   CORDB_ADDRESS        taAmbientESP,
                                    CordbAppDomain *     pCurrentAppDomain,
                                    CordbMiscFrame *     pMisc /*= NULL*/,
                                    ContextBuffer        contextBuffer /*= {}*/)
@@ -5199,7 +5192,7 @@ ULONG32 CordbNativeFrame::GetIPOffset()
 // Reads an integer register from this frame's CONTEXT buffer via the DAC, using
 // the JIT register number. Composes the JIT-RegNum -> CorDebugRegister
 // translation with the generic register read.
-HRESULT CordbNativeFrame::ReadJitRegFromContext(ULONG32 jitRegNum, TADDR * pValue) const
+HRESULT CordbNativeFrame::ReadJitRegFromContext(ULONG32 jitRegNum, CORDB_REGISTER * pValue) const
 {
     if (pValue == NULL)
         return E_POINTER;
@@ -5225,14 +5218,14 @@ CorDebugRegister CordbNativeFrame::ConvertJitRegToCorDebugRegister(ULONG32 jitRe
 // Convenience wrapper around ReadContextRegister for the stack pointer.
 CORDB_ADDRESS CordbNativeFrame::GetStackPointer() const
 {
-    TADDR sp = 0;
+    CORDB_REGISTER sp = 0;
     HRESULT hr = ReadContextRegister(REGISTER_STACK_POINTER, &sp);
     if (FAILED(hr))
     {
         _ASSERTE(!"ReadContextRegister(REGISTER_STACK_POINTER) failed");
         return (CORDB_ADDRESS)0;
     }
-    return PTR_TO_CORDB_ADDRESS(sp);
+    return sp;
 }
 
 // Determine if we can set IP at this point.  The specified offset is the native offset.
@@ -5310,22 +5303,22 @@ CORDB_ADDRESS CordbNativeFrame::GetLSStackAddress(
         // funclet prolog using the PSP. Thus, we just look up the frame pointer in the
         // current native frame.
 
-        TADDR regVal = 0;
+        CORDB_REGISTER regVal = 0;
         hr = ReadContextRegister(reg, &regVal);
         _ASSERTE(SUCCEEDED(hr));
         IfFailThrow(hr);
 
-        pRemoteValue = PTR_TO_CORDB_ADDRESS(regVal + offset);
+        pRemoteValue = regVal + offset;
     }
     else
     {
         // Use the ambient ESP. At this point we're decoding an ambient-sp var, so
         // we should definitely have an ambient-sp. If this is null, then the jit
         // likely gave us an inconsistent data.
-        TADDR taAmbient = this->GetAmbientESP();
-        _ASSERTE(taAmbient != (TADDR)NULL);
+        CORDB_ADDRESS taAmbient = this->GetAmbientESP();
+        _ASSERTE(taAmbient != 0);
 
-        pRemoteValue = PTR_TO_CORDB_ADDRESS(taAmbient + offset);
+        pRemoteValue = taAmbient + offset;
     }
 
     return pRemoteValue;
@@ -5372,7 +5365,7 @@ HRESULT CordbNativeFrame::GetStackRange(CORDB_ADDRESS *pStart,
             // <NOTE>
             // This is not true on AMD64, on which we use the stack pointer as the frame pointer.
             // </NOTE>
-            *pEnd = PTR_TO_CORDB_ADDRESS(GetFramePointer().GetSPValue());
+            *pEnd = GetFramePointer();
         }
         return S_OK;
     }
@@ -5488,8 +5481,8 @@ HRESULT CordbNativeFrame::IsMatchingParentFrame(ICorDebugNativeFrame2 * pPotenti
         }
         else
         {
-            FramePointer fpParent  = this->m_misc.fpParentOrSelf;
-            FramePointer fpToCheck = pFrameToCheck->m_misc.fpParentOrSelf;
+            CORDB_ADDRESS fpParent  = this->m_misc.fpParentOrSelf;
+            CORDB_ADDRESS fpToCheck = pFrameToCheck->m_misc.fpParentOrSelf;
             *pIsParent = (fpParent == fpToCheck);
         }
     }
@@ -5529,13 +5522,12 @@ HRESULT CordbNativeFrame::GetStackParameterSize(ULONG32 * pSize)
         }
 
         IDacDbiInterface * pDAC = GetProcess()->GetDAC();
-        IDacDbiInterface::TargetInfo targetInfo;
-        IfFailThrow(GetProcess()->GetTargetInfo(&targetInfo));
+        const IDacDbiInterface::TargetInfo & targetInfo = GetProcess()->GetTargetInfo();
         if (targetInfo.arch == IDacDbiInterface::kArchX86)
         {
-            TADDR ip = 0;
+            CORDB_REGISTER ip = 0;
             IfFailThrow(ReadContextRegister(REGISTER_INSTRUCTION_POINTER, &ip));
-            IfFailThrow(pDAC->GetStackParameterSize(PTR_TO_CORDB_ADDRESS(ip), pSize));
+            IfFailThrow(pDAC->GetStackParameterSize(ip, pSize));
         }
         else
         {
@@ -5586,23 +5578,23 @@ CORDB_ADDRESS CordbNativeFrame::GetLeftSideAddressOfRegister(CorDebugRegister re
 //    Eventually we should make this more general-purpose.
 //
 
-SIZE_T CordbNativeFrame::GetRegisterOrStackValue(const ICorDebugInfo::NativeVarInfo * pNativeVarInfo)
+CORDB_REGISTER CordbNativeFrame::GetRegisterOrStackValue(const ICorDebugInfo::NativeVarInfo * pNativeVarInfo)
 {
-    SIZE_T uResult;
+    CORDB_REGISTER uResult = 0;
 
     if (pNativeVarInfo->loc.vlType == ICorDebugInfo::VLT_REG)
     {
-        TADDR regVal = 0;
+        CORDB_REGISTER regVal = 0;
         IfFailThrow(ReadJitRegFromContext(pNativeVarInfo->loc.vlReg.vlrReg, &regVal));
-        uResult = (SIZE_T)regVal;
+        uResult = regVal;
     }
     else if (pNativeVarInfo->loc.vlType == ICorDebugInfo::VLT_STK)
     {
         CORDB_ADDRESS remoteAddr = GetLSStackAddress(pNativeVarInfo->loc.vlStk.vlsBaseReg,
                                                      pNativeVarInfo->loc.vlStk.vlsOffset);
 
-        HRESULT hr = GetProcess()->SafeReadStruct(remoteAddr, &uResult);
-        IfFailThrow(hr);
+        const IDacDbiInterface::TargetInfo & targetInfo = GetProcess()->GetTargetInfo();
+        GetProcess()->SafeReadBuffer(TargetBuffer(remoteAddr, targetInfo.pointerSize), reinterpret_cast<BYTE *>(&uResult));
     }
     else
     {
@@ -5852,12 +5844,7 @@ HRESULT CordbNativeFrame::GetLocalRegisterValue(CorDebugRegister reg,
     ATT_REQUIRE_STOPPED_MAY_FAIL(GetProcess());
 
     bool isFloatingPoint = false;
-    IDacDbiInterface::TargetInfo targetInfo;
-    HRESULT hr = GetProcess()->GetTargetInfo(&targetInfo);
-    if (FAILED(hr))
-    {
-        return hr;
-    }
+    const IDacDbiInterface::TargetInfo & targetInfo = GetProcess()->GetTargetInfo();
     switch (targetInfo.arch)
     {
         case IDacDbiInterface::kArchX86:
@@ -5885,8 +5872,8 @@ HRESULT CordbNativeFrame::GetLocalRegisterValue(CorDebugRegister reg,
     if (isFloatingPoint)
         return GetLocalFloatingPointValue(reg, pType, ppValue);
 
-    TADDR regVal = 0;
-    hr = ReadContextRegister(reg, &regVal);
+    CORDB_REGISTER regVal = 0;
+    HRESULT hr = ReadContextRegister(reg, &regVal);
     if (FAILED(hr))
         return hr;
 
@@ -5897,12 +5884,16 @@ HRESULT CordbNativeFrame::GetLocalRegisterValue(CorDebugRegister reg,
         EnregisteredValueHomeHolder pRemoteReg(new RegValueHome(this, reg));
         EnregisteredValueHomeHolder * pRegHolder = std::addressof(pRemoteReg);
 
+        ULONG32 valueSize = CordbValue::GetSizeForType(pType, kUnboxed);
+        if (valueSize > targetInfo.pointerSize)
+            ThrowHR(E_INVALIDARG);
+
         ICorDebugValue *pValue;
         CordbValue::CreateValueByType(GetCurrentAppDomain(),
                                       pType,
                                       false,
                                       EMPTY_BUFFER,
-                                      MemoryRange(&regVal, targetInfo.pointerSize),
+                                      MemoryRange(&regVal, valueSize),
                                       pRegHolder,
                                       VMPTR_DebuggerExternalMemoryOwner::NullPtr(),
                                       &pValue);  // throws
@@ -5959,7 +5950,8 @@ HRESULT CordbNativeFrame::GetLocalDoubleRegisterValue(
             // object occupies more than one register (otherwise it would be a
             // single-register home) and at most two registers' worth of space.
             //
-            _ASSERTE((objectSize > sizeof(void*)) && (objectSize <= 2 * sizeof(void*)));
+            const IDacDbiInterface::TargetInfo & targetInfo = GetProcess()->GetTargetInfo();
+            _ASSERTE((objectSize > targetInfo.pointerSize) && (objectSize <= 2 * targetInfo.pointerSize));
         }
     }
 #endif
@@ -6007,14 +5999,20 @@ CordbNativeFrame::GetLocalByRefMemoryValue(CORDB_ADDRESS address,
     INTERNAL_API_ENTRY(this);
     FAIL_IF_NEUTERED(this);
 
-    LPVOID actualAddress = NULL;
-    HRESULT hr = GetProcess()->SafeReadStruct(address, &actualAddress);
+    CORDB_ADDRESS actualAddress = 0;
+    HRESULT hr = S_OK;
+    EX_TRY
+    {
+        const IDacDbiInterface::TargetInfo & targetInfo = GetProcess()->GetTargetInfo();
+        GetProcess()->SafeReadBuffer(TargetBuffer(address, targetInfo.pointerSize), reinterpret_cast<BYTE *>(&actualAddress));
+    }
+    EX_CATCH_HRESULT(hr);
     if (FAILED(hr))
     {
         return hr;
     }
 
-    return GetLocalMemoryValue(PTR_TO_CORDB_ADDRESS(actualAddress), pType, ppValue);
+    return GetLocalMemoryValue(actualAddress, pType, ppValue);
 }
 
 HRESULT
@@ -6058,7 +6056,8 @@ CordbNativeFrame::GetLocalRegisterMemoryValue(CorDebugRegister highWordReg,
             _ASSERTE(SUCCEEDED(hr));
             // See the comment in CordbNativeFrame::GetLocalDoubleRegisterValue
             // for more information on this assertion
-            _ASSERTE(objectSize == 2 * sizeof(void*));
+            const IDacDbiInterface::TargetInfo & targetInfo = GetProcess()->GetTargetInfo();
+            _ASSERTE(objectSize == 2 * targetInfo.pointerSize);
         }
     }
 #endif
@@ -6106,7 +6105,8 @@ CordbNativeFrame::GetLocalMemoryRegisterValue(CORDB_ADDRESS highWordAddress,
             _ASSERTE(SUCCEEDED(hr));
             // See the comment in CordbNativeFrame::GetLocalDoubleRegisterValue
             // for more information on this assertion
-            _ASSERTE(objectSize == 2 * sizeof(void*));
+            const IDacDbiInterface::TargetInfo & targetInfo = GetProcess()->GetTargetInfo();
+            _ASSERTE(objectSize == 2 * targetInfo.pointerSize);
         }
     }
 #endif
@@ -6128,8 +6128,7 @@ HRESULT CordbNativeFrame::GetLocalFloatingPointValue(DWORD index,
         return E_INVALIDARG;
 
     CorDebugRegister regNum = (CorDebugRegister)index;
-    IDacDbiInterface::TargetInfo targetInfo;
-    IfFailRet(GetProcess()->GetTargetInfo(&targetInfo));
+    const IDacDbiInterface::TargetInfo & targetInfo = GetProcess()->GetTargetInfo();
     DWORD firstRegister;
     DWORD lastRegister;
     switch (targetInfo.arch)
@@ -6242,7 +6241,7 @@ HRESULT CordbNativeFrame::GetLocalTwoRegisterValue(DWORD            lowReg,
         }
         else
         {
-            TADDR regValue = 0;
+            CORDB_REGISTER regValue = 0;
             IfFailThrow(ReadContextRegister((CorDebugRegister)lowReg, &regValue));
             memcpy(valueBuffer, &regValue, sizeof(regValue));
         }
@@ -6256,7 +6255,7 @@ HRESULT CordbNativeFrame::GetLocalTwoRegisterValue(DWORD            lowReg,
         }
         else
         {
-            TADDR regValue = 0;
+            CORDB_REGISTER regValue = 0;
             IfFailThrow(ReadContextRegister((CorDebugRegister)highReg, &regValue));
             memcpy(valueBuffer + sizeof(double), &regValue, sizeof(regValue));
         }
@@ -6613,8 +6612,7 @@ HRESULT CordbJITILFrame::Init()
             IfFailThrow(GetArgumentType(0, &pArgType));
             ULONG32 argSize = 0;
             IfFailThrow(pArgType->GetUnboxedObjectSize(&argSize));
-            IDacDbiInterface::TargetInfo targetInfo;
-            IfFailThrow(GetProcess()->GetTargetInfo(&targetInfo));
+            const IDacDbiInterface::TargetInfo & targetInfo = GetProcess()->GetTargetInfo();
             if (targetInfo.arch == IDacDbiInterface::kArchX86)
             {
                 m_FirstArgAddr = argBase - argSize;
@@ -6658,7 +6656,7 @@ HRESULT CordbJITILFrame::Init()
                     _ASSERTE(pNativeVarInfo != NULL);
 
                     // The generics type token should be stored either in a register or on the stack.
-                    SIZE_T uRawToken = pNativeFrame->GetRegisterOrStackValue(pNativeVarInfo);
+                    CORDB_REGISTER uRawToken = pNativeFrame->GetRegisterOrStackValue(pNativeVarInfo);
 
                     // Ask DAC to resolve the token for us.  We really don't want to deal with all the logic here.
                     IDacDbiInterface * pDAC = GetProcess()->GetDAC();
@@ -7268,8 +7266,7 @@ HRESULT CordbJITILFrame::FabricateNativeInfo(DWORD dwIndex,
 
             IfFailThrow(pArgType->GetUnboxedObjectSize(&cbType));
 
-            IDacDbiInterface::TargetInfo targetInfo;
-            IfFailThrow(GetProcess()->GetTargetInfo(&targetInfo));
+            const IDacDbiInterface::TargetInfo & targetInfo = GetProcess()->GetTargetInfo();
             if (targetInfo.arch == IDacDbiInterface::kArchX86)
             {
                 // The rpCur pointer starts off in the right spot for the
@@ -7486,11 +7483,11 @@ HRESULT CordbJITILFrame::GetNativeVariable(CordbType *type,
 
     case ICorDebugInfo::VLT_REG_BYREF:
         {
-            TADDR regVal = 0;
+            CORDB_REGISTER regVal = 0;
             IfFailThrow(m_nativeFrame->ReadJitRegFromContext(
                 pNativeVarInfo->loc.vlReg.vlrReg,
                 &regVal));
-            CORDB_ADDRESS pRemoteByRefAddr = PTR_TO_CORDB_ADDRESS(regVal);
+            CORDB_ADDRESS pRemoteByRefAddr = regVal;
 
             hr = m_nativeFrame->GetLocalMemoryValue(pRemoteByRefAddr,
                                                     type,
@@ -7500,8 +7497,7 @@ HRESULT CordbJITILFrame::GetNativeVariable(CordbType *type,
 
     case ICorDebugInfo::VLT_REG_FP:
         {
-            IDacDbiInterface::TargetInfo targetInfo;
-            IfFailThrow(GetProcess()->GetTargetInfo(&targetInfo));
+            const IDacDbiInterface::TargetInfo & targetInfo = GetProcess()->GetTargetInfo();
             switch (targetInfo.arch)
             {
                 case IDacDbiInterface::kArchArm:
@@ -7557,8 +7553,7 @@ HRESULT CordbJITILFrame::GetNativeVariable(CordbType *type,
                 pNativeVarInfo->loc.vlRegReg.vlrrReg1);
             const CorDebugRegister highReg = m_nativeFrame->ConvertJitRegToCorDebugRegister(
                 pNativeVarInfo->loc.vlRegReg.vlrrReg2);
-            IDacDbiInterface::TargetInfo targetInfo;
-            IfFailThrow(GetProcess()->GetTargetInfo(&targetInfo));
+            const IDacDbiInterface::TargetInfo & targetInfo = GetProcess()->GetTargetInfo();
             const bool lowIsFloat =
                 (targetInfo.arch == IDacDbiInterface::kArchAMD64 && lowReg >= REGISTER_AMD64_XMM0 && lowReg <= REGISTER_AMD64_XMM15) ||
                 (targetInfo.arch == IDacDbiInterface::kArchArm64 && lowReg >= REGISTER_ARM64_V0 && lowReg <= REGISTER_ARM64_V31);
@@ -7614,8 +7609,7 @@ HRESULT CordbJITILFrame::GetNativeVariable(CordbType *type,
 
     case ICorDebugInfo::VLT_FPSTK:
         {
-            IDacDbiInterface::TargetInfo targetInfo;
-            IfFailThrow(GetProcess()->GetTargetInfo(&targetInfo));
+            const IDacDbiInterface::TargetInfo & targetInfo = GetProcess()->GetTargetInfo();
             switch (targetInfo.arch)
             {
                 case IDacDbiInterface::kArchX86:
@@ -7641,9 +7635,7 @@ HRESULT CordbJITILFrame::GetNativeVariable(CordbType *type,
         CORDB_ADDRESS pRemoteValue;
 
 
-        IDacDbiInterface::TargetInfo targetInfo;
-        IfFailThrow(GetProcess()->GetTargetInfo(&targetInfo));
-        if (targetInfo.arch == IDacDbiInterface::kArchX86)
+        if (GetProcess()->GetTargetInfo().arch == IDacDbiInterface::kArchX86)
         {
             pRemoteValue = m_FirstArgAddr - pNativeVarInfo->loc.vlFixedVarArg.vlfvOffset;
             // Remember to subtract out this amount
@@ -9620,7 +9612,8 @@ HRESULT CordbEval::GetResult(ICorDebugValue **ppResult)
             if (m_pHandleValue == NULL)
             {
                 // Create CordbHandleValue for result
-                RSInitHolder<CordbHandleValue> pHandleValue(new CordbHandleValue(pAppDomain, pType, HANDLE_STRONG));
+                RSInitHolder<CordbHandleValue> pHandleValue(
+                    new CordbHandleValue(pAppDomain, pType, HANDLE_STRONG));
 
                 // Initialize the handle value object. The HandleValue will now
                 // own the m_objectHandle.
@@ -9717,15 +9710,14 @@ HRESULT CordbEval::CreatePrimitiveLiteral(CordbType *   pType,
     HRESULT hr = S_OK;
     EX_TRY
     {
-        // Create a generic value.
-        gv = new CordbGenericValue(pType);
-
-        // initialize the local value
-        int size = CordbValue::GetSizeForType(pType, kBoxed);
+        ULONG32 size = CordbValue::GetSizeForType(pType, kBoxed);
         if (size > 8)
         {
             ThrowHR(HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER));
         }
+        gv = new CordbGenericValue(pType, size);
+
+        // initialize the local value
         TargetBuffer remoteValue(m_resultAddr, size);
         BYTE localBuffer[8] = {0};
 
@@ -9826,7 +9818,8 @@ HRESULT CordbEval::CreateValueForType(ICorDebugType *   pIType,
         EX_TRY
         {
             // Create a generic value.
-            gv = new CordbGenericValue(pType);
+            ULONG32 size = CordbValue::GetSizeForType(pType, kUnboxed);
+            gv = new CordbGenericValue(pType, size);
 
             gv->Init(MemoryRange(NULL,0));
             // Do not delete gv here even if the initialization fails.
@@ -10697,15 +10690,12 @@ void CordbAsyncFrame::LoadGenericArgs()
         {
             if (m_asyncVars[i].ilVarNum == genericArgIndex)
             {
-                // Read a target-pointer-sized value. CORDB_ADDRESS is always 8 bytes (ULONG64),
-                // but on x86 targets the generic arg field is only a 4-byte pointer. Using
-                // SIZE_T (which is pointer-sized for the DBI build, matching the target here)
-                // avoids reading adjacent memory. This mirrors how CordbJITILFrame::Init()
-                // reads the raw token via GetRegisterOrStackValue (which returns SIZE_T).
-                SIZE_T rawToken = 0;
-                HRESULT hr = GetProcess()->SafeReadStruct(m_continuationAddress + m_asyncVars[i].offset, &rawToken);
-                genericTypeParam = (CORDB_ADDRESS)rawToken;
-                IfFailThrow(hr);
+                // Read a target-pointer-sized value. CORDB_ADDRESS is always 8 bytes (ULONG64).
+                // Read only the target pointer's bytes, without consuming adjacent fields.
+                const IDacDbiInterface::TargetInfo & targetInfo = GetProcess()->GetTargetInfo();
+                GetProcess()->SafeReadBuffer(
+                    TargetBuffer(m_continuationAddress + m_asyncVars[i].offset, targetInfo.pointerSize),
+                    reinterpret_cast<BYTE *>(&genericTypeParam));
                 break;
             }
         }

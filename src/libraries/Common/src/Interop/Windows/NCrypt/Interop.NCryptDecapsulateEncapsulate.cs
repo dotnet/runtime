@@ -33,7 +33,7 @@ internal static partial class Interop
             out uint pcbCipherText,
             uint dwFlags);
 
-        internal static unsafe uint NCryptDecapsulate(
+        internal static uint NCryptDecapsulate(
             SafeNCryptKeyHandle hKey,
             ReadOnlySpan<byte> cipherText,
             Span<byte> secretKey,
@@ -42,14 +42,20 @@ internal static partial class Interop
             fixed (byte* pCiphertext = cipherText)
             fixed (byte* pSecretKey = secretKey)
             {
-                ErrorCode error = NCryptDecapsulate(
-                    hKey,
-                    pCiphertext,
-                    (uint)cipherText.Length,
-                    pSecretKey,
-                    (uint)secretKey.Length,
-                    out uint pcbSecretKey,
-                    dwFlags);
+                uint pcbSecretKey;
+                ErrorCode error;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    error = NCryptDecapsulate(
+                        hKey,
+                        pCiphertext,
+                        (uint)cipherText.Length,
+                        pSecretKey,
+                        (uint)secretKey.Length,
+                        out pcbSecretKey,
+                        dwFlags);
+                }
 
                 if (error != ErrorCode.ERROR_SUCCESS)
                 {
@@ -60,7 +66,7 @@ internal static partial class Interop
             }
         }
 
-        internal static unsafe void NCryptEncapsulate(
+        internal static void NCryptEncapsulate(
             SafeNCryptKeyHandle hKey,
             Span<byte> secretKey,
             Span<byte> cipherText,
@@ -71,15 +77,20 @@ internal static partial class Interop
             fixed (byte* pSecretKey = secretKey)
             fixed (byte* pCipherText = cipherText)
             {
-                ErrorCode error = NCryptEncapsulate(
-                    hKey,
-                    pSecretKey,
-                    (uint)secretKey.Length,
-                    out pcbSecretKey,
-                    pCipherText,
-                    (uint)cipherText.Length,
-                    out pcbCipherText,
-                    dwFlags);
+                ErrorCode error;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    error = NCryptEncapsulate(
+                        hKey,
+                        pSecretKey,
+                        (uint)secretKey.Length,
+                        out pcbSecretKey,
+                        pCipherText,
+                        (uint)cipherText.Length,
+                        out pcbCipherText,
+                        dwFlags);
+                }
 
                 if (error != ErrorCode.ERROR_SUCCESS)
                 {

@@ -32,6 +32,7 @@ namespace System.Security.Cryptography
             }
             else
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     Span<byte> publicKey = stackalloc byte[PublicKeySizeInBytes];

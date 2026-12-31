@@ -11,7 +11,7 @@ internal static partial class Interop
     /// The OBJECT_ATTRIBUTES structure specifies attributes that can be applied to objects or object handles by routines
     /// that create objects and/or return handles to objects.
     /// </summary>
-    internal unsafe struct OBJECT_ATTRIBUTES
+    internal struct OBJECT_ATTRIBUTES
     {
         public uint Length;
 
@@ -51,10 +51,14 @@ internal static partial class Interop
         {
             Length = (uint)sizeof(OBJECT_ATTRIBUTES);
             RootDirectory = rootDirectory;
-            ObjectName = objectName;
-            Attributes = attributes;
-            SecurityDescriptor = null;
-            SecurityQualityOfService = securityQualityOfService;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ObjectName = objectName;
+                Attributes = attributes;
+                SecurityDescriptor = null;
+                SecurityQualityOfService = securityQualityOfService;
+            }
         }
     }
 

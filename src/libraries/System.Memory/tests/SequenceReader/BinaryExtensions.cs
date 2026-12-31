@@ -54,7 +54,12 @@ namespace System.Memory.Tests.SequenceReader
             Assert.Equal(2, span.Length);
             Assert.Equal(10, reader.Consumed);
 
-            Assert.True(SequenceMarshal.TryRead(ref reader, out int intValue));
+            int intValue;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(SequenceMarshal.TryRead(ref reader, out intValue));
+            }
             Assert.Equal(BitConverter.ToInt32(new byte[] { 0, 1, 0, 2 }), intValue);
             Assert.Equal(14, reader.Consumed);
 
@@ -108,7 +113,11 @@ namespace System.Memory.Tests.SequenceReader
 
             // There is only one byte left, all Try* methods should return false
 
-            Assert.False(SequenceMarshal.TryRead(ref reader, out intValue));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.False(SequenceMarshal.TryRead(ref reader, out intValue));
+            }
             Assert.Equal(0, intValue);
             Assert.Equal(42, reader.Consumed);
 

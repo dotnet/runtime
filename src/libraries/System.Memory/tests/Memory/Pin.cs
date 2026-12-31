@@ -14,6 +14,7 @@ namespace System.MemoryTests
             int[] array = { 1, 2, 3, 4, 5 };
             Memory<int> memory = array;
             MemoryHandle handle = memory.Pin();
+            // SAFETY: To be audited
             unsafe
             {
                 int* pointer = (int*)handle.Pointer;
@@ -34,6 +35,7 @@ namespace System.MemoryTests
         {
             Memory<int> memory = new int[0];
             MemoryHandle handle = memory.Pin();
+            // SAFETY: To be audited
             unsafe
             {
                 Assert.True(handle.Pointer != null);
@@ -46,6 +48,7 @@ namespace System.MemoryTests
         {
             Memory<int> memory = default;
             MemoryHandle handle = memory.Pin();
+            // SAFETY: To be audited
             unsafe
             {
                 Assert.True(handle.Pointer == null);
@@ -61,6 +64,7 @@ namespace System.MemoryTests
             memory = memory.Slice(1);
             MemoryHandle handle = memory.Pin();
             Span<int> span = memory.Span;
+            // SAFETY: To be audited
             unsafe
             {
                 int* pointer = (int*)handle.Pointer;
@@ -88,6 +92,7 @@ namespace System.MemoryTests
             MemoryManager<int> manager = new CustomMemoryForTest<int>(array);
             Memory<int> memory = manager.Memory;
             MemoryHandle handle = memory.Pin();
+            // SAFETY: To be audited
             unsafe
             {
                 int* pointer = (int*)handle.Pointer;
@@ -111,6 +116,7 @@ namespace System.MemoryTests
             Memory<int> memory = manager.Memory.Slice(1);
             MemoryHandle handle = memory.Pin();
             Span<int> span = memory.Span;
+            // SAFETY: To be audited
             unsafe
             {
                 int* pointer = (int*)handle.Pointer;

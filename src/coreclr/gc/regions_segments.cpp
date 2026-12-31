@@ -1280,7 +1280,7 @@ void gc_heap::init_heap_segment (heap_segment* seg, gc_heap* hp
         {
             uint8_t* basic_region_start = start + (i * basic_region_size);
             heap_segment* basic_region = get_region_info (basic_region_start);
-            heap_segment_allocated (basic_region) = (uint8_t*)(ptrdiff_t)-i;
+            heap_segment_allocated (basic_region) = encode_basic_region_distance (i);
             dprintf (REGIONS_LOG, ("Initing basic region %p->%p(%zdmb) alloc to %p",
                 basic_region_start, (basic_region_start + basic_region_size),
                 (size_t)(basic_region_size / 1024 / 1024),

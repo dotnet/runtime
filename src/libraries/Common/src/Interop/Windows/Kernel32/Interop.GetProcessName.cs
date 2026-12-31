@@ -19,55 +19,59 @@ internal static partial class Interop
             char* lpBuffer,
             ref uint lpdwSize);
 
-        internal static unsafe string? GetProcessName(uint processId)
+        internal static string? GetProcessName(uint processId)
         {
-            using (SafeProcessHandle handle = OpenProcess(Advapi32.ProcessOptions.PROCESS_QUERY_LIMITED_INFORMATION, false, (int)processId))
+            // SAFETY: To be audited
+            unsafe
             {
-                if (handle.IsInvalid) // OpenProcess can fail
+                using (SafeProcessHandle handle = OpenProcess(Advapi32.ProcessOptions.PROCESS_QUERY_LIMITED_INFORMATION, false, (int)processId))
                 {
-                    return null;
-                }
+                    if (handle.IsInvalid) // OpenProcess can fail
+                    {
+                        return null;
+                    }
 
-                const int StartLength =
+                    const int StartLength =
 #if DEBUG
-                    1; // in debug, validate ArrayPool growth
+                        1; // in debug, validate ArrayPool growth
 #else
-                    Interop.Kernel32.MAX_PATH;
+                        Interop.Kernel32.MAX_PATH;
 #endif
 
-                Span<char> buffer = stackalloc char[StartLength + 1];
-                char[]? rentedArray = null;
+                    Span<char> buffer = stackalloc char[StartLength + 1];
+                    char[]? rentedArray = null;
 
-                try
-                {
-                    while (true)
+                    try
                     {
-                        uint length = (uint)buffer.Length;
-                        fixed (char* pinnedBuffer = &MemoryMarshal.GetReference(buffer))
+                        while (true)
                         {
-                            if (QueryFullProcessImageName(handle, 0, pinnedBuffer, ref length))
+                            uint length = (uint)buffer.Length;
+                            fixed (char* pinnedBuffer = &MemoryMarshal.GetReference(buffer))
                             {
-                                return buffer.Slice(0, (int)length).ToString();
+                                if (QueryFullProcessImageName(handle, 0, pinnedBuffer, ref length))
+                                {
+                                    return buffer.Slice(0, (int)length).ToString();
+                                }
+                                else if (Marshal.GetLastPInvokeError() != Errors.ERROR_INSUFFICIENT_BUFFER)
+                                {
+                                    return null;
+                                }
                             }
-                            else if (Marshal.GetLastPInvokeError() != Errors.ERROR_INSUFFICIENT_BUFFER)
-                            {
-                                return null;
-                            }
-                        }
 
-                        char[]? toReturn = rentedArray;
-                        buffer = rentedArray = ArrayPool<char>.Shared.Rent(buffer.Length * 2);
-                        if (toReturn is not null)
-                        {
-                            ArrayPool<char>.Shared.Return(toReturn);
+                            char[]? toReturn = rentedArray;
+                            buffer = rentedArray = ArrayPool<char>.Shared.Rent(buffer.Length * 2);
+                            if (toReturn is not null)
+                            {
+                                ArrayPool<char>.Shared.Return(toReturn);
+                            }
                         }
                     }
-                }
-                finally
-                {
-                    if (rentedArray is not null)
+                    finally
                     {
-                        ArrayPool<char>.Shared.Return(rentedArray);
+                        if (rentedArray is not null)
+                        {
+                            ArrayPool<char>.Shared.Return(rentedArray);
+                        }
                     }
                 }
             }

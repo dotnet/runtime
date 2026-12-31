@@ -382,6 +382,7 @@ static bool HOST_CONTRACT_CALLTYPE resolve_assembly_to_path(
 }
 
 // Paths for external assembly probe
+// Never freed: external_assembly_probe reads them from any thread until the process exits
 static char* s_core_libs_path = nullptr;
 static char* s_core_root_path = nullptr;
 #ifdef TARGET_BROWSER
@@ -839,8 +840,6 @@ extern "C" int corerun_shutdown(int exit_code)
     if (exit_code != -1)
         exit_code = latched_exit_code;
 
-    ::free((void*)s_core_libs_path);
-    ::free((void*)s_core_root_path);
     return exit_code;
 }
 
@@ -1064,6 +1063,11 @@ int MAIN(const int argc, const char_t* argv[])
     // Returning from main only reports success/failure through wasi:cli/run.
     // exit() reports the actual code through wasi:cli/exit's exit-with-code.
     exit(exit_code);
+#elif defined(TARGET_WINDOWS) && defined(_DEBUG)
+    // Threads of the runtime can call back into the host contract until the process exits. Do not return, since
+    // exit() destroys the locks of the statically linked debug C runtime before those threads end.
+    ::fflush(nullptr);
+    ::ExitProcess(static_cast<UINT>(exit_code));
 #else
     return exit_code;
 #endif

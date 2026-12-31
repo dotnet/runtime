@@ -7,22 +7,26 @@ using System.Collections.Generic;
 
 namespace System.Runtime.InteropServices.Marshalling
 {
-    internal sealed unsafe class DefaultCaching : IIUnknownCacheStrategy
+    internal sealed class DefaultCaching : IIUnknownCacheStrategy
     {
         // We limit the concurrency level to 1 writer as we believe this is the most common scenario and limiting the concurrency level
         // significantly reduces memory overhead.
         // We set the default capacity as a decent guess.
         private readonly ConcurrentDictionary<RuntimeTypeHandle, IIUnknownCacheStrategy.TableInfo> _cache = new(concurrencyLevel: 1, capacity: 16);
 
-        IIUnknownCacheStrategy.TableInfo IIUnknownCacheStrategy.ConstructTableInfo(RuntimeTypeHandle handle, IIUnknownDerivedDetails details, void* ptr)
+        unsafe IIUnknownCacheStrategy.TableInfo IIUnknownCacheStrategy.ConstructTableInfo(RuntimeTypeHandle handle, IIUnknownDerivedDetails details, void* ptr)
         {
             var obj = (void***)ptr;
-            return new IIUnknownCacheStrategy.TableInfo()
+            // SAFETY: To be audited
+            unsafe
             {
-                ThisPtr = obj,
-                Table = *obj,
-                ManagedType = details.Implementation.TypeHandle
-            };
+                return new IIUnknownCacheStrategy.TableInfo()
+                {
+                    ThisPtr = obj,
+                    Table = *obj,
+                    ManagedType = details.Implementation.TypeHandle
+                };
+            }
         }
 
         bool IIUnknownCacheStrategy.TryGetTableInfo(RuntimeTypeHandle handle, out IIUnknownCacheStrategy.TableInfo info)
@@ -39,7 +43,11 @@ namespace System.Runtime.InteropServices.Marshalling
         {
             foreach (var info in _cache.Values)
             {
-                _ = unknownStrategy.Release(info.ThisPtr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _ = unknownStrategy.Release(info.ThisPtr);
+                }
             }
             _cache.Clear();
         }

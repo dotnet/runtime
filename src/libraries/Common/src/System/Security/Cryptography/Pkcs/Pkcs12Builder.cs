@@ -145,7 +145,7 @@ namespace System.Security.Cryptography.Pkcs
                 iterationCount);
         }
 
-        public unsafe void SealWithMac(
+        public void SealWithMac(
             ReadOnlySpan<char> password,
             HashAlgorithmName hashAlgorithm,
             int iterationCount)

@@ -103,10 +103,13 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [InlineData("rejected", false)]
         // the value which the promise of a Task without a result resolves to is never read by C#, so it must not get a JSHandle
         [InlineData("resolvedToObject", true)]
+        // and the same where the Task is the result of a Func that came from JS
+        [InlineData("nestedResolvedToObject", true)]
         public Task JSImportReturningPromise_DoesNotLeakProxies(string kind, bool observed)
             => AssertNoLeak(async count =>
             {
                 var started = new List<Task>(count);
+                Func<Task>? nested = kind == "nestedResolvedToObject" ? JSNestedTypesTest.GetFunctionOfTaskResolvedWith("object") : null;
                 for (int i = 0; i < count; i++)
                 {
                     Task task = kind switch
@@ -114,6 +117,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
                         "resolved" => JavaScriptTestHelper.ReturnResolvedPromise(),
                         "delayed" => JavaScriptTestHelper.sleep(1),
                         "resolvedToObject" => JavaScriptTestHelper.ResolveVoidTaskWith("object"),
+                        "nestedResolvedToObject" => nested!(),
                         _ => JavaScriptTestHelper.Reject("intentionally orphaned"),
                     };
 
@@ -209,7 +213,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         private const int Iterations = 100;
 
         [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "get_PromiseHolderCount")]
-        private static extern int GetPromiseHolderCount(JSFunctionBinding binding);
+        private static extern unsafe int GetPromiseHolderCount(JSFunctionBinding binding);
 
         private static async Task ThrowNTimes(int count)
         {
@@ -234,9 +238,15 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             // warm up the binding so its one-time allocations are not counted
             await ThrowNTimes(1);
 
-            int before = GetPromiseHolderCount(null);
-            await ThrowNTimes(Iterations);
-            int after = GetPromiseHolderCount(null);
+            int before;
+            int after;
+            // SAFETY: To be audited
+            unsafe
+            {
+                before = GetPromiseHolderCount(null);
+                await ThrowNTimes(Iterations);
+                after = GetPromiseHolderCount(null);
+            }
 
             Assert.True(after <= before, $"promise holders before: {before}, after: {after}");
         }

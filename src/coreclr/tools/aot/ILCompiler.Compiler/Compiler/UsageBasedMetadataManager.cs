@@ -415,6 +415,10 @@ namespace ILCompiler
             if (type.HasInstantiation && !type.IsGenericDefinition && !IsReflectionBlocked(type))
                 return true;
 
+            // If we need to ensure methods on generic interfaces of arrays are consistently reflectable
+            if (type.IsSzArray && !type.IsArrayTypeWithoutGenericInterfaces())
+                return true;
+
             return false;
         }
 
@@ -526,6 +530,37 @@ namespace ILCompiler
                         factory.ReflectedMethod(reflectedMethod.GetCanonMethodTarget(CanonicalFormKind.Specific)),
                         factory.ReflectedMethod(reflectedMethod.GetTypicalMethodDefinition()),
                         "Methods have same reflectability"));
+                }
+            }
+
+            if (allocated && type.IsSzArray && !type.IsArrayTypeWithoutGenericInterfaces())
+            {
+                // Generic interfaces of arrays don't need a MethodTable because arrays use an interface map
+                // that refers to the generic interface definitions. Reflection can still observe the instantiated
+                // interface. If methods on the interface are reflectable, generate the MethodTable so that
+                // the methods on the instantiated interface have the same reflectability. For canonical arrays,
+                // make the interface loadable for arrays created at runtime.
+                bool isCanonical = type.IsCanonicalSubtype(CanonicalFormKind.Any);
+                foreach (DefType interfaceType in type.RuntimeInterfaces)
+                {
+                    if (!interfaceType.HasInstantiation || IsReflectionBlocked(interfaceType))
+                        continue;
+
+                    foreach (MethodDesc method in interfaceType.GetTypeDefinition().GetMethods())
+                    {
+                        if (IsReflectionBlocked(method))
+                            continue;
+
+                        const string reason = "Methods on array interface are reflectable";
+                        dependencies.Add(new DependencyNodeCore<NodeFactory>.CombinedDependencyListEntry(
+                            factory.MetadataTypeSymbol(interfaceType), factory.ReflectedMethod(method), reason));
+
+                        if (isCanonical)
+                        {
+                            foreach (IDependencyNode dependency in factory.NativeLayout.TemplateConstructableTypes(interfaceType))
+                                dependencies.Add(new DependencyNodeCore<NodeFactory>.CombinedDependencyListEntry(dependency, factory.ReflectedMethod(method), reason));
+                        }
+                    }
                 }
             }
         }

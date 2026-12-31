@@ -571,10 +571,14 @@ namespace System.Formats.Asn1.Tests.Reader
             Assert.Equal(1, bytesRead);
             Assert.Equal(valueTag, actualTag);
 
-            AssertRefSame(
-                ref MemoryMarshal.GetReference(valueSpan),
-                ref bytes[offset],
-                $"{label} is at bytes[{offset}]");
+            // SAFETY: To be audited
+            unsafe
+            {
+                AssertRefSame(
+                    ref MemoryMarshal.GetReference(valueSpan),
+                    ref bytes[offset],
+                    $"{label} is at bytes[{offset}]");
+            }
 
             if (stringValue != null)
             {
@@ -606,10 +610,14 @@ namespace System.Formats.Asn1.Tests.Reader
             Assert.Equal(1, bytesRead);
             Assert.Equal(valueTag, actualTag);
 
-            AssertRefSame(
-                ref MemoryMarshal.GetReference(valueSpan),
-                ref bytes[offset],
-                $"{label} is at bytes[{offset}]");
+            // SAFETY: To be audited
+            unsafe
+            {
+                AssertRefSame(
+                    ref MemoryMarshal.GetReference(valueSpan),
+                    ref bytes[offset],
+                    $"{label} is at bytes[{offset}]");
+            }
 
             if (stringValue != null)
             {
@@ -624,12 +632,20 @@ namespace System.Formats.Asn1.Tests.Reader
 
         private static void AssertRefSame(ReadOnlyMemory<byte> a, ref byte b, string msg)
         {
-            AssertRefSame(ref MemoryMarshal.GetReference(a.Span), ref b, msg);
+            // SAFETY: To be audited
+            unsafe
+            {
+                AssertRefSame(ref MemoryMarshal.GetReference(a.Span), ref b, msg);
+            }
         }
 
         private static void AssertRefSame(ReadOnlySpan<byte> a, ref byte b, string msg)
         {
-            AssertRefSame(ref MemoryMarshal.GetReference(a), ref b, msg);
+            // SAFETY: To be audited
+            unsafe
+            {
+                AssertRefSame(ref MemoryMarshal.GetReference(a), ref b, msg);
+            }
         }
 
         private static void AssertRefSame(ref byte a, ref byte b, string msg)

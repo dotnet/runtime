@@ -111,7 +111,7 @@ namespace System.SpanTests
         [Fact]
         [OuterLoop]
         [PlatformSpecific(TestPlatforms.Windows | TestPlatforms.OSX)]
-        public static unsafe void BinarySearch_MaxLength_NoOverflow()
+        public static void BinarySearch_MaxLength_NoOverflow()
         {
             if (sizeof(IntPtr) == sizeof(long))
             {
@@ -124,18 +124,22 @@ namespace System.SpanTests
                 }
                 try
                 {
-                    var span = new Span<byte>(memory.ToPointer(), length);
-                    span.Clear();
-                    // Fill last two elements
-                    span[int.MaxValue - 2] = 2;
-                    span[int.MaxValue - 1] = 3;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        var span = new Span<byte>(memory.ToPointer(), length);
+                        span.Clear();
+                        // Fill last two elements
+                        span[int.MaxValue - 2] = 2;
+                        span[int.MaxValue - 1] = 3;
 
-                    Assert.Equal(int.MaxValue / 2, span.BinarySearch((byte)0));
-                    // Search at end and assert no overflow
-                    Assert.Equal(~(int.MaxValue - 2), span.BinarySearch((byte)1));
-                    Assert.Equal(int.MaxValue - 2, span.BinarySearch((byte)2));
-                    Assert.Equal(int.MaxValue - 1, span.BinarySearch((byte)3));
-                    Assert.Equal(int.MinValue, span.BinarySearch((byte)4));
+                        Assert.Equal(int.MaxValue / 2, span.BinarySearch((byte)0));
+                        // Search at end and assert no overflow
+                        Assert.Equal(~(int.MaxValue - 2), span.BinarySearch((byte)1));
+                        Assert.Equal(int.MaxValue - 2, span.BinarySearch((byte)2));
+                        Assert.Equal(int.MaxValue - 1, span.BinarySearch((byte)3));
+                        Assert.Equal(int.MinValue, span.BinarySearch((byte)4));
+                    }
                 }
                 finally
                 {

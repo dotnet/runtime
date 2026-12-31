@@ -13,24 +13,53 @@ namespace System.SpanTests
         public static void AsReadOnlyRef()
         {
             ReadOnlySpan<byte> span = new byte[] { 0x11, 0x22, 0x22, 0x11 };
-            ref readonly int asInt = ref MemoryMarshal.AsRef<int>(span);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ref readonly int asInt = ref MemoryMarshal.AsRef<int>(span);
 
-            Assert.Equal(0x11222211, asInt);
-            Assert.True(Unsafe.AreSame<byte>(ref Unsafe.As<int, byte>(ref Unsafe.AsRef(in asInt)), ref MemoryMarshal.GetReference(span)));
+                Assert.Equal(0x11222211, asInt);
+                Assert.True(Unsafe.AreSame<byte>(ref Unsafe.As<int, byte>(ref Unsafe.AsRef(in asInt)), ref MemoryMarshal.GetReference(span)));
+            }
 
             byte[] array = Array.CreateFilled<byte>(100, 0x42);
-            ref readonly TestHelpers.TestStructExplicit asStruct = ref MemoryMarshal.AsRef<TestHelpers.TestStructExplicit>(new ReadOnlySpan<byte>(array));
+            // SAFETY: To be audited
+            unsafe
+            {
+                ref readonly TestHelpers.TestStructExplicit asStruct = ref MemoryMarshal.AsRef<TestHelpers.TestStructExplicit>(new ReadOnlySpan<byte>(array));
 
-            Assert.Equal((uint)0x42424242, asStruct.UI1);
+                Assert.Equal((uint)0x42424242, asStruct.UI1);
+            }
         }
 
         [Fact]
         public static void AsReadOnlyRefFail()
         {
-            Assert.Throws<ArgumentOutOfRangeException>(() => MemoryMarshal.AsRef<uint>(new ReadOnlySpan<byte>(new byte[] { 1 })));
-            Assert.Throws<ArgumentOutOfRangeException>(() => MemoryMarshal.AsRef<TestHelpers.TestStructExplicit>(new ReadOnlySpan<byte>(new byte[] { 1 })));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return MemoryMarshal.AsRef<uint>(new ReadOnlySpan<byte>(new byte[] { 1 }));
+                }
+            });
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return MemoryMarshal.AsRef<TestHelpers.TestStructExplicit>(new ReadOnlySpan<byte>(new byte[] { 1 }));
+                }
+            });
 
-            Assert.Throws<ArgumentException>(() => MemoryMarshal.AsRef<TestHelpers.StructWithReferences>(new ReadOnlySpan<byte>(new byte[100])));
+            Assert.Throws<ArgumentException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return MemoryMarshal.AsRef<TestHelpers.StructWithReferences>(new ReadOnlySpan<byte>(new byte[100]));
+                }
+            });
         }
     }
 }

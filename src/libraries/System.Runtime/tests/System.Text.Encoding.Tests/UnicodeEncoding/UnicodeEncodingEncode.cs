@@ -113,13 +113,20 @@ namespace System.Text.Tests
         }
 
         [Fact]
-        public unsafe void GetByteCount_OverlyLargeCount_ThrowsArgumentOutOfRangeException()
+        public void GetByteCount_OverlyLargeCount_ThrowsArgumentOutOfRangeException()
         {
             UnicodeEncoding encoding = new UnicodeEncoding();
             fixed (char* pChars = "abc")
             {
                 char* pCharsLocal = pChars;
-                AssertExtensions.Throws<ArgumentOutOfRangeException>("count", () => encoding.GetByteCount(pCharsLocal, int.MaxValue / 2 + 1));
+                AssertExtensions.Throws<ArgumentOutOfRangeException>("count", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return encoding.GetByteCount(pCharsLocal, int.MaxValue / 2 + 1);
+                    }
+                });
             }
         }
 

@@ -30,7 +30,7 @@ internal static partial class Interop
             int cbSignature,
             BCryptSignVerifyFlags dwFlags);
 
-        internal static unsafe bool BCryptVerifySignaturePkcs1(
+        internal static bool BCryptVerifySignaturePkcs1(
             SafeBCryptKeyHandle key,
             ReadOnlySpan<byte> hash,
             ReadOnlySpan<byte> signature,
@@ -38,27 +38,31 @@ internal static partial class Interop
         {
             NTSTATUS status;
 
-            fixed (char* pHashAlgorithmName = hashAlgorithmName)
-            fixed (byte* pHash = &MemoryMarshal.GetReference(hash))
-            fixed (byte* pSignature = &MemoryMarshal.GetReference(signature))
+            // SAFETY: To be audited
+            unsafe
             {
-                BCRYPT_PKCS1_PADDING_INFO paddingInfo = default;
-                paddingInfo.pszAlgId = (IntPtr)pHashAlgorithmName;
+                fixed (char* pHashAlgorithmName = hashAlgorithmName)
+                fixed (byte* pHash = &MemoryMarshal.GetReference(hash))
+                fixed (byte* pSignature = &MemoryMarshal.GetReference(signature))
+                {
+                    BCRYPT_PKCS1_PADDING_INFO paddingInfo = default;
+                    paddingInfo.pszAlgId = (IntPtr)pHashAlgorithmName;
 
-                status = BCryptVerifySignature(
-                    key,
-                    &paddingInfo,
-                    pHash,
-                    hash.Length,
-                    pSignature,
-                    signature.Length,
-                    BCryptSignVerifyFlags.BCRYPT_PAD_PKCS1);
+                    status = BCryptVerifySignature(
+                        key,
+                        &paddingInfo,
+                        pHash,
+                        hash.Length,
+                        pSignature,
+                        signature.Length,
+                        BCryptSignVerifyFlags.BCRYPT_PAD_PKCS1);
+                }
             }
 
             return status == NTSTATUS.STATUS_SUCCESS;
         }
 
-        internal static unsafe bool BCryptVerifySignaturePss(
+        internal static bool BCryptVerifySignaturePss(
             SafeBCryptKeyHandle key,
             ReadOnlySpan<byte> hash,
             ReadOnlySpan<byte> signature,
@@ -67,28 +71,32 @@ internal static partial class Interop
 
             NTSTATUS status;
 
-            fixed (char* pHashAlgorithmName = hashAlgorithmName)
-            fixed (byte* pHash = &MemoryMarshal.GetReference(hash))
-            fixed (byte* pSignature = &MemoryMarshal.GetReference(signature))
+            // SAFETY: To be audited
+            unsafe
             {
-                BCRYPT_PSS_PADDING_INFO paddingInfo = default;
-                paddingInfo.pszAlgId = (IntPtr)pHashAlgorithmName;
-                paddingInfo.cbSalt = hash.Length;
+                fixed (char* pHashAlgorithmName = hashAlgorithmName)
+                fixed (byte* pHash = &MemoryMarshal.GetReference(hash))
+                fixed (byte* pSignature = &MemoryMarshal.GetReference(signature))
+                {
+                    BCRYPT_PSS_PADDING_INFO paddingInfo = default;
+                    paddingInfo.pszAlgId = (IntPtr)pHashAlgorithmName;
+                    paddingInfo.cbSalt = hash.Length;
 
-                status = BCryptVerifySignature(
-                    key,
-                    &paddingInfo,
-                    pHash,
-                    hash.Length,
-                    pSignature,
-                    signature.Length,
-                    BCryptSignVerifyFlags.BCRYPT_PAD_PSS);
+                    status = BCryptVerifySignature(
+                        key,
+                        &paddingInfo,
+                        pHash,
+                        hash.Length,
+                        pSignature,
+                        signature.Length,
+                        BCryptSignVerifyFlags.BCRYPT_PAD_PSS);
+                }
             }
 
             return status == NTSTATUS.STATUS_SUCCESS;
         }
 
-        internal static unsafe bool BCryptVerifySignaturePqcPure(
+        internal static bool BCryptVerifySignaturePqcPure(
             SafeBCryptKeyHandle key,
             ReadOnlySpan<byte> data,
             ReadOnlySpan<byte> context,
@@ -96,28 +104,32 @@ internal static partial class Interop
         {
             NTSTATUS status;
 
-            fixed (byte* pData = &Helpers.GetNonNullPinnableReference(data))
-            fixed (byte* pSignature = &MemoryMarshal.GetReference(signature))
-            fixed (byte* pContext = &MemoryMarshal.GetReference(context))
+            // SAFETY: To be audited
+            unsafe
             {
-                BCRYPT_PQDSA_PADDING_INFO paddingInfo = default;
-                paddingInfo.pbCtx = (IntPtr)pContext;
-                paddingInfo.cbCtx = context.Length;
+                fixed (byte* pData = &Helpers.GetNonNullPinnableReference(data))
+                fixed (byte* pSignature = &MemoryMarshal.GetReference(signature))
+                fixed (byte* pContext = &MemoryMarshal.GetReference(context))
+                {
+                    BCRYPT_PQDSA_PADDING_INFO paddingInfo = default;
+                    paddingInfo.pbCtx = (IntPtr)pContext;
+                    paddingInfo.cbCtx = context.Length;
 
-                status = BCryptVerifySignature(
-                    key,
-                    &paddingInfo,
-                    pData,
-                    data.Length,
-                    pSignature,
-                    signature.Length,
-                    BCryptSignVerifyFlags.BCRYPT_PAD_PQDSA);
+                    status = BCryptVerifySignature(
+                        key,
+                        &paddingInfo,
+                        pData,
+                        data.Length,
+                        pSignature,
+                        signature.Length,
+                        BCryptSignVerifyFlags.BCRYPT_PAD_PQDSA);
+                }
             }
 
             return status == NTSTATUS.STATUS_SUCCESS;
         }
 
-        internal static unsafe bool BCryptVerifySignaturePqcPreHash(
+        internal static bool BCryptVerifySignaturePqcPreHash(
             SafeBCryptKeyHandle key,
             ReadOnlySpan<byte> hash,
             string hashAlgorithmIdentifier,
@@ -126,24 +138,28 @@ internal static partial class Interop
         {
             NTSTATUS status;
 
-            fixed (byte* pHash = &MemoryMarshal.GetReference(hash))
-            fixed (byte* pSignature = &MemoryMarshal.GetReference(signature))
-            fixed (byte* pContext = &MemoryMarshal.GetReference(context))
-            fixed (char* pHashAlgorithmIdentifier = hashAlgorithmIdentifier)
+            // SAFETY: To be audited
+            unsafe
             {
-                BCRYPT_PQDSA_PADDING_INFO paddingInfo = default;
-                paddingInfo.pbCtx = (IntPtr)pContext;
-                paddingInfo.cbCtx = context.Length;
-                paddingInfo.pszPreHashAlgId = (IntPtr)pHashAlgorithmIdentifier;
+                fixed (byte* pHash = &MemoryMarshal.GetReference(hash))
+                fixed (byte* pSignature = &MemoryMarshal.GetReference(signature))
+                fixed (byte* pContext = &MemoryMarshal.GetReference(context))
+                fixed (char* pHashAlgorithmIdentifier = hashAlgorithmIdentifier)
+                {
+                    BCRYPT_PQDSA_PADDING_INFO paddingInfo = default;
+                    paddingInfo.pbCtx = (IntPtr)pContext;
+                    paddingInfo.cbCtx = context.Length;
+                    paddingInfo.pszPreHashAlgId = (IntPtr)pHashAlgorithmIdentifier;
 
-                status = BCryptVerifySignature(
-                    key,
-                    &paddingInfo,
-                    pHash,
-                    hash.Length,
-                    pSignature,
-                    signature.Length,
-                    BCryptSignVerifyFlags.BCRYPT_PAD_PQDSA);
+                    status = BCryptVerifySignature(
+                        key,
+                        &paddingInfo,
+                        pHash,
+                        hash.Length,
+                        pSignature,
+                        signature.Length,
+                        BCryptSignVerifyFlags.BCRYPT_PAD_PQDSA);
+                }
             }
 
             return status == NTSTATUS.STATUS_SUCCESS;

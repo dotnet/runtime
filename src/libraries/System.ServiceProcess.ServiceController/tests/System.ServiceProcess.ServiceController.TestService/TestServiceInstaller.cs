@@ -32,7 +32,7 @@ namespace System.ServiceProcess.Tests
         public string ServiceCommandLine { get; set; }
 
         // Install and start the test service, after starting any prerequisite services it depends on
-        public unsafe void Install()
+        public void Install()
         {
             string username = Username;
             string password = Password;
@@ -72,56 +72,60 @@ namespace System.ServiceProcess.Tests
             }
 
             // Open the service manager
-            using (var serviceManagerHandle = new SafeServiceHandle(Interop.Advapi32.OpenSCManager(null, null, Interop.Advapi32.ServiceControllerOptions.SC_MANAGER_ALL)))
+            // SAFETY: To be audited
+            unsafe
             {
-                if (serviceManagerHandle.IsInvalid)
-                    throw new InvalidOperationException("Cannot open Service Control Manager");
-
-                TestService.DebugTrace($"TestServiceInstaller: creating service '{ServiceName}' with prerequisite services {servicesDependedOn}");
-
-                // Install the service
-                using (var serviceHandle = new SafeServiceHandle(Interop.Advapi32.CreateService(serviceManagerHandle, ServiceName,
-                    DisplayName, Interop.Advapi32.ServiceAccessOptions.ACCESS_TYPE_ALL, Interop.Advapi32.ServiceTypeOptions.SERVICE_WIN32_OWN_PROCESS,
-                    (int)StartType, Interop.Advapi32.ServiceStartErrorModes.ERROR_CONTROL_NORMAL,
-                    ServiceCommandLine, null, IntPtr.Zero, servicesDependedOn, username, password)))
+                using (var serviceManagerHandle = new SafeServiceHandle(Interop.Advapi32.OpenSCManager(null, null, Interop.Advapi32.ServiceControllerOptions.SC_MANAGER_ALL)))
                 {
-                    if (serviceHandle.IsInvalid)
-                    {
-                        int errorCode = Marshal.GetLastWin32Error();
-                        string errorMessage = new Win32Exception(errorCode).Message;
-                        throw new Win32Exception(errorCode, $"Cannot create service '{ServiceName}' with display name '{DisplayName}'. {errorMessage}");
-                    }
+                    if (serviceManagerHandle.IsInvalid)
+                        throw new InvalidOperationException("Cannot open Service Control Manager");
 
-                    // A local variable in an unsafe method is already fixed -- so we don't need a "fixed { }" blocks to protect
-                    // across the p/invoke calls below.
+                    TestService.DebugTrace($"TestServiceInstaller: creating service '{ServiceName}' with prerequisite services {servicesDependedOn}");
 
-                    if (Description.Length != 0)
+                    // Install the service
+                    using (var serviceHandle = new SafeServiceHandle(Interop.Advapi32.CreateService(serviceManagerHandle, ServiceName,
+                        DisplayName, Interop.Advapi32.ServiceAccessOptions.ACCESS_TYPE_ALL, Interop.Advapi32.ServiceTypeOptions.SERVICE_WIN32_OWN_PROCESS,
+                        (int)StartType, Interop.Advapi32.ServiceStartErrorModes.ERROR_CONTROL_NORMAL,
+                        ServiceCommandLine, null, IntPtr.Zero, servicesDependedOn, username, password)))
                     {
-                        Interop.Advapi32.SERVICE_DESCRIPTION serviceDesc = new Interop.Advapi32.SERVICE_DESCRIPTION();
-                        serviceDesc.description = Marshal.StringToHGlobalUni(Description);
-                        bool success = Interop.Advapi32.ChangeServiceConfig2(serviceHandle, Interop.Advapi32.ServiceConfigOptions.SERVICE_CONFIG_DESCRIPTION, ref serviceDesc);
-                        Marshal.FreeHGlobal(serviceDesc.description);
-                        if (!success)
+                        if (serviceHandle.IsInvalid)
                         {
                             int errorCode = Marshal.GetLastWin32Error();
                             string errorMessage = new Win32Exception(errorCode).Message;
-                            throw new Win32Exception(errorCode, $"Cannot set description on '{ServiceName}' with display name '{DisplayName}'. {errorMessage}");
+                            throw new Win32Exception(errorCode, $"Cannot create service '{ServiceName}' with display name '{DisplayName}'. {errorMessage}");
                         }
-                    }
 
-                    // Start the service after creating it
-                    using (ServiceController svc = new ServiceController(ServiceName))
-                    {
-                        if (svc.Status != ServiceControllerStatus.Running)
+                        // A local variable in an unsafe method is already fixed -- so we don't need a "fixed { }" blocks to protect
+                        // across the p/invoke calls below.
+
+                        if (Description.Length != 0)
                         {
-                            TestService.DebugTrace($"TestServiceInstaller: instructing ServiceController to start service '{ServiceName}'");
-                            svc.Start();
-                            if (!ServiceName.StartsWith("PropagateExceptionFromOnStart"))
-                                svc.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(240));
+                            Interop.Advapi32.SERVICE_DESCRIPTION serviceDesc = new Interop.Advapi32.SERVICE_DESCRIPTION();
+                            serviceDesc.description = Marshal.StringToHGlobalUni(Description);
+                            bool success = Interop.Advapi32.ChangeServiceConfig2(serviceHandle, Interop.Advapi32.ServiceConfigOptions.SERVICE_CONFIG_DESCRIPTION, ref serviceDesc);
+                            Marshal.FreeHGlobal(serviceDesc.description);
+                            if (!success)
+                            {
+                                int errorCode = Marshal.GetLastWin32Error();
+                                string errorMessage = new Win32Exception(errorCode).Message;
+                                throw new Win32Exception(errorCode, $"Cannot set description on '{ServiceName}' with display name '{DisplayName}'. {errorMessage}");
+                            }
                         }
-                        else
+
+                        // Start the service after creating it
+                        using (ServiceController svc = new ServiceController(ServiceName))
                         {
-                            TestService.DebugTrace($"TestServiceInstaller: service '{ServiceName}' already running");
+                            if (svc.Status != ServiceControllerStatus.Running)
+                            {
+                                TestService.DebugTrace($"TestServiceInstaller: instructing ServiceController to start service '{ServiceName}'");
+                                svc.Start();
+                                if (!ServiceName.StartsWith("PropagateExceptionFromOnStart"))
+                                    svc.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(240));
+                            }
+                            else
+                            {
+                                TestService.DebugTrace($"TestServiceInstaller: service '{ServiceName}' already running");
+                            }
                         }
                     }
                 }
@@ -179,30 +183,34 @@ namespace System.ServiceProcess.Tests
 
         private void DeleteService()
         {
-            using (var serviceManagerHandle = new SafeServiceHandle(Interop.Advapi32.OpenSCManager(null, null, Interop.Advapi32.ServiceControllerOptions.SC_MANAGER_ALL)))
+            // SAFETY: To be audited
+            unsafe
             {
-                if (serviceManagerHandle.IsInvalid)
+                using (var serviceManagerHandle = new SafeServiceHandle(Interop.Advapi32.OpenSCManager(null, null, Interop.Advapi32.ServiceControllerOptions.SC_MANAGER_ALL)))
                 {
-                    int errorCode = Marshal.GetLastWin32Error();
-                    string errorMessage = new Win32Exception(errorCode).Message;
-                    throw new Win32Exception(errorCode, $"Could not open SCM. {errorMessage}");
-                }
-
-                using (var serviceHandle = new SafeServiceHandle(Interop.Advapi32.OpenService(serviceManagerHandle, ServiceName, Interop.Advapi32.ServiceOptions.STANDARD_RIGHTS_DELETE)))
-                {
-                    if (serviceHandle.IsInvalid)
+                    if (serviceManagerHandle.IsInvalid)
                     {
                         int errorCode = Marshal.GetLastWin32Error();
                         string errorMessage = new Win32Exception(errorCode).Message;
-                        throw new Win32Exception(errorCode, $"Could not find service '{ServiceName}'. {errorMessage}");
+                        throw new Win32Exception(errorCode, $"Could not open SCM. {errorMessage}");
                     }
 
-                    TestService.DebugTrace("TestServiceInstaller: instructing ServiceController to Delete service " + ServiceName);
-                    if (!Interop.Advapi32.DeleteService(serviceHandle))
+                    using (var serviceHandle = new SafeServiceHandle(Interop.Advapi32.OpenService(serviceManagerHandle, ServiceName, Interop.Advapi32.ServiceOptions.STANDARD_RIGHTS_DELETE)))
                     {
-                        int errorCode = Marshal.GetLastWin32Error();
-                        string errorMessage = new Win32Exception(errorCode).Message;
-                        throw new Win32Exception(errorCode, $"Could not delete service '{ServiceName}'. {errorMessage}");
+                        if (serviceHandle.IsInvalid)
+                        {
+                            int errorCode = Marshal.GetLastWin32Error();
+                            string errorMessage = new Win32Exception(errorCode).Message;
+                            throw new Win32Exception(errorCode, $"Could not find service '{ServiceName}'. {errorMessage}");
+                        }
+
+                        TestService.DebugTrace("TestServiceInstaller: instructing ServiceController to Delete service " + ServiceName);
+                        if (!Interop.Advapi32.DeleteService(serviceHandle))
+                        {
+                            int errorCode = Marshal.GetLastWin32Error();
+                            string errorMessage = new Win32Exception(errorCode).Message;
+                            throw new Win32Exception(errorCode, $"Could not delete service '{ServiceName}'. {errorMessage}");
+                        }
                     }
                 }
             }

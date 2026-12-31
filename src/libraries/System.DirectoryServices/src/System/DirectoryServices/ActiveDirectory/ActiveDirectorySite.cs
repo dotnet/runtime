@@ -194,7 +194,12 @@ namespace System.DirectoryServices.ActiveDirectory
 
             IntPtr ptr = (IntPtr)0;
 
-            int result = Interop.Netapi32.DsGetSiteName(null, ref ptr);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.Netapi32.DsGetSiteName(null, ref ptr);
+            }
             if (result != 0)
             {
                 // computer is not in a site
@@ -207,7 +212,12 @@ namespace System.DirectoryServices.ActiveDirectory
             {
                 try
                 {
-                    string siteName = Marshal.PtrToStringUni(ptr)!;
+                    string siteName;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        siteName = Marshal.PtrToStringUni(ptr)!;
+                    }
                     Debug.Assert(siteName != null);
 
                     // find the forest this machine belongs to
@@ -221,7 +231,13 @@ namespace System.DirectoryServices.ActiveDirectory
                 finally
                 {
                     if (ptr != (IntPtr)0)
-                        Marshal.FreeHGlobal(ptr);
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.FreeHGlobal(ptr);
+                        }
+                    }
                 }
             }
         }
@@ -1293,7 +1309,7 @@ namespace System.DirectoryServices.ActiveDirectory
             }
         }
 
-        private unsafe void GetDomains()
+        private void GetDomains()
         {
             // for ADAM, there is no concept of domain, we just return empty collection which is good enough
             if (!IsADAM)
@@ -1306,7 +1322,12 @@ namespace System.DirectoryServices.ActiveDirectory
 
                 void* pDomains = null;
                 // call DsReplicaSyncAllW
-                var dsListDomainsInSiteW = (delegate* unmanaged<IntPtr, char*, void**, int>)global::Interop.Kernel32.GetProcAddress(DirectoryContext.ADHandle, "DsListDomainsInSiteW");
+                delegate* unmanaged<nint, char*, void**, int> dsListDomainsInSiteW;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    dsListDomainsInSiteW = (delegate* unmanaged<IntPtr, char*, void**, int>)global::Interop.Kernel32.GetProcAddress(DirectoryContext.ADHandle, "DsListDomainsInSiteW");
+                }
                 if (dsListDomainsInSiteW == null)
                 {
                     throw ExceptionHelper.GetExceptionFromErrorCode(Marshal.GetLastPInvokeError());
@@ -1314,7 +1335,12 @@ namespace System.DirectoryServices.ActiveDirectory
 
                 fixed (char* distinguishedName = (string)PropertyManager.GetPropertyValue(context, cachedEntry, PropertyManager.DistinguishedName)!)
                 {
-                    int result = dsListDomainsInSiteW(handle, distinguishedName, &pDomains);
+                    int result;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        result = dsListDomainsInSiteW(handle, distinguishedName, &pDomains);
+                    }
                     if (result != 0)
                         throw ExceptionHelper.GetExceptionFromErrorCode(result, serverName);
                 }
@@ -1322,7 +1348,11 @@ namespace System.DirectoryServices.ActiveDirectory
                 try
                 {
                     DS_NAME_RESULT names = new DS_NAME_RESULT();
-                    Marshal.PtrToStructure((IntPtr)pDomains, names);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.PtrToStructure((IntPtr)pDomains, names);
+                    }
                     int count = names.cItems;
                     IntPtr val = names.rItems;
                     if (count > 0)
@@ -1333,10 +1363,19 @@ namespace System.DirectoryServices.ActiveDirectory
                         {
                             tmpPtr = IntPtr.Add(val, Marshal.SizeOf<DS_NAME_RESULT_ITEM>() * i);
                             DS_NAME_RESULT_ITEM nameResult = new DS_NAME_RESULT_ITEM();
-                            Marshal.PtrToStructure(tmpPtr, nameResult);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Marshal.PtrToStructure(tmpPtr, nameResult);
+                            }
                             if (nameResult.status == DS_NAME_ERROR.DS_NAME_NO_ERROR || nameResult.status == DS_NAME_ERROR.DS_NAME_ERROR_DOMAIN_ONLY)
                             {
-                                string? domainName = Marshal.PtrToStringUni(nameResult.pName);
+                                string? domainName;
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    domainName = Marshal.PtrToStringUni(nameResult.pName);
+                                }
                                 if (domainName != null && domainName.Length > 0)
                                 {
                                     string d = Utils.GetDnsNameFromDN(domainName);
@@ -1350,13 +1389,17 @@ namespace System.DirectoryServices.ActiveDirectory
                 finally
                 {
                     // call DsFreeNameResultW
-                    var dsFreeNameResultW = (delegate* unmanaged<void*, void>)global::Interop.Kernel32.GetProcAddress(DirectoryContext.ADHandle, "DsFreeNameResultW");
-                    if (dsFreeNameResultW == null)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        throw ExceptionHelper.GetExceptionFromErrorCode(Marshal.GetLastPInvokeError());
-                    }
+                        var dsFreeNameResultW = (delegate* unmanaged<void*, void>)global::Interop.Kernel32.GetProcAddress(DirectoryContext.ADHandle, "DsFreeNameResultW");
+                        if (dsFreeNameResultW == null)
+                        {
+                            throw ExceptionHelper.GetExceptionFromErrorCode(Marshal.GetLastPInvokeError());
+                        }
 
-                    dsFreeNameResultW(pDomains);
+                        dsFreeNameResultW(pDomains);
+                    }
                 }
             }
         }

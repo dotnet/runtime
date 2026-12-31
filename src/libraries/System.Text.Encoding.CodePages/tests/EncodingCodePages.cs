@@ -395,149 +395,149 @@ namespace System.Text.Tests
         // CodePage, WindowsCodePage, IsBrowserDisplay, IsBrowserSave, IsMailNewsDisplay, IsMailNewsSave
         public static IEnumerable<object[]> CodePageMappingToWindowsCodePageAndFlags()
         {
-            yield return new object[] {37, 1252, false, false, false, false};
-            yield return new object[] {437, 1252, false, false, false, false};
-            yield return new object[] {500, 1252, false, false, false, false};
-            yield return new object[] {708, 1256, true, true, false, false};
-            yield return new object[] {720, 1256, true, true, false, false};
-            yield return new object[] {737, 1253, false, false, false, false};
-            yield return new object[] {775, 1257, false, false, false, false};
-            yield return new object[] {850, 1252, false, false, false, false};
-            yield return new object[] {852, 1250, true, true, false, false};
-            yield return new object[] {855, 1252, false, false, false, false};
-            yield return new object[] {857, 1254, false, false, false, false};
-            yield return new object[] {858, 1252, false, false, false, false};
-            yield return new object[] {860, 1252, false, false, false, false};
-            yield return new object[] {861, 1252, false, false, false, false};
-            yield return new object[] {862, 1255, true, true, false, false};
-            yield return new object[] {863, 1252, false, false, false, false};
-            yield return new object[] {864, 1256, false, false, false, false};
-            yield return new object[] {865, 1252, false, false, false, false};
-            yield return new object[] {866, 1251, true, true, false, false};
-            yield return new object[] {869, 1253, false, false, false, false};
-            yield return new object[] {870, 1250, false, false, false, false};
-            yield return new object[] {874, 874, true, true, true, true};
-            yield return new object[] {875, 1253, false, false, false, false};
-            yield return new object[] {932, 932, true, true, true, true};
-            yield return new object[] {936, 936, true, true, true, true};
-            yield return new object[] {949, 949, true, true, true, true};
-            yield return new object[] {950, 950, true, true, true, true};
-            yield return new object[] {1026, 1254, false, false, false, false};
-            yield return new object[] {1047, 1252, false, false, false, false};
-            yield return new object[] {1140, 1252, false, false, false, false};
-            yield return new object[] {1141, 1252, false, false, false, false};
-            yield return new object[] {1142, 1252, false, false, false, false};
-            yield return new object[] {1143, 1252, false, false, false, false};
-            yield return new object[] {1144, 1252, false, false, false, false};
-            yield return new object[] {1145, 1252, false, false, false, false};
-            yield return new object[] {1146, 1252, false, false, false, false};
-            yield return new object[] {1147, 1252, false, false, false, false};
-            yield return new object[] {1148, 1252, false, false, false, false};
-            yield return new object[] {1149, 1252, false, false, false, false};
-            yield return new object[] {1200, 1200, false, true, false, false};
-            yield return new object[] {1201, 1200, false, false, false, false};
-            yield return new object[] {1250, 1250, true, true, true, true};
-            yield return new object[] {1251, 1251, true, true, true, true};
-            yield return new object[] {1252, 1252, true, true, true, true};
-            yield return new object[] {1253, 1253, true, true, true, true};
-            yield return new object[] {1254, 1254, true, true, true, true};
-            yield return new object[] {1255, 1255, true, true, true, true};
-            yield return new object[] {1256, 1256, true, true, true, true};
-            yield return new object[] {1257, 1257, true, true, true, true};
-            yield return new object[] {1258, 1258, true, true, true, true};
-            yield return new object[] {1361, 949, false, false, false, false};
-            yield return new object[] {10000, 1252, false, false, false, false};
-            yield return new object[] {10001, 932, false, false, false, false};
-            yield return new object[] {10002, 950, false, false, false, false};
-            yield return new object[] {10003, 949, false, false, false, false};
-            yield return new object[] {10004, 1256, false, false, false, false};
-            yield return new object[] {10005, 1255, false, false, false, false};
-            yield return new object[] {10006, 1253, false, false, false, false};
-            yield return new object[] {10007, 1251, false, false, false, false};
-            yield return new object[] {10008, 936, false, false, false, false};
-            yield return new object[] {10010, 1250, false, false, false, false};
-            yield return new object[] {10017, 1251, false, false, false, false};
-            yield return new object[] {10021, 874, false, false, false, false};
-            yield return new object[] {10029, 1250, false, false, false, false};
-            yield return new object[] {10079, 1252, false, false, false, false};
-            yield return new object[] {10081, 1254, false, false, false, false};
-            yield return new object[] {10082, 1250, false, false, false, false};
-            yield return new object[] {12000, 1200, false, false, false, false};
-            yield return new object[] {12001, 1200, false, false, false, false};
-            yield return new object[] {20000, 950, false, false, false, false};
-            yield return new object[] {20001, 950, false, false, false, false};
-            yield return new object[] {20002, 950, false, false, false, false};
-            yield return new object[] {20003, 950, false, false, false, false};
-            yield return new object[] {20004, 950, false, false, false, false};
-            yield return new object[] {20005, 950, false, false, false, false};
-            yield return new object[] {20105, 1252, false, false, false, false};
-            yield return new object[] {20106, 1252, false, false, false, false};
-            yield return new object[] {20107, 1252, false, false, false, false};
-            yield return new object[] {20108, 1252, false, false, false, false};
-            yield return new object[] {20127, 1252, false, false, true, true};
-            yield return new object[] {20261, 1252, false, false, false, false};
-            yield return new object[] {20269, 1252, false, false, false, false};
-            yield return new object[] {20273, 1252, false, false, false, false};
-            yield return new object[] {20277, 1252, false, false, false, false};
-            yield return new object[] {20278, 1252, false, false, false, false};
-            yield return new object[] {20280, 1252, false, false, false, false};
-            yield return new object[] {20284, 1252, false, false, false, false};
-            yield return new object[] {20285, 1252, false, false, false, false};
-            yield return new object[] {20290, 932, false, false, false, false};
-            yield return new object[] {20297, 1252, false, false, false, false};
-            yield return new object[] {20420, 1256, false, false, false, false};
-            yield return new object[] {20423, 1253, false, false, false, false};
-            yield return new object[] {20424, 1255, false, false, false, false};
-            yield return new object[] {20833, 949, false, false, false, false};
-            yield return new object[] {20838, 874, false, false, false, false};
-            yield return new object[] {20866, 1251, true, true, true, true};
-            yield return new object[] {20871, 1252, false, false, false, false};
-            yield return new object[] {20880, 1251, false, false, false, false};
-            yield return new object[] {20905, 1254, false, false, false, false};
-            yield return new object[] {20924, 1252, false, false, false, false};
-            yield return new object[] {20932, 932, false, false, false, false};
-            yield return new object[] {20936, 936, false, false, false, false};
-            yield return new object[] {20949, 949, false, false, false, false};
-            yield return new object[] {21025, 1251, false, false, false, false};
-            yield return new object[] {21866, 1251, true, true, true, true};
-            yield return new object[] {28591, 1252, true, true, true, true};
-            yield return new object[] {28592, 1250, true, true, true, true};
-            yield return new object[] {28593, 1254, false, false, true, true};
-            yield return new object[] {28594, 1257, true, true, true, true};
-            yield return new object[] {28595, 1251, true, true, true, true};
-            yield return new object[] {28596, 1256, true, true, true, true};
-            yield return new object[] {28597, 1253, true, true, true, true};
-            yield return new object[] {28598, 1255, true, true, false, false};
-            yield return new object[] {28599, 1254, true, true, true, true};
-            yield return new object[] {28603, 1257, false, false, true, true};
-            yield return new object[] {28605, 1252, false, true, true, true};
-            yield return new object[] {29001, 1252, false, false, false, false};
-            yield return new object[] {38598, 1255, true, true, true, true};
-            yield return new object[] {50220, 932, false, false, true, true};
-            yield return new object[] {50221, 932, false, true, true, true};
-            yield return new object[] {50222, 932, false, false, false, false};
-            yield return new object[] {50225, 949, false, false, true, false};
-            yield return new object[] {50227, 936, false, false, false, false};
-            yield return new object[] {51932, 932, true, true, true, true};
-            yield return new object[] {51936, 936, false, false, false, false};
-            yield return new object[] {51949, 949, false, false, true, true};
-            yield return new object[] {52936, 936, true, true, true, true};
-            yield return new object[] {54936, 936, true, true, true, true};
-            yield return new object[] {57002, 57002, false, false, false, false};
-            yield return new object[] {57003, 57003, false, false, false, false};
-            yield return new object[] {57004, 57004, false, false, false, false};
-            yield return new object[] {57005, 57005, false, false, false, false};
-            yield return new object[] {57006, 57006, false, false, false, false};
-            yield return new object[] {57007, 57007, false, false, false, false};
-            yield return new object[] {57008, 57008, false, false, false, false};
-            yield return new object[] {57009, 57009, false, false, false, false};
-            yield return new object[] {57010, 57010, false, false, false, false};
-            yield return new object[] {57011, 57011, false, false, false, false};
+            yield return new object[] { 37, 1252, false, false, false, false };
+            yield return new object[] { 437, 1252, false, false, false, false };
+            yield return new object[] { 500, 1252, false, false, false, false };
+            yield return new object[] { 708, 1256, true, true, false, false };
+            yield return new object[] { 720, 1256, true, true, false, false };
+            yield return new object[] { 737, 1253, false, false, false, false };
+            yield return new object[] { 775, 1257, false, false, false, false };
+            yield return new object[] { 850, 1252, false, false, false, false };
+            yield return new object[] { 852, 1250, true, true, false, false };
+            yield return new object[] { 855, 1252, false, false, false, false };
+            yield return new object[] { 857, 1254, false, false, false, false };
+            yield return new object[] { 858, 1252, false, false, false, false };
+            yield return new object[] { 860, 1252, false, false, false, false };
+            yield return new object[] { 861, 1252, false, false, false, false };
+            yield return new object[] { 862, 1255, true, true, false, false };
+            yield return new object[] { 863, 1252, false, false, false, false };
+            yield return new object[] { 864, 1256, false, false, false, false };
+            yield return new object[] { 865, 1252, false, false, false, false };
+            yield return new object[] { 866, 1251, true, true, false, false };
+            yield return new object[] { 869, 1253, false, false, false, false };
+            yield return new object[] { 870, 1250, false, false, false, false };
+            yield return new object[] { 874, 874, true, true, true, true };
+            yield return new object[] { 875, 1253, false, false, false, false };
+            yield return new object[] { 932, 932, true, true, true, true };
+            yield return new object[] { 936, 936, true, true, true, true };
+            yield return new object[] { 949, 949, true, true, true, true };
+            yield return new object[] { 950, 950, true, true, true, true };
+            yield return new object[] { 1026, 1254, false, false, false, false };
+            yield return new object[] { 1047, 1252, false, false, false, false };
+            yield return new object[] { 1140, 1252, false, false, false, false };
+            yield return new object[] { 1141, 1252, false, false, false, false };
+            yield return new object[] { 1142, 1252, false, false, false, false };
+            yield return new object[] { 1143, 1252, false, false, false, false };
+            yield return new object[] { 1144, 1252, false, false, false, false };
+            yield return new object[] { 1145, 1252, false, false, false, false };
+            yield return new object[] { 1146, 1252, false, false, false, false };
+            yield return new object[] { 1147, 1252, false, false, false, false };
+            yield return new object[] { 1148, 1252, false, false, false, false };
+            yield return new object[] { 1149, 1252, false, false, false, false };
+            yield return new object[] { 1200, 1200, false, true, false, false };
+            yield return new object[] { 1201, 1200, false, false, false, false };
+            yield return new object[] { 1250, 1250, true, true, true, true };
+            yield return new object[] { 1251, 1251, true, true, true, true };
+            yield return new object[] { 1252, 1252, true, true, true, true };
+            yield return new object[] { 1253, 1253, true, true, true, true };
+            yield return new object[] { 1254, 1254, true, true, true, true };
+            yield return new object[] { 1255, 1255, true, true, true, true };
+            yield return new object[] { 1256, 1256, true, true, true, true };
+            yield return new object[] { 1257, 1257, true, true, true, true };
+            yield return new object[] { 1258, 1258, true, true, true, true };
+            yield return new object[] { 1361, 949, false, false, false, false };
+            yield return new object[] { 10000, 1252, false, false, false, false };
+            yield return new object[] { 10001, 932, false, false, false, false };
+            yield return new object[] { 10002, 950, false, false, false, false };
+            yield return new object[] { 10003, 949, false, false, false, false };
+            yield return new object[] { 10004, 1256, false, false, false, false };
+            yield return new object[] { 10005, 1255, false, false, false, false };
+            yield return new object[] { 10006, 1253, false, false, false, false };
+            yield return new object[] { 10007, 1251, false, false, false, false };
+            yield return new object[] { 10008, 936, false, false, false, false };
+            yield return new object[] { 10010, 1250, false, false, false, false };
+            yield return new object[] { 10017, 1251, false, false, false, false };
+            yield return new object[] { 10021, 874, false, false, false, false };
+            yield return new object[] { 10029, 1250, false, false, false, false };
+            yield return new object[] { 10079, 1252, false, false, false, false };
+            yield return new object[] { 10081, 1254, false, false, false, false };
+            yield return new object[] { 10082, 1250, false, false, false, false };
+            yield return new object[] { 12000, 1200, false, false, false, false };
+            yield return new object[] { 12001, 1200, false, false, false, false };
+            yield return new object[] { 20000, 950, false, false, false, false };
+            yield return new object[] { 20001, 950, false, false, false, false };
+            yield return new object[] { 20002, 950, false, false, false, false };
+            yield return new object[] { 20003, 950, false, false, false, false };
+            yield return new object[] { 20004, 950, false, false, false, false };
+            yield return new object[] { 20005, 950, false, false, false, false };
+            yield return new object[] { 20105, 1252, false, false, false, false };
+            yield return new object[] { 20106, 1252, false, false, false, false };
+            yield return new object[] { 20107, 1252, false, false, false, false };
+            yield return new object[] { 20108, 1252, false, false, false, false };
+            yield return new object[] { 20127, 1252, false, false, true, true };
+            yield return new object[] { 20261, 1252, false, false, false, false };
+            yield return new object[] { 20269, 1252, false, false, false, false };
+            yield return new object[] { 20273, 1252, false, false, false, false };
+            yield return new object[] { 20277, 1252, false, false, false, false };
+            yield return new object[] { 20278, 1252, false, false, false, false };
+            yield return new object[] { 20280, 1252, false, false, false, false };
+            yield return new object[] { 20284, 1252, false, false, false, false };
+            yield return new object[] { 20285, 1252, false, false, false, false };
+            yield return new object[] { 20290, 932, false, false, false, false };
+            yield return new object[] { 20297, 1252, false, false, false, false };
+            yield return new object[] { 20420, 1256, false, false, false, false };
+            yield return new object[] { 20423, 1253, false, false, false, false };
+            yield return new object[] { 20424, 1255, false, false, false, false };
+            yield return new object[] { 20833, 949, false, false, false, false };
+            yield return new object[] { 20838, 874, false, false, false, false };
+            yield return new object[] { 20866, 1251, true, true, true, true };
+            yield return new object[] { 20871, 1252, false, false, false, false };
+            yield return new object[] { 20880, 1251, false, false, false, false };
+            yield return new object[] { 20905, 1254, false, false, false, false };
+            yield return new object[] { 20924, 1252, false, false, false, false };
+            yield return new object[] { 20932, 932, false, false, false, false };
+            yield return new object[] { 20936, 936, false, false, false, false };
+            yield return new object[] { 20949, 949, false, false, false, false };
+            yield return new object[] { 21025, 1251, false, false, false, false };
+            yield return new object[] { 21866, 1251, true, true, true, true };
+            yield return new object[] { 28591, 1252, true, true, true, true };
+            yield return new object[] { 28592, 1250, true, true, true, true };
+            yield return new object[] { 28593, 1254, false, false, true, true };
+            yield return new object[] { 28594, 1257, true, true, true, true };
+            yield return new object[] { 28595, 1251, true, true, true, true };
+            yield return new object[] { 28596, 1256, true, true, true, true };
+            yield return new object[] { 28597, 1253, true, true, true, true };
+            yield return new object[] { 28598, 1255, true, true, false, false };
+            yield return new object[] { 28599, 1254, true, true, true, true };
+            yield return new object[] { 28603, 1257, false, false, true, true };
+            yield return new object[] { 28605, 1252, false, true, true, true };
+            yield return new object[] { 29001, 1252, false, false, false, false };
+            yield return new object[] { 38598, 1255, true, true, true, true };
+            yield return new object[] { 50220, 932, false, false, true, true };
+            yield return new object[] { 50221, 932, false, true, true, true };
+            yield return new object[] { 50222, 932, false, false, false, false };
+            yield return new object[] { 50225, 949, false, false, true, false };
+            yield return new object[] { 50227, 936, false, false, false, false };
+            yield return new object[] { 51932, 932, true, true, true, true };
+            yield return new object[] { 51936, 936, false, false, false, false };
+            yield return new object[] { 51949, 949, false, false, true, true };
+            yield return new object[] { 52936, 936, true, true, true, true };
+            yield return new object[] { 54936, 936, true, true, true, true };
+            yield return new object[] { 57002, 57002, false, false, false, false };
+            yield return new object[] { 57003, 57003, false, false, false, false };
+            yield return new object[] { 57004, 57004, false, false, false, false };
+            yield return new object[] { 57005, 57005, false, false, false, false };
+            yield return new object[] { 57006, 57006, false, false, false, false };
+            yield return new object[] { 57007, 57007, false, false, false, false };
+            yield return new object[] { 57008, 57008, false, false, false, false };
+            yield return new object[] { 57009, 57009, false, false, false, false };
+            yield return new object[] { 57010, 57010, false, false, false, false };
+            yield return new object[] { 57011, 57011, false, false, false, false };
 #if NETFRAMEWORK
             // UTF-7 is not supported in .NET Core, so we don't have a code page for it.
-            yield return new object[] {65000, 1200, false, false, true, true};
+            yield return new object[] { 65000, 1200, false, false, true, true };
 #endif // NETFRAMEWORK
-            yield return new object[] {65001, 1200, true, true, true, true};
+            yield return new object[] { 65001, 1200, true, true, true, true };
         }
 
         public static IEnumerable<object[]> SpecificCodepageEncodings()
@@ -593,15 +593,16 @@ namespace System.Text.Tests
         private static IEnumerable<KeyValuePair<int, string>> CrossplatformDefaultEncodings()
         {
             yield return Map(1200, "utf-16");
+            yield return Map(1201, "utf-16BE");
             yield return Map(12000, "utf-32");
+            yield return Map(12001, "utf-32BE");
             yield return Map(20127, "us-ascii");
+            yield return Map(28591, "iso-8859-1");
+#if NETFRAMEWORK
+            // Encoding.GetEncodings() doesn't include UTF-7 in the result set as of .NET 5.0
+            yield return Map(65000, "utf-7");
+#endif
             yield return Map(65001, "utf-8");
-
-            if (!PlatformDetection.IsNetCore)
-            {
-                // Encoding.GetEncodings() doesn't include UTF-7 in the result set as of .NET 5.0
-                yield return Map(65000, "utf-7");
-            }
         }
 
         private static KeyValuePair<int, string> Map(int codePage, string webName)
@@ -619,23 +620,13 @@ namespace System.Text.Tests
             Assert.NotNull(defaultEncoding);
             KeyValuePair<int, string> mappedEncoding = Map(defaultEncoding.CodePage, defaultEncoding.WebName);
 
-            if (defaultEncoding.CodePage == Encoding.UTF8.CodePage)
-            {
-                // if the default encoding is not UTF8 that means either we are running on the .NET Framework
-                // or the encoding provider is registered throw the call Encoding.RegisterProvider.
-                // at that time we shouldn't expect exceptions when creating the following encodings.
-                foreach (object[] mapping in CodePageInfo())
-                {
-                    Assert.Throws<NotSupportedException>(() => Encoding.GetEncoding((int)mapping[0]));
-                    AssertExtensions.Throws<ArgumentException>("name", () => Encoding.GetEncoding((string)mapping[2]));
-                }
+            // .NET Framework has the code page provider registered by default, so run these checks only on .NET.
+#if NET
+            // At this point, we haven't registered the code page provider yet, so only the default encodings should be present.
+            Assert.Equal(CrossplatformDefaultEncodings(), Encoding.GetEncodings().OrderBy(i => i.CodePage).Select(i => Map(i.CodePage, i.Name)));
 
-                // Currently the class EncodingInfo isn't present in .NET Core, so this checks none of the code pages are present.
-                // When it is, comment out this line and remove the previous foreach/assert.
-                // Assert.Equal(CrossplatformDefaultEncodings, Encoding.GetEncodings().OrderBy(i => i.CodePage).Select(i => Map(i.CodePage, i.WebName)));
-
-                Assert.Contains(mappedEncoding, CrossplatformDefaultEncodings());
-            }
+            Assert.Contains(mappedEncoding, CrossplatformDefaultEncodings());
+#endif
 
             // Add the code page provider.
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
@@ -870,7 +861,7 @@ namespace System.Text.Tests
 
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
-            foreach (string codePageName in new string [] { "windows-1252", "cp1252"})
+            foreach (string codePageName in new string[] { "windows-1252", "cp1252" })
             {
                 Encoding win1252 = Encoding.GetEncoding(codePageName, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
                 byte[] enc = new byte[256];

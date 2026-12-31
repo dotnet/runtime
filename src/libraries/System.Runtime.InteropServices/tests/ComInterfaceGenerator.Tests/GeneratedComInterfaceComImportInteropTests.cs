@@ -11,7 +11,7 @@ using Xunit;
 namespace ComInterfaceGenerator.Tests
 {
     [ConditionalClass(typeof(GeneratedComInterfaceComImportInteropTests), nameof(IsSupported))]
-    public unsafe partial class GeneratedComInterfaceComImportInteropTests
+    public partial class GeneratedComInterfaceComImportInteropTests
     {
         public static bool IsSupported =>
             RemoteExecutor.IsSupported
@@ -19,7 +19,7 @@ namespace ComInterfaceGenerator.Tests
             && PlatformDetection.IsNotNativeAot;
 
         [LibraryImport(NativeExportsNE.NativeExportsNE_Binary, EntryPoint = "new_get_and_set_int")]
-        private static partial IGetAndSetInt NewNativeObject();
+        private static unsafe partial IGetAndSetInt NewNativeObject();
 
         [ComImport]
         [Guid(_guid)]
@@ -39,7 +39,12 @@ namespace ComInterfaceGenerator.Tests
         {
             using var _ = RemoteExecutor.Invoke(() =>
             {
-                IGetAndSetInt obj = NewNativeObject();
+                IGetAndSetInt obj;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    obj = NewNativeObject();
+                }
 #pragma warning disable SYSLIB1099 // Casting between a 'ComImport' type and a source-generated COM type is not supported
                 IGetAndSetIntComImport runtimeObj = (IGetAndSetIntComImport)obj;
 #pragma warning restore SYSLIB1099 // Casting between a 'ComImport' type and a source-generated COM type is not supported
@@ -62,7 +67,12 @@ namespace ComInterfaceGenerator.Tests
         {
             using var _ = RemoteExecutor.Invoke(() =>
             {
-                IGetAndSetInt obj = NewNativeObject();
+                IGetAndSetInt obj;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    obj = NewNativeObject();
+                }
 #pragma warning disable SYSLIB1099 // Casting between a 'ComImport' type and a source-generated COM type is not supported
                 Assert.Throws<InvalidCastException>(() => (IGetAndSetIntComImport)obj);
 #pragma warning restore SYSLIB1099 // Casting between a 'ComImport' type and a source-generated COM type is not supported

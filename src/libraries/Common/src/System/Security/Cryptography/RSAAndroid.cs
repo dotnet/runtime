@@ -57,7 +57,12 @@ namespace System.Security.Cryptography
 
             private void SetKeySizeFromHandle(SafeRsaHandle key)
             {
-                int keySize = BitsPerByte * Interop.AndroidCrypto.RsaSize(key);
+                int keySize;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    keySize = BitsPerByte * Interop.AndroidCrypto.RsaSize(key);
+                }
 
                 // In the event that a key was loaded via ImportParameters or an IntPtr/SafeHandle
                 // it could be outside of the bounds that we currently represent as "legal key sizes".
@@ -82,7 +87,12 @@ namespace System.Security.Cryptography
                 Interop.AndroidCrypto.RsaPadding rsaPadding = GetInteropPadding(padding);
                 SafeRsaHandle key = GetKey();
 
-                int rsaSize = Interop.AndroidCrypto.RsaSize(key);
+                int rsaSize;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    rsaSize = Interop.AndroidCrypto.RsaSize(key);
+                }
                 Span<byte> destination = default;
                 byte[] buf = CryptoPool.Rent(rsaSize);
 
@@ -105,7 +115,7 @@ namespace System.Security.Cryptography
                 }
             }
 
-            public override unsafe bool TryDecrypt(
+            public override bool TryDecrypt(
                 ReadOnlySpan<byte> data,
                 Span<byte> destination,
                 RSAEncryptionPadding padding,
@@ -116,7 +126,12 @@ namespace System.Security.Cryptography
                 Interop.AndroidCrypto.RsaPadding rsaPadding = GetInteropPadding(padding);
                 SafeRsaHandle key = GetKey();
 
-                int keySizeBytes = Interop.AndroidCrypto.RsaSize(key);
+                int keySizeBytes;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    keySizeBytes = Interop.AndroidCrypto.RsaSize(key);
+                }
 
                 // Android does not take a length value for the destination, so it can write out of bounds.
                 // To prevent the OOB write, decrypt into a temporary buffer.
@@ -177,7 +192,12 @@ namespace System.Security.Cryptography
                 // Caller should have already checked this.
                 Debug.Assert(!key.IsInvalid);
 
-                int rsaSize = Interop.AndroidCrypto.RsaSize(key);
+                int rsaSize;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    rsaSize = Interop.AndroidCrypto.RsaSize(key);
+                }
 
                 if (data.Length != rsaSize)
                 {
@@ -204,7 +224,12 @@ namespace System.Security.Cryptography
                 Interop.AndroidCrypto.RsaPadding rsaPadding = GetInteropPadding(padding);
                 SafeRsaHandle key = GetKey();
 
-                byte[] buf = new byte[Interop.AndroidCrypto.RsaSize(key)];
+                byte[] buf;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    buf = new byte[Interop.AndroidCrypto.RsaSize(key)];
+                }
 
                 bool encrypted = TryEncrypt(
                     key,
@@ -239,7 +264,12 @@ namespace System.Security.Cryptography
                 Interop.AndroidCrypto.RsaPadding rsaPadding,
                 out int bytesWritten)
             {
-                int rsaSize = Interop.AndroidCrypto.RsaSize(key);
+                int rsaSize;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    rsaSize = Interop.AndroidCrypto.RsaSize(key);
+                }
 
                 if (destination.Length < rsaSize)
                 {
@@ -352,7 +382,12 @@ namespace System.Security.Cryptography
                     }
                 }
 
-                SafeRsaHandle key = Interop.AndroidCrypto.RsaCreate();
+                SafeRsaHandle key;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    key = Interop.AndroidCrypto.RsaCreate();
+                }
                 bool imported = false;
 
                 if (key is null || key.IsInvalid)
@@ -363,26 +398,30 @@ namespace System.Security.Cryptography
 
                 try
                 {
-                    if (!Interop.AndroidCrypto.SetRsaParameters(
-                        key,
-                        parameters.Modulus,
-                        parameters.Modulus != null ? parameters.Modulus.Length : 0,
-                        parameters.Exponent,
-                        parameters.Exponent != null ? parameters.Exponent.Length : 0,
-                        parameters.D,
-                        parameters.D != null ? parameters.D.Length : 0,
-                        parameters.P,
-                        parameters.P != null ? parameters.P.Length : 0,
-                        parameters.DP,
-                        parameters.DP != null ? parameters.DP.Length : 0,
-                        parameters.Q,
-                        parameters.Q != null ? parameters.Q.Length : 0,
-                        parameters.DQ,
-                        parameters.DQ != null ? parameters.DQ.Length : 0,
-                        parameters.InverseQ,
-                        parameters.InverseQ != null ? parameters.InverseQ.Length : 0))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        throw new CryptographicException();
+                        if (!Interop.AndroidCrypto.SetRsaParameters(
+                            key,
+                            parameters.Modulus,
+                            parameters.Modulus != null ? parameters.Modulus.Length : 0,
+                            parameters.Exponent,
+                            parameters.Exponent != null ? parameters.Exponent.Length : 0,
+                            parameters.D,
+                            parameters.D != null ? parameters.D.Length : 0,
+                            parameters.P,
+                            parameters.P != null ? parameters.P.Length : 0,
+                            parameters.DP,
+                            parameters.DP != null ? parameters.DP.Length : 0,
+                            parameters.Q,
+                            parameters.Q != null ? parameters.Q.Length : 0,
+                            parameters.DQ,
+                            parameters.DQ != null ? parameters.DQ.Length : 0,
+                            parameters.InverseQ,
+                            parameters.InverseQ != null ? parameters.InverseQ.Length : 0))
+                        {
+                            throw new CryptographicException();
+                        }
                     }
 
                     imported = true;
@@ -562,7 +601,12 @@ namespace System.Security.Cryptography
 
             private SafeRsaHandle GenerateKey()
             {
-                SafeRsaHandle key = Interop.AndroidCrypto.RsaCreate();
+                SafeRsaHandle key;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    key = Interop.AndroidCrypto.RsaCreate();
+                }
                 bool generated = false;
 
                 if (key is null || key.IsInvalid)
@@ -576,9 +620,14 @@ namespace System.Security.Cryptography
                     // The documentation for RSA_generate_key_ex does not say that it returns only
                     // 0 or 1, so the call marshals it back as a full Int32 and checks for a value
                     // of 1 explicitly.
-                    int response = Interop.AndroidCrypto.RsaGenerateKeyEx(
-                        key,
-                        KeySize);
+                    int response;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        response = Interop.AndroidCrypto.RsaGenerateKeyEx(
+                            key,
+                            KeySize);
+                    }
 
                     CheckBoolReturn(response);
                     generated = true;
@@ -659,7 +708,12 @@ namespace System.Security.Cryptography
 
                 SafeRsaHandle rsa = GetKey();
 
-                int bytesRequired = Interop.AndroidCrypto.RsaSize(rsa);
+                int bytesRequired;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    bytesRequired = Interop.AndroidCrypto.RsaSize(rsa);
+                }
 
                 if (allocateSignature)
                 {
@@ -728,7 +782,12 @@ namespace System.Security.Cryptography
 
                 SafeRsaHandle rsa = GetKey();
 
-                int requiredBytes = Interop.AndroidCrypto.RsaSize(rsa);
+                int requiredBytes;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    requiredBytes = Interop.AndroidCrypto.RsaSize(rsa);
+                }
 
                 if (signature.Length != requiredBytes)
                 {

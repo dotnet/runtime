@@ -82,7 +82,11 @@ internal class IOServices
     private static bool HasVolumeGuid(string drive)
     {
         char[] volumeName = new char[260];
-        return DllImports.GetVolumeNameForVolumeMountPoint(drive, volumeName, volumeName.Length);
+        // SAFETY: To be audited
+        unsafe
+        {
+            return DllImports.GetVolumeNameForVolumeMountPoint(drive, volumeName, volumeName.Length);
+        }
     }
 
     public static string GetNonNtfsDriveOtherThanCurrent()
@@ -212,7 +216,12 @@ internal class IOServices
 
     private static string[] GetLogicalDrives()
     {   // From .NET Framework's Directory.GetLogicalDrives
-        int drives = DllImports.GetLogicalDrives();
+        int drives;
+        // SAFETY: To be audited
+        unsafe
+        {
+            drives = DllImports.GetLogicalDrives();
+        }
         if (drives == 0)
             throw new InvalidOperationException();
 
@@ -262,9 +271,13 @@ internal class IOServices
     {
         long ignored;
         long userBytes;
-        if (!DllImports.GetDiskFreeSpaceEx(drive, out userBytes, out ignored, out ignored))
+        // SAFETY: To be audited
+        unsafe
         {
-            throw new IOException("DriveName: " + drive + " ErrorCode:" + Marshal.GetLastPInvokeError());
+            if (!DllImports.GetDiskFreeSpaceEx(drive, out userBytes, out ignored, out ignored))
+            {
+                throw new IOException("DriveName: " + drive + " ErrorCode:" + Marshal.GetLastPInvokeError());
+            }
         }
 
         return userBytes;
@@ -275,9 +288,13 @@ internal class IOServices
         const int ERROR_NOT_READY = 0x00000015;
 
         long ignored;
-        if (!DllImports.GetDiskFreeSpaceEx(drive, out ignored, out ignored, out ignored))
+        // SAFETY: To be audited
+        unsafe
         {
-            return Marshal.GetLastPInvokeError() != ERROR_NOT_READY;
+            if (!DllImports.GetDiskFreeSpaceEx(drive, out ignored, out ignored, out ignored))
+            {
+                return Marshal.GetLastPInvokeError() != ERROR_NOT_READY;
+            }
         }
 
         return true;
@@ -285,6 +302,10 @@ internal class IOServices
 
     private static bool IsFixed(string drive)
     {
-        return DllImports.GetDriveType(drive) == 3;
+        // SAFETY: To be audited
+        unsafe
+        {
+            return DllImports.GetDriveType(drive) == 3;
+        }
     }
 }

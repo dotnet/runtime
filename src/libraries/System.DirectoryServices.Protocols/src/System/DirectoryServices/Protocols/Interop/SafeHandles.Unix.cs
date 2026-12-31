@@ -12,14 +12,22 @@ namespace System.DirectoryServices.Protocols
         public ConnectionHandle()
             : base(true)
         {
-            Interop.Ldap.ldap_initialize(out handle, null);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Ldap.ldap_initialize(out handle, null);
+            }
             _needDispose = true;
         }
 
         internal ConnectionHandle(string uri)
             : base(true)
         {
-            Interop.Ldap.ldap_initialize(out handle, uri);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Ldap.ldap_initialize(out handle, uri);
+            }
             _needDispose = true;
         }
 
@@ -41,7 +49,11 @@ namespace System.DirectoryServices.Protocols
             if (_needDispose)
             {
                 IntPtr nullPointer = IntPtr.Zero;
-                Interop.Ldap.ldap_unbind_ext_s(handle, ref nullPointer, ref nullPointer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Ldap.ldap_unbind_ext_s(handle, ref nullPointer, ref nullPointer);
+                }
             }
 
             handle = IntPtr.Zero;
@@ -53,7 +65,11 @@ namespace System.DirectoryServices.Protocols
     {
         public SafeBerHandle() : base(true)
         {
-            SetHandle(Interop.Ldap.ber_alloc(1));
+            // SAFETY: To be audited
+            unsafe
+            {
+                SetHandle(Interop.Ldap.ber_alloc(1));
+            }
             if (handle == IntPtr.Zero)
             {
                 throw new OutOfMemoryException();
@@ -69,7 +85,11 @@ namespace System.DirectoryServices.Protocols
             {
                 throw new BerConversionException();
             }
-            SetHandle(Interop.Ldap.ber_init(value));
+            // SAFETY: To be audited
+            unsafe
+            {
+                SetHandle(Interop.Ldap.ber_init(value));
+            }
             if (handle == IntPtr.Zero)
             {
                 throw new BerConversionException();
@@ -78,7 +98,11 @@ namespace System.DirectoryServices.Protocols
 
         protected override bool ReleaseHandle()
         {
-            Interop.Ldap.ber_free(handle, 1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Ldap.ber_free(handle, 1);
+            }
             return true;
         }
     }

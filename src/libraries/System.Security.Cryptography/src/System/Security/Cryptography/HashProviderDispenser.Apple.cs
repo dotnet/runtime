@@ -64,7 +64,7 @@ namespace System.Security.Cryptography
                 throw new UnreachableException();
             }
 
-            public static unsafe int MacData(
+            public static int MacData(
                 string hashAlgorithmId,
                 ReadOnlySpan<byte> key,
                 ReadOnlySpan<byte> source,
@@ -77,15 +77,20 @@ namespace System.Security.Cryptography
                 fixed (byte* pDestination = destination)
                 {
                     int digestSize;
-                    int ret = Interop.AppleCrypto.HmacOneShot(
-                        algorithm,
-                        pKey,
-                        key.Length,
-                        pSource,
-                        source.Length,
-                        pDestination,
-                        destination.Length,
-                        &digestSize);
+                    int ret;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ret = Interop.AppleCrypto.HmacOneShot(
+                            algorithm,
+                            pKey,
+                            key.Length,
+                            pSource,
+                            source.Length,
+                            pDestination,
+                            destination.Length,
+                            &digestSize);
+                    }
 
                     if (ret != 1)
                     {
@@ -108,7 +113,7 @@ namespace System.Security.Cryptography
                 throw new UnreachableException();
             }
 
-            public static unsafe int HashData(string hashAlgorithmId, ReadOnlySpan<byte> source, Span<byte> destination)
+            public static int HashData(string hashAlgorithmId, ReadOnlySpan<byte> source, Span<byte> destination)
             {
                 Interop.AppleCrypto.PAL_HashAlgorithm algorithm = HashAlgorithmNames.HashAlgorithmToPal(hashAlgorithmId);
 
@@ -116,13 +121,18 @@ namespace System.Security.Cryptography
                 fixed (byte* pDestination = destination)
                 {
                     int digestSize;
-                    int ret = Interop.AppleCrypto.DigestOneShot(
-                        algorithm,
-                        pSource,
-                        source.Length,
-                        pDestination,
-                        destination.Length,
-                        &digestSize);
+                    int ret;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ret = Interop.AppleCrypto.DigestOneShot(
+                            algorithm,
+                            pSource,
+                            source.Length,
+                            pDestination,
+                            destination.Length,
+                            &digestSize);
+                    }
 
                     if (ret != 1)
                     {

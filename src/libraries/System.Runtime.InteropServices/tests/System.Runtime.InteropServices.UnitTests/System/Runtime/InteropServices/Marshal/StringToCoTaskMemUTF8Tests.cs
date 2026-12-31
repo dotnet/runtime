@@ -35,15 +35,27 @@ namespace System.Runtime.InteropServices.Tests
                 // Make sure the native memory is correctly laid out.
                 for (int i = 0; i < s.Length; i++)
                 {
-                    Assert.Equal(expected[i], Marshal.ReadByte(IntPtr.Add(ptr, i)));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal(expected[i], Marshal.ReadByte(IntPtr.Add(ptr, i)));
+                    }
                 }
 
                 // Make sure the native memory roundtrips.
-                Assert.Equal(s, Marshal.PtrToStringUTF8(ptr));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(s, Marshal.PtrToStringUTF8(ptr));
+                }
             }
             finally
             {
-                Marshal.ZeroFreeCoTaskMemUTF8(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.ZeroFreeCoTaskMemUTF8(ptr);
+                }
             }
         }
 

@@ -200,7 +200,7 @@ namespace System.Security.Principal
         #region Private methods
 
 
-        private static unsafe IdentityReferenceCollection TranslateToSids(IdentityReferenceCollection sourceAccounts, out bool someFailed)
+        private static IdentityReferenceCollection TranslateToSids(IdentityReferenceCollection sourceAccounts, out bool someFailed)
         {
             ArgumentNullException.ThrowIfNull(sourceAccounts);
 
@@ -257,7 +257,11 @@ namespace System.Security.Principal
                 someFailed = false;
                 uint ReturnCode;
 
-                ReturnCode = Interop.Advapi32.LsaLookupNames2(LsaHandle, 0, sourceAccounts.Count, Names, out ReferencedDomainsPtr, out SidsPtr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ReturnCode = Interop.Advapi32.LsaLookupNames2(LsaHandle, 0, sourceAccounts.Count, Names, out ReferencedDomainsPtr, out SidsPtr);
+                }
 
                 //
                 // Make a decision regarding whether it makes sense to proceed
@@ -280,7 +284,12 @@ namespace System.Security.Principal
                 }
                 else if (ReturnCode != 0)
                 {
-                    uint win32ErrorCode = Interop.Advapi32.LsaNtStatusToWinError(ReturnCode);
+                    uint win32ErrorCode;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        win32ErrorCode = Interop.Advapi32.LsaNtStatusToWinError(ReturnCode);
+                    }
 
                     if (unchecked((int)win32ErrorCode) != Interop.Errors.ERROR_TRUSTED_RELATIONSHIP_FAILURE)
                     {
@@ -301,7 +310,11 @@ namespace System.Security.Principal
                     SidsPtr.Initialize((uint)sourceAccounts.Count, (uint)sizeof(Interop.LSA_TRANSLATED_SID2));
                     ReferencedDomainsPtr.InitializeReferencedDomainsList();
                     Interop.LSA_TRANSLATED_SID2[] translatedSids = new Interop.LSA_TRANSLATED_SID2[sourceAccounts.Count];
-                    SidsPtr.ReadArray(0, translatedSids, 0, translatedSids.Length);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        SidsPtr.ReadArray(0, translatedSids, 0, translatedSids.Length);
+                    }
 
                     for (int i = 0; i < sourceAccounts.Count; i++)
                     {
