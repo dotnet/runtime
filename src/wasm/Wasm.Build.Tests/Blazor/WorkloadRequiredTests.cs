@@ -103,8 +103,8 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
         string developmentSymbols = Encoding.UTF8.GetString(runtimePack.ReadBytes(RuntimePackAssets.GetPrelinkedNativePath(SymbolMap, diagnostics: true)));
         Assert.DoesNotContain("BulkTypeEventLogger", productionSymbols, StringComparison.Ordinal);
         Assert.Contains("BulkTypeEventLogger", developmentSymbols, StringComparison.Ordinal);
-        Assert.DoesNotContain("ds_server_init", productionSymbols, StringComparison.Ordinal);
-        Assert.Contains("ds_server_init", developmentSymbols, StringComparison.Ordinal);
+        Assert.DoesNotContain("ds_ipc_stream_write", productionSymbols, StringComparison.Ordinal);
+        Assert.Contains("ds_ipc_stream_write", developmentSymbols, StringComparison.Ordinal);
 
         bool received = false;
         bool receivedDynamic = false;
