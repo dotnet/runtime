@@ -274,5 +274,62 @@ namespace System.SpanTests
                 Assert.True(outputSpan.Slice(i).SequenceEqual(allZerosSpan.Slice(i))); // no other part of dst was overwritten
             }
         }
+
+        // The copy strategy can depend on the length, on whether the buffers overlap, and on the distance between
+        // them modulo the page size.
+        [Theory]
+        [InlineData(2048)]
+        [InlineData(2049)]
+        [InlineData(2080)]
+        [InlineData(2113)]
+        [InlineData(4096)]
+        [InlineData(16384)]
+        [InlineData(65536)]
+        [InlineData(65537)]
+        [InlineData(1572864)]
+        [InlineData(1572865)]
+        public static void CopyToLargeSizesAndVaryingDistances(int length)
+        {
+            const int PageSize = 4096;
+            const int Padding = 64;
+
+            int pages = (length + PageSize - 1) / PageSize * PageSize;
+            int[] distances =
+            [
+                1, 31, 32, 128, PageSize + 8, PageSize + 48, length - 1, length,
+                pages, pages + 1, pages + 15, pages + 31, pages + 32, pages + 48, pages + 63, pages + 64, pages + PageSize - 1
+            ];
+
+            // Keep the largest sizes fast on slower configurations.
+            int[] starts = length > 1024 * 1024 ? [1] : [0, 1, 24, 33];
+
+            byte[] initial = new byte[pages + PageSize + length + 2 * Padding];
+            byte[] expected = new byte[initial.Length];
+            byte[] actual = new byte[initial.Length];
+            new Random(42).NextBytes(initial);
+
+            foreach (int distance in distances)
+            {
+                foreach (int start in starts)
+                {
+                    foreach (bool forward in new[] { false, true })
+                    {
+                        int source = start + (forward ? 0 : distance);
+                        int destination = start + (forward ? distance : 0);
+
+                        // Avoid the bulk copy APIs here because they share the implementation being tested.
+                        for (int i = 0; i < initial.Length; i++)
+                        {
+                            actual[i] = initial[i];
+                            expected[i] = i >= destination && i < destination + length ? initial[source + i - destination] : initial[i];
+                        }
+
+                        actual.AsSpan(source, length).CopyTo(actual.AsSpan(destination, length));
+
+                        Assert.True(expected.AsSpan().SequenceEqual(actual), $"distance: {distance}, start: {start}, forward: {forward}");
+                    }
+                }
+            }
+        }
     }
 }
