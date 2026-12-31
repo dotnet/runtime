@@ -100,7 +100,7 @@ The skill contains baked-in examples and guidelines for writing good proposals (
 
 > **If the user already has a prototype**, ask for the published branch link and/or commit hash. Skip steps 1–3 below, but still run all steps in **Prototype Validation** against the provided branch/commit before proceeding to Phase 3.
 
-1. Create a new branch: `api-proposal/<short-name>`. The prototype must be kept as a **single commit** on this branch.
+1. Keep the prototype as a **single commit**. Under Copilot Coding Agent (CCA), build it on the task's own assigned PR branch; otherwise create a new branch: `api-proposal/<short-name>`.
    - Commit the initial prototype as a single commit.
    - When addressing feedback **before publication**, amend the existing commit or squash locally and force-push so the branch history remains a single commit. This is the one place the repo's no-force-push rule doesn't apply — nothing links to the commit yet.
    - After publication, use Phase 6 instead: a force-push invalidates the commit URL the proposal links to.
@@ -173,8 +173,8 @@ This:
 
 ### Phase 3: Review (encapsulates code-review skill) — BLOCKING
 
-1. Invoke the **code-review** skill against the prototype diff. Keep its output local, do not post it, and continue to Phase 4 after completing this phase.
-   - Skip only the [blocking API approval check](../code-review/api-approval-check.md) for the prototype. The [prototype branch exemption](../../copilot-instructions.md#pull-requests) applies; the new API must remain public in the prototype.
+1. Invoke the **code-review** skill against the prototype diff. Keep its output local, do not post it, and continue with the next step of the workflow that invoked this phase.
+   - Tell the reviewer this is an API proposal prototype so it applies the [prototype exception to the blocking API approval check](../code-review/api-approval-check.md). The [prototype branch exemption](../../copilot-instructions.md#pull-requests) applies; the new API must remain public in the prototype.
 
 2. **All errors and warnings must be fixed** before proceeding to the draft phase.
 
@@ -319,9 +319,9 @@ Present the complete draft to the user for review. Iterate based on feedback bef
 
 If this skill was invoked as a helper for another task (for example, while implementing a public API), keep the prototype commit and `proposal.md` local throughout the workflow. Do not push to new remotes or post anything. Report the exact proposed content, destination, and publishing account as a pending decision under the [GitHub publication authorization rules](../../copilot-instructions.md#github-publication-authorization), then skip the publishing steps below. Also skip publication if the user requested draft-only or review before publication and that restriction is still in effect.
 
-Under Copilot Coding Agent (CCA), use the prototype commit on the task's own assigned PR branch for the URL; CCA cannot push to the user's fork.
+Under CCA, keep any published prototype URL supplied by the user. Otherwise, use the prototype commit on the task's own assigned PR branch for the URL; CCA cannot push to the user's fork.
 
-Otherwise, commit the prototype changes, then push the branch to the user's fork — confirm first unless running non-interactively (see Step 2), or ask for an alternative remote. Capture the commit URL for inclusion in the proposal (e.g., `https://github.com/<owner>/<repo>/commit/<sha>`).
+Outside CCA, commit the prototype changes, then push the branch to the user's fork — confirm first unless running non-interactively (see Step 2), or ask for an alternative remote. Capture the commit URL for inclusion in the proposal (e.g., `https://github.com/<owner>/<repo>/commit/<sha>`).
 
 #### Step 2: Non-interactive mode (Copilot Coding Agent)
 
