@@ -2808,6 +2808,13 @@ MethodDesc* COMDelegate::GetDelegateCtor(TypeHandle delegateType, MethodDesc *pT
         {
             fMaybeCollectibleAndStatic = TRUE;
         }
+        else if (pTargetMethod->IsVirtual())
+        {
+            // A static virtual method that wasn't resolved to its implementation at compile time
+            // (constrained ldftn in shared generic code) stands for an implementation that depends
+            // on the exact instantiation, and may be on a collectible type.
+            fMaybeCollectibleAndStatic = TRUE;
+        }
         else if (pTargetMethod->IsSharedByGenericMethodInstantiations())
         {
             fMaybeCollectibleAndStatic = TRUE;
@@ -2830,6 +2837,15 @@ MethodDesc* COMDelegate::GetDelegateCtor(TypeHandle delegateType, MethodDesc *pT
     // yet another fast path would require a methoddesc parameter, but hopefully isn't necessary.
     if (fMaybeCollectibleAndStatic)
         return NULL;
+
+    // An instance delegate's target object keeps the target method's type alive, but not the
+    // instantiation of a generic method, which may be over collectible types. Use the slow path,
+    // which keeps the LoaderAllocator of the exact instantiation alive, for such targets.
+    if (!isStatic && pTargetMethod->HasMethodInstantiation() &&
+        (isCollectible || TypeHandle::IsCanonicalSubtypeInstantiation(pTargetMethod->GetMethodInstantiation())))
+    {
+        return NULL;
+    }
 
     if (!isStatic)
         methodArgCount++; // count 'this'
