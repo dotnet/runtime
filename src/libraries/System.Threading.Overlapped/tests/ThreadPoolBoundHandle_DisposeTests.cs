@@ -31,11 +31,15 @@ public partial class ThreadPoolBoundHandleTests
 
     [Fact]
     [PlatformSpecific(TestPlatforms.Windows)] // ThreadPoolBoundHandle.BindHandle is not supported on Unix
-    public unsafe void Dispose_WithoutFreeingNativeOverlapped_DoesNotThrow()
+    public void Dispose_WithoutFreeingNativeOverlapped_DoesNotThrow()
     {
         ThreadPoolBoundHandle boundHandle = CreateThreadPoolBoundHandle();
 
-        NativeOverlapped* overlapped = boundHandle.AllocateNativeOverlapped((_, __, ___) => { }, new object(), new byte[1024]);
+        // SAFETY: To be audited
+        unsafe
+        {
+            NativeOverlapped* overlapped = boundHandle.AllocateNativeOverlapped((_, __, ___) => { }, new object(), new byte[1024]);
+        }
 
         boundHandle.Dispose();
     }

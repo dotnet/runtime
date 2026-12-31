@@ -11,11 +11,15 @@ namespace System.IO.Tests
 {
     public partial class FileStream_ctor_options
     {
-        private unsafe long GetAllocatedSize(FileStream fileStream)
+        private long GetAllocatedSize(FileStream fileStream)
         {
             Interop.Kernel32.FILE_STANDARD_INFO info;
 
-            Assert.True(Interop.Kernel32.GetFileInformationByHandleEx(fileStream.SafeFileHandle, Interop.Kernel32.FileStandardInfo, &info, (uint)sizeof(Interop.Kernel32.FILE_STANDARD_INFO)));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(Interop.Kernel32.GetFileInformationByHandleEx(fileStream.SafeFileHandle, Interop.Kernel32.FileStandardInfo, &info, (uint)sizeof(Interop.Kernel32.FILE_STANDARD_INFO)));
+            }
 
             return info.AllocationSize;
         }
@@ -67,18 +71,22 @@ namespace System.IO.Tests
                 var volumeNameBuffer = new StringBuilder(250);
                 var fileSystemNameBuffer = new StringBuilder(250);
 
-                if (GetVolumeInformation(
-                    Path.GetPathRoot(testDirectory),
-                    volumeNameBuffer,
-                    volumeNameBuffer.Capacity,
-                    out uint _,
-                    out uint _,
-                    out uint _,
-                    fileSystemNameBuffer,
-                    fileSystemNameBuffer.Capacity
-                    ))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    return fileSystemNameBuffer.ToString().Equals("FAT32", StringComparison.OrdinalIgnoreCase);
+                    if (GetVolumeInformation(
+                        Path.GetPathRoot(testDirectory),
+                        volumeNameBuffer,
+                        volumeNameBuffer.Capacity,
+                        out uint _,
+                        out uint _,
+                        out uint _,
+                        fileSystemNameBuffer,
+                        fileSystemNameBuffer.Capacity
+                        ))
+                    {
+                        return fileSystemNameBuffer.ToString().Equals("FAT32", StringComparison.OrdinalIgnoreCase);
+                    }
                 }
 
                 return false;
@@ -86,7 +94,7 @@ namespace System.IO.Tests
         }
 
         [DllImport(Interop.Libraries.Kernel32, CharSet = CharSet.Auto, SetLastError = true)]
-        public extern static bool GetVolumeInformation(
+        public extern unsafe static bool GetVolumeInformation(
            string rootPathName,
            StringBuilder volumeNameBuffer,
            int volumeNameSize,

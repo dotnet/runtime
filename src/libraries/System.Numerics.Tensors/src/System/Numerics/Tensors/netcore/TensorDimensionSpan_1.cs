@@ -57,7 +57,11 @@ namespace System.Numerics.Tensors
                 }
 
                 nint linearOffset = _tensor._shape.GetLinearOffsetForDimension(index, _dimension);
-                return new TensorSpan<T>(ref Unsafe.Add(ref _tensor._reference, linearOffset), _sliceShape);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new TensorSpan<T>(ref Unsafe.Add(ref _tensor._reference, linearOffset), _sliceShape);
+                }
             }
         }
 

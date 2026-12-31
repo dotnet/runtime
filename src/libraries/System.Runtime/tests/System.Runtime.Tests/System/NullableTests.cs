@@ -132,7 +132,11 @@ namespace System.Tests
 
                 Assert.Equal(before, nullable!.Value);
 
-                Unsafe.AsRef<T>(in reference) = after;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Unsafe.AsRef<T>(in reference) = after;
+                }
 
                 Assert.Equal(after, nullable.Value);
             }
@@ -172,7 +176,11 @@ namespace System.Tests
                 T? nullable = null;
                 ref readonly T reference = ref Nullable.GetValueRefOrDefaultRef(in nullable);
 
-                Unsafe.AsRef<T>(in reference) = after;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Unsafe.AsRef<T>(in reference) = after;
+                }
 
                 Assert.Equal(after, nullable.GetValueOrDefault()); // GetValueOrDefault() unconditionally returns the field
                 Assert.False(nullable.HasValue);

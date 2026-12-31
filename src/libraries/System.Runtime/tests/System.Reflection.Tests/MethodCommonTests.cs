@@ -233,22 +233,31 @@ namespace System.Reflection.Tests
         }
 
         [Fact]
-        public unsafe void TestFunctionPointerDirect()
+        public void TestFunctionPointerDirect()
         {
             // Sanity checks for direct invocation.
-            void* fn = FunctionPointerMethods.GetFunctionPointer();
-            Assert.True(FunctionPointerMethods.GetFunctionPointer()(42));
-            Assert.True(FunctionPointerMethods.CallFcnPtr_IntPtr((IntPtr)fn, 42));
-            Assert.True(FunctionPointerMethods.CallFcnPtr_Void(fn, 42));
-            Assert.False(FunctionPointerMethods.GetFunctionPointer()(41));
-            Assert.False(FunctionPointerMethods.CallFcnPtr_IntPtr((IntPtr)fn, 41));
-            Assert.False(FunctionPointerMethods.CallFcnPtr_Void(fn, 41));
+            // SAFETY: To be audited
+            unsafe
+            {
+                void* fn = FunctionPointerMethods.GetFunctionPointer();
+                Assert.True(FunctionPointerMethods.GetFunctionPointer()(42));
+                Assert.True(FunctionPointerMethods.CallFcnPtr_IntPtr((IntPtr)fn, 42));
+                Assert.True(FunctionPointerMethods.CallFcnPtr_Void(fn, 42));
+                Assert.False(FunctionPointerMethods.GetFunctionPointer()(41));
+                Assert.False(FunctionPointerMethods.CallFcnPtr_IntPtr((IntPtr)fn, 41));
+                Assert.False(FunctionPointerMethods.CallFcnPtr_Void(fn, 41));
+            }
         }
 
         [Fact]
-        public unsafe void TestFunctionPointerAsIntPtrArgType()
+        public void TestFunctionPointerAsIntPtrArgType()
         {
-            void* fn = FunctionPointerMethods.GetFunctionPointer();
+            void* fn;
+            // SAFETY: To be audited
+            unsafe
+            {
+                fn = FunctionPointerMethods.GetFunctionPointer();
+            }
 
             MethodInfo m;
 
@@ -262,9 +271,14 @@ namespace System.Reflection.Tests
         }
 
         [Fact]
-        public unsafe void TestFunctionPointerAsUIntPtrArgType()
+        public void TestFunctionPointerAsUIntPtrArgType()
         {
-            void* fn = FunctionPointerMethods.GetFunctionPointer();
+            void* fn;
+            // SAFETY: To be audited
+            unsafe
+            {
+                fn = FunctionPointerMethods.GetFunctionPointer();
+            }
 
             MethodInfo m;
 
@@ -278,16 +292,21 @@ namespace System.Reflection.Tests
         }
 
         [Fact]
-        public unsafe void TestFunctionPointerAsArgType()
+        public void TestFunctionPointerAsArgType()
         {
-            void* fn = FunctionPointerMethods.GetFunctionPointer();
+            void* fn;
+            // SAFETY: To be audited
+            unsafe
+            {
+                fn = FunctionPointerMethods.GetFunctionPointer();
+            }
             MethodInfo m = GetMethod(typeof(FunctionPointerMethods), nameof(FunctionPointerMethods.CallFcnPtr_FP));
             Assert.True((bool)Invoke(m, null, new object[] { (IntPtr)fn, 42 }));
             Assert.False((bool)Invoke(m, null, new object[] { (IntPtr)fn, 41 }));
         }
 
         [Fact]
-        public unsafe void TestFunctionPointerAsReturnType()
+        public void TestFunctionPointerAsReturnType()
         {
             MethodInfo m = GetMethod(typeof(FunctionPointerMethods), nameof(FunctionPointerMethods.GetFunctionPointer));
             object ret = Invoke(m, null, null);

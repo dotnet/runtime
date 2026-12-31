@@ -10,7 +10,7 @@ using System.Runtime.Intrinsics;
 
 namespace System.Numerics.Tensors
 {
-    public static unsafe partial class TensorPrimitives
+    public static partial class TensorPrimitives
     {
         /// <summary><see cref="IBinaryOperator{T}"/> that specializes horizontal aggregation of all elements in a vector.</summary>
         private interface IAggregationOperator<T> : IBinaryOperator<T>
@@ -65,74 +65,78 @@ namespace System.Numerics.Tensors
             // in a way that allows us to have the minimum possible
             // for small sizes
 
-            ref T xRef = ref MemoryMarshal.GetReference(x);
-
-            nuint remainder = (uint)x.Length;
-
-            if (Vector512.IsHardwareAccelerated && Vector512<T>.IsSupported && TTransformOperator.Vectorizable)
+            // SAFETY: To be audited
+            unsafe
             {
-                T result;
+                ref T xRef = ref MemoryMarshal.GetReference(x);
 
-                if (remainder >= (uint)Vector512<T>.Count)
+                nuint remainder = (uint)x.Length;
+
+                if (Vector512.IsHardwareAccelerated && Vector512<T>.IsSupported && TTransformOperator.Vectorizable)
                 {
-                    result = Vectorized512(ref xRef, remainder, transform);
+                    T result;
+
+                    if (remainder >= (uint)Vector512<T>.Count)
+                    {
+                        result = Vectorized512(ref xRef, remainder, transform);
+                    }
+                    else
+                    {
+                        // We have less than a vector and so we can only handle this as scalar. To do this
+                        // efficiently, we simply have a small jump table and fallthrough. So we get a simple
+                        // length check, single jump, and then linear execution.
+
+                        result = VectorizedSmall(ref xRef, remainder, transform);
+                    }
+
+                    return result;
                 }
-                else
+
+                if (Vector256.IsHardwareAccelerated && Vector256<T>.IsSupported && TTransformOperator.Vectorizable)
                 {
-                    // We have less than a vector and so we can only handle this as scalar. To do this
-                    // efficiently, we simply have a small jump table and fallthrough. So we get a simple
-                    // length check, single jump, and then linear execution.
+                    T result;
 
-                    result = VectorizedSmall(ref xRef, remainder, transform);
+                    if (remainder >= (uint)Vector256<T>.Count)
+                    {
+                        result = Vectorized256(ref xRef, remainder, transform);
+                    }
+                    else
+                    {
+                        // We have less than a vector and so we can only handle this as scalar. To do this
+                        // efficiently, we simply have a small jump table and fallthrough. So we get a simple
+                        // length check, single jump, and then linear execution.
+
+                        result = VectorizedSmall(ref xRef, remainder, transform);
+                    }
+
+                    return result;
                 }
 
-                return result;
+                if (Vector128.IsHardwareAccelerated && Vector128<T>.IsSupported && TTransformOperator.Vectorizable)
+                {
+                    T result;
+
+                    if (remainder >= (uint)Vector128<T>.Count)
+                    {
+                        result = Vectorized128(ref xRef, remainder, transform);
+                    }
+                    else
+                    {
+                        // We have less than a vector and so we can only handle this as scalar. To do this
+                        // efficiently, we simply have a small jump table and fallthrough. So we get a simple
+                        // length check, single jump, and then linear execution.
+
+                        result = VectorizedSmall(ref xRef, remainder, transform);
+                    }
+
+                    return result;
+                }
+
+                // This is the software fallback when no acceleration is available.
+                // It requires no branches to hit.
+
+                return SoftwareFallback(ref xRef, remainder, transform);
             }
-
-            if (Vector256.IsHardwareAccelerated && Vector256<T>.IsSupported && TTransformOperator.Vectorizable)
-            {
-                T result;
-
-                if (remainder >= (uint)Vector256<T>.Count)
-                {
-                    result = Vectorized256(ref xRef, remainder, transform);
-                }
-                else
-                {
-                    // We have less than a vector and so we can only handle this as scalar. To do this
-                    // efficiently, we simply have a small jump table and fallthrough. So we get a simple
-                    // length check, single jump, and then linear execution.
-
-                    result = VectorizedSmall(ref xRef, remainder, transform);
-                }
-
-                return result;
-            }
-
-            if (Vector128.IsHardwareAccelerated && Vector128<T>.IsSupported && TTransformOperator.Vectorizable)
-            {
-                T result;
-
-                if (remainder >= (uint)Vector128<T>.Count)
-                {
-                    result = Vectorized128(ref xRef, remainder, transform);
-                }
-                else
-                {
-                    // We have less than a vector and so we can only handle this as scalar. To do this
-                    // efficiently, we simply have a small jump table and fallthrough. So we get a simple
-                    // length check, single jump, and then linear execution.
-
-                    result = VectorizedSmall(ref xRef, remainder, transform);
-                }
-
-                return result;
-            }
-
-            // This is the software fallback when no acceleration is available.
-            // It requires no branches to hit.
-
-            return SoftwareFallback(ref xRef, remainder, transform);
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             static T SoftwareFallback(ref T xRef, nuint length, TTransformOperator transform)
@@ -141,7 +145,11 @@ namespace System.Numerics.Tensors
 
                 for (nuint i = 0; i < length; i++)
                 {
-                    result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, i)));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, i)));
+                    }
                 }
 
                 return result;
@@ -153,8 +161,14 @@ namespace System.Numerics.Tensors
 
                 // Preload the beginning and end so that overlapping accesses don't negatively impact the data
 
-                Vector128<T> beg = transform.Invoke(Vector128.LoadUnsafe(ref xRef));
-                Vector128<T> end = transform.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)Vector128<T>.Count));
+                Vector128<T> beg;
+                Vector128<T> end;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    beg = transform.Invoke(Vector128.LoadUnsafe(ref xRef));
+                    end = transform.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)Vector128<T>.Count));
+                }
 
                 nuint misalignment = 0;
 
@@ -213,22 +227,26 @@ namespace System.Numerics.Tensors
                         {
                             // We load, process, and store the first four vectors
 
-                            vector1 = transform.Invoke(Vector128.Load(xPtr + (uint)(Vector128<T>.Count * 0)));
-                            vector2 = transform.Invoke(Vector128.Load(xPtr + (uint)(Vector128<T>.Count * 1)));
-                            vector3 = transform.Invoke(Vector128.Load(xPtr + (uint)(Vector128<T>.Count * 2)));
-                            vector4 = transform.Invoke(Vector128.Load(xPtr + (uint)(Vector128<T>.Count * 3)));
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                vector1 = transform.Invoke(Vector128.Load(xPtr + (uint)(Vector128<T>.Count * 0)));
+                                vector2 = transform.Invoke(Vector128.Load(xPtr + (uint)(Vector128<T>.Count * 1)));
+                                vector3 = transform.Invoke(Vector128.Load(xPtr + (uint)(Vector128<T>.Count * 2)));
+                                vector4 = transform.Invoke(Vector128.Load(xPtr + (uint)(Vector128<T>.Count * 3)));
 
-                            vresult = TAggregationOperator.Invoke(vresult, vector1);
-                            vresult = TAggregationOperator.Invoke(vresult, vector2);
-                            vresult = TAggregationOperator.Invoke(vresult, vector3);
-                            vresult = TAggregationOperator.Invoke(vresult, vector4);
+                                vresult = TAggregationOperator.Invoke(vresult, vector1);
+                                vresult = TAggregationOperator.Invoke(vresult, vector2);
+                                vresult = TAggregationOperator.Invoke(vresult, vector3);
+                                vresult = TAggregationOperator.Invoke(vresult, vector4);
 
-                            // We load, process, and store the next four vectors
+                                // We load, process, and store the next four vectors
 
-                            vector1 = transform.Invoke(Vector128.Load(xPtr + (uint)(Vector128<T>.Count * 4)));
-                            vector2 = transform.Invoke(Vector128.Load(xPtr + (uint)(Vector128<T>.Count * 5)));
-                            vector3 = transform.Invoke(Vector128.Load(xPtr + (uint)(Vector128<T>.Count * 6)));
-                            vector4 = transform.Invoke(Vector128.Load(xPtr + (uint)(Vector128<T>.Count * 7)));
+                                vector1 = transform.Invoke(Vector128.Load(xPtr + (uint)(Vector128<T>.Count * 4)));
+                                vector2 = transform.Invoke(Vector128.Load(xPtr + (uint)(Vector128<T>.Count * 5)));
+                                vector3 = transform.Invoke(Vector128.Load(xPtr + (uint)(Vector128<T>.Count * 6)));
+                                vector4 = transform.Invoke(Vector128.Load(xPtr + (uint)(Vector128<T>.Count * 7)));
+                            }
 
                             vresult = TAggregationOperator.Invoke(vresult, vector1);
                             vresult = TAggregationOperator.Invoke(vresult, vector2);
@@ -245,7 +263,11 @@ namespace System.Numerics.Tensors
 
                         // Adjusting the refs here allows us to avoid pinning for very small inputs
 
-                        xRef = ref *xPtr;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            xRef = ref *xPtr;
+                        }
                     }
                 }
 
@@ -269,49 +291,84 @@ namespace System.Numerics.Tensors
                 {
                     case 7:
                     {
-                        Vector128<T> vector = transform.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)(Vector128<T>.Count * 7)));
+                        Vector128<T> vector;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            vector = transform.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)(Vector128<T>.Count * 7)));
+                        }
                         vresult = TAggregationOperator.Invoke(vresult, vector);
                         goto case 6;
                     }
 
                     case 6:
                     {
-                        Vector128<T> vector = transform.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)(Vector128<T>.Count * 6)));
+                        Vector128<T> vector;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            vector = transform.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)(Vector128<T>.Count * 6)));
+                        }
                         vresult = TAggregationOperator.Invoke(vresult, vector);
                         goto case 5;
                     }
 
                     case 5:
                     {
-                        Vector128<T> vector = transform.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)(Vector128<T>.Count * 5)));
+                        Vector128<T> vector;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            vector = transform.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)(Vector128<T>.Count * 5)));
+                        }
                         vresult = TAggregationOperator.Invoke(vresult, vector);
                         goto case 4;
                     }
 
                     case 4:
                     {
-                        Vector128<T> vector = transform.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)(Vector128<T>.Count * 4)));
+                        Vector128<T> vector;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            vector = transform.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)(Vector128<T>.Count * 4)));
+                        }
                         vresult = TAggregationOperator.Invoke(vresult, vector);
                         goto case 3;
                     }
 
                     case 3:
                     {
-                        Vector128<T> vector = transform.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)(Vector128<T>.Count * 3)));
+                        Vector128<T> vector;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            vector = transform.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)(Vector128<T>.Count * 3)));
+                        }
                         vresult = TAggregationOperator.Invoke(vresult, vector);
                         goto case 2;
                     }
 
                     case 2:
                     {
-                        Vector128<T> vector = transform.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)(Vector128<T>.Count * 2)));
+                        Vector128<T> vector;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            vector = transform.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)(Vector128<T>.Count * 2)));
+                        }
                         vresult = TAggregationOperator.Invoke(vresult, vector);
                         goto case 1;
                     }
 
                     case 1:
                     {
-                        Vector128<T> vector = transform.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)(Vector128<T>.Count * 1)));
+                        Vector128<T> vector;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            vector = transform.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)(Vector128<T>.Count * 1)));
+                        }
                         vresult = TAggregationOperator.Invoke(vresult, vector);
                         goto case 0;
                     }
@@ -334,8 +391,14 @@ namespace System.Numerics.Tensors
 
                 // Preload the beginning and end so that overlapping accesses don't negatively impact the data
 
-                Vector256<T> beg = transform.Invoke(Vector256.LoadUnsafe(ref xRef));
-                Vector256<T> end = transform.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)Vector256<T>.Count));
+                Vector256<T> beg;
+                Vector256<T> end;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    beg = transform.Invoke(Vector256.LoadUnsafe(ref xRef));
+                    end = transform.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)Vector256<T>.Count));
+                }
 
                 nuint misalignment = 0;
 
@@ -395,22 +458,26 @@ namespace System.Numerics.Tensors
                         {
                             // We load, process, and store the first four vectors
 
-                            vector1 = transform.Invoke(Vector256.Load(xPtr + (uint)(Vector256<T>.Count * 0)));
-                            vector2 = transform.Invoke(Vector256.Load(xPtr + (uint)(Vector256<T>.Count * 1)));
-                            vector3 = transform.Invoke(Vector256.Load(xPtr + (uint)(Vector256<T>.Count * 2)));
-                            vector4 = transform.Invoke(Vector256.Load(xPtr + (uint)(Vector256<T>.Count * 3)));
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                vector1 = transform.Invoke(Vector256.Load(xPtr + (uint)(Vector256<T>.Count * 0)));
+                                vector2 = transform.Invoke(Vector256.Load(xPtr + (uint)(Vector256<T>.Count * 1)));
+                                vector3 = transform.Invoke(Vector256.Load(xPtr + (uint)(Vector256<T>.Count * 2)));
+                                vector4 = transform.Invoke(Vector256.Load(xPtr + (uint)(Vector256<T>.Count * 3)));
 
-                            vresult = TAggregationOperator.Invoke(vresult, vector1);
-                            vresult = TAggregationOperator.Invoke(vresult, vector2);
-                            vresult = TAggregationOperator.Invoke(vresult, vector3);
-                            vresult = TAggregationOperator.Invoke(vresult, vector4);
+                                vresult = TAggregationOperator.Invoke(vresult, vector1);
+                                vresult = TAggregationOperator.Invoke(vresult, vector2);
+                                vresult = TAggregationOperator.Invoke(vresult, vector3);
+                                vresult = TAggregationOperator.Invoke(vresult, vector4);
 
-                            // We load, process, and store the next four vectors
+                                // We load, process, and store the next four vectors
 
-                            vector1 = transform.Invoke(Vector256.Load(xPtr + (uint)(Vector256<T>.Count * 4)));
-                            vector2 = transform.Invoke(Vector256.Load(xPtr + (uint)(Vector256<T>.Count * 5)));
-                            vector3 = transform.Invoke(Vector256.Load(xPtr + (uint)(Vector256<T>.Count * 6)));
-                            vector4 = transform.Invoke(Vector256.Load(xPtr + (uint)(Vector256<T>.Count * 7)));
+                                vector1 = transform.Invoke(Vector256.Load(xPtr + (uint)(Vector256<T>.Count * 4)));
+                                vector2 = transform.Invoke(Vector256.Load(xPtr + (uint)(Vector256<T>.Count * 5)));
+                                vector3 = transform.Invoke(Vector256.Load(xPtr + (uint)(Vector256<T>.Count * 6)));
+                                vector4 = transform.Invoke(Vector256.Load(xPtr + (uint)(Vector256<T>.Count * 7)));
+                            }
 
                             vresult = TAggregationOperator.Invoke(vresult, vector1);
                             vresult = TAggregationOperator.Invoke(vresult, vector2);
@@ -427,7 +494,11 @@ namespace System.Numerics.Tensors
 
                         // Adjusting the refs here allows us to avoid pinning for very small inputs
 
-                        xRef = ref *xPtr;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            xRef = ref *xPtr;
+                        }
                     }
                 }
 
@@ -451,49 +522,84 @@ namespace System.Numerics.Tensors
                 {
                     case 7:
                     {
-                        Vector256<T> vector = transform.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)(Vector256<T>.Count * 7)));
+                        Vector256<T> vector;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            vector = transform.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)(Vector256<T>.Count * 7)));
+                        }
                         vresult = TAggregationOperator.Invoke(vresult, vector);
                         goto case 6;
                     }
 
                     case 6:
                     {
-                        Vector256<T> vector = transform.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)(Vector256<T>.Count * 6)));
+                        Vector256<T> vector;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            vector = transform.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)(Vector256<T>.Count * 6)));
+                        }
                         vresult = TAggregationOperator.Invoke(vresult, vector);
                         goto case 5;
                     }
 
                     case 5:
                     {
-                        Vector256<T> vector = transform.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)(Vector256<T>.Count * 5)));
+                        Vector256<T> vector;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            vector = transform.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)(Vector256<T>.Count * 5)));
+                        }
                         vresult = TAggregationOperator.Invoke(vresult, vector);
                         goto case 4;
                     }
 
                     case 4:
                     {
-                        Vector256<T> vector = transform.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)(Vector256<T>.Count * 4)));
+                        Vector256<T> vector;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            vector = transform.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)(Vector256<T>.Count * 4)));
+                        }
                         vresult = TAggregationOperator.Invoke(vresult, vector);
                         goto case 3;
                     }
 
                     case 3:
                     {
-                        Vector256<T> vector = transform.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)(Vector256<T>.Count * 3)));
+                        Vector256<T> vector;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            vector = transform.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)(Vector256<T>.Count * 3)));
+                        }
                         vresult = TAggregationOperator.Invoke(vresult, vector);
                         goto case 2;
                     }
 
                     case 2:
                     {
-                        Vector256<T> vector = transform.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)(Vector256<T>.Count * 2)));
+                        Vector256<T> vector;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            vector = transform.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)(Vector256<T>.Count * 2)));
+                        }
                         vresult = TAggregationOperator.Invoke(vresult, vector);
                         goto case 1;
                     }
 
                     case 1:
                     {
-                        Vector256<T> vector = transform.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)(Vector256<T>.Count * 1)));
+                        Vector256<T> vector;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            vector = transform.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)(Vector256<T>.Count * 1)));
+                        }
                         vresult = TAggregationOperator.Invoke(vresult, vector);
                         goto case 0;
                     }
@@ -516,8 +622,14 @@ namespace System.Numerics.Tensors
 
                 // Preload the beginning and end so that overlapping accesses don't negatively impact the data
 
-                Vector512<T> beg = transform.Invoke(Vector512.LoadUnsafe(ref xRef));
-                Vector512<T> end = transform.Invoke(Vector512.LoadUnsafe(ref xRef, remainder - (uint)Vector512<T>.Count));
+                Vector512<T> beg;
+                Vector512<T> end;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    beg = transform.Invoke(Vector512.LoadUnsafe(ref xRef));
+                    end = transform.Invoke(Vector512.LoadUnsafe(ref xRef, remainder - (uint)Vector512<T>.Count));
+                }
 
                 nuint misalignment = 0;
 
@@ -577,22 +689,26 @@ namespace System.Numerics.Tensors
                         {
                             // We load, process, and store the first four vectors
 
-                            vector1 = transform.Invoke(Vector512.Load(xPtr + (uint)(Vector512<T>.Count * 0)));
-                            vector2 = transform.Invoke(Vector512.Load(xPtr + (uint)(Vector512<T>.Count * 1)));
-                            vector3 = transform.Invoke(Vector512.Load(xPtr + (uint)(Vector512<T>.Count * 2)));
-                            vector4 = transform.Invoke(Vector512.Load(xPtr + (uint)(Vector512<T>.Count * 3)));
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                vector1 = transform.Invoke(Vector512.Load(xPtr + (uint)(Vector512<T>.Count * 0)));
+                                vector2 = transform.Invoke(Vector512.Load(xPtr + (uint)(Vector512<T>.Count * 1)));
+                                vector3 = transform.Invoke(Vector512.Load(xPtr + (uint)(Vector512<T>.Count * 2)));
+                                vector4 = transform.Invoke(Vector512.Load(xPtr + (uint)(Vector512<T>.Count * 3)));
 
-                            vresult = TAggregationOperator.Invoke(vresult, vector1);
-                            vresult = TAggregationOperator.Invoke(vresult, vector2);
-                            vresult = TAggregationOperator.Invoke(vresult, vector3);
-                            vresult = TAggregationOperator.Invoke(vresult, vector4);
+                                vresult = TAggregationOperator.Invoke(vresult, vector1);
+                                vresult = TAggregationOperator.Invoke(vresult, vector2);
+                                vresult = TAggregationOperator.Invoke(vresult, vector3);
+                                vresult = TAggregationOperator.Invoke(vresult, vector4);
 
-                            // We load, process, and store the next four vectors
+                                // We load, process, and store the next four vectors
 
-                            vector1 = transform.Invoke(Vector512.Load(xPtr + (uint)(Vector512<T>.Count * 4)));
-                            vector2 = transform.Invoke(Vector512.Load(xPtr + (uint)(Vector512<T>.Count * 5)));
-                            vector3 = transform.Invoke(Vector512.Load(xPtr + (uint)(Vector512<T>.Count * 6)));
-                            vector4 = transform.Invoke(Vector512.Load(xPtr + (uint)(Vector512<T>.Count * 7)));
+                                vector1 = transform.Invoke(Vector512.Load(xPtr + (uint)(Vector512<T>.Count * 4)));
+                                vector2 = transform.Invoke(Vector512.Load(xPtr + (uint)(Vector512<T>.Count * 5)));
+                                vector3 = transform.Invoke(Vector512.Load(xPtr + (uint)(Vector512<T>.Count * 6)));
+                                vector4 = transform.Invoke(Vector512.Load(xPtr + (uint)(Vector512<T>.Count * 7)));
+                            }
 
                             vresult = TAggregationOperator.Invoke(vresult, vector1);
                             vresult = TAggregationOperator.Invoke(vresult, vector2);
@@ -609,7 +725,11 @@ namespace System.Numerics.Tensors
 
                         // Adjusting the refs here allows us to avoid pinning for very small inputs
 
-                        xRef = ref *xPtr;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            xRef = ref *xPtr;
+                        }
                     }
                 }
 
@@ -633,49 +753,84 @@ namespace System.Numerics.Tensors
                 {
                     case 7:
                     {
-                        Vector512<T> vector = transform.Invoke(Vector512.LoadUnsafe(ref xRef, remainder - (uint)(Vector512<T>.Count * 7)));
+                        Vector512<T> vector;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            vector = transform.Invoke(Vector512.LoadUnsafe(ref xRef, remainder - (uint)(Vector512<T>.Count * 7)));
+                        }
                         vresult = TAggregationOperator.Invoke(vresult, vector);
                         goto case 6;
                     }
 
                     case 6:
                     {
-                        Vector512<T> vector = transform.Invoke(Vector512.LoadUnsafe(ref xRef, remainder - (uint)(Vector512<T>.Count * 6)));
+                        Vector512<T> vector;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            vector = transform.Invoke(Vector512.LoadUnsafe(ref xRef, remainder - (uint)(Vector512<T>.Count * 6)));
+                        }
                         vresult = TAggregationOperator.Invoke(vresult, vector);
                         goto case 5;
                     }
 
                     case 5:
                     {
-                        Vector512<T> vector = transform.Invoke(Vector512.LoadUnsafe(ref xRef, remainder - (uint)(Vector512<T>.Count * 5)));
+                        Vector512<T> vector;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            vector = transform.Invoke(Vector512.LoadUnsafe(ref xRef, remainder - (uint)(Vector512<T>.Count * 5)));
+                        }
                         vresult = TAggregationOperator.Invoke(vresult, vector);
                         goto case 4;
                     }
 
                     case 4:
                     {
-                        Vector512<T> vector = transform.Invoke(Vector512.LoadUnsafe(ref xRef, remainder - (uint)(Vector512<T>.Count * 4)));
+                        Vector512<T> vector;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            vector = transform.Invoke(Vector512.LoadUnsafe(ref xRef, remainder - (uint)(Vector512<T>.Count * 4)));
+                        }
                         vresult = TAggregationOperator.Invoke(vresult, vector);
                         goto case 3;
                     }
 
                     case 3:
                     {
-                        Vector512<T> vector = transform.Invoke(Vector512.LoadUnsafe(ref xRef, remainder - (uint)(Vector512<T>.Count * 3)));
+                        Vector512<T> vector;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            vector = transform.Invoke(Vector512.LoadUnsafe(ref xRef, remainder - (uint)(Vector512<T>.Count * 3)));
+                        }
                         vresult = TAggregationOperator.Invoke(vresult, vector);
                         goto case 2;
                     }
 
                     case 2:
                     {
-                        Vector512<T> vector = transform.Invoke(Vector512.LoadUnsafe(ref xRef, remainder - (uint)(Vector512<T>.Count * 2)));
+                        Vector512<T> vector;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            vector = transform.Invoke(Vector512.LoadUnsafe(ref xRef, remainder - (uint)(Vector512<T>.Count * 2)));
+                        }
                         vresult = TAggregationOperator.Invoke(vresult, vector);
                         goto case 1;
                     }
 
                     case 1:
                     {
-                        Vector512<T> vector = transform.Invoke(Vector512.LoadUnsafe(ref xRef, remainder - (uint)(Vector512<T>.Count * 1)));
+                        Vector512<T> vector;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            vector = transform.Invoke(Vector512.LoadUnsafe(ref xRef, remainder - (uint)(Vector512<T>.Count * 1)));
+                        }
                         vresult = TAggregationOperator.Invoke(vresult, vector);
                         goto case 0;
                     }
@@ -757,8 +912,14 @@ namespace System.Numerics.Tensors
                     {
                         Debug.Assert(Vector256.IsHardwareAccelerated);
 
-                        Vector256<T> beg = transform.Invoke(Vector256.LoadUnsafe(ref xRef));
-                        Vector256<T> end = transform.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)Vector256<T>.Count));
+                        Vector256<T> beg;
+                        Vector256<T> end;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            beg = transform.Invoke(Vector256.LoadUnsafe(ref xRef));
+                            end = transform.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)Vector256<T>.Count));
+                        }
 
                         end = Vector256.ConditionalSelect(CreateRemainderMaskVector256<T>((int)(remainder % (uint)Vector256<T>.Count)), end, Vector256.Create(TAggregationOperator.IdentityValue));
 
@@ -771,7 +932,12 @@ namespace System.Numerics.Tensors
                     {
                         Debug.Assert(Vector256.IsHardwareAccelerated);
 
-                        Vector256<T> beg = transform.Invoke(Vector256.LoadUnsafe(ref xRef));
+                        Vector256<T> beg;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            beg = transform.Invoke(Vector256.LoadUnsafe(ref xRef));
+                        }
 
                         result = TAggregationOperator.Invoke(beg);
                         break;
@@ -796,8 +962,14 @@ namespace System.Numerics.Tensors
                     {
                         Debug.Assert(Vector128.IsHardwareAccelerated);
 
-                        Vector128<T> beg = transform.Invoke(Vector128.LoadUnsafe(ref xRef));
-                        Vector128<T> end = transform.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)Vector128<T>.Count));
+                        Vector128<T> beg;
+                        Vector128<T> end;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            beg = transform.Invoke(Vector128.LoadUnsafe(ref xRef));
+                            end = transform.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)Vector128<T>.Count));
+                        }
 
                         end = Vector128.ConditionalSelect(CreateRemainderMaskVector128<T>((int)(remainder % (uint)Vector128<T>.Count)), end, Vector128.Create(TAggregationOperator.IdentityValue));
 
@@ -810,7 +982,12 @@ namespace System.Numerics.Tensors
                     {
                         Debug.Assert(Vector128.IsHardwareAccelerated);
 
-                        Vector128<T> beg = transform.Invoke(Vector128.LoadUnsafe(ref xRef));
+                        Vector128<T> beg;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            beg = transform.Invoke(Vector128.LoadUnsafe(ref xRef));
+                        }
 
                         result = TAggregationOperator.Invoke(beg);
                         break;
@@ -819,59 +996,115 @@ namespace System.Numerics.Tensors
                     // Cases that are smaller than a single vector. No SIMD; just jump to the length and fall through each
                     // case to unroll the whole processing.
                     case 15:
-                        result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 14)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 14)));
+                        }
                         goto case 14;
 
                     case 14:
-                        result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 13)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 13)));
+                        }
                         goto case 13;
 
                     case 13:
-                        result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 12)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 12)));
+                        }
                         goto case 12;
 
                     case 12:
-                        result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 11)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 11)));
+                        }
                         goto case 11;
 
                     case 11:
-                        result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 10)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 10)));
+                        }
                         goto case 10;
 
                     case 10:
-                        result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 9)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 9)));
+                        }
                         goto case 9;
 
                     case 9:
-                        result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 8)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 8)));
+                        }
                         goto case 8;
 
                     case 8:
-                        result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 7)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 7)));
+                        }
                         goto case 7;
 
                     case 7:
-                        result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 6)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 6)));
+                        }
                         goto case 6;
 
                     case 6:
-                        result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 5)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 5)));
+                        }
                         goto case 5;
 
                     case 5:
-                        result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 4)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 4)));
+                        }
                         goto case 4;
 
                     case 4:
-                        result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 3)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 3)));
+                        }
                         goto case 3;
 
                     case 3:
-                        result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 2)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 2)));
+                        }
                         goto case 2;
 
                     case 2:
-                        result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 1)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 1)));
+                        }
                         goto case 1;
 
                     case 1:
@@ -912,8 +1145,14 @@ namespace System.Numerics.Tensors
                     {
                         Debug.Assert(Vector256.IsHardwareAccelerated);
 
-                        Vector256<T> beg = transform.Invoke(Vector256.LoadUnsafe(ref xRef));
-                        Vector256<T> end = transform.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)Vector256<T>.Count));
+                        Vector256<T> beg;
+                        Vector256<T> end;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            beg = transform.Invoke(Vector256.LoadUnsafe(ref xRef));
+                            end = transform.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)Vector256<T>.Count));
+                        }
 
                         end = Vector256.ConditionalSelect(CreateRemainderMaskVector256<T>((int)(remainder % (uint)Vector256<T>.Count)), end, Vector256.Create(TAggregationOperator.IdentityValue));
 
@@ -926,7 +1165,12 @@ namespace System.Numerics.Tensors
                     {
                         Debug.Assert(Vector256.IsHardwareAccelerated);
 
-                        Vector256<T> beg = transform.Invoke(Vector256.LoadUnsafe(ref xRef));
+                        Vector256<T> beg;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            beg = transform.Invoke(Vector256.LoadUnsafe(ref xRef));
+                        }
 
                         result = TAggregationOperator.Invoke(beg);
                         break;
@@ -943,8 +1187,14 @@ namespace System.Numerics.Tensors
                     {
                         Debug.Assert(Vector128.IsHardwareAccelerated);
 
-                        Vector128<T> beg = transform.Invoke(Vector128.LoadUnsafe(ref xRef));
-                        Vector128<T> end = transform.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)Vector128<T>.Count));
+                        Vector128<T> beg;
+                        Vector128<T> end;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            beg = transform.Invoke(Vector128.LoadUnsafe(ref xRef));
+                            end = transform.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)Vector128<T>.Count));
+                        }
 
                         end = Vector128.ConditionalSelect(CreateRemainderMaskVector128<T>((int)(remainder % (uint)Vector128<T>.Count)), end, Vector128.Create(TAggregationOperator.IdentityValue));
 
@@ -957,7 +1207,12 @@ namespace System.Numerics.Tensors
                     {
                         Debug.Assert(Vector128.IsHardwareAccelerated);
 
-                        Vector128<T> beg = transform.Invoke(Vector128.LoadUnsafe(ref xRef));
+                        Vector128<T> beg;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            beg = transform.Invoke(Vector128.LoadUnsafe(ref xRef));
+                        }
 
                         result = TAggregationOperator.Invoke(beg);
                         break;
@@ -966,27 +1221,51 @@ namespace System.Numerics.Tensors
                     // Cases that are smaller than a single vector. No SIMD; just jump to the length and fall through each
                     // case to unroll the whole processing.
                     case 7:
-                        result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 6)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 6)));
+                        }
                         goto case 6;
 
                     case 6:
-                        result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 5)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 5)));
+                        }
                         goto case 5;
 
                     case 5:
-                        result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 4)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 4)));
+                        }
                         goto case 4;
 
                     case 4:
-                        result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 3)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 3)));
+                        }
                         goto case 3;
 
                     case 3:
-                        result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 2)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 2)));
+                        }
                         goto case 2;
 
                     case 2:
-                        result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 1)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 1)));
+                        }
                         goto case 1;
 
                     case 1:
@@ -1018,8 +1297,14 @@ namespace System.Numerics.Tensors
                     {
                         Debug.Assert(Vector256.IsHardwareAccelerated);
 
-                        Vector256<T> beg = transform.Invoke(Vector256.LoadUnsafe(ref xRef));
-                        Vector256<T> end = transform.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)Vector256<T>.Count));
+                        Vector256<T> beg;
+                        Vector256<T> end;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            beg = transform.Invoke(Vector256.LoadUnsafe(ref xRef));
+                            end = transform.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)Vector256<T>.Count));
+                        }
 
                         end = Vector256.ConditionalSelect(CreateRemainderMaskVector256<T>((int)(remainder % (uint)Vector256<T>.Count)), end, Vector256.Create(TAggregationOperator.IdentityValue));
 
@@ -1031,7 +1316,12 @@ namespace System.Numerics.Tensors
                     {
                         Debug.Assert(Vector256.IsHardwareAccelerated);
 
-                        Vector256<T> beg = transform.Invoke(Vector256.LoadUnsafe(ref xRef));
+                        Vector256<T> beg;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            beg = transform.Invoke(Vector256.LoadUnsafe(ref xRef));
+                        }
 
                         result = TAggregationOperator.Invoke(beg);
                         break;
@@ -1043,8 +1333,14 @@ namespace System.Numerics.Tensors
                     {
                         Debug.Assert(Vector128.IsHardwareAccelerated);
 
-                        Vector128<T> beg = transform.Invoke(Vector128.LoadUnsafe(ref xRef));
-                        Vector128<T> end = transform.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)Vector128<T>.Count));
+                        Vector128<T> beg;
+                        Vector128<T> end;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            beg = transform.Invoke(Vector128.LoadUnsafe(ref xRef));
+                            end = transform.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)Vector128<T>.Count));
+                        }
 
                         end = Vector128.ConditionalSelect(CreateRemainderMaskVector128<T>((int)(remainder % (uint)Vector128<T>.Count)), end, Vector128.Create(TAggregationOperator.IdentityValue));
 
@@ -1056,7 +1352,12 @@ namespace System.Numerics.Tensors
                     {
                         Debug.Assert(Vector128.IsHardwareAccelerated);
 
-                        Vector128<T> beg = transform.Invoke(Vector128.LoadUnsafe(ref xRef));
+                        Vector128<T> beg;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            beg = transform.Invoke(Vector128.LoadUnsafe(ref xRef));
+                        }
 
                         result = TAggregationOperator.Invoke(beg);
                         break;
@@ -1064,13 +1365,21 @@ namespace System.Numerics.Tensors
 
                     case 3:
                     {
-                        result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 2)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 2)));
+                        }
                         goto case 2;
                     }
 
                     case 2:
                     {
-                        result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 1)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, transform.Invoke(Unsafe.Add(ref xRef, 1)));
+                        }
                         goto case 1;
                     }
 
@@ -1103,8 +1412,14 @@ namespace System.Numerics.Tensors
                     {
                         Debug.Assert(Vector256.IsHardwareAccelerated);
 
-                        Vector256<T> beg = transform.Invoke(Vector256.LoadUnsafe(ref xRef));
-                        Vector256<T> end = transform.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)Vector256<T>.Count));
+                        Vector256<T> beg;
+                        Vector256<T> end;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            beg = transform.Invoke(Vector256.LoadUnsafe(ref xRef));
+                            end = transform.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)Vector256<T>.Count));
+                        }
 
                         end = Vector256.ConditionalSelect(CreateRemainderMaskVector256<T>((int)(remainder % (uint)Vector256<T>.Count)), end, Vector256.Create(TAggregationOperator.IdentityValue));
 
@@ -1116,7 +1431,12 @@ namespace System.Numerics.Tensors
                     {
                         Debug.Assert(Vector256.IsHardwareAccelerated);
 
-                        Vector256<T> beg = transform.Invoke(Vector256.LoadUnsafe(ref xRef));
+                        Vector256<T> beg;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            beg = transform.Invoke(Vector256.LoadUnsafe(ref xRef));
+                        }
 
                         result = TAggregationOperator.Invoke(beg);
                         break;
@@ -1126,8 +1446,14 @@ namespace System.Numerics.Tensors
                     {
                         Debug.Assert(Vector128.IsHardwareAccelerated);
 
-                        Vector128<T> beg = transform.Invoke(Vector128.LoadUnsafe(ref xRef));
-                        Vector128<T> end = transform.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)Vector128<T>.Count));
+                        Vector128<T> beg;
+                        Vector128<T> end;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            beg = transform.Invoke(Vector128.LoadUnsafe(ref xRef));
+                            end = transform.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)Vector128<T>.Count));
+                        }
 
                         end = Vector128.ConditionalSelect(CreateRemainderMaskVector128<T>((int)(remainder % (uint)Vector128<T>.Count)), end, Vector128.Create(TAggregationOperator.IdentityValue));
 
@@ -1139,7 +1465,12 @@ namespace System.Numerics.Tensors
                     {
                         Debug.Assert(Vector128.IsHardwareAccelerated);
 
-                        Vector128<T> beg = transform.Invoke(Vector128.LoadUnsafe(ref xRef));
+                        Vector128<T> beg;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            beg = transform.Invoke(Vector128.LoadUnsafe(ref xRef));
+                        }
 
                         result = TAggregationOperator.Invoke(beg);
                         break;
@@ -1183,75 +1514,79 @@ namespace System.Numerics.Tensors
             // in a way that allows us to have the minimum possible
             // for small sizes
 
-            ref T xRef = ref MemoryMarshal.GetReference(x);
-            ref T yRef = ref MemoryMarshal.GetReference(y);
-
-            nuint remainder = (uint)x.Length;
-
-            if (Vector512.IsHardwareAccelerated && Vector512<T>.IsSupported && TBinaryOperator.Vectorizable)
+            // SAFETY: To be audited
+            unsafe
             {
-                T result;
+                ref T xRef = ref MemoryMarshal.GetReference(x);
+                ref T yRef = ref MemoryMarshal.GetReference(y);
 
-                if (remainder >= (uint)Vector512<T>.Count)
+                nuint remainder = (uint)x.Length;
+
+                if (Vector512.IsHardwareAccelerated && Vector512<T>.IsSupported && TBinaryOperator.Vectorizable)
                 {
-                    result = Vectorized512(ref xRef, ref yRef, remainder);
+                    T result;
+
+                    if (remainder >= (uint)Vector512<T>.Count)
+                    {
+                        result = Vectorized512(ref xRef, ref yRef, remainder);
+                    }
+                    else
+                    {
+                        // We have less than a vector and so we can only handle this as scalar. To do this
+                        // efficiently, we simply have a small jump table and fallthrough. So we get a simple
+                        // length check, single jump, and then linear execution.
+
+                        result = VectorizedSmall(ref xRef, ref yRef, remainder);
+                    }
+
+                    return result;
                 }
-                else
+
+                if (Vector256.IsHardwareAccelerated && Vector256<T>.IsSupported && TBinaryOperator.Vectorizable)
                 {
-                    // We have less than a vector and so we can only handle this as scalar. To do this
-                    // efficiently, we simply have a small jump table and fallthrough. So we get a simple
-                    // length check, single jump, and then linear execution.
+                    T result;
 
-                    result = VectorizedSmall(ref xRef, ref yRef, remainder);
+                    if (remainder >= (uint)Vector256<T>.Count)
+                    {
+                        result = Vectorized256(ref xRef, ref yRef, remainder);
+                    }
+                    else
+                    {
+                        // We have less than a vector and so we can only handle this as scalar. To do this
+                        // efficiently, we simply have a small jump table and fallthrough. So we get a simple
+                        // length check, single jump, and then linear execution.
+
+                        result = VectorizedSmall(ref xRef, ref yRef, remainder);
+                    }
+
+                    return result;
                 }
 
-                return result;
+                if (Vector128.IsHardwareAccelerated && Vector128<T>.IsSupported && TBinaryOperator.Vectorizable)
+                {
+                    T result;
+
+                    if (remainder >= (uint)Vector128<T>.Count)
+                    {
+                        result = Vectorized128(ref xRef, ref yRef, remainder);
+                    }
+                    else
+                    {
+                        // We have less than a vector and so we can only handle this as scalar. To do this
+                        // efficiently, we simply have a small jump table and fallthrough. So we get a simple
+                        // length check, single jump, and then linear execution.
+
+                        result = VectorizedSmall(ref xRef, ref yRef, remainder);
+                    }
+
+                    return result;
+                }
+
+                // This is the software fallback when no acceleration is available
+                // It requires no branches to hit
+
+                return SoftwareFallback(ref xRef, ref yRef, remainder);
             }
-
-            if (Vector256.IsHardwareAccelerated && Vector256<T>.IsSupported && TBinaryOperator.Vectorizable)
-            {
-                T result;
-
-                if (remainder >= (uint)Vector256<T>.Count)
-                {
-                    result = Vectorized256(ref xRef, ref yRef, remainder);
-                }
-                else
-                {
-                    // We have less than a vector and so we can only handle this as scalar. To do this
-                    // efficiently, we simply have a small jump table and fallthrough. So we get a simple
-                    // length check, single jump, and then linear execution.
-
-                    result = VectorizedSmall(ref xRef, ref yRef, remainder);
-                }
-
-                return result;
-            }
-
-            if (Vector128.IsHardwareAccelerated && Vector128<T>.IsSupported && TBinaryOperator.Vectorizable)
-            {
-                T result;
-
-                if (remainder >= (uint)Vector128<T>.Count)
-                {
-                    result = Vectorized128(ref xRef, ref yRef, remainder);
-                }
-                else
-                {
-                    // We have less than a vector and so we can only handle this as scalar. To do this
-                    // efficiently, we simply have a small jump table and fallthrough. So we get a simple
-                    // length check, single jump, and then linear execution.
-
-                    result = VectorizedSmall(ref xRef, ref yRef, remainder);
-                }
-
-                return result;
-            }
-
-            // This is the software fallback when no acceleration is available
-            // It requires no branches to hit
-
-            return SoftwareFallback(ref xRef, ref yRef, remainder);
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             static T SoftwareFallback(ref T xRef, ref T yRef, nuint length)
@@ -1260,8 +1595,12 @@ namespace System.Numerics.Tensors
 
                 for (nuint i = 0; i < length; i++)
                 {
-                    result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, i),
-                                                                                        Unsafe.Add(ref yRef, i)));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, i),
+                                                                                            Unsafe.Add(ref yRef, i)));
+                    }
                 }
 
                 return result;
@@ -1273,10 +1612,16 @@ namespace System.Numerics.Tensors
 
                 // Preload the beginning and end so that overlapping accesses don't negatively impact the data
 
-                Vector128<T> beg = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef),
-                                                          Vector128.LoadUnsafe(ref yRef));
-                Vector128<T> end = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)Vector128<T>.Count),
-                                                          Vector128.LoadUnsafe(ref yRef, remainder - (uint)Vector128<T>.Count));
+                Vector128<T> beg;
+                Vector128<T> end;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    beg = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef),
+                                                              Vector128.LoadUnsafe(ref yRef));
+                    end = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)Vector128<T>.Count),
+                                                              Vector128.LoadUnsafe(ref yRef, remainder - (uint)Vector128<T>.Count));
+                }
 
                 nuint misalignment = 0;
 
@@ -1342,30 +1687,34 @@ namespace System.Numerics.Tensors
                         {
                             // We load, process, and store the first four vectors
 
-                            vector1 = TBinaryOperator.Invoke(Vector128.Load(xPtr + (uint)(Vector128<T>.Count * 0)),
-                                                             Vector128.Load(yPtr + (uint)(Vector128<T>.Count * 0)));
-                            vector2 = TBinaryOperator.Invoke(Vector128.Load(xPtr + (uint)(Vector128<T>.Count * 1)),
-                                                             Vector128.Load(yPtr + (uint)(Vector128<T>.Count * 1)));
-                            vector3 = TBinaryOperator.Invoke(Vector128.Load(xPtr + (uint)(Vector128<T>.Count * 2)),
-                                                             Vector128.Load(yPtr + (uint)(Vector128<T>.Count * 2)));
-                            vector4 = TBinaryOperator.Invoke(Vector128.Load(xPtr + (uint)(Vector128<T>.Count * 3)),
-                                                             Vector128.Load(yPtr + (uint)(Vector128<T>.Count * 3)));
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                vector1 = TBinaryOperator.Invoke(Vector128.Load(xPtr + (uint)(Vector128<T>.Count * 0)),
+                                                                 Vector128.Load(yPtr + (uint)(Vector128<T>.Count * 0)));
+                                vector2 = TBinaryOperator.Invoke(Vector128.Load(xPtr + (uint)(Vector128<T>.Count * 1)),
+                                                                 Vector128.Load(yPtr + (uint)(Vector128<T>.Count * 1)));
+                                vector3 = TBinaryOperator.Invoke(Vector128.Load(xPtr + (uint)(Vector128<T>.Count * 2)),
+                                                                 Vector128.Load(yPtr + (uint)(Vector128<T>.Count * 2)));
+                                vector4 = TBinaryOperator.Invoke(Vector128.Load(xPtr + (uint)(Vector128<T>.Count * 3)),
+                                                                 Vector128.Load(yPtr + (uint)(Vector128<T>.Count * 3)));
 
-                            vresult = TAggregationOperator.Invoke(vresult, vector1);
-                            vresult = TAggregationOperator.Invoke(vresult, vector2);
-                            vresult = TAggregationOperator.Invoke(vresult, vector3);
-                            vresult = TAggregationOperator.Invoke(vresult, vector4);
+                                vresult = TAggregationOperator.Invoke(vresult, vector1);
+                                vresult = TAggregationOperator.Invoke(vresult, vector2);
+                                vresult = TAggregationOperator.Invoke(vresult, vector3);
+                                vresult = TAggregationOperator.Invoke(vresult, vector4);
 
-                            // We load, process, and store the next four vectors
+                                // We load, process, and store the next four vectors
 
-                            vector1 = TBinaryOperator.Invoke(Vector128.Load(xPtr + (uint)(Vector128<T>.Count * 4)),
-                                                             Vector128.Load(yPtr + (uint)(Vector128<T>.Count * 4)));
-                            vector2 = TBinaryOperator.Invoke(Vector128.Load(xPtr + (uint)(Vector128<T>.Count * 5)),
-                                                             Vector128.Load(yPtr + (uint)(Vector128<T>.Count * 5)));
-                            vector3 = TBinaryOperator.Invoke(Vector128.Load(xPtr + (uint)(Vector128<T>.Count * 6)),
-                                                             Vector128.Load(yPtr + (uint)(Vector128<T>.Count * 6)));
-                            vector4 = TBinaryOperator.Invoke(Vector128.Load(xPtr + (uint)(Vector128<T>.Count * 7)),
-                                                             Vector128.Load(yPtr + (uint)(Vector128<T>.Count * 7)));
+                                vector1 = TBinaryOperator.Invoke(Vector128.Load(xPtr + (uint)(Vector128<T>.Count * 4)),
+                                                                 Vector128.Load(yPtr + (uint)(Vector128<T>.Count * 4)));
+                                vector2 = TBinaryOperator.Invoke(Vector128.Load(xPtr + (uint)(Vector128<T>.Count * 5)),
+                                                                 Vector128.Load(yPtr + (uint)(Vector128<T>.Count * 5)));
+                                vector3 = TBinaryOperator.Invoke(Vector128.Load(xPtr + (uint)(Vector128<T>.Count * 6)),
+                                                                 Vector128.Load(yPtr + (uint)(Vector128<T>.Count * 6)));
+                                vector4 = TBinaryOperator.Invoke(Vector128.Load(xPtr + (uint)(Vector128<T>.Count * 7)),
+                                                                 Vector128.Load(yPtr + (uint)(Vector128<T>.Count * 7)));
+                            }
 
                             vresult = TAggregationOperator.Invoke(vresult, vector1);
                             vresult = TAggregationOperator.Invoke(vresult, vector2);
@@ -1383,8 +1732,12 @@ namespace System.Numerics.Tensors
 
                         // Adjusting the refs here allows us to avoid pinning for very small inputs
 
-                        xRef = ref *xPtr;
-                        yRef = ref *yPtr;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            xRef = ref *xPtr;
+                            yRef = ref *yPtr;
+                        }
                     }
                 }
 
@@ -1408,56 +1761,91 @@ namespace System.Numerics.Tensors
                 {
                     case 7:
                         {
-                            Vector128<T> vector = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)(Vector128<T>.Count * 7)),
-                                                                         Vector128.LoadUnsafe(ref yRef, remainder - (uint)(Vector128<T>.Count * 7)));
+                            Vector128<T> vector;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                vector = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)(Vector128<T>.Count * 7)),
+                                                                             Vector128.LoadUnsafe(ref yRef, remainder - (uint)(Vector128<T>.Count * 7)));
+                            }
                             vresult = TAggregationOperator.Invoke(vresult, vector);
                             goto case 6;
                         }
 
                     case 6:
                         {
-                            Vector128<T> vector = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)(Vector128<T>.Count * 6)),
-                                                                         Vector128.LoadUnsafe(ref yRef, remainder - (uint)(Vector128<T>.Count * 6)));
+                            Vector128<T> vector;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                vector = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)(Vector128<T>.Count * 6)),
+                                                                             Vector128.LoadUnsafe(ref yRef, remainder - (uint)(Vector128<T>.Count * 6)));
+                            }
                             vresult = TAggregationOperator.Invoke(vresult, vector);
                             goto case 5;
                         }
 
                     case 5:
                         {
-                            Vector128<T> vector = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)(Vector128<T>.Count * 5)),
-                                                                         Vector128.LoadUnsafe(ref yRef, remainder - (uint)(Vector128<T>.Count * 5)));
+                            Vector128<T> vector;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                vector = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)(Vector128<T>.Count * 5)),
+                                                                             Vector128.LoadUnsafe(ref yRef, remainder - (uint)(Vector128<T>.Count * 5)));
+                            }
                             vresult = TAggregationOperator.Invoke(vresult, vector);
                             goto case 4;
                         }
 
                     case 4:
                         {
-                            Vector128<T> vector = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)(Vector128<T>.Count * 4)),
-                                                                         Vector128.LoadUnsafe(ref yRef, remainder - (uint)(Vector128<T>.Count * 4)));
+                            Vector128<T> vector;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                vector = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)(Vector128<T>.Count * 4)),
+                                                                             Vector128.LoadUnsafe(ref yRef, remainder - (uint)(Vector128<T>.Count * 4)));
+                            }
                             vresult = TAggregationOperator.Invoke(vresult, vector);
                             goto case 3;
                         }
 
                     case 3:
                         {
-                            Vector128<T> vector = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)(Vector128<T>.Count * 3)),
-                                                                         Vector128.LoadUnsafe(ref yRef, remainder - (uint)(Vector128<T>.Count * 3)));
+                            Vector128<T> vector;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                vector = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)(Vector128<T>.Count * 3)),
+                                                                             Vector128.LoadUnsafe(ref yRef, remainder - (uint)(Vector128<T>.Count * 3)));
+                            }
                             vresult = TAggregationOperator.Invoke(vresult, vector);
                             goto case 2;
                         }
 
                     case 2:
                         {
-                            Vector128<T> vector = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)(Vector128<T>.Count * 2)),
-                                                                         Vector128.LoadUnsafe(ref yRef, remainder - (uint)(Vector128<T>.Count * 2)));
+                            Vector128<T> vector;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                vector = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)(Vector128<T>.Count * 2)),
+                                                                             Vector128.LoadUnsafe(ref yRef, remainder - (uint)(Vector128<T>.Count * 2)));
+                            }
                             vresult = TAggregationOperator.Invoke(vresult, vector);
                             goto case 1;
                         }
 
                     case 1:
                         {
-                            Vector128<T> vector = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)(Vector128<T>.Count * 1)),
-                                                                         Vector128.LoadUnsafe(ref yRef, remainder - (uint)(Vector128<T>.Count * 1)));
+                            Vector128<T> vector;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                vector = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)(Vector128<T>.Count * 1)),
+                                                                             Vector128.LoadUnsafe(ref yRef, remainder - (uint)(Vector128<T>.Count * 1)));
+                            }
                             vresult = TAggregationOperator.Invoke(vresult, vector);
                             goto case 0;
                         }
@@ -1480,10 +1868,16 @@ namespace System.Numerics.Tensors
 
                 // Preload the beginning and end so that overlapping accesses don't negatively impact the data
 
-                Vector256<T> beg = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef),
-                                                          Vector256.LoadUnsafe(ref yRef));
-                Vector256<T> end = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)Vector256<T>.Count),
-                                                          Vector256.LoadUnsafe(ref yRef, remainder - (uint)Vector256<T>.Count));
+                Vector256<T> beg;
+                Vector256<T> end;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    beg = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef),
+                                                              Vector256.LoadUnsafe(ref yRef));
+                    end = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)Vector256<T>.Count),
+                                                              Vector256.LoadUnsafe(ref yRef, remainder - (uint)Vector256<T>.Count));
+                }
 
                 nuint misalignment = 0;
 
@@ -1549,30 +1943,34 @@ namespace System.Numerics.Tensors
                         {
                             // We load, process, and store the first four vectors
 
-                            vector1 = TBinaryOperator.Invoke(Vector256.Load(xPtr + (uint)(Vector256<T>.Count * 0)),
-                                                             Vector256.Load(yPtr + (uint)(Vector256<T>.Count * 0)));
-                            vector2 = TBinaryOperator.Invoke(Vector256.Load(xPtr + (uint)(Vector256<T>.Count * 1)),
-                                                             Vector256.Load(yPtr + (uint)(Vector256<T>.Count * 1)));
-                            vector3 = TBinaryOperator.Invoke(Vector256.Load(xPtr + (uint)(Vector256<T>.Count * 2)),
-                                                             Vector256.Load(yPtr + (uint)(Vector256<T>.Count * 2)));
-                            vector4 = TBinaryOperator.Invoke(Vector256.Load(xPtr + (uint)(Vector256<T>.Count * 3)),
-                                                             Vector256.Load(yPtr + (uint)(Vector256<T>.Count * 3)));
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                vector1 = TBinaryOperator.Invoke(Vector256.Load(xPtr + (uint)(Vector256<T>.Count * 0)),
+                                                                 Vector256.Load(yPtr + (uint)(Vector256<T>.Count * 0)));
+                                vector2 = TBinaryOperator.Invoke(Vector256.Load(xPtr + (uint)(Vector256<T>.Count * 1)),
+                                                                 Vector256.Load(yPtr + (uint)(Vector256<T>.Count * 1)));
+                                vector3 = TBinaryOperator.Invoke(Vector256.Load(xPtr + (uint)(Vector256<T>.Count * 2)),
+                                                                 Vector256.Load(yPtr + (uint)(Vector256<T>.Count * 2)));
+                                vector4 = TBinaryOperator.Invoke(Vector256.Load(xPtr + (uint)(Vector256<T>.Count * 3)),
+                                                                 Vector256.Load(yPtr + (uint)(Vector256<T>.Count * 3)));
 
-                            vresult = TAggregationOperator.Invoke(vresult, vector1);
-                            vresult = TAggregationOperator.Invoke(vresult, vector2);
-                            vresult = TAggregationOperator.Invoke(vresult, vector3);
-                            vresult = TAggregationOperator.Invoke(vresult, vector4);
+                                vresult = TAggregationOperator.Invoke(vresult, vector1);
+                                vresult = TAggregationOperator.Invoke(vresult, vector2);
+                                vresult = TAggregationOperator.Invoke(vresult, vector3);
+                                vresult = TAggregationOperator.Invoke(vresult, vector4);
 
-                            // We load, process, and store the next four vectors
+                                // We load, process, and store the next four vectors
 
-                            vector1 = TBinaryOperator.Invoke(Vector256.Load(xPtr + (uint)(Vector256<T>.Count * 4)),
-                                                             Vector256.Load(yPtr + (uint)(Vector256<T>.Count * 4)));
-                            vector2 = TBinaryOperator.Invoke(Vector256.Load(xPtr + (uint)(Vector256<T>.Count * 5)),
-                                                             Vector256.Load(yPtr + (uint)(Vector256<T>.Count * 5)));
-                            vector3 = TBinaryOperator.Invoke(Vector256.Load(xPtr + (uint)(Vector256<T>.Count * 6)),
-                                                             Vector256.Load(yPtr + (uint)(Vector256<T>.Count * 6)));
-                            vector4 = TBinaryOperator.Invoke(Vector256.Load(xPtr + (uint)(Vector256<T>.Count * 7)),
-                                                             Vector256.Load(yPtr + (uint)(Vector256<T>.Count * 7)));
+                                vector1 = TBinaryOperator.Invoke(Vector256.Load(xPtr + (uint)(Vector256<T>.Count * 4)),
+                                                                 Vector256.Load(yPtr + (uint)(Vector256<T>.Count * 4)));
+                                vector2 = TBinaryOperator.Invoke(Vector256.Load(xPtr + (uint)(Vector256<T>.Count * 5)),
+                                                                 Vector256.Load(yPtr + (uint)(Vector256<T>.Count * 5)));
+                                vector3 = TBinaryOperator.Invoke(Vector256.Load(xPtr + (uint)(Vector256<T>.Count * 6)),
+                                                                 Vector256.Load(yPtr + (uint)(Vector256<T>.Count * 6)));
+                                vector4 = TBinaryOperator.Invoke(Vector256.Load(xPtr + (uint)(Vector256<T>.Count * 7)),
+                                                                 Vector256.Load(yPtr + (uint)(Vector256<T>.Count * 7)));
+                            }
 
                             vresult = TAggregationOperator.Invoke(vresult, vector1);
                             vresult = TAggregationOperator.Invoke(vresult, vector2);
@@ -1590,8 +1988,12 @@ namespace System.Numerics.Tensors
 
                         // Adjusting the refs here allows us to avoid pinning for very small inputs
 
-                        xRef = ref *xPtr;
-                        yRef = ref *yPtr;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            xRef = ref *xPtr;
+                            yRef = ref *yPtr;
+                        }
                     }
                 }
 
@@ -1615,56 +2017,91 @@ namespace System.Numerics.Tensors
                 {
                     case 7:
                         {
-                            Vector256<T> vector = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)(Vector256<T>.Count * 7)),
-                                                                         Vector256.LoadUnsafe(ref yRef, remainder - (uint)(Vector256<T>.Count * 7)));
+                            Vector256<T> vector;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                vector = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)(Vector256<T>.Count * 7)),
+                                                                             Vector256.LoadUnsafe(ref yRef, remainder - (uint)(Vector256<T>.Count * 7)));
+                            }
                             vresult = TAggregationOperator.Invoke(vresult, vector);
                             goto case 6;
                         }
 
                     case 6:
                         {
-                            Vector256<T> vector = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)(Vector256<T>.Count * 6)),
-                                                                         Vector256.LoadUnsafe(ref yRef, remainder - (uint)(Vector256<T>.Count * 6)));
+                            Vector256<T> vector;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                vector = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)(Vector256<T>.Count * 6)),
+                                                                             Vector256.LoadUnsafe(ref yRef, remainder - (uint)(Vector256<T>.Count * 6)));
+                            }
                             vresult = TAggregationOperator.Invoke(vresult, vector);
                             goto case 5;
                         }
 
                     case 5:
                         {
-                            Vector256<T> vector = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)(Vector256<T>.Count * 5)),
-                                                                         Vector256.LoadUnsafe(ref yRef, remainder - (uint)(Vector256<T>.Count * 5)));
+                            Vector256<T> vector;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                vector = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)(Vector256<T>.Count * 5)),
+                                                                             Vector256.LoadUnsafe(ref yRef, remainder - (uint)(Vector256<T>.Count * 5)));
+                            }
                             vresult = TAggregationOperator.Invoke(vresult, vector);
                             goto case 4;
                         }
 
                     case 4:
                         {
-                            Vector256<T> vector = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)(Vector256<T>.Count * 4)),
-                                                                         Vector256.LoadUnsafe(ref yRef, remainder - (uint)(Vector256<T>.Count * 4)));
+                            Vector256<T> vector;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                vector = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)(Vector256<T>.Count * 4)),
+                                                                             Vector256.LoadUnsafe(ref yRef, remainder - (uint)(Vector256<T>.Count * 4)));
+                            }
                             vresult = TAggregationOperator.Invoke(vresult, vector);
                             goto case 3;
                         }
 
                     case 3:
                         {
-                            Vector256<T> vector = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)(Vector256<T>.Count * 3)),
-                                                                         Vector256.LoadUnsafe(ref yRef, remainder - (uint)(Vector256<T>.Count * 3)));
+                            Vector256<T> vector;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                vector = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)(Vector256<T>.Count * 3)),
+                                                                             Vector256.LoadUnsafe(ref yRef, remainder - (uint)(Vector256<T>.Count * 3)));
+                            }
                             vresult = TAggregationOperator.Invoke(vresult, vector);
                             goto case 2;
                         }
 
                     case 2:
                         {
-                            Vector256<T> vector = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)(Vector256<T>.Count * 2)),
-                                                                         Vector256.LoadUnsafe(ref yRef, remainder - (uint)(Vector256<T>.Count * 2)));
+                            Vector256<T> vector;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                vector = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)(Vector256<T>.Count * 2)),
+                                                                             Vector256.LoadUnsafe(ref yRef, remainder - (uint)(Vector256<T>.Count * 2)));
+                            }
                             vresult = TAggregationOperator.Invoke(vresult, vector);
                             goto case 1;
                         }
 
                     case 1:
                         {
-                            Vector256<T> vector = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)(Vector256<T>.Count * 1)),
-                                                                         Vector256.LoadUnsafe(ref yRef, remainder - (uint)(Vector256<T>.Count * 1)));
+                            Vector256<T> vector;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                vector = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)(Vector256<T>.Count * 1)),
+                                                                             Vector256.LoadUnsafe(ref yRef, remainder - (uint)(Vector256<T>.Count * 1)));
+                            }
                             vresult = TAggregationOperator.Invoke(vresult, vector);
                             goto case 0;
                         }
@@ -1687,10 +2124,16 @@ namespace System.Numerics.Tensors
 
                 // Preload the beginning and end so that overlapping accesses don't negatively impact the data
 
-                Vector512<T> beg = TBinaryOperator.Invoke(Vector512.LoadUnsafe(ref xRef),
-                                                          Vector512.LoadUnsafe(ref yRef));
-                Vector512<T> end = TBinaryOperator.Invoke(Vector512.LoadUnsafe(ref xRef, remainder - (uint)Vector512<T>.Count),
-                                                          Vector512.LoadUnsafe(ref yRef, remainder - (uint)Vector512<T>.Count));
+                Vector512<T> beg;
+                Vector512<T> end;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    beg = TBinaryOperator.Invoke(Vector512.LoadUnsafe(ref xRef),
+                                                              Vector512.LoadUnsafe(ref yRef));
+                    end = TBinaryOperator.Invoke(Vector512.LoadUnsafe(ref xRef, remainder - (uint)Vector512<T>.Count),
+                                                              Vector512.LoadUnsafe(ref yRef, remainder - (uint)Vector512<T>.Count));
+                }
 
                 nuint misalignment = 0;
 
@@ -1756,30 +2199,34 @@ namespace System.Numerics.Tensors
                         {
                             // We load, process, and store the first four vectors
 
-                            vector1 = TBinaryOperator.Invoke(Vector512.Load(xPtr + (uint)(Vector512<T>.Count * 0)),
-                                                             Vector512.Load(yPtr + (uint)(Vector512<T>.Count * 0)));
-                            vector2 = TBinaryOperator.Invoke(Vector512.Load(xPtr + (uint)(Vector512<T>.Count * 1)),
-                                                             Vector512.Load(yPtr + (uint)(Vector512<T>.Count * 1)));
-                            vector3 = TBinaryOperator.Invoke(Vector512.Load(xPtr + (uint)(Vector512<T>.Count * 2)),
-                                                             Vector512.Load(yPtr + (uint)(Vector512<T>.Count * 2)));
-                            vector4 = TBinaryOperator.Invoke(Vector512.Load(xPtr + (uint)(Vector512<T>.Count * 3)),
-                                                             Vector512.Load(yPtr + (uint)(Vector512<T>.Count * 3)));
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                vector1 = TBinaryOperator.Invoke(Vector512.Load(xPtr + (uint)(Vector512<T>.Count * 0)),
+                                                                 Vector512.Load(yPtr + (uint)(Vector512<T>.Count * 0)));
+                                vector2 = TBinaryOperator.Invoke(Vector512.Load(xPtr + (uint)(Vector512<T>.Count * 1)),
+                                                                 Vector512.Load(yPtr + (uint)(Vector512<T>.Count * 1)));
+                                vector3 = TBinaryOperator.Invoke(Vector512.Load(xPtr + (uint)(Vector512<T>.Count * 2)),
+                                                                 Vector512.Load(yPtr + (uint)(Vector512<T>.Count * 2)));
+                                vector4 = TBinaryOperator.Invoke(Vector512.Load(xPtr + (uint)(Vector512<T>.Count * 3)),
+                                                                 Vector512.Load(yPtr + (uint)(Vector512<T>.Count * 3)));
 
-                            vresult = TAggregationOperator.Invoke(vresult, vector1);
-                            vresult = TAggregationOperator.Invoke(vresult, vector2);
-                            vresult = TAggregationOperator.Invoke(vresult, vector3);
-                            vresult = TAggregationOperator.Invoke(vresult, vector4);
+                                vresult = TAggregationOperator.Invoke(vresult, vector1);
+                                vresult = TAggregationOperator.Invoke(vresult, vector2);
+                                vresult = TAggregationOperator.Invoke(vresult, vector3);
+                                vresult = TAggregationOperator.Invoke(vresult, vector4);
 
-                            // We load, process, and store the next four vectors
+                                // We load, process, and store the next four vectors
 
-                            vector1 = TBinaryOperator.Invoke(Vector512.Load(xPtr + (uint)(Vector512<T>.Count * 4)),
-                                                             Vector512.Load(yPtr + (uint)(Vector512<T>.Count * 4)));
-                            vector2 = TBinaryOperator.Invoke(Vector512.Load(xPtr + (uint)(Vector512<T>.Count * 5)),
-                                                             Vector512.Load(yPtr + (uint)(Vector512<T>.Count * 5)));
-                            vector3 = TBinaryOperator.Invoke(Vector512.Load(xPtr + (uint)(Vector512<T>.Count * 6)),
-                                                             Vector512.Load(yPtr + (uint)(Vector512<T>.Count * 6)));
-                            vector4 = TBinaryOperator.Invoke(Vector512.Load(xPtr + (uint)(Vector512<T>.Count * 7)),
-                                                             Vector512.Load(yPtr + (uint)(Vector512<T>.Count * 7)));
+                                vector1 = TBinaryOperator.Invoke(Vector512.Load(xPtr + (uint)(Vector512<T>.Count * 4)),
+                                                                 Vector512.Load(yPtr + (uint)(Vector512<T>.Count * 4)));
+                                vector2 = TBinaryOperator.Invoke(Vector512.Load(xPtr + (uint)(Vector512<T>.Count * 5)),
+                                                                 Vector512.Load(yPtr + (uint)(Vector512<T>.Count * 5)));
+                                vector3 = TBinaryOperator.Invoke(Vector512.Load(xPtr + (uint)(Vector512<T>.Count * 6)),
+                                                                 Vector512.Load(yPtr + (uint)(Vector512<T>.Count * 6)));
+                                vector4 = TBinaryOperator.Invoke(Vector512.Load(xPtr + (uint)(Vector512<T>.Count * 7)),
+                                                                 Vector512.Load(yPtr + (uint)(Vector512<T>.Count * 7)));
+                            }
 
                             vresult = TAggregationOperator.Invoke(vresult, vector1);
                             vresult = TAggregationOperator.Invoke(vresult, vector2);
@@ -1797,8 +2244,12 @@ namespace System.Numerics.Tensors
 
                         // Adjusting the refs here allows us to avoid pinning for very small inputs
 
-                        xRef = ref *xPtr;
-                        yRef = ref *yPtr;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            xRef = ref *xPtr;
+                            yRef = ref *yPtr;
+                        }
                     }
                 }
 
@@ -1822,56 +2273,91 @@ namespace System.Numerics.Tensors
                 {
                     case 7:
                         {
-                            Vector512<T> vector = TBinaryOperator.Invoke(Vector512.LoadUnsafe(ref xRef, remainder - (uint)(Vector512<T>.Count * 7)),
-                                                                         Vector512.LoadUnsafe(ref yRef, remainder - (uint)(Vector512<T>.Count * 7)));
+                            Vector512<T> vector;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                vector = TBinaryOperator.Invoke(Vector512.LoadUnsafe(ref xRef, remainder - (uint)(Vector512<T>.Count * 7)),
+                                                                             Vector512.LoadUnsafe(ref yRef, remainder - (uint)(Vector512<T>.Count * 7)));
+                            }
                             vresult = TAggregationOperator.Invoke(vresult, vector);
                             goto case 6;
                         }
 
                     case 6:
                         {
-                            Vector512<T> vector = TBinaryOperator.Invoke(Vector512.LoadUnsafe(ref xRef, remainder - (uint)(Vector512<T>.Count * 6)),
-                                                                         Vector512.LoadUnsafe(ref yRef, remainder - (uint)(Vector512<T>.Count * 6)));
+                            Vector512<T> vector;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                vector = TBinaryOperator.Invoke(Vector512.LoadUnsafe(ref xRef, remainder - (uint)(Vector512<T>.Count * 6)),
+                                                                             Vector512.LoadUnsafe(ref yRef, remainder - (uint)(Vector512<T>.Count * 6)));
+                            }
                             vresult = TAggregationOperator.Invoke(vresult, vector);
                             goto case 5;
                         }
 
                     case 5:
                         {
-                            Vector512<T> vector = TBinaryOperator.Invoke(Vector512.LoadUnsafe(ref xRef, remainder - (uint)(Vector512<T>.Count * 5)),
-                                                                         Vector512.LoadUnsafe(ref yRef, remainder - (uint)(Vector512<T>.Count * 5)));
+                            Vector512<T> vector;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                vector = TBinaryOperator.Invoke(Vector512.LoadUnsafe(ref xRef, remainder - (uint)(Vector512<T>.Count * 5)),
+                                                                             Vector512.LoadUnsafe(ref yRef, remainder - (uint)(Vector512<T>.Count * 5)));
+                            }
                             vresult = TAggregationOperator.Invoke(vresult, vector);
                             goto case 4;
                         }
 
                     case 4:
                         {
-                            Vector512<T> vector = TBinaryOperator.Invoke(Vector512.LoadUnsafe(ref xRef, remainder - (uint)(Vector512<T>.Count * 4)),
-                                                                         Vector512.LoadUnsafe(ref yRef, remainder - (uint)(Vector512<T>.Count * 4)));
+                            Vector512<T> vector;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                vector = TBinaryOperator.Invoke(Vector512.LoadUnsafe(ref xRef, remainder - (uint)(Vector512<T>.Count * 4)),
+                                                                             Vector512.LoadUnsafe(ref yRef, remainder - (uint)(Vector512<T>.Count * 4)));
+                            }
                             vresult = TAggregationOperator.Invoke(vresult, vector);
                             goto case 3;
                         }
 
                     case 3:
                         {
-                            Vector512<T> vector = TBinaryOperator.Invoke(Vector512.LoadUnsafe(ref xRef, remainder - (uint)(Vector512<T>.Count * 3)),
-                                                                         Vector512.LoadUnsafe(ref yRef, remainder - (uint)(Vector512<T>.Count * 3)));
+                            Vector512<T> vector;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                vector = TBinaryOperator.Invoke(Vector512.LoadUnsafe(ref xRef, remainder - (uint)(Vector512<T>.Count * 3)),
+                                                                             Vector512.LoadUnsafe(ref yRef, remainder - (uint)(Vector512<T>.Count * 3)));
+                            }
                             vresult = TAggregationOperator.Invoke(vresult, vector);
                             goto case 2;
                         }
 
                     case 2:
                         {
-                            Vector512<T> vector = TBinaryOperator.Invoke(Vector512.LoadUnsafe(ref xRef, remainder - (uint)(Vector512<T>.Count * 2)),
-                                                                         Vector512.LoadUnsafe(ref yRef, remainder - (uint)(Vector512<T>.Count * 2)));
+                            Vector512<T> vector;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                vector = TBinaryOperator.Invoke(Vector512.LoadUnsafe(ref xRef, remainder - (uint)(Vector512<T>.Count * 2)),
+                                                                             Vector512.LoadUnsafe(ref yRef, remainder - (uint)(Vector512<T>.Count * 2)));
+                            }
                             vresult = TAggregationOperator.Invoke(vresult, vector);
                             goto case 1;
                         }
 
                     case 1:
                         {
-                            Vector512<T> vector = TBinaryOperator.Invoke(Vector512.LoadUnsafe(ref xRef, remainder - (uint)(Vector512<T>.Count * 1)),
-                                                                         Vector512.LoadUnsafe(ref yRef, remainder - (uint)(Vector512<T>.Count * 1)));
+                            Vector512<T> vector;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                vector = TBinaryOperator.Invoke(Vector512.LoadUnsafe(ref xRef, remainder - (uint)(Vector512<T>.Count * 1)),
+                                                                             Vector512.LoadUnsafe(ref yRef, remainder - (uint)(Vector512<T>.Count * 1)));
+                            }
                             vresult = TAggregationOperator.Invoke(vresult, vector);
                             goto case 0;
                         }
@@ -1953,10 +2439,16 @@ namespace System.Numerics.Tensors
                         {
                             Debug.Assert(Vector256.IsHardwareAccelerated);
 
-                            Vector256<T> beg = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef),
-                                                                      Vector256.LoadUnsafe(ref yRef));
-                            Vector256<T> end = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)Vector256<T>.Count),
-                                                                      Vector256.LoadUnsafe(ref yRef, remainder - (uint)Vector256<T>.Count));
+                            Vector256<T> beg;
+                            Vector256<T> end;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                beg = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef),
+                                                                          Vector256.LoadUnsafe(ref yRef));
+                                end = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)Vector256<T>.Count),
+                                                                          Vector256.LoadUnsafe(ref yRef, remainder - (uint)Vector256<T>.Count));
+                            }
 
                             end = Vector256.ConditionalSelect(CreateRemainderMaskVector256<T>((int)(remainder % (uint)Vector256<T>.Count)), end, Vector256.Create(TAggregationOperator.IdentityValue));
 
@@ -1969,8 +2461,13 @@ namespace System.Numerics.Tensors
                         {
                             Debug.Assert(Vector256.IsHardwareAccelerated);
 
-                            Vector256<T> beg = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef),
-                                                                      Vector256.LoadUnsafe(ref yRef));
+                            Vector256<T> beg;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                beg = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef),
+                                                                          Vector256.LoadUnsafe(ref yRef));
+                            }
 
                             result = TAggregationOperator.Invoke(beg);
                             break;
@@ -1995,10 +2492,16 @@ namespace System.Numerics.Tensors
                         {
                             Debug.Assert(Vector128.IsHardwareAccelerated);
 
-                            Vector128<T> beg = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef),
-                                                                      Vector128.LoadUnsafe(ref yRef));
-                            Vector128<T> end = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)Vector128<T>.Count),
-                                                                      Vector128.LoadUnsafe(ref yRef, remainder - (uint)Vector128<T>.Count));
+                            Vector128<T> beg;
+                            Vector128<T> end;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                beg = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef),
+                                                                          Vector128.LoadUnsafe(ref yRef));
+                                end = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)Vector128<T>.Count),
+                                                                          Vector128.LoadUnsafe(ref yRef, remainder - (uint)Vector128<T>.Count));
+                            }
 
                             end = Vector128.ConditionalSelect(CreateRemainderMaskVector128<T>((int)(remainder % (uint)Vector128<T>.Count)), end, Vector128.Create(TAggregationOperator.IdentityValue));
 
@@ -2011,8 +2514,13 @@ namespace System.Numerics.Tensors
                         {
                             Debug.Assert(Vector128.IsHardwareAccelerated);
 
-                            Vector128<T> beg = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef),
-                                                                      Vector128.LoadUnsafe(ref yRef));
+                            Vector128<T> beg;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                beg = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef),
+                                                                          Vector128.LoadUnsafe(ref yRef));
+                            }
 
                             result = TAggregationOperator.Invoke(beg);
                             break;
@@ -2021,59 +2529,115 @@ namespace System.Numerics.Tensors
                     // Cases that are smaller than a single vector. No SIMD; just jump to the length and fall through each
                     // case to unroll the whole processing.
                     case 15:
-                        result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 14), Unsafe.Add(ref yRef, 14)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 14), Unsafe.Add(ref yRef, 14)));
+                        }
                         goto case 14;
 
                     case 14:
-                        result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 13), Unsafe.Add(ref yRef, 13)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 13), Unsafe.Add(ref yRef, 13)));
+                        }
                         goto case 13;
 
                     case 13:
-                        result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 12), Unsafe.Add(ref yRef, 12)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 12), Unsafe.Add(ref yRef, 12)));
+                        }
                         goto case 12;
 
                     case 12:
-                        result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 11), Unsafe.Add(ref yRef, 11)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 11), Unsafe.Add(ref yRef, 11)));
+                        }
                         goto case 11;
 
                     case 11:
-                        result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 10), Unsafe.Add(ref yRef, 10)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 10), Unsafe.Add(ref yRef, 10)));
+                        }
                         goto case 10;
 
                     case 10:
-                        result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 9), Unsafe.Add(ref yRef, 9)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 9), Unsafe.Add(ref yRef, 9)));
+                        }
                         goto case 9;
 
                     case 9:
-                        result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 8), Unsafe.Add(ref yRef, 8)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 8), Unsafe.Add(ref yRef, 8)));
+                        }
                         goto case 8;
 
                     case 8:
-                        result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 7), Unsafe.Add(ref yRef, 7)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 7), Unsafe.Add(ref yRef, 7)));
+                        }
                         goto case 7;
 
                     case 7:
-                        result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 6), Unsafe.Add(ref yRef, 6)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 6), Unsafe.Add(ref yRef, 6)));
+                        }
                         goto case 6;
 
                     case 6:
-                        result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 5), Unsafe.Add(ref yRef, 5)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 5), Unsafe.Add(ref yRef, 5)));
+                        }
                         goto case 5;
 
                     case 5:
-                        result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 4), Unsafe.Add(ref yRef, 4)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 4), Unsafe.Add(ref yRef, 4)));
+                        }
                         goto case 4;
 
                     case 4:
-                        result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 3), Unsafe.Add(ref yRef, 3)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 3), Unsafe.Add(ref yRef, 3)));
+                        }
                         goto case 3;
 
                     case 3:
-                        result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 2), Unsafe.Add(ref yRef, 2)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 2), Unsafe.Add(ref yRef, 2)));
+                        }
                         goto case 2;
 
                     case 2:
-                        result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 1), Unsafe.Add(ref yRef, 1)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 1), Unsafe.Add(ref yRef, 1)));
+                        }
                         goto case 1;
 
                     case 1:
@@ -2114,10 +2678,16 @@ namespace System.Numerics.Tensors
                         {
                             Debug.Assert(Vector256.IsHardwareAccelerated);
 
-                            Vector256<T> beg = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef),
-                                                                      Vector256.LoadUnsafe(ref yRef));
-                            Vector256<T> end = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)Vector256<T>.Count),
-                                                                      Vector256.LoadUnsafe(ref yRef, remainder - (uint)Vector256<T>.Count));
+                            Vector256<T> beg;
+                            Vector256<T> end;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                beg = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef),
+                                                                          Vector256.LoadUnsafe(ref yRef));
+                                end = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)Vector256<T>.Count),
+                                                                          Vector256.LoadUnsafe(ref yRef, remainder - (uint)Vector256<T>.Count));
+                            }
 
                             end = Vector256.ConditionalSelect(CreateRemainderMaskVector256<T>((int)(remainder % (uint)Vector256<T>.Count)), end, Vector256.Create(TAggregationOperator.IdentityValue));
 
@@ -2130,8 +2700,13 @@ namespace System.Numerics.Tensors
                         {
                             Debug.Assert(Vector256.IsHardwareAccelerated);
 
-                            Vector256<T> beg = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef),
-                                                                      Vector256.LoadUnsafe(ref yRef));
+                            Vector256<T> beg;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                beg = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef),
+                                                                          Vector256.LoadUnsafe(ref yRef));
+                            }
 
                             result = TAggregationOperator.Invoke(beg);
                             break;
@@ -2148,10 +2723,16 @@ namespace System.Numerics.Tensors
                         {
                             Debug.Assert(Vector128.IsHardwareAccelerated);
 
-                            Vector128<T> beg = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef),
-                                                                      Vector128.LoadUnsafe(ref yRef));
-                            Vector128<T> end = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)Vector128<T>.Count),
-                                                                      Vector128.LoadUnsafe(ref yRef, remainder - (uint)Vector128<T>.Count));
+                            Vector128<T> beg;
+                            Vector128<T> end;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                beg = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef),
+                                                                          Vector128.LoadUnsafe(ref yRef));
+                                end = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)Vector128<T>.Count),
+                                                                          Vector128.LoadUnsafe(ref yRef, remainder - (uint)Vector128<T>.Count));
+                            }
 
                             end = Vector128.ConditionalSelect(CreateRemainderMaskVector128<T>((int)(remainder % (uint)Vector128<T>.Count)), end, Vector128.Create(TAggregationOperator.IdentityValue));
 
@@ -2164,8 +2745,13 @@ namespace System.Numerics.Tensors
                         {
                             Debug.Assert(Vector128.IsHardwareAccelerated);
 
-                            Vector128<T> beg = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef),
-                                                                      Vector128.LoadUnsafe(ref yRef));
+                            Vector128<T> beg;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                beg = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef),
+                                                                          Vector128.LoadUnsafe(ref yRef));
+                            }
 
                             result = TAggregationOperator.Invoke(beg);
                             break;
@@ -2174,27 +2760,51 @@ namespace System.Numerics.Tensors
                     // Cases that are smaller than a single vector. No SIMD; just jump to the length and fall through each
                     // case to unroll the whole processing.
                     case 7:
-                        result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 6), Unsafe.Add(ref yRef, 6)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 6), Unsafe.Add(ref yRef, 6)));
+                        }
                         goto case 6;
 
                     case 6:
-                        result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 5), Unsafe.Add(ref yRef, 5)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 5), Unsafe.Add(ref yRef, 5)));
+                        }
                         goto case 5;
 
                     case 5:
-                        result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 4), Unsafe.Add(ref yRef, 4)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 4), Unsafe.Add(ref yRef, 4)));
+                        }
                         goto case 4;
 
                     case 4:
-                        result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 3), Unsafe.Add(ref yRef, 3)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 3), Unsafe.Add(ref yRef, 3)));
+                        }
                         goto case 3;
 
                     case 3:
-                        result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 2), Unsafe.Add(ref yRef, 2)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 2), Unsafe.Add(ref yRef, 2)));
+                        }
                         goto case 2;
 
                     case 2:
-                        result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 1), Unsafe.Add(ref yRef, 1)));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 1), Unsafe.Add(ref yRef, 1)));
+                        }
                         goto case 1;
 
                     case 1:
@@ -2226,10 +2836,16 @@ namespace System.Numerics.Tensors
                         {
                             Debug.Assert(Vector256.IsHardwareAccelerated);
 
-                            Vector256<T> beg = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef),
-                                                                      Vector256.LoadUnsafe(ref yRef));
-                            Vector256<T> end = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)Vector256<T>.Count),
-                                                                      Vector256.LoadUnsafe(ref yRef, remainder - (uint)Vector256<T>.Count));
+                            Vector256<T> beg;
+                            Vector256<T> end;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                beg = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef),
+                                                                          Vector256.LoadUnsafe(ref yRef));
+                                end = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)Vector256<T>.Count),
+                                                                          Vector256.LoadUnsafe(ref yRef, remainder - (uint)Vector256<T>.Count));
+                            }
 
                             end = Vector256.ConditionalSelect(CreateRemainderMaskVector256<T>((int)(remainder % (uint)Vector256<T>.Count)), end, Vector256.Create(TAggregationOperator.IdentityValue));
 
@@ -2241,8 +2857,13 @@ namespace System.Numerics.Tensors
                         {
                             Debug.Assert(Vector256.IsHardwareAccelerated);
 
-                            Vector256<T> beg = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef),
-                                                                      Vector256.LoadUnsafe(ref yRef));
+                            Vector256<T> beg;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                beg = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef),
+                                                                          Vector256.LoadUnsafe(ref yRef));
+                            }
 
                             result = TAggregationOperator.Invoke(beg);
                             break;
@@ -2254,10 +2875,16 @@ namespace System.Numerics.Tensors
                         {
                             Debug.Assert(Vector128.IsHardwareAccelerated);
 
-                            Vector128<T> beg = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef),
-                                                                      Vector128.LoadUnsafe(ref yRef));
-                            Vector128<T> end = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)Vector128<T>.Count),
-                                                                      Vector128.LoadUnsafe(ref yRef, remainder - (uint)Vector128<T>.Count));
+                            Vector128<T> beg;
+                            Vector128<T> end;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                beg = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef),
+                                                                          Vector128.LoadUnsafe(ref yRef));
+                                end = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)Vector128<T>.Count),
+                                                                          Vector128.LoadUnsafe(ref yRef, remainder - (uint)Vector128<T>.Count));
+                            }
 
                             end = Vector128.ConditionalSelect(CreateRemainderMaskVector128<T>((int)(remainder % (uint)Vector128<T>.Count)), end, Vector128.Create(TAggregationOperator.IdentityValue));
 
@@ -2269,8 +2896,13 @@ namespace System.Numerics.Tensors
                         {
                             Debug.Assert(Vector128.IsHardwareAccelerated);
 
-                            Vector128<T> beg = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef),
-                                                                      Vector128.LoadUnsafe(ref yRef));
+                            Vector128<T> beg;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                beg = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef),
+                                                                          Vector128.LoadUnsafe(ref yRef));
+                            }
 
                             result = TAggregationOperator.Invoke(beg);
                             break;
@@ -2278,15 +2910,23 @@ namespace System.Numerics.Tensors
 
                     case 3:
                         {
-                            result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 2),
-                                                                                                Unsafe.Add(ref yRef, 2)));
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 2),
+                                                                                                    Unsafe.Add(ref yRef, 2)));
+                            }
                             goto case 2;
                         }
 
                     case 2:
                         {
-                            result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 1),
-                                                                                                Unsafe.Add(ref yRef, 1)));
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                result = TAggregationOperator.Invoke(result, TBinaryOperator.Invoke(Unsafe.Add(ref xRef, 1),
+                                                                                                    Unsafe.Add(ref yRef, 1)));
+                            }
                             goto case 1;
                         }
 
@@ -2319,10 +2959,16 @@ namespace System.Numerics.Tensors
                         {
                             Debug.Assert(Vector256.IsHardwareAccelerated);
 
-                            Vector256<T> beg = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef),
-                                                                      Vector256.LoadUnsafe(ref yRef));
-                            Vector256<T> end = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)Vector256<T>.Count),
-                                                                      Vector256.LoadUnsafe(ref yRef, remainder - (uint)Vector256<T>.Count));
+                            Vector256<T> beg;
+                            Vector256<T> end;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                beg = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef),
+                                                                          Vector256.LoadUnsafe(ref yRef));
+                                end = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef, remainder - (uint)Vector256<T>.Count),
+                                                                          Vector256.LoadUnsafe(ref yRef, remainder - (uint)Vector256<T>.Count));
+                            }
 
                             end = Vector256.ConditionalSelect(CreateRemainderMaskVector256<T>((int)(remainder % (uint)Vector256<T>.Count)), end, Vector256.Create(TAggregationOperator.IdentityValue));
 
@@ -2334,8 +2980,13 @@ namespace System.Numerics.Tensors
                         {
                             Debug.Assert(Vector256.IsHardwareAccelerated);
 
-                            Vector256<T> beg = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef),
-                                                                      Vector256.LoadUnsafe(ref yRef));
+                            Vector256<T> beg;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                beg = TBinaryOperator.Invoke(Vector256.LoadUnsafe(ref xRef),
+                                                                          Vector256.LoadUnsafe(ref yRef));
+                            }
 
                             result = TAggregationOperator.Invoke(beg);
                             break;
@@ -2345,10 +2996,16 @@ namespace System.Numerics.Tensors
                         {
                             Debug.Assert(Vector128.IsHardwareAccelerated);
 
-                            Vector128<T> beg = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef),
-                                                                      Vector128.LoadUnsafe(ref yRef));
-                            Vector128<T> end = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)Vector128<T>.Count),
-                                                                      Vector128.LoadUnsafe(ref yRef, remainder - (uint)Vector128<T>.Count));
+                            Vector128<T> beg;
+                            Vector128<T> end;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                beg = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef),
+                                                                          Vector128.LoadUnsafe(ref yRef));
+                                end = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef, remainder - (uint)Vector128<T>.Count),
+                                                                          Vector128.LoadUnsafe(ref yRef, remainder - (uint)Vector128<T>.Count));
+                            }
 
                             end = Vector128.ConditionalSelect(CreateRemainderMaskVector128<T>((int)(remainder % (uint)Vector128<T>.Count)), end, Vector128.Create(TAggregationOperator.IdentityValue));
 
@@ -2360,8 +3017,13 @@ namespace System.Numerics.Tensors
                         {
                             Debug.Assert(Vector128.IsHardwareAccelerated);
 
-                            Vector128<T> beg = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef),
-                                                                      Vector128.LoadUnsafe(ref yRef));
+                            Vector128<T> beg;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                beg = TBinaryOperator.Invoke(Vector128.LoadUnsafe(ref xRef),
+                                                                          Vector128.LoadUnsafe(ref yRef));
+                            }
 
                             result = TAggregationOperator.Invoke(beg);
                             break;
@@ -2392,30 +3054,46 @@ namespace System.Numerics.Tensors
         {
             if (sizeof(T) == 1)
             {
-                return Vector128.LoadUnsafe(
-                    ref Unsafe.As<byte, T>(ref MemoryMarshal.GetReference(AlignmentByteMask_64x65)),
-                    (uint)(count * 64));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Vector128.LoadUnsafe(
+                        ref Unsafe.As<byte, T>(ref MemoryMarshal.GetReference(AlignmentByteMask_64x65)),
+                        (uint)(count * 64));
+                }
             }
 
             if (sizeof(T) == 2)
             {
-                return Vector128.LoadUnsafe(
-                    ref Unsafe.As<ushort, T>(ref MemoryMarshal.GetReference(AlignmentUInt16Mask_32x33)),
-                    (uint)(count * 32));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Vector128.LoadUnsafe(
+                        ref Unsafe.As<ushort, T>(ref MemoryMarshal.GetReference(AlignmentUInt16Mask_32x33)),
+                        (uint)(count * 32));
+                }
             }
 
             if (sizeof(T) == 4)
             {
-                return Vector128.LoadUnsafe(
-                    ref Unsafe.As<uint, T>(ref MemoryMarshal.GetReference(AlignmentUInt32Mask_16x17)),
-                    (uint)(count * 16));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Vector128.LoadUnsafe(
+                        ref Unsafe.As<uint, T>(ref MemoryMarshal.GetReference(AlignmentUInt32Mask_16x17)),
+                        (uint)(count * 16));
+                }
             }
 
             Debug.Assert(sizeof(T) == 8);
             {
-                return Vector128.LoadUnsafe(
-                    ref Unsafe.As<ulong, T>(ref MemoryMarshal.GetReference(AlignmentUInt64Mask_8x9)),
-                    (uint)(count * 8));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Vector128.LoadUnsafe(
+                        ref Unsafe.As<ulong, T>(ref MemoryMarshal.GetReference(AlignmentUInt64Mask_8x9)),
+                        (uint)(count * 8));
+                }
             }
         }
 
@@ -2428,30 +3106,46 @@ namespace System.Numerics.Tensors
         {
             if (sizeof(T) == 1)
             {
-                return Vector256.LoadUnsafe(
-                    ref Unsafe.As<byte, T>(ref MemoryMarshal.GetReference(AlignmentByteMask_64x65)),
-                    (uint)(count * 64));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Vector256.LoadUnsafe(
+                        ref Unsafe.As<byte, T>(ref MemoryMarshal.GetReference(AlignmentByteMask_64x65)),
+                        (uint)(count * 64));
+                }
             }
 
             if (sizeof(T) == 2)
             {
-                return Vector256.LoadUnsafe(
-                    ref Unsafe.As<ushort, T>(ref MemoryMarshal.GetReference(AlignmentUInt16Mask_32x33)),
-                    (uint)(count * 32));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Vector256.LoadUnsafe(
+                        ref Unsafe.As<ushort, T>(ref MemoryMarshal.GetReference(AlignmentUInt16Mask_32x33)),
+                        (uint)(count * 32));
+                }
             }
 
             if (sizeof(T) == 4)
             {
-                return Vector256.LoadUnsafe(
-                    ref Unsafe.As<uint, T>(ref MemoryMarshal.GetReference(AlignmentUInt32Mask_16x17)),
-                    (uint)(count * 16));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Vector256.LoadUnsafe(
+                        ref Unsafe.As<uint, T>(ref MemoryMarshal.GetReference(AlignmentUInt32Mask_16x17)),
+                        (uint)(count * 16));
+                }
             }
 
             Debug.Assert(sizeof(T) == 8);
             {
-                return Vector256.LoadUnsafe(
-                    ref Unsafe.As<ulong, T>(ref MemoryMarshal.GetReference(AlignmentUInt64Mask_8x9)),
-                    (uint)(count * 8));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Vector256.LoadUnsafe(
+                        ref Unsafe.As<ulong, T>(ref MemoryMarshal.GetReference(AlignmentUInt64Mask_8x9)),
+                        (uint)(count * 8));
+                }
             }
         }
 
@@ -2464,30 +3158,46 @@ namespace System.Numerics.Tensors
         {
             if (sizeof(T) == 1)
             {
-                return Vector512.LoadUnsafe(
-                    ref Unsafe.As<byte, T>(ref MemoryMarshal.GetReference(AlignmentByteMask_64x65)),
-                    (uint)(count * 64));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Vector512.LoadUnsafe(
+                        ref Unsafe.As<byte, T>(ref MemoryMarshal.GetReference(AlignmentByteMask_64x65)),
+                        (uint)(count * 64));
+                }
             }
 
             if (sizeof(T) == 2)
             {
-                return Vector512.LoadUnsafe(
-                    ref Unsafe.As<ushort, T>(ref MemoryMarshal.GetReference(AlignmentUInt16Mask_32x33)),
-                    (uint)(count * 32));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Vector512.LoadUnsafe(
+                        ref Unsafe.As<ushort, T>(ref MemoryMarshal.GetReference(AlignmentUInt16Mask_32x33)),
+                        (uint)(count * 32));
+                }
             }
 
             if (sizeof(T) == 4)
             {
-                return Vector512.LoadUnsafe(
-                    ref Unsafe.As<uint, T>(ref MemoryMarshal.GetReference(AlignmentUInt32Mask_16x17)),
-                    (uint)(count * 16));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Vector512.LoadUnsafe(
+                        ref Unsafe.As<uint, T>(ref MemoryMarshal.GetReference(AlignmentUInt32Mask_16x17)),
+                        (uint)(count * 16));
+                }
             }
 
             Debug.Assert(sizeof(T) == 8);
             {
-                return Vector512.LoadUnsafe(
-                    ref Unsafe.As<ulong, T>(ref MemoryMarshal.GetReference(AlignmentUInt64Mask_8x9)),
-                    (uint)(count * 8));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Vector512.LoadUnsafe(
+                        ref Unsafe.As<ulong, T>(ref MemoryMarshal.GetReference(AlignmentUInt64Mask_8x9)),
+                        (uint)(count * 8));
+                }
             }
         }
 
@@ -2500,30 +3210,46 @@ namespace System.Numerics.Tensors
         {
             if (sizeof(T) == 1)
             {
-                return Vector128.LoadUnsafe(
-                    ref Unsafe.As<byte, T>(ref MemoryMarshal.GetReference(RemainderByteMask_64x65)),
-                    (uint)(count * 64) + 48); // last 16 bytes in the row
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Vector128.LoadUnsafe(
+                        ref Unsafe.As<byte, T>(ref MemoryMarshal.GetReference(RemainderByteMask_64x65)),
+                        (uint)(count * 64) + 48); // last 16 bytes in the row
+                }
             }
 
             if (sizeof(T) == 2)
             {
-                return Vector128.LoadUnsafe(
-                    ref Unsafe.As<ushort, T>(ref MemoryMarshal.GetReference(RemainderUInt16Mask_32x33)),
-                    (uint)(count * 32) + 24); // last 8 shorts in the row
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Vector128.LoadUnsafe(
+                        ref Unsafe.As<ushort, T>(ref MemoryMarshal.GetReference(RemainderUInt16Mask_32x33)),
+                        (uint)(count * 32) + 24); // last 8 shorts in the row
+                }
             }
 
             if (sizeof(T) == 4)
             {
-                return Vector128.LoadUnsafe(
-                    ref Unsafe.As<uint, T>(ref MemoryMarshal.GetReference(RemainderUInt32Mask_16x17)),
-                    (uint)(count * 16) + 12); // last 4 ints in the row
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Vector128.LoadUnsafe(
+                        ref Unsafe.As<uint, T>(ref MemoryMarshal.GetReference(RemainderUInt32Mask_16x17)),
+                        (uint)(count * 16) + 12); // last 4 ints in the row
+                }
             }
 
             Debug.Assert(sizeof(T) == 8);
             {
-                return Vector128.LoadUnsafe(
-                    ref Unsafe.As<ulong, T>(ref MemoryMarshal.GetReference(RemainderUInt64Mask_8x9)),
-                    (uint)(count * 8) + 6); // last 2 longs in the row
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Vector128.LoadUnsafe(
+                        ref Unsafe.As<ulong, T>(ref MemoryMarshal.GetReference(RemainderUInt64Mask_8x9)),
+                        (uint)(count * 8) + 6); // last 2 longs in the row
+                }
             }
         }
 
@@ -2536,30 +3262,46 @@ namespace System.Numerics.Tensors
         {
             if (sizeof(T) == 1)
             {
-                return Vector256.LoadUnsafe(
-                    ref Unsafe.As<byte, T>(ref MemoryMarshal.GetReference(RemainderByteMask_64x65)),
-                    (uint)(count * 64) + 32); // last 32 bytes in the row
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Vector256.LoadUnsafe(
+                        ref Unsafe.As<byte, T>(ref MemoryMarshal.GetReference(RemainderByteMask_64x65)),
+                        (uint)(count * 64) + 32); // last 32 bytes in the row
+                }
             }
 
             if (sizeof(T) == 2)
             {
-                return Vector256.LoadUnsafe(
-                    ref Unsafe.As<ushort, T>(ref MemoryMarshal.GetReference(RemainderUInt16Mask_32x33)),
-                    (uint)(count * 32) + 16); // last 16 shorts in the row
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Vector256.LoadUnsafe(
+                        ref Unsafe.As<ushort, T>(ref MemoryMarshal.GetReference(RemainderUInt16Mask_32x33)),
+                        (uint)(count * 32) + 16); // last 16 shorts in the row
+                }
             }
 
             if (sizeof(T) == 4)
             {
-                return Vector256.LoadUnsafe(
-                    ref Unsafe.As<uint, T>(ref MemoryMarshal.GetReference(RemainderUInt32Mask_16x17)),
-                    (uint)(count * 16) + 8); // last 8 ints in the row
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Vector256.LoadUnsafe(
+                        ref Unsafe.As<uint, T>(ref MemoryMarshal.GetReference(RemainderUInt32Mask_16x17)),
+                        (uint)(count * 16) + 8); // last 8 ints in the row
+                }
             }
 
             Debug.Assert(sizeof(T) == 8);
             {
-                return Vector256.LoadUnsafe(
-                    ref Unsafe.As<ulong, T>(ref MemoryMarshal.GetReference(RemainderUInt64Mask_8x9)),
-                    (uint)(count * 8) + 4); // last 4 longs in the row
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Vector256.LoadUnsafe(
+                        ref Unsafe.As<ulong, T>(ref MemoryMarshal.GetReference(RemainderUInt64Mask_8x9)),
+                        (uint)(count * 8) + 4); // last 4 longs in the row
+                }
             }
         }
 
@@ -2572,30 +3314,46 @@ namespace System.Numerics.Tensors
         {
             if (sizeof(T) == 1)
             {
-                return Vector512.LoadUnsafe(
-                    ref Unsafe.As<byte, T>(ref MemoryMarshal.GetReference(RemainderByteMask_64x65)),
-                    (uint)(count * 64));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Vector512.LoadUnsafe(
+                        ref Unsafe.As<byte, T>(ref MemoryMarshal.GetReference(RemainderByteMask_64x65)),
+                        (uint)(count * 64));
+                }
             }
 
             if (sizeof(T) == 2)
             {
-                return Vector512.LoadUnsafe(
-                    ref Unsafe.As<ushort, T>(ref MemoryMarshal.GetReference(RemainderUInt16Mask_32x33)),
-                    (uint)(count * 32));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Vector512.LoadUnsafe(
+                        ref Unsafe.As<ushort, T>(ref MemoryMarshal.GetReference(RemainderUInt16Mask_32x33)),
+                        (uint)(count * 32));
+                }
             }
 
             if (sizeof(T) == 4)
             {
-                return Vector512.LoadUnsafe(
-                    ref Unsafe.As<uint, T>(ref MemoryMarshal.GetReference(RemainderUInt32Mask_16x17)),
-                    (uint)(count * 16));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Vector512.LoadUnsafe(
+                        ref Unsafe.As<uint, T>(ref MemoryMarshal.GetReference(RemainderUInt32Mask_16x17)),
+                        (uint)(count * 16));
+                }
             }
 
             Debug.Assert(sizeof(T) == 8);
             {
-                return Vector512.LoadUnsafe(
-                    ref Unsafe.As<ulong, T>(ref MemoryMarshal.GetReference(RemainderUInt64Mask_8x9)),
-                    (uint)(count * 8));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Vector512.LoadUnsafe(
+                        ref Unsafe.As<ulong, T>(ref MemoryMarshal.GetReference(RemainderUInt64Mask_8x9)),
+                        (uint)(count * 8));
+                }
             }
         }
     }

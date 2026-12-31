@@ -10,7 +10,7 @@ namespace System.Runtime.InteropServices.JavaScript
     {
         [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "It's kept from trimming by DynamicDependencyAttribute in the generated code.")]
         [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "It's kept from trimming by DynamicDependencyAttribute in the generated code.")]
-        public static unsafe JSFunctionBinding BindManagedFunction(string fullyQualifiedName, int signatureHash, ReadOnlySpan<JSMarshalerType> signatures)
+        public static JSFunctionBinding BindManagedFunction(string fullyQualifiedName, int signatureHash, ReadOnlySpan<JSMarshalerType> signatures)
         {
             var ctx = JSProxyContext.BindingContextOrMain();
             var (assemblyName, nameSpace, shortClassName, methodName) = ParseFQN(fullyQualifiedName);
@@ -35,7 +35,12 @@ namespace System.Runtime.InteropServices.JavaScript
 
             Action<IntPtr> wrapper = (IntPtr args) =>
             {
-                object boxedLegacyArgs = Pointer.Box((void*)args, typeof(JSMarshalerArgument*));
+                object boxedLegacyArgs;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    boxedLegacyArgs = Pointer.Box((void*)args, typeof(JSMarshalerArgument*));
+                }
                 // real signature is void (JSMarshalerArgument* args)
                 wrapperInfo.Invoke(null, new object?[] { boxedLegacyArgs });
             };
@@ -45,7 +50,11 @@ namespace System.Runtime.InteropServices.JavaScript
             var signature = GetMethodSignature(signatures, null, null);
 
             // this will hit JS side possibly on another thread, depending on JSProxyContext.CurrentThreadContext
-            JavaScriptImports.BindCSFunction(methodHandle, assemblyName, nameSpace, shortClassName, methodName, signatureHash, (IntPtr)signature.Header);
+            // SAFETY: To be audited
+            unsafe
+            {
+                JavaScriptImports.BindCSFunction(methodHandle, assemblyName, nameSpace, shortClassName, methodName, signatureHash, (IntPtr)signature.Header);
+            }
 
             FreeMethodSignatureBuffer(signature);
 

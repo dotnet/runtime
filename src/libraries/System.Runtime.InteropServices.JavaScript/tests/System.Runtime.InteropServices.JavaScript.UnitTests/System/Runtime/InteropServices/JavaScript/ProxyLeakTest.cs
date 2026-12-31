@@ -213,7 +213,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         private const int Iterations = 100;
 
         [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "get_PromiseHolderCount")]
-        private static extern int GetPromiseHolderCount(JSFunctionBinding binding);
+        private static extern unsafe int GetPromiseHolderCount(JSFunctionBinding binding);
 
         private static async Task ThrowNTimes(int count)
         {
@@ -238,9 +238,15 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             // warm up the binding so its one-time allocations are not counted
             await ThrowNTimes(1);
 
-            int before = GetPromiseHolderCount(null);
-            await ThrowNTimes(Iterations);
-            int after = GetPromiseHolderCount(null);
+            int before;
+            int after;
+            // SAFETY: To be audited
+            unsafe
+            {
+                before = GetPromiseHolderCount(null);
+                await ThrowNTimes(Iterations);
+                after = GetPromiseHolderCount(null);
+            }
 
             Assert.True(after <= before, $"promise holders before: {before}, after: {after}");
         }

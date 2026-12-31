@@ -25,7 +25,11 @@ namespace System.Runtime.InteropServices.JavaScript
                 value = default;
                 return;
             }
-            value = (long)slot.Value.DoubleValue;
+            // SAFETY: To be audited
+            unsafe
+            {
+                value = (long)slot.Value.DoubleValue;
+            }
         }
 
         /// <summary>
@@ -44,7 +48,11 @@ namespace System.Runtime.InteropServices.JavaScript
             }
 
             slot.Kind = MarshalerKind.Int52;
-            slot.Value.DoubleValue = value;
+            // SAFETY: To be audited
+            unsafe
+            {
+                slot.Value.DoubleValue = value;
+            }
         }
 
         /// <summary>
@@ -62,7 +70,11 @@ namespace System.Runtime.InteropServices.JavaScript
                 value = null;
                 return;
             }
-            value = (long)slot.Value.DoubleValue;
+            // SAFETY: To be audited
+            unsafe
+            {
+                value = (long)slot.Value.DoubleValue;
+            }
         }
 
         /// <summary>
@@ -82,7 +94,11 @@ namespace System.Runtime.InteropServices.JavaScript
                     throw new OverflowException(SR.Format(SR.ValueOutOf52BitRange, value, I52_MIN_VALUE, I52_MAX_VALUE));
                 }
                 slot.Kind = MarshalerKind.Int52;
-                slot.Value.DoubleValue = value.Value;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    slot.Value.DoubleValue = value.Value;
+                }
             }
             else
             {

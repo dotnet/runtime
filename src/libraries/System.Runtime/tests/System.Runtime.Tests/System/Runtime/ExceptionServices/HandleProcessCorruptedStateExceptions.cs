@@ -17,20 +17,28 @@ namespace System.Runtime.ExceptionServices.Tests
     public class HandleProcessCorruptedStateExceptionsTests
     {
         [DllImport("kernel32.dll")]
-        static extern void RaiseException(uint dwExceptionCode, uint dwExceptionFlags, uint nNumberOfArguments, IntPtr lpArguments);
+        static extern unsafe void RaiseException(uint dwExceptionCode, uint dwExceptionFlags, uint nNumberOfArguments, IntPtr lpArguments);
 
         [DllImport("kernel32.dll")]
-        private static extern int SetErrorMode(int uMode);
+        private static extern unsafe int SetErrorMode(int uMode);
 
         private const int SEM_NOGPFAULTERRORBOX = 2;
 
         [HandleProcessCorruptedStateExceptions]
         static void CauseAVInNative()
         {
-            SetErrorMode(SEM_NOGPFAULTERRORBOX);
+            // SAFETY: To be audited
+            unsafe
+            {
+                SetErrorMode(SEM_NOGPFAULTERRORBOX);
+            }
             try
             {
-                RaiseException(0xC0000005, 0, 0, IntPtr.Zero);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    RaiseException(0xC0000005, 0, 0, IntPtr.Zero);
+                }
             }
             catch (AccessViolationException)
             {
