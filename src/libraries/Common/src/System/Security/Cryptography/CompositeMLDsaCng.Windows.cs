@@ -80,6 +80,7 @@ namespace System.Security.Cryptography
 
                     bool result = false;
 
+                    // SAFETY: To be audited
                     unsafe
                     {
                         result = duplicatedHandle.TrySignHash(
@@ -112,6 +113,7 @@ namespace System.Security.Cryptography
                     paddingInfo.pbCtx = (IntPtr)pContext;
                     paddingInfo.cbCtx = context.Length;
 
+                    // SAFETY: To be audited
                     unsafe
                     {
                         return duplicatedHandle.VerifyHash(

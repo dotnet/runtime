@@ -12,7 +12,7 @@ internal static partial class Interop
 {
     internal static partial class Sys
     {
-        internal static unsafe int ForkAndExecProcess(
+        internal static int ForkAndExecProcess(
             string filename, string[] argv, IDictionary<string, string?> env, string? cwd,
             bool setUser, uint userId, uint groupId, uint[]? groups,
             out int lpChildPid, SafeFileHandle? stdinFd, SafeFileHandle? stdoutFd, SafeFileHandle? stderrFd,
@@ -66,18 +66,26 @@ internal static partial class Interop
                     }
                 }
 
-                AllocArgvArray(argv, ref argvPtr);
-                AllocEnvpArray(env, ref envpPtr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    AllocArgvArray(argv, ref argvPtr);
+                    AllocEnvpArray(env, ref envpPtr);
+                }
                 fixed (uint* pGroups = groups)
                 fixed (int* pInheritedFds = inheritedFds)
                 {
-                    result = ForkAndExecProcess(
-                        filename, argvPtr, envpPtr, cwd,
-                        setUser ? 1 : 0, userId, groupId, pGroups, groups?.Length ?? 0,
-                        out lpChildPid, stdinRawFd, stdoutRawFd, stderrRawFd,
-                        pInheritedFds, inheritedFdCount, startInfo.StartDetached ? 1 : 0,
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        result = ForkAndExecProcess(
+                            filename, argvPtr, envpPtr, cwd,
+                            setUser ? 1 : 0, userId, groupId, pGroups, groups?.Length ?? 0,
+                            out lpChildPid, stdinRawFd, stdoutRawFd, stderrRawFd,
+                            pInheritedFds, inheritedFdCount, startInfo.StartDetached ? 1 : 0,
 #pragma warning disable CA1416 // these getters work on all platforms
-                        startInfo.KillOnParentExit ? 1 : 0, startInfo.StartSuspended ? 1 : 0);
+                            startInfo.KillOnParentExit ? 1 : 0, startInfo.StartSuspended ? 1 : 0);
+                    }
 #pragma warning restore CA1416
                 }
                 return result == 0 ? 0 : Marshal.GetLastPInvokeError();
@@ -131,20 +139,25 @@ internal static partial class Interop
 
             // Create spans over both portions of the block for bounds-checked access.
             byte* dataPtr = block + pointersByteLength;
-            Span<nint> pointers = new Span<nint>(block, count + 1);
-            Span<byte> data = new Span<byte>(dataPtr, dataByteLength);
 
-            int dataOffset = 0;
-            for (int i = 0; i < count; i++)
+            int dataOffset;
+            // SAFETY: To be audited
+            unsafe
             {
-                pointers[i] = (nint)(dataPtr + dataOffset);
+                Span<nint> pointers = new Span<nint>(block, count + 1);
+                Span<byte> data = new Span<byte>(dataPtr, dataByteLength);
+                dataOffset = 0;
+                for (int i = 0; i < count; i++)
+                {
+                    pointers[i] = (nint)(dataPtr + dataOffset);
 
-                int bytesWritten = Encoding.UTF8.GetBytes(arr[i], data.Slice(dataOffset));
-                data[dataOffset + bytesWritten] = (byte)'\0';
-                dataOffset += bytesWritten + 1;
+                    int bytesWritten = Encoding.UTF8.GetBytes(arr[i], data.Slice(dataOffset));
+                    data[dataOffset + bytesWritten] = (byte)'\0';
+                    dataOffset += bytesWritten + 1;
+                }
+
+                pointers[count] = 0; // null terminator
             }
-
-            pointers[count] = 0; // null terminator
             Debug.Assert(dataOffset == dataByteLength);
         }
 
@@ -174,29 +187,35 @@ internal static partial class Interop
 
             // Create spans over both portions of the block for bounds-checked access.
             byte* dataPtr = block + pointersByteLength;
-            Span<nint> pointers = new Span<nint>(block, count + 1);
-            Span<byte> data = new Span<byte>(dataPtr, dataByteLength);
 
             // Second pass: encode each key=value pair directly into the buffer.
-            int entryIndex = 0;
-            int dataOffset = 0;
-            foreach (KeyValuePair<string, string?> pair in env)
+            int entryIndex;
+            int dataOffset;
+            // SAFETY: To be audited
+            unsafe
             {
-                if (pair.Value is not null)
+                Span<nint> pointers = new Span<nint>(block, count + 1);
+                Span<byte> data = new Span<byte>(dataPtr, dataByteLength);
+                entryIndex = 0;
+                dataOffset = 0;
+                foreach (KeyValuePair<string, string?> pair in env)
                 {
-                    pointers[entryIndex] = (nint)(dataPtr + dataOffset);
+                    if (pair.Value is not null)
+                    {
+                        pointers[entryIndex] = (nint)(dataPtr + dataOffset);
 
-                    int keyBytes = Encoding.UTF8.GetBytes(pair.Key, data.Slice(dataOffset));
-                    data[dataOffset + keyBytes] = (byte)'=';
-                    int valueBytes = Encoding.UTF8.GetBytes(pair.Value, data.Slice(dataOffset + keyBytes + 1));
-                    data[dataOffset + keyBytes + 1 + valueBytes] = (byte)'\0';
+                        int keyBytes = Encoding.UTF8.GetBytes(pair.Key, data.Slice(dataOffset));
+                        data[dataOffset + keyBytes] = (byte)'=';
+                        int valueBytes = Encoding.UTF8.GetBytes(pair.Value, data.Slice(dataOffset + keyBytes + 1));
+                        data[dataOffset + keyBytes + 1 + valueBytes] = (byte)'\0';
 
-                    dataOffset += keyBytes + 1 + valueBytes + 1;
-                    entryIndex++;
+                        dataOffset += keyBytes + 1 + valueBytes + 1;
+                        entryIndex++;
+                    }
                 }
-            }
 
-            pointers[entryIndex] = 0; // null terminator
+                pointers[entryIndex] = 0; // null terminator
+            }
             Debug.Assert(entryIndex == count);
             Debug.Assert(dataOffset == dataByteLength);
         }

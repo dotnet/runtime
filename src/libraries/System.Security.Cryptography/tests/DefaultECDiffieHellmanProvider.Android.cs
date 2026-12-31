@@ -30,10 +30,19 @@ namespace System.Security.Cryptography.EcDiffieHellman.Tests
                 return false;
             }
 
-            IntPtr key = Interop.AndroidCrypto.EcKeyCreateByOid(friendlyNameOrValue);
+            IntPtr key;
+            // SAFETY: To be audited
+            unsafe
+            {
+                key = Interop.AndroidCrypto.EcKeyCreateByOid(friendlyNameOrValue);
+            }
             if (key != IntPtr.Zero)
             {
-                Interop.AndroidCrypto.EcKeyDestroy(key);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.AndroidCrypto.EcKeyDestroy(key);
+                }
                 return true;
             }
             return false;

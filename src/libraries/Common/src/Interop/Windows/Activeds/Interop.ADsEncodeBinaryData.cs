@@ -10,6 +10,6 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Activeds)]
-        internal static partial int ADsEncodeBinaryData(byte[] data, int length, ref IntPtr result);
+        internal static unsafe partial int ADsEncodeBinaryData(byte[] data, int length, ref IntPtr result);
     }
 }

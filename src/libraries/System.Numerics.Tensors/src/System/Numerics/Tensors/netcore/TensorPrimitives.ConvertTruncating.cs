@@ -33,7 +33,11 @@ namespace System.Numerics.Tensors
                 ((IsUInt32Like<TFrom>() || IsInt32Like<TFrom>()) && (IsUInt32Like<TTo>() || IsInt32Like<TTo>())) ||
                 ((IsUInt64Like<TFrom>() || IsInt64Like<TFrom>()) && (IsUInt64Like<TTo>() || IsInt64Like<TTo>())))
             {
-                source.CopyTo(Rename<TTo, TFrom>(destination));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    source.CopyTo(Rename<TTo, TFrom>(destination));
+                }
                 return;
             }
 
@@ -44,37 +48,61 @@ namespace System.Numerics.Tensors
 
             if (typeof(TFrom) == typeof(ushort) && (typeof(TTo) == typeof(byte) || typeof(TTo) == typeof(sbyte)))
             {
-                InvokeSpanIntoSpan_2to1<ushort, byte, NarrowUInt16ToByteOperator>(Rename<TFrom, ushort>(source), Rename<TTo, byte>(destination));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    InvokeSpanIntoSpan_2to1<ushort, byte, NarrowUInt16ToByteOperator>(Rename<TFrom, ushort>(source), Rename<TTo, byte>(destination));
+                }
                 return;
             }
 
             if (typeof(TFrom) == typeof(short) && (typeof(TTo) == typeof(sbyte) || typeof(TTo) == typeof(byte)))
             {
-                InvokeSpanIntoSpan_2to1<short, sbyte, NarrowInt16ToSByteOperator>(Rename<TFrom, short>(source), Rename<TTo, sbyte>(destination));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    InvokeSpanIntoSpan_2to1<short, sbyte, NarrowInt16ToSByteOperator>(Rename<TFrom, short>(source), Rename<TTo, sbyte>(destination));
+                }
                 return;
             }
 
             if (IsUInt32Like<TFrom>() && (typeof(TTo) == typeof(ushort) || typeof(TTo) == typeof(short)))
             {
-                InvokeSpanIntoSpan_2to1<uint, ushort, NarrowUInt32ToUInt16Operator>(Rename<TFrom, uint>(source), Rename<TTo, ushort>(destination));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    InvokeSpanIntoSpan_2to1<uint, ushort, NarrowUInt32ToUInt16Operator>(Rename<TFrom, uint>(source), Rename<TTo, ushort>(destination));
+                }
                 return;
             }
 
             if (IsInt32Like<TFrom>() && (typeof(TTo) == typeof(short) || typeof(TTo) == typeof(ushort)))
             {
-                InvokeSpanIntoSpan_2to1<int, short, NarrowInt32ToInt16Operator>(Rename<TFrom, int>(source), Rename<TTo, short>(destination));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    InvokeSpanIntoSpan_2to1<int, short, NarrowInt32ToInt16Operator>(Rename<TFrom, int>(source), Rename<TTo, short>(destination));
+                }
                 return;
             }
 
             if (IsUInt64Like<TFrom>() && (IsUInt32Like<TTo>() || IsInt32Like<TTo>()))
             {
-                InvokeSpanIntoSpan_2to1<ulong, uint, NarrowUInt64ToUInt32Operator>(Rename<TFrom, ulong>(source), Rename<TTo, uint>(destination));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    InvokeSpanIntoSpan_2to1<ulong, uint, NarrowUInt64ToUInt32Operator>(Rename<TFrom, ulong>(source), Rename<TTo, uint>(destination));
+                }
                 return;
             }
 
             if (IsInt64Like<TFrom>() && (IsInt32Like<TTo>() || IsUInt32Like<TTo>()))
             {
-                InvokeSpanIntoSpan_2to1<long, int, NarrowInt64ToInt32Operator>(Rename<TFrom, long>(source), Rename<TTo, int>(destination));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    InvokeSpanIntoSpan_2to1<long, int, NarrowInt64ToInt32Operator>(Rename<TFrom, long>(source), Rename<TTo, int>(destination));
+                }
                 return;
             }
 

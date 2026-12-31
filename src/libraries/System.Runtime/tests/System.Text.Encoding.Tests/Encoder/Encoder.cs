@@ -10,7 +10,7 @@ namespace System.Text.Encodings.Tests
     public class EncoderMiscTests
     {
         [Fact]
-        public static unsafe void ConvertTest()
+        public static void ConvertTest()
         {
             string s1 = "This is simple ascii string";
             string s2 = "\uD800\uDC00\u0200";           // non ascii letters
@@ -34,47 +34,110 @@ namespace System.Text.Encodings.Tests
             fixed (char *pChars3 = s3)
             fixed (byte *pBytes = bytes)
             {
-                encoder.Convert(pChars1, s1.Length, pBytes, bytes.Length, true, out charsUsed, out bytesUsed, out completed);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    encoder.Convert(pChars1, s1.Length, pBytes, bytes.Length, true, out charsUsed, out bytesUsed, out completed);
+                }
                 Assert.Equal(s1.Length, charsUsed);
                 Assert.Equal(bytes1.Length, bytesUsed);
                 Assert.True(completed, "Expected to have the full operation compeleted with bytes1");
-                for (int i=0; i<bytes1.Length; i++) { Assert.Equal(bytes1[i], pBytes[i]); }
+                for (int i=0; i<bytes1.Length; i++)
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal(bytes1[i], pBytes[i]);
+                    }
+                }
 
-                encoder.Convert(pChars2, s2.Length, pBytes, bytes.Length, true, out charsUsed, out bytesUsed, out completed);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    encoder.Convert(pChars2, s2.Length, pBytes, bytes.Length, true, out charsUsed, out bytesUsed, out completed);
+                }
                 Assert.Equal(s2.Length, charsUsed);
                 Assert.Equal(bytes2.Length, bytesUsed);
                 Assert.True(completed, "Expected to have the full operation compeleted with bytes2");
-                for (int i=0; i<bytes2.Length; i++) { Assert.Equal(bytes2[i], pBytes[i]); }
+                for (int i=0; i<bytes2.Length; i++)
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal(bytes2[i], pBytes[i]);
+                    }
+                }
 
-                encoder.Convert(pChars3, s3.Length, pBytes, bytes.Length, true, out charsUsed, out bytesUsed, out completed);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    encoder.Convert(pChars3, s3.Length, pBytes, bytes.Length, true, out charsUsed, out bytesUsed, out completed);
+                }
                 Assert.Equal(s3.Length, charsUsed);
                 Assert.Equal(bytes3.Length, bytesUsed);
                 Assert.True(completed, "Expected to have the full operation compeleted with bytes3");
-                for (int i=0; i<bytes3.Length; i++) { Assert.Equal(bytes3[i], pBytes[i]); }
+                for (int i=0; i<bytes3.Length; i++)
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal(bytes3[i], pBytes[i]);
+                    }
+                }
 
-                encoder.Convert(pChars3 + s1.Length, s3.Length - s1.Length, pBytes, bytes.Length, true, out charsUsed, out bytesUsed, out completed);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    encoder.Convert(pChars3 + s1.Length, s3.Length - s1.Length, pBytes, bytes.Length, true, out charsUsed, out bytesUsed, out completed);
+                }
                 Assert.Equal(s2.Length, charsUsed);
                 Assert.Equal(bytes2.Length, bytesUsed);
                 Assert.True(completed, "Expected to have the full operation compeleted with bytes3+bytes1.Length");
-                for (int i=0; i<bytes2.Length; i++) { Assert.Equal(bytes2[i], pBytes[i]); }
+                for (int i=0; i<bytes2.Length; i++)
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal(bytes2[i], pBytes[i]);
+                    }
+                }
 
-                encoder.Convert(pChars3 + s1.Length, s3.Length - s1.Length, pBytes, 4, true, out charsUsed, out bytesUsed, out completed);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    encoder.Convert(pChars3 + s1.Length, s3.Length - s1.Length, pBytes, 4, true, out charsUsed, out bytesUsed, out completed);
+                }
                 Assert.Equal(2, charsUsed);
                 Assert.True(bytes2.Length > bytesUsed, "Expected to use less bytes when there is not enough char buffer");
                 Assert.False(completed, "Expected to have the operation not fully completed");
-                for (int i=0; i<bytesUsed; i++) { Assert.Equal(bytes2[i], pBytes[i]); }
+                for (int i=0; i<bytesUsed; i++)
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal(bytes2[i], pBytes[i]);
+                    }
+                }
 
-                encoder.Convert(pChars3 + s3.Length - 1, 1, pBytes, 2, true, out charsUsed, out bytesUsed, out completed);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    encoder.Convert(pChars3 + s3.Length - 1, 1, pBytes, 2, true, out charsUsed, out bytesUsed, out completed);
+                }
                 Assert.Equal(1, charsUsed);
                 Assert.Equal(2, bytesUsed);
                 Assert.True(completed, "expected to flush the remaining character");
-                Assert.Equal(bytes2[bytes2.Length - 2], pBytes[0]);
-                Assert.Equal(bytes2[bytes2.Length - 1], pBytes[1]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(bytes2[bytes2.Length - 2], pBytes[0]);
+                    Assert.Equal(bytes2[bytes2.Length - 1], pBytes[1]);
+                }
             }
         }
 
         [Fact]
-        public static unsafe void ConvertNegativeTest()
+        public static void ConvertNegativeTest()
         {
             Encoder encoder = Encoding.UTF8.GetEncoder();
             int bytesUsed;
@@ -90,13 +153,48 @@ namespace System.Text.Encodings.Tests
                 byte *pBytes = bytesPtr;
                 char *pChars = charsPtr;
 
-                AssertExtensions.Throws<ArgumentNullException>("chars", () => encoder.Convert(null, chars.Length, pBytes, bytes.Length, true, out charsUsed, out bytesUsed, out completed));
-                AssertExtensions.Throws<ArgumentNullException>("bytes", () => encoder.Convert(pChars, chars.Length, null, bytes.Length, true, out charsUsed, out bytesUsed, out completed));
+                AssertExtensions.Throws<ArgumentNullException>("chars", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        encoder.Convert(null, chars.Length, pBytes, bytes.Length, true, out charsUsed, out bytesUsed, out completed);
+                    }
+                });
+                AssertExtensions.Throws<ArgumentNullException>("bytes", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        encoder.Convert(pChars, chars.Length, null, bytes.Length, true, out charsUsed, out bytesUsed, out completed);
+                    }
+                });
 
-                AssertExtensions.Throws<ArgumentOutOfRangeException>("byteCount", () => encoder.Convert(pChars, chars.Length, pBytes, -1, true, out charsUsed, out bytesUsed, out completed));
-                AssertExtensions.Throws<ArgumentOutOfRangeException>("charCount", () => encoder.Convert(pChars, -1, pBytes, bytes.Length, true, out charsUsed, out bytesUsed, out completed));
+                AssertExtensions.Throws<ArgumentOutOfRangeException>("byteCount", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        encoder.Convert(pChars, chars.Length, pBytes, -1, true, out charsUsed, out bytesUsed, out completed);
+                    }
+                });
+                AssertExtensions.Throws<ArgumentOutOfRangeException>("charCount", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        encoder.Convert(pChars, -1, pBytes, bytes.Length, true, out charsUsed, out bytesUsed, out completed);
+                    }
+                });
 
-                AssertExtensions.Throws<ArgumentException>("bytes", () => encoder.Convert(pChars, chars.Length, pBytes, 0, true, out charsUsed, out bytesUsed, out completed));
+                AssertExtensions.Throws<ArgumentException>("bytes", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        encoder.Convert(pChars, chars.Length, pBytes, 0, true, out charsUsed, out bytesUsed, out completed);
+                    }
+                });
             }
 
             encoder = Encoding.GetEncoding("us-ascii", new EncoderExceptionFallback(), new DecoderExceptionFallback()).GetEncoder();
@@ -107,12 +205,19 @@ namespace System.Text.Encodings.Tests
                 byte *pBytes = bytesPtr;
                 char *pChars = charsPtr;
 
-                Assert.Throws<EncoderFallbackException>(() => encoder.Convert(pChars, 1, pBytes, 2, true, out charsUsed, out bytesUsed, out completed));
+                Assert.Throws<EncoderFallbackException>(() =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        encoder.Convert(pChars, 1, pBytes, 2, true, out charsUsed, out bytesUsed, out completed);
+                    }
+                });
             }
         }
 
         [Fact]
-        public static unsafe void GetBytesTest()
+        public static void GetBytesTest()
         {
             string s1 = "This is simple ascii string";
             string s2 = "\uD800\uDC00\u0200";           // non ascii letters
@@ -131,30 +236,42 @@ namespace System.Text.Encodings.Tests
             fixed (char *pChars3 = s3)
             fixed (byte *pBytes = bytes)
             {
-                int bytesUsed = encoder.GetBytes(pChars1, s1.Length, pBytes, bytes.Length, true);
-                Assert.Equal(bytes1.Length, bytesUsed);
-                Assert.Equal(bytes1.Length, encoder.GetByteCount(pChars1, s1.Length, true));
-                for (int i=0; i<bytesUsed; i++) { Assert.Equal(bytes1[i], pBytes[i]); }
+                int bytesUsed;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    bytesUsed = encoder.GetBytes(pChars1, s1.Length, pBytes, bytes.Length, true);
+                    Assert.Equal(bytes1.Length, bytesUsed);
+                    Assert.Equal(bytes1.Length, encoder.GetByteCount(pChars1, s1.Length, true));
+                    for (int i=0; i<bytesUsed; i++) { Assert.Equal(bytes1[i], pBytes[i]); }
 
-                bytesUsed = encoder.GetBytes(pChars2, s2.Length, pBytes, bytes.Length, true);
-                Assert.Equal(bytes2.Length, bytesUsed);
-                Assert.Equal(bytes2.Length, encoder.GetByteCount(pChars2, s2.Length, true));
-                for (int i=0; i<bytesUsed; i++) { Assert.Equal(bytes2[i], pBytes[i]); }
+                    bytesUsed = encoder.GetBytes(pChars2, s2.Length, pBytes, bytes.Length, true);
+                    Assert.Equal(bytes2.Length, bytesUsed);
+                    Assert.Equal(bytes2.Length, encoder.GetByteCount(pChars2, s2.Length, true));
+                    for (int i=0; i<bytesUsed; i++) { Assert.Equal(bytes2[i], pBytes[i]); }
 
-                bytesUsed = encoder.GetBytes(pChars3, s3.Length, pBytes, bytes.Length, true);
-                Assert.Equal(bytes3.Length, bytesUsed);
-                Assert.Equal(bytes3.Length, encoder.GetByteCount(pChars3, s3.Length, true));
-                for (int i=0; i<bytesUsed; i++) { Assert.Equal(bytes3[i], pBytes[i]); }
+                    bytesUsed = encoder.GetBytes(pChars3, s3.Length, pBytes, bytes.Length, true);
+                    Assert.Equal(bytes3.Length, bytesUsed);
+                    Assert.Equal(bytes3.Length, encoder.GetByteCount(pChars3, s3.Length, true));
+                    for (int i=0; i<bytesUsed; i++) { Assert.Equal(bytes3[i], pBytes[i]); }
 
-                bytesUsed = encoder.GetBytes(pChars3 + s1.Length, s3.Length - s1.Length, pBytes, bytes.Length, true);
-                Assert.Equal(bytes2.Length, bytesUsed);
-                Assert.Equal(bytes2.Length, encoder.GetByteCount(pChars3 + s1.Length, s3.Length - s1.Length, true));
-                for (int i=0; i<bytesUsed; i++) { Assert.Equal(bytes2[i], pBytes[i]); }
+                    bytesUsed = encoder.GetBytes(pChars3 + s1.Length, s3.Length - s1.Length, pBytes, bytes.Length, true);
+                    Assert.Equal(bytes2.Length, bytesUsed);
+                    Assert.Equal(bytes2.Length, encoder.GetByteCount(pChars3 + s1.Length, s3.Length - s1.Length, true));
+                }
+                for (int i=0; i<bytesUsed; i++)
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal(bytes2[i], pBytes[i]);
+                    }
+                }
             }
         }
 
         [Fact]
-        public static unsafe void GetBytesNegativeTest()
+        public static void GetBytesNegativeTest()
         {
             Encoder encoder = Encoding.UTF8.GetEncoder();
             string s = "\u0D800\uDC00";
@@ -165,15 +282,64 @@ namespace System.Text.Encodings.Tests
                 byte *pBytes = bytesPtr;
                 char *pChars = charsPtr;
 
-                AssertExtensions.Throws<ArgumentNullException>("bytes", () => encoder.GetBytes(pChars, s.Length, null, 1, true));
-                AssertExtensions.Throws<ArgumentNullException>("chars", () => encoder.GetBytes(null, s.Length, pBytes, 4, true));
-                AssertExtensions.Throws<ArgumentNullException>("chars", () => encoder.GetByteCount(null, s.Length, true));
+                AssertExtensions.Throws<ArgumentNullException>("bytes", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return encoder.GetBytes(pChars, s.Length, null, 1, true);
+                    }
+                });
+                AssertExtensions.Throws<ArgumentNullException>("chars", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return encoder.GetBytes(null, s.Length, pBytes, 4, true);
+                    }
+                });
+                AssertExtensions.Throws<ArgumentNullException>("chars", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return encoder.GetByteCount(null, s.Length, true);
+                    }
+                });
 
-                AssertExtensions.Throws<ArgumentOutOfRangeException>("charCount", () => encoder.GetBytes(pChars, -1, pBytes, 4, true));
-                AssertExtensions.Throws<ArgumentOutOfRangeException>("byteCount", () => encoder.GetBytes(pChars, s.Length, pBytes, -1, true));
-                AssertExtensions.Throws<ArgumentOutOfRangeException>("count", () => encoder.GetByteCount(pChars, -1, true));
+                AssertExtensions.Throws<ArgumentOutOfRangeException>("charCount", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return encoder.GetBytes(pChars, -1, pBytes, 4, true);
+                    }
+                });
+                AssertExtensions.Throws<ArgumentOutOfRangeException>("byteCount", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return encoder.GetBytes(pChars, s.Length, pBytes, -1, true);
+                    }
+                });
+                AssertExtensions.Throws<ArgumentOutOfRangeException>("count", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return encoder.GetByteCount(pChars, -1, true);
+                    }
+                });
 
-                AssertExtensions.Throws<ArgumentException>("bytes", () => encoder.GetBytes(pChars, s.Length, pBytes, 1, true));
+                AssertExtensions.Throws<ArgumentException>("bytes", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return encoder.GetBytes(pChars, s.Length, pBytes, 1, true);
+                    }
+                });
             }
 
             encoder = Encoding.GetEncoding("us-ascii", new EncoderExceptionFallback(), new DecoderExceptionFallback()).GetEncoder();
@@ -184,8 +350,22 @@ namespace System.Text.Encodings.Tests
                 byte *pBytes = bytesPtr;
                 char *pChars = charsPtr;
 
-                Assert.Throws<EncoderFallbackException>(() => encoder.GetBytes(pChars, 1, pBytes, 2, true));
-                Assert.Throws<EncoderFallbackException>(() => encoder.GetByteCount(pChars, 1, true));
+                Assert.Throws<EncoderFallbackException>(() =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return encoder.GetBytes(pChars, 1, pBytes, 2, true);
+                    }
+                });
+                Assert.Throws<EncoderFallbackException>(() =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return encoder.GetByteCount(pChars, 1, true);
+                    }
+                });
             }
         }
 

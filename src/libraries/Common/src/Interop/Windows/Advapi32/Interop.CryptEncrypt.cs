@@ -11,7 +11,7 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Advapi32, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static partial bool CryptEncrypt(
+        public static unsafe partial bool CryptEncrypt(
             SafeCapiKeyHandle hKey,
             SafeHashHandle hHash,
             [MarshalAs(UnmanagedType.Bool)] bool Final,

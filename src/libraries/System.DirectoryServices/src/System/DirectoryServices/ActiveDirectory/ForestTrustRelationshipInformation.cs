@@ -30,9 +30,21 @@ namespace System.DirectoryServices.ActiveDirectory
             this.source = source;
             // target
             if (unmanagedTrust.DnsDomainName != (IntPtr)0)
-                tmpDNSName = Marshal.PtrToStringUni(unmanagedTrust.DnsDomainName);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    tmpDNSName = Marshal.PtrToStringUni(unmanagedTrust.DnsDomainName);
+                }
+            }
             if (unmanagedTrust.NetbiosDomainName != (IntPtr)0)
-                tmpNetBIOSName = Marshal.PtrToStringUni(unmanagedTrust.NetbiosDomainName);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    tmpNetBIOSName = Marshal.PtrToStringUni(unmanagedTrust.NetbiosDomainName);
+                }
+            }
 
             this.target = tmpDNSName ?? tmpNetBIOSName;
             // direction
@@ -77,7 +89,7 @@ namespace System.DirectoryServices.ActiveDirectory
             }
         }
 
-        public unsafe void Save()
+        public void Save()
         {
             int count = 0;
             IntPtr records = (IntPtr)0;
@@ -116,29 +128,49 @@ namespace System.DirectoryServices.ActiveDirectory
                 {
                     IntPtr ptr = 0;
                     fileTime = Marshal.AllocHGlobal(Marshal.SizeOf<FileTime>());
-                    Interop.Kernel32.GetSystemTimeAsFileTime(fileTime);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Kernel32.GetSystemTimeAsFileTime(fileTime);
+                    }
 
                     // set the time
                     FileTime currentTime = new FileTime();
-                    Marshal.PtrToStructure(fileTime, currentTime);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.PtrToStructure(fileTime, currentTime);
+                    }
 
                     for (int i = 0; i < toplevelNamesCount; i++)
                     {
                         // now begin to construct top leve name record
                         LSA_FOREST_TRUST_RECORD record = new LSA_FOREST_TRUST_RECORD();
-                        record.Flags = (int)_topLevelNames[i].Status;
-                        record.ForestTrustType = LSA_FOREST_TRUST_RECORD_TYPE.ForestTrustTopLevelName;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            record.Flags = (int)_topLevelNames[i].Status;
+                            record.ForestTrustType = LSA_FOREST_TRUST_RECORD_TYPE.ForestTrustTopLevelName;
+                        }
                         TopLevelName TLN = _topLevelNames[i];
-                        record.Time = TLN.time;
-                        ptr = Marshal.StringToHGlobalUni(TLN.Name);
-                        ptrList.Add(ptr);
-                        Interop.NtDll.RtlInitUnicodeString(out record.TopLevelName, ptr);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            record.Time = TLN.time;
+                            ptr = Marshal.StringToHGlobalUni(TLN.Name);
+                            ptrList.Add(ptr);
+                            Interop.NtDll.RtlInitUnicodeString(out record.TopLevelName, ptr);
+                        }
 
                         tmpPtr = Marshal.AllocHGlobal(Marshal.SizeOf<LSA_FOREST_TRUST_RECORD>());
                         ptrList.Add(tmpPtr);
-                        Marshal.StructureToPtr(record, tmpPtr, false);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.StructureToPtr(record, tmpPtr, false);
 
-                        Marshal.WriteIntPtr(records, IntPtr.Size * currentCount, tmpPtr);
+                            Marshal.WriteIntPtr(records, IntPtr.Size * currentCount, tmpPtr);
+                        }
 
                         currentCount++;
                     }
@@ -147,27 +179,31 @@ namespace System.DirectoryServices.ActiveDirectory
                     {
                         // now begin to construct excluded top leve name record
                         LSA_FOREST_TRUST_RECORD record = new LSA_FOREST_TRUST_RECORD();
-                        record.Flags = 0;
-                        record.ForestTrustType = LSA_FOREST_TRUST_RECORD_TYPE.ForestTrustTopLevelNameEx;
-                        if (_excludedNameTime.Contains(_excludedNames[i]!))
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            record.Time = (LARGE_INTEGER)_excludedNameTime[i]!;
-                        }
-                        else
-                        {
-                            record.Time = new LARGE_INTEGER();
-                            record.Time.lowPart = currentTime.lower;
-                            record.Time.highPart = currentTime.higher;
-                        }
+                            record.Flags = 0;
+                            record.ForestTrustType = LSA_FOREST_TRUST_RECORD_TYPE.ForestTrustTopLevelNameEx;
+                            if (_excludedNameTime.Contains(_excludedNames[i]!))
+                            {
+                                record.Time = (LARGE_INTEGER)_excludedNameTime[i]!;
+                            }
+                            else
+                            {
+                                record.Time = new LARGE_INTEGER();
+                                record.Time.lowPart = currentTime.lower;
+                                record.Time.highPart = currentTime.higher;
+                            }
 
-                        ptr = Marshal.StringToHGlobalUni(_excludedNames[i]);
-                        ptrList.Add(ptr);
-                        Interop.NtDll.RtlInitUnicodeString(out record.TopLevelName, ptr);
-                        tmpPtr = Marshal.AllocHGlobal(Marshal.SizeOf<LSA_FOREST_TRUST_RECORD>());
-                        ptrList.Add(tmpPtr);
-                        Marshal.StructureToPtr(record, tmpPtr, false);
+                            ptr = Marshal.StringToHGlobalUni(_excludedNames[i]);
+                            ptrList.Add(ptr);
+                            Interop.NtDll.RtlInitUnicodeString(out record.TopLevelName, ptr);
+                            tmpPtr = Marshal.AllocHGlobal(Marshal.SizeOf<LSA_FOREST_TRUST_RECORD>());
+                            ptrList.Add(tmpPtr);
+                            Marshal.StructureToPtr(record, tmpPtr, false);
 
-                        Marshal.WriteIntPtr(records, IntPtr.Size * currentCount, tmpPtr);
+                            Marshal.WriteIntPtr(records, IntPtr.Size * currentCount, tmpPtr);
+                        }
 
                         currentCount++;
                     }
@@ -176,31 +212,43 @@ namespace System.DirectoryServices.ActiveDirectory
                     {
                         // now begin to construct domain info record
                         LSA_FOREST_TRUST_RECORD record = new LSA_FOREST_TRUST_RECORD();
-                        record.Flags = (int)_domainInfo[i].Status;
-                        record.ForestTrustType = LSA_FOREST_TRUST_RECORD_TYPE.ForestTrustDomainInfo;
-                        ForestTrustDomainInformation tmp = _domainInfo[i];
-                        record.Time = tmp.time;
-                        void* pSid = null;
-                        global::Interop.BOOL result = global::Interop.Advapi32.ConvertStringSidToSid(tmp.DomainSid, out pSid);
-                        if (result == global::Interop.BOOL.FALSE)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            throw ExceptionHelper.GetExceptionFromErrorCode(Marshal.GetLastPInvokeError());
+                            record.Flags = (int)_domainInfo[i].Status;
+                            record.ForestTrustType = LSA_FOREST_TRUST_RECORD_TYPE.ForestTrustDomainInfo;
                         }
-                        record.DomainInfo.sid = (IntPtr)pSid;
-                        sidList.Add((IntPtr)pSid);
-                        record.DomainInfo.DNSNameBuffer = Marshal.StringToHGlobalUni(tmp.DnsName);
-                        ptrList.Add(record.DomainInfo.DNSNameBuffer);
-                        record.DomainInfo.DNSNameLength = (short)(tmp.DnsName == null ? 0 : tmp.DnsName.Length * 2);             // sizeof(WCHAR)
-                        record.DomainInfo.DNSNameMaximumLength = (short)(tmp.DnsName == null ? 0 : tmp.DnsName.Length * 2);
-                        record.DomainInfo.NetBIOSNameBuffer = Marshal.StringToHGlobalUni(tmp.NetBiosName);
-                        ptrList.Add(record.DomainInfo.NetBIOSNameBuffer);
-                        record.DomainInfo.NetBIOSNameLength = (short)(tmp.NetBiosName == null ? 0 : tmp.NetBiosName.Length * 2);
-                        record.DomainInfo.NetBIOSNameMaximumLength = (short)(tmp.NetBiosName == null ? 0 : tmp.NetBiosName.Length * 2);
-                        tmpPtr = Marshal.AllocHGlobal(Marshal.SizeOf<LSA_FOREST_TRUST_RECORD>());
-                        ptrList.Add(tmpPtr);
-                        Marshal.StructureToPtr(record, tmpPtr, false);
+                        ForestTrustDomainInformation tmp = _domainInfo[i];
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            record.Time = tmp.time;
+                        }
+                        void* pSid = null;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            global::Interop.BOOL result = global::Interop.Advapi32.ConvertStringSidToSid(tmp.DomainSid, out pSid);
+                            if (result == global::Interop.BOOL.FALSE)
+                            {
+                                throw ExceptionHelper.GetExceptionFromErrorCode(Marshal.GetLastPInvokeError());
+                            }
+                            record.DomainInfo.sid = (IntPtr)pSid;
+                            sidList.Add((IntPtr)pSid);
+                            record.DomainInfo.DNSNameBuffer = Marshal.StringToHGlobalUni(tmp.DnsName);
+                            ptrList.Add(record.DomainInfo.DNSNameBuffer);
+                            record.DomainInfo.DNSNameLength = (short)(tmp.DnsName == null ? 0 : tmp.DnsName.Length * 2);             // sizeof(WCHAR)
+                            record.DomainInfo.DNSNameMaximumLength = (short)(tmp.DnsName == null ? 0 : tmp.DnsName.Length * 2);
+                            record.DomainInfo.NetBIOSNameBuffer = Marshal.StringToHGlobalUni(tmp.NetBiosName);
+                            ptrList.Add(record.DomainInfo.NetBIOSNameBuffer);
+                            record.DomainInfo.NetBIOSNameLength = (short)(tmp.NetBiosName == null ? 0 : tmp.NetBiosName.Length * 2);
+                            record.DomainInfo.NetBIOSNameMaximumLength = (short)(tmp.NetBiosName == null ? 0 : tmp.NetBiosName.Length * 2);
+                            tmpPtr = Marshal.AllocHGlobal(Marshal.SizeOf<LSA_FOREST_TRUST_RECORD>());
+                            ptrList.Add(tmpPtr);
+                            Marshal.StructureToPtr(record, tmpPtr, false);
 
-                        Marshal.WriteIntPtr(records, IntPtr.Size * currentCount, tmpPtr);
+                            Marshal.WriteIntPtr(records, IntPtr.Size * currentCount, tmpPtr);
+                        }
 
                         currentCount++;
                     }
@@ -208,25 +256,29 @@ namespace System.DirectoryServices.ActiveDirectory
                     for (int i = 0; i < binaryDataCount; i++)
                     {
                         LSA_FOREST_TRUST_RECORD record = new LSA_FOREST_TRUST_RECORD();
-                        record.Flags = 0;
-                        record.Time = (LARGE_INTEGER)_binaryDataTime[i]!;
-                        record.Data.Length = ((byte[])_binaryData[i]!).Length;
-                        record.ForestTrustType = (LSA_FOREST_TRUST_RECORD_TYPE)_binaryRecordType[i]!;
-                        if (record.Data.Length == 0)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            record.Data.Buffer = (IntPtr)0;
-                        }
-                        else
-                        {
-                            record.Data.Buffer = Marshal.AllocHGlobal(record.Data.Length);
-                            ptrList.Add(record.Data.Buffer);
-                            Marshal.Copy((byte[])_binaryData[i]!, 0, record.Data.Buffer, record.Data.Length);
-                        }
-                        tmpPtr = Marshal.AllocHGlobal(Marshal.SizeOf<LSA_FOREST_TRUST_RECORD>());
-                        ptrList.Add(tmpPtr);
-                        Marshal.StructureToPtr(record, tmpPtr, false);
+                            record.Flags = 0;
+                            record.Time = (LARGE_INTEGER)_binaryDataTime[i]!;
+                            record.Data.Length = ((byte[])_binaryData[i]!).Length;
+                            record.ForestTrustType = (LSA_FOREST_TRUST_RECORD_TYPE)_binaryRecordType[i]!;
+                            if (record.Data.Length == 0)
+                            {
+                                record.Data.Buffer = (IntPtr)0;
+                            }
+                            else
+                            {
+                                record.Data.Buffer = Marshal.AllocHGlobal(record.Data.Length);
+                                ptrList.Add(record.Data.Buffer);
+                                Marshal.Copy((byte[])_binaryData[i]!, 0, record.Data.Buffer, record.Data.Length);
+                            }
+                            tmpPtr = Marshal.AllocHGlobal(Marshal.SizeOf<LSA_FOREST_TRUST_RECORD>());
+                            ptrList.Add(tmpPtr);
+                            Marshal.StructureToPtr(record, tmpPtr, false);
 
-                        Marshal.WriteIntPtr(records, IntPtr.Size * currentCount, tmpPtr);
+                            Marshal.WriteIntPtr(records, IntPtr.Size * currentCount, tmpPtr);
+                        }
 
                         currentCount++;
                     }
@@ -236,7 +288,11 @@ namespace System.DirectoryServices.ActiveDirectory
                     trustInformation.RecordCount = count;
                     trustInformation.Entries = records;
                     forestInfo = Marshal.AllocHGlobal(Marshal.SizeOf<LSA_FOREST_TRUST_INFORMATION>());
-                    Marshal.StructureToPtr(trustInformation, forestInfo, false);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.StructureToPtr(trustInformation, forestInfo, false);
+                    }
 
                     // get policy server name
                     serverName = Utils.GetPolicyServerName(context, true, true, SourceName);
@@ -250,23 +306,28 @@ namespace System.DirectoryServices.ActiveDirectory
                     // get the target name
                     global::Interop.UNICODE_STRING trustedDomainName;
                     target = Marshal.StringToHGlobalUni(TargetName);
-                    Interop.NtDll.RtlInitUnicodeString(out trustedDomainName, target);
 
                     // call the unmanaged function
-                    uint error = Interop.Advapi32.LsaSetForestTrustInformation(handle, trustedDomainName, forestInfo, true, out collisionInfo);
-                    if (error != 0)
+                    uint error;
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        throw ExceptionHelper.GetExceptionFromErrorCode((int)global::Interop.Advapi32.LsaNtStatusToWinError(error), serverName);
-                    }
+                        Interop.NtDll.RtlInitUnicodeString(out trustedDomainName, target);
+                        error = Interop.Advapi32.LsaSetForestTrustInformation(handle, trustedDomainName, forestInfo, true, out collisionInfo);
+                        if (error != 0)
+                        {
+                            throw ExceptionHelper.GetExceptionFromErrorCode((int)global::Interop.Advapi32.LsaNtStatusToWinError(error), serverName);
+                        }
 
-                    // there is collision, throw proper exception so user can deal with it
-                    if (collisionInfo != (IntPtr)0)
-                    {
-                        throw ExceptionHelper.CreateForestTrustCollisionException(collisionInfo);
-                    }
+                        // there is collision, throw proper exception so user can deal with it
+                        if (collisionInfo != (IntPtr)0)
+                        {
+                            throw ExceptionHelper.CreateForestTrustCollisionException(collisionInfo);
+                        }
 
-                    // commit the changes
-                    error = Interop.Advapi32.LsaSetForestTrustInformation(handle, trustedDomainName, forestInfo, false, out collisionInfo);
+                        // commit the changes
+                        error = Interop.Advapi32.LsaSetForestTrustInformation(handle, trustedDomainName, forestInfo, false, out collisionInfo);
+                    }
                     if (error != 0)
                     {
                         throw ExceptionHelper.GetExceptionFromErrorCode((int)error, serverName);
@@ -283,38 +344,72 @@ namespace System.DirectoryServices.ActiveDirectory
                     // release the memory
                     for (int i = 0; i < ptrList.Count; i++)
                     {
-                        Marshal.FreeHGlobal((IntPtr)ptrList[i]!);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.FreeHGlobal((IntPtr)ptrList[i]!);
+                        }
                     }
 
                     for (int i = 0; i < sidList.Count; i++)
                     {
-                        global::Interop.Kernel32.LocalFree((void*)(nint)sidList[i]!);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            global::Interop.Kernel32.LocalFree((void*)(nint)sidList[i]!);
+                        }
                     }
 
                     if (records != (IntPtr)0)
                     {
-                        Marshal.FreeHGlobal(records);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.FreeHGlobal(records);
+                        }
                     }
 
                     if (forestInfo != (IntPtr)0)
                     {
-                        Marshal.FreeHGlobal(forestInfo);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.FreeHGlobal(forestInfo);
+                        }
                     }
 
                     if (collisionInfo != (IntPtr)0)
-                        global::Interop.Advapi32.LsaFreeMemory(collisionInfo);
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            global::Interop.Advapi32.LsaFreeMemory(collisionInfo);
+                        }
+                    }
 
                     if (target != (IntPtr)0)
-                        Marshal.FreeHGlobal(target);
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.FreeHGlobal(target);
+                        }
+                    }
 
                     if (fileTime != (IntPtr)0)
-                        Marshal.FreeHGlobal(fileTime);
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.FreeHGlobal(fileTime);
+                        }
+                    }
                 }
             }
             catch { throw; }
         }
 
-        private unsafe void GetForestTrustInfoHelper()
+        private void GetForestTrustInfoHelper()
         {
             IntPtr forestTrustInfo = (IntPtr)0;
             SafeLsaPolicyHandle? handle = null;
@@ -339,7 +434,11 @@ namespace System.DirectoryServices.ActiveDirectory
                     // get the target name
                     global::Interop.UNICODE_STRING tmpName;
                     targetPtr = Marshal.StringToHGlobalUni(TargetName);
-                    Interop.NtDll.RtlInitUnicodeString(out tmpName, targetPtr);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.NtDll.RtlInitUnicodeString(out tmpName, targetPtr);
+                    }
 
                     serverName = Utils.GetPolicyServerName(context, true, false, source);
 
@@ -349,11 +448,21 @@ namespace System.DirectoryServices.ActiveDirectory
                     // get the policy handle
                     handle = Utils.GetPolicyHandle(serverName);
 
-                    uint result = Interop.Advapi32.LsaQueryForestTrustInformation(handle, tmpName, ref forestTrustInfo);
+                    uint result;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        result = Interop.Advapi32.LsaQueryForestTrustInformation(handle, tmpName, ref forestTrustInfo);
+                    }
                     // check the result
                     if (result != 0)
                     {
-                        uint win32Error = global::Interop.Advapi32.LsaNtStatusToWinError(result);
+                        uint win32Error;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            win32Error = global::Interop.Advapi32.LsaNtStatusToWinError(result);
+                        }
                         if (win32Error != 0)
                         {
                             throw ExceptionHelper.GetExceptionFromErrorCode((int)win32Error, serverName);
@@ -365,59 +474,75 @@ namespace System.DirectoryServices.ActiveDirectory
                         if (forestTrustInfo != (IntPtr)0)
                         {
                             LSA_FOREST_TRUST_INFORMATION trustInfo = new LSA_FOREST_TRUST_INFORMATION();
-                            Marshal.PtrToStructure(forestTrustInfo, trustInfo);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                Marshal.PtrToStructure(forestTrustInfo, trustInfo);
+                            }
 
                             int count = trustInfo.RecordCount;
                             IntPtr addr = (IntPtr)0;
                             for (int i = 0; i < count; i++)
                             {
-                                addr = Marshal.ReadIntPtr(trustInfo.Entries, i * IntPtr.Size);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    addr = Marshal.ReadIntPtr(trustInfo.Entries, i * IntPtr.Size);
+                                }
                                 LSA_FOREST_TRUST_RECORD record = new LSA_FOREST_TRUST_RECORD();
-                                Marshal.PtrToStructure(addr, record);
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    Marshal.PtrToStructure(addr, record);
 
-                                if (record.ForestTrustType == LSA_FOREST_TRUST_RECORD_TYPE.ForestTrustTopLevelName)
-                                {
-                                    IntPtr myPtr = IntPtr.Add(addr, 16);
-                                    record.TopLevelName = *(global::Interop.UNICODE_STRING*)myPtr;
-                                    TopLevelName TLN = new TopLevelName(record.Flags, record.TopLevelName, record.Time);
-                                    tmpTLNs.Add(TLN);
-                                }
-                                else if (record.ForestTrustType == LSA_FOREST_TRUST_RECORD_TYPE.ForestTrustTopLevelNameEx)
-                                {
-                                    // get the excluded TLN and put it in our collection
-                                    IntPtr myPtr = IntPtr.Add(addr, 16);
-                                    record.TopLevelName = *(global::Interop.UNICODE_STRING*)myPtr;
-                                    string excludedName = Marshal.PtrToStringUni(record.TopLevelName.Buffer, record.TopLevelName.Length / 2);
-                                    tmpExcludedTLNs.Add(excludedName);
-                                    tmpExcludedNameTime.Add(excludedName, record.Time);
-                                }
-                                else if (record.ForestTrustType == LSA_FOREST_TRUST_RECORD_TYPE.ForestTrustDomainInfo)
-                                {
-                                    IntPtr myPtr = IntPtr.Add(addr, 16);
-                                    record.DomainInfo = *(LSA_FOREST_TRUST_DOMAIN_INFO*)myPtr;
-                                    ForestTrustDomainInformation dom = new ForestTrustDomainInformation(record.Flags, record.DomainInfo!, record.Time);
-                                    tmpDomainInformation.Add(dom);
-                                }
-                                else
-                                {
-                                    IntPtr myPtr = IntPtr.Add(addr, 16);
-                                    record.Data = *(LSA_FOREST_TRUST_BINARY_DATA*)myPtr;
-                                    int length = record.Data.Length;
-                                    byte[] byteArray = new byte[length];
-                                    if ((record.Data.Buffer != (IntPtr)0) && (length != 0))
+                                    if (record.ForestTrustType == LSA_FOREST_TRUST_RECORD_TYPE.ForestTrustTopLevelName)
                                     {
-                                        Marshal.Copy(record.Data.Buffer, byteArray, 0, length);
+                                        IntPtr myPtr = IntPtr.Add(addr, 16);
+                                        record.TopLevelName = *(global::Interop.UNICODE_STRING*)myPtr;
+                                        TopLevelName TLN = new TopLevelName(record.Flags, record.TopLevelName, record.Time);
+                                        tmpTLNs.Add(TLN);
                                     }
-                                    tmpBinaryData.Add(byteArray);
-                                    tmpBinaryDataTime.Add(record.Time);
-                                    tmpBinaryRecordType.Add((int)record.ForestTrustType);
+                                    else if (record.ForestTrustType == LSA_FOREST_TRUST_RECORD_TYPE.ForestTrustTopLevelNameEx)
+                                    {
+                                        // get the excluded TLN and put it in our collection
+                                        IntPtr myPtr = IntPtr.Add(addr, 16);
+                                        record.TopLevelName = *(global::Interop.UNICODE_STRING*)myPtr;
+                                        string excludedName = Marshal.PtrToStringUni(record.TopLevelName.Buffer, record.TopLevelName.Length / 2);
+                                        tmpExcludedTLNs.Add(excludedName);
+                                        tmpExcludedNameTime.Add(excludedName, record.Time);
+                                    }
+                                    else if (record.ForestTrustType == LSA_FOREST_TRUST_RECORD_TYPE.ForestTrustDomainInfo)
+                                    {
+                                        IntPtr myPtr = IntPtr.Add(addr, 16);
+                                        record.DomainInfo = *(LSA_FOREST_TRUST_DOMAIN_INFO*)myPtr;
+                                        ForestTrustDomainInformation dom = new ForestTrustDomainInformation(record.Flags, record.DomainInfo!, record.Time);
+                                        tmpDomainInformation.Add(dom);
+                                    }
+                                    else
+                                    {
+                                        IntPtr myPtr = IntPtr.Add(addr, 16);
+                                        record.Data = *(LSA_FOREST_TRUST_BINARY_DATA*)myPtr;
+                                        int length = record.Data.Length;
+                                        byte[] byteArray = new byte[length];
+                                        if ((record.Data.Buffer != (IntPtr)0) && (length != 0))
+                                        {
+                                            Marshal.Copy(record.Data.Buffer, byteArray, 0, length);
+                                        }
+                                        tmpBinaryData.Add(byteArray);
+                                        tmpBinaryDataTime.Add(record.Time);
+                                        tmpBinaryRecordType.Add((int)record.ForestTrustType);
+                                    }
                                 }
                             }
                         }
                     }
                     finally
                     {
-                        global::Interop.Advapi32.LsaFreeMemory(forestTrustInfo);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            global::Interop.Advapi32.LsaFreeMemory(forestTrustInfo);
+                        }
                     }
 
                     _topLevelNames = tmpTLNs;
@@ -439,7 +564,11 @@ namespace System.DirectoryServices.ActiveDirectory
 
                     if (targetPtr != (IntPtr)0)
                     {
-                        Marshal.FreeHGlobal(targetPtr);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.FreeHGlobal(targetPtr);
+                        }
                     }
                 }
             }

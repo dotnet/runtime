@@ -47,6 +47,7 @@ namespace System.Security.Cryptography.X509Certificates
         {
             Debug.Assert(loaderLimits is not null);
 
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (byte* pinned = data)

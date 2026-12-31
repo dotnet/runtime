@@ -40,7 +40,8 @@ StatusCode info_t::process_bundle(const pal::char_t* bundle_path, const pal::cha
         return StatusCode::Success;
     }
 
-    static info_t info(bundle_path, app_path, header_offset);
+    // Never destroyed
+    static info_t& info = *new info_t(bundle_path, app_path, header_offset);
     StatusCode status = info.process_header();
 
     if (status != StatusCode::Success)

@@ -35,7 +35,11 @@ namespace System.Diagnostics.Eventing.Reader
 
         protected override bool ReleaseHandle()
         {
-            Marshal.FreeCoTaskMem(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.FreeCoTaskMem(handle);
+            }
             handle = IntPtr.Zero;
             return true;
         }

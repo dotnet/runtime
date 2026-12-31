@@ -42,7 +42,7 @@ namespace System.Security.Cryptography.X509Certificates
             return SelectFromCollectionHelper(certificates, title, message, selectionFlag, hwndParent);
         }
 
-        private static unsafe void DisplayX509Certificate(X509Certificate2 certificate, IntPtr hwndParent)
+        private static void DisplayX509Certificate(X509Certificate2 certificate, IntPtr hwndParent)
         {
             using (SafeCertContextHandle safeCertContext = X509Utils.DuplicateCertificateContext(certificate))
             {
@@ -77,8 +77,12 @@ namespace System.Security.Cryptography.X509Certificates
                 ViewInfo.nStartPage = 0;
 
                 // View the certificate
-                if (!Interop.CryptUI.CryptUIDlgViewCertificateW(ViewInfo, IntPtr.Zero))
-                    dwErrorCode = Marshal.GetLastPInvokeError();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!Interop.CryptUI.CryptUIDlgViewCertificateW(ViewInfo, IntPtr.Zero))
+                        dwErrorCode = Marshal.GetLastPInvokeError();
+                }
 
                 // CryptUIDlgViewCertificateW returns ERROR_CANCELLED if the user closes
                 // the window through the x button or by pressing CANCEL, so ignore this error code
@@ -101,16 +105,21 @@ namespace System.Security.Cryptography.X509Certificates
             }
         }
 
-        private static unsafe SafeCertStoreHandle SelectFromStore(SafeCertStoreHandle safeSourceStoreHandle, string? title, string? message, X509SelectionFlag selectionFlags, IntPtr hwndParent)
+        private static SafeCertStoreHandle SelectFromStore(SafeCertStoreHandle safeSourceStoreHandle, string? title, string? message, X509SelectionFlag selectionFlags, IntPtr hwndParent)
         {
             int dwErrorCode = ERROR_SUCCESS;
 
-            SafeCertStoreHandle safeCertStoreHandle = Interop.Crypt32.CertOpenStore(
-                (IntPtr)Interop.Crypt32.CERT_STORE_PROV_MEMORY,
-                Interop.Crypt32.X509_ASN_ENCODING | Interop.Crypt32.PKCS_7_ASN_ENCODING,
-                IntPtr.Zero,
-                0,
-                IntPtr.Zero);
+            SafeCertStoreHandle safeCertStoreHandle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                safeCertStoreHandle = Interop.Crypt32.CertOpenStore(
+                    (IntPtr)Interop.Crypt32.CERT_STORE_PROV_MEMORY,
+                    Interop.Crypt32.X509_ASN_ENCODING | Interop.Crypt32.PKCS_7_ASN_ENCODING,
+                    IntPtr.Zero,
+                    0,
+                    IntPtr.Zero);
+            }
 
             if (safeCertStoreHandle == null || safeCertStoreHandle.IsInvalid)
             {
@@ -126,8 +135,12 @@ namespace System.Security.Cryptography.X509Certificates
             // Declare a local for Native to enable us to get the managed byte offset
             // without having a null check cause a failure.
             Interop.CryptUI.CRYPTUI_SELECTCERTIFICATE_STRUCTW.Marshaller.Native native;
-            Unsafe.SkipInit(out native);
-            csc.dwSize = (uint)Unsafe.ByteOffset(ref Unsafe.As<Interop.CryptUI.CRYPTUI_SELECTCERTIFICATE_STRUCTW.Marshaller.Native, byte>(ref native), ref Unsafe.As<IntPtr, byte>(ref native.hSelectedCertStore));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Unsafe.SkipInit(out native);
+                csc.dwSize = (uint)Unsafe.ByteOffset(ref Unsafe.As<Interop.CryptUI.CRYPTUI_SELECTCERTIFICATE_STRUCTW.Marshaller.Native, byte>(ref native), ref Unsafe.As<IntPtr, byte>(ref native.hSelectedCertStore));
+            }
 #else
             csc.dwSize = (uint)Marshal.OffsetOf(typeof(Interop.CryptUI.CRYPTUI_SELECTCERTIFICATE_STRUCTW), "hSelectedCertStore");
 #endif
@@ -141,25 +154,38 @@ namespace System.Security.Cryptography.X509Certificates
             csc.pvCallbackData = IntPtr.Zero;
             csc.cDisplayStores = 1;
             IntPtr hSourceCertStore = safeSourceStoreHandle.DangerousGetHandle();
-            csc.rghDisplayStores = new IntPtr(&hSourceCertStore);
+            // SAFETY: To be audited
+            unsafe
+            {
+                csc.rghDisplayStores = new IntPtr(&hSourceCertStore);
+            }
             csc.cStores = 0;
             csc.rghStores = IntPtr.Zero;
             csc.cPropSheetPages = 0;
             csc.rgPropSheetPages = IntPtr.Zero;
             csc.hSelectedCertStore = safeCertStoreHandle.DangerousGetHandle();
 
-            SafeCertContextHandle safeCertContextHandle = Interop.CryptUI.CryptUIDlgSelectCertificateW(ref csc);
+            SafeCertContextHandle safeCertContextHandle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                safeCertContextHandle = Interop.CryptUI.CryptUIDlgSelectCertificateW(ref csc);
+            }
 
             if (safeCertContextHandle != null && !safeCertContextHandle.IsInvalid)
             {
                 // Single select, so add it to our hCertStore
                 SafeCertContextHandle ppStoreContext = SafeCertContextHandle.InvalidHandle;
-                if (!Interop.Crypt32.CertAddCertificateLinkToStore(safeCertStoreHandle,
-                                                        safeCertContextHandle,
-                                                        Interop.Crypt32.CERT_STORE_ADD_ALWAYS,
-                                                        ppStoreContext))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    dwErrorCode = Marshal.GetLastPInvokeError();
+                    if (!Interop.Crypt32.CertAddCertificateLinkToStore(safeCertStoreHandle,
+                                                            safeCertContextHandle,
+                                                            Interop.Crypt32.CERT_STORE_ADD_ALWAYS,
+                                                            ppStoreContext))
+                    {
+                        dwErrorCode = Marshal.GetLastPInvokeError();
+                    }
                 }
             }
 

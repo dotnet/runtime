@@ -171,7 +171,11 @@ namespace System.Numerics.Tensors
                 }
                 else
                 {
-                    Unsafe.SkipInit(out stridesOrderBuffer);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Unsafe.SkipInit(out stridesOrderBuffer);
+                    }
                     stridesOrder = ((Span<int>)stridesOrderBuffer)[..rank];
                 }
 
@@ -403,7 +407,12 @@ namespace System.Numerics.Tensors
                 return false;
             }
 
-            nint byteOffset = Unsafe.ByteOffset(ref Unsafe.AsRef(in source), ref Unsafe.As<TDestination, TSource>(ref destination));
+            nint byteOffset;
+            // SAFETY: To be audited
+            unsafe
+            {
+                byteOffset = Unsafe.ByteOffset(ref Unsafe.AsRef(in source), ref Unsafe.As<TDestination, TSource>(ref destination));
+            }
             nuint sourceBytes = checked((nuint)LinearLength * (nuint)Unsafe.SizeOf<TSource>());
             nuint destinationBytes = checked((nuint)destinationLength * (nuint)Unsafe.SizeOf<TDestination>());
 
@@ -918,7 +927,11 @@ namespace System.Numerics.Tensors
                 }
                 else
                 {
-                    Unsafe.SkipInit(out lengthsBuffer);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Unsafe.SkipInit(out lengthsBuffer);
+                    }
                     lengths = ((Span<nint>)lengthsBuffer)[..rank];
                 }
 
@@ -975,7 +988,11 @@ namespace System.Numerics.Tensors
                     }
                     else
                     {
-                        Unsafe.SkipInit(out intermediateLengthsBuffer);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Unsafe.SkipInit(out intermediateLengthsBuffer);
+                        }
                         intermediateLengths = ((Span<nint>)intermediateLengthsBuffer)[..rank];
                     }
 
@@ -1180,10 +1197,22 @@ namespace System.Numerics.Tensors
         }
 
         public static unsafe TensorShape Create<T>(T* address, nint linearLength)
-            => Create(ref Unsafe.AsRef<T>(address), linearLength, pinned: true);
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Create(ref Unsafe.AsRef<T>(address), linearLength, pinned: true);
+            }
+        }
 
         public static unsafe TensorShape Create<T>(T* address, nint linearLength, scoped ReadOnlySpan<nint> lengths, scoped ReadOnlySpan<nint> strides = default)
-            => Create(ref Unsafe.AsRef<T>(address), linearLength, lengths, strides, pinned: true);
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Create(ref Unsafe.AsRef<T>(address), linearLength, lengths, strides, pinned: true);
+            }
+        }
 
         public override bool Equals([NotNullWhen(true)] object? obj)
             => (obj is TensorShape other) && (this == other);
@@ -1378,10 +1407,14 @@ namespace System.Numerics.Tensors
             }
             else
             {
-                Unsafe.SkipInit(out intermediateLengthsBuffer);
-                intermediateLengths = ((Span<nint>)intermediateLengthsBuffer)[..rank];
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Unsafe.SkipInit(out intermediateLengthsBuffer);
+                    intermediateLengths = ((Span<nint>)intermediateLengthsBuffer)[..rank];
 
-                Unsafe.SkipInit(out intermediateStridesBuffer);
+                    Unsafe.SkipInit(out intermediateStridesBuffer);
+                }
                 intermediateStrides = ((Span<nint>)intermediateStridesBuffer)[..rank];
             }
 

@@ -14653,7 +14653,10 @@ BOOL LoadDynamicInfoEntry(Module *currentModule,
 
             if ((flags & READYTORUN_VIRTUAL_OVERRIDE_VirtualFunctionOverridden) != 0)
             {
-                pImplMethodCompiler = ZapSig::DecodeMethod(currentModule, pInfoModule, updatedSignature);
+                // A static implementation can use its declaring type as the generic context.
+                // Keep the exact owner even when the method body is shared.
+                pImplMethodCompiler = ZapSig::DecodeMethod(pInfoModule, updatedSignature, &typeContext, &zapSigContext,
+                    NULL, NULL, NULL, NULL, pDeclMethod->IsStatic() /* actualOwnerRequired */);
             }
 
             MethodDesc *pImplMethodRuntime;
@@ -14721,8 +14724,9 @@ BOOL LoadDynamicInfoEntry(Module *currentModule,
                 }
             }
 
-            // Strip off method instantiation for comparison if the method is generic virtual or generic DIM.
-            if (pDeclMethod->HasMethodInstantiation() || pDeclMethod->IsInterface())
+            // StripMethodInstantiation also canonicalizes the declaring type. For static
+            // interface calls this could hide a change from e.g. IDefault<string> to IDefault<object>.
+            if (!pDeclMethod->IsStatic() && (pDeclMethod->HasMethodInstantiation() || pDeclMethod->IsInterface()))
             {
                 if (pImplMethodRuntime != NULL)
                 {

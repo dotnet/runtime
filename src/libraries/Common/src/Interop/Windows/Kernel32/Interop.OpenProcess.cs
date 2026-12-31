@@ -10,7 +10,7 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32, SetLastError = true)]
-        internal static partial SafeProcessHandle OpenProcess(
+        internal static unsafe partial SafeProcessHandle OpenProcess(
             int access, [MarshalAs(UnmanagedType.Bool)] bool inherit, int processId);
     }
 }

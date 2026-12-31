@@ -16,7 +16,7 @@ namespace System.Text.Tests
             GetBytes_NetCoreApp(encoding, chars, index, count, expected);
         }
 
-        private static unsafe void GetByteCount(Encoding encoding, string chars, int index, int count, int expected)
+        private static void GetByteCount(Encoding encoding, string chars, int index, int count, int expected)
         {
             char[] charArray = chars.ToCharArray();
             if (index == 0 && count == chars.Length)
@@ -32,7 +32,11 @@ namespace System.Text.Tests
             fixed (char* pChars = chars)
             {
                 // Use GetByteCount(char*, int)
-                Assert.Equal(expected, encoding.GetByteCount(pChars + index, count));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(expected, encoding.GetByteCount(pChars + index, count));
+                }
             }
         }
 
@@ -68,7 +72,7 @@ namespace System.Text.Tests
                 && fallback.GetType().Name == "EncoderLatin1BestFitFallback";
         }
 
-        private static unsafe void VerifyGetBytes(Encoding encoding, string source, int index, int count, byte[] bytes, int byteIndex, byte[] expectedBytes)
+        private static void VerifyGetBytes(Encoding encoding, string source, int index, int count, byte[] bytes, int byteIndex, byte[] expectedBytes)
         {
             byte[] originalBytes = (byte[])bytes.Clone();
 
@@ -106,7 +110,12 @@ namespace System.Text.Tests
                 fixed (char* pChars = source.ToCharArray())
                 fixed (byte* pBytes = charPointerBytes)
                 {
-                    int charPointerByteCount = encoding.GetBytes(pChars + index, count, pBytes + byteIndex, charPointerBytes.Length - byteIndex);
+                    int charPointerByteCount;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        charPointerByteCount = encoding.GetBytes(pChars + index, count, pBytes + byteIndex, charPointerBytes.Length - byteIndex);
+                    }
                     Assert.Equal(expectedBytes.Length, charPointerByteCount);
                 }
                 VerifyGetBytes(charPointerBytes, byteIndex, charArrayByteCount, originalBytes, expectedBytes);
@@ -141,7 +150,7 @@ namespace System.Text.Tests
             GetString_NetCoreApp(encoding, bytes, index, count, expected);
         }
 
-        private static unsafe void GetCharCount(Encoding encoding, byte[] bytes, int index, int count, int expected)
+        private static void GetCharCount(Encoding encoding, byte[] bytes, int index, int count, int expected)
         {
             if (index == 0 && count == bytes.Length)
             {
@@ -156,7 +165,11 @@ namespace System.Text.Tests
             {
                 fixed (byte* pBytes = bytes)
                 {
-                    Assert.Equal(expected, encoding.GetCharCount(pBytes + index, count));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal(expected, encoding.GetCharCount(pBytes + index, count));
+                    }
                 }
             }
         }
@@ -179,7 +192,7 @@ namespace System.Text.Tests
             }
         }
 
-        private static unsafe void VerifyGetChars(Encoding encoding, byte[] bytes, int byteIndex, int byteCount, char[] chars, int charIndex, char[] expectedChars)
+        private static void VerifyGetChars(Encoding encoding, byte[] bytes, int byteIndex, int byteCount, char[] chars, int charIndex, char[] expectedChars)
         {
             char[] originalChars = (char[])chars.Clone();
 
@@ -207,7 +220,12 @@ namespace System.Text.Tests
                 fixed (byte* pBytes = bytes)
                 fixed (char* pChars = bytePointerChars)
                 {
-                    int charPointerCount = encoding.GetChars(pBytes + byteIndex, byteCount, pChars + charIndex, bytePointerChars.Length - charIndex);
+                    int charPointerCount;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        charPointerCount = encoding.GetChars(pBytes + byteIndex, byteCount, pChars + charIndex, bytePointerChars.Length - charIndex);
+                    }
                     Assert.Equal(expectedChars.Length, charPointerCount);
                 }
                 VerifyGetChars(bytePointerChars, charIndex, charCount, originalChars, expectedChars);

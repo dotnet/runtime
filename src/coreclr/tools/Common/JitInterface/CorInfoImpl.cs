@@ -151,6 +151,9 @@ namespace Internal.JitInterface
         private static extern IntPtr AllocException([MarshalAs(UnmanagedType.LPWStr)]string message, int messageLength);
 
         [DllImport(JitSupportLibrary)]
+        private static extern int JitIsInterfaceVersionCompatible(IntPtr jit);
+
+        [DllImport(JitSupportLibrary)]
         private static extern void JitSetOs(IntPtr jit, CORINFO_OS os);
 
         private IntPtr AllocException(Exception ex)
@@ -173,7 +176,16 @@ namespace Internal.JitInterface
         public static void Startup(CORINFO_OS os)
         {
             jitStartup(GetJitHost(JitConfigProvider.UnmanagedInstance));
-            JitSetOs(JitPointerAccessor.Get(), os);
+
+            IntPtr jit = JitPointerAccessor.Get();
+            if (JitIsInterfaceVersionCompatible(jit) == 0)
+            {
+                throw new InvalidOperationException(
+                    "The JIT and jitinterface libraries were built with different JIT-EE interface versions (jiteeversionguid.h). " +
+                    "Rebuild both from the same sources, for example with the 'clr.jit+clr.tools' subsets.");
+            }
+
+            JitSetOs(jit, os);
         }
 
         public CorInfoImpl()

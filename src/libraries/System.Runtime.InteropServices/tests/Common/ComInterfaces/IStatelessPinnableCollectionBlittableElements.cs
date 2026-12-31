@@ -40,10 +40,10 @@ namespace SharedTypes.ComInterfaces
     {
     }
 
-    internal unsafe struct StatelessPinnableCollectionNative<T> where T : unmanaged
+    internal struct StatelessPinnableCollectionNative<T> where T : unmanaged
     {
-        public static explicit operator StatelessPinnableCollectionNative<T>(void* ptr) => new StatelessPinnableCollectionNative<T>();
-        public static explicit operator void*(StatelessPinnableCollectionNative<T> ptr) => (void*)null;
+        public static unsafe explicit operator StatelessPinnableCollectionNative<T>(void* ptr) => new StatelessPinnableCollectionNative<T>();
+        public static unsafe explicit operator void*(StatelessPinnableCollectionNative<T> ptr) => (void*)null;
     }
 
 
@@ -57,7 +57,7 @@ namespace SharedTypes.ComInterfaces
     [CustomMarshaller(typeof(StatelessPinnableCollection<>), MarshalMode.ElementIn, typeof(StatelessPinnableCollectionMarshaller<,>.Bidirectional))]
     [CustomMarshaller(typeof(StatelessPinnableCollection<>), MarshalMode.ElementOut, typeof(StatelessPinnableCollectionMarshaller<,>.Bidirectional))]
     [CustomMarshaller(typeof(StatelessPinnableCollection<>), MarshalMode.ElementRef, typeof(StatelessPinnableCollectionMarshaller<,>.Bidirectional))]
-    internal static unsafe class StatelessPinnableCollectionMarshaller<T, TUnmanagedElement>
+    internal static class StatelessPinnableCollectionMarshaller<T, TUnmanagedElement>
         where T : unmanaged
         where TUnmanagedElement : unmanaged
     {

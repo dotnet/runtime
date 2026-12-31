@@ -12,12 +12,16 @@ using System.Threading.Tasks;
 
 namespace NativeExports
 {
-    public static unsafe class Variant
+    public static class Variant
     {
         [UnmanagedCallersOnly(EntryPoint = "get_variant_bstr_length")]
-        public static int GetVTBStrLength([DNNE.C99Type("void*")] ComVariant* variant)
+        public static unsafe int GetVTBStrLength([DNNE.C99Type("void*")] ComVariant* variant)
         {
-            return variant->As<string>().Length;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return variant->As<string>().Length;
+            }
         }
     }
 }

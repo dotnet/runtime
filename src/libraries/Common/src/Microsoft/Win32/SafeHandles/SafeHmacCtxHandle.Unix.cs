@@ -15,7 +15,11 @@ namespace Microsoft.Win32.SafeHandles
 
         protected override bool ReleaseHandle()
         {
-            Interop.Crypto.HmacDestroy(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Crypto.HmacDestroy(handle);
+            }
             SetHandle(IntPtr.Zero);
             return true;
         }

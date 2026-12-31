@@ -37,6 +37,7 @@ namespace System.Memory.Tests.SequenceReader
 
         public override MemoryHandle Pin(int elementIndex = 0)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 Retain();

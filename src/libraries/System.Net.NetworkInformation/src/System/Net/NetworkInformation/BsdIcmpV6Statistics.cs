@@ -36,12 +36,16 @@ namespace System.Net.NetworkInformation
         private readonly long _timeExceededMessagesReceived;
         private readonly long _timeExceededMessagesSent;
 
-        public unsafe BsdIcmpV6Statistics()
+        public BsdIcmpV6Statistics()
         {
             Interop.Sys.Icmpv6GlobalStatistics statistics;
-            if (Interop.Sys.GetIcmpv6GlobalStatistics(&statistics) != 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new NetworkInformationException(SR.net_PInvokeError);
+                if (Interop.Sys.GetIcmpv6GlobalStatistics(&statistics) != 0)
+                {
+                    throw new NetworkInformationException(SR.net_PInvokeError);
+                }
             }
 
             _destinationUnreachableMessagesReceived = (long)statistics.DestinationUnreachableMessagesReceived;

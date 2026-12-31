@@ -468,7 +468,7 @@ namespace System.Security.Cryptography
             }
         }
 
-        private static unsafe bool VerifyCore(
+        private static bool VerifyCore(
             ReadOnlySpan<byte> hash,
             IncrementalHash ih,
             Func<IncrementalHash, Span<byte>, int> getHashCallback)
@@ -486,6 +486,7 @@ namespace System.Security.Cryptography
                 computedBuffer = new byte[ih.HashLengthInBytes];
             }
 
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (byte* pComputedBuffer = computedBuffer) // Fixed to prevent GC moves.

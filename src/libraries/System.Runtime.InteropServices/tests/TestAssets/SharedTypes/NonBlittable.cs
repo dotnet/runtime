@@ -53,17 +53,25 @@ namespace SharedTypes
 
             public static StringContainer ConvertToManaged(StringContainerNative unmanaged)
             {
-                return new StringContainer
+                // SAFETY: To be audited
+                unsafe
                 {
-                    str1 = Marshal.PtrToStringUTF8(unmanaged.str1),
-                    str2 = Marshal.PtrToStringUTF8(unmanaged.str2)
-                };
+                    return new StringContainer
+                    {
+                        str1 = Marshal.PtrToStringUTF8(unmanaged.str1),
+                        str2 = Marshal.PtrToStringUTF8(unmanaged.str2)
+                    };
+                }
             }
 
             public static void Free(StringContainerNative unmanaged)
             {
-                Marshal.FreeCoTaskMem(unmanaged.str1);
-                Marshal.FreeCoTaskMem(unmanaged.str2);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeCoTaskMem(unmanaged.str1);
+                    Marshal.FreeCoTaskMem(unmanaged.str2);
+                }
             }
         }
 
@@ -78,15 +86,19 @@ namespace SharedTypes
     }
 
     [CustomMarshaller(typeof(double), MarshalMode.ManagedToUnmanagedIn, typeof(DoubleToBytesBigEndianMarshaller))]
-    public static unsafe class DoubleToBytesBigEndianMarshaller
+    public static class DoubleToBytesBigEndianMarshaller
     {
         public const int BufferSize = 8;
 
-        public static byte* ConvertToUnmanaged(double managed, Span<byte> buffer)
+        public static unsafe byte* ConvertToUnmanaged(double managed, Span<byte> buffer)
         {
             // Unsafe.AsPointer is safe since buffer must be pinned
             BinaryPrimitives.WriteDoubleBigEndian(buffer, managed);
-            return (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(buffer));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(buffer));
+            }
         }
     }
 
@@ -95,7 +107,11 @@ namespace SharedTypes
     {
         public static long ConvertToUnmanaged(double managed)
         {
-            return MemoryMarshal.Cast<double, long>(MemoryMarshal.CreateSpan(ref managed, 1))[0];
+            // SAFETY: To be audited
+            unsafe
+            {
+                return MemoryMarshal.Cast<double, long>(MemoryMarshal.CreateSpan(ref managed, 1))[0];
+            }
         }
     }
 
@@ -177,80 +193,123 @@ namespace SharedTypes
     }
 
     [CustomMarshaller(typeof(IntWrapper), MarshalMode.Default, typeof(IntWrapperMarshaller))]
-    public static unsafe class IntWrapperMarshaller
+    public static class IntWrapperMarshaller
     {
-        public static int* ConvertToUnmanaged(IntWrapper managed)
+        public static unsafe int* ConvertToUnmanaged(IntWrapper managed)
         {
             int* ret = (int*)Marshal.AllocCoTaskMem(sizeof(int));
-            *ret = managed.i;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *ret = managed.i;
+            }
             return ret;
         }
 
-        public static IntWrapper ConvertToManaged(int* unmanaged)
+        public static unsafe IntWrapper ConvertToManaged(int* unmanaged)
         {
-            return new IntWrapper { i = *unmanaged };
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new IntWrapper { i = *unmanaged };
+            }
         }
 
-        public static void Free(int* unmanaged)
+        public static unsafe void Free(int* unmanaged)
         {
-            Marshal.FreeCoTaskMem((IntPtr)unmanaged);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.FreeCoTaskMem((IntPtr)unmanaged);
+            }
         }
     }
 
     [CustomMarshaller(typeof(IntWrapper), MarshalMode.Default, typeof(IntWrapperMarshallerWithFreeCounts))]
-    public static unsafe class IntWrapperMarshallerWithFreeCounts
+    public static class IntWrapperMarshallerWithFreeCounts
     {
         [ThreadStatic]
         public static int NumCallsToFree = 0;
 
-        public static int* ConvertToUnmanaged(IntWrapper managed)
+        public static unsafe int* ConvertToUnmanaged(IntWrapper managed)
         {
             int* ret = (int*)Marshal.AllocCoTaskMem(sizeof(int));
-            *ret = managed.i;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *ret = managed.i;
+            }
             return ret;
         }
 
-        public static IntWrapper ConvertToManaged(int* unmanaged)
+        public static unsafe IntWrapper ConvertToManaged(int* unmanaged)
         {
-            return new IntWrapper { i = *unmanaged };
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new IntWrapper { i = *unmanaged };
+            }
         }
 
-        public static void Free(int* unmanaged)
+        public static unsafe void Free(int* unmanaged)
         {
             NumCallsToFree++;
-            Marshal.FreeCoTaskMem((IntPtr)unmanaged);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.FreeCoTaskMem((IntPtr)unmanaged);
+            }
         }
     }
 
     [CustomMarshaller(typeof(IntWrapper), MarshalMode.Default, typeof(Marshaller))]
-    public static unsafe class IntWrapperMarshallerStateful
+    public static class IntWrapperMarshallerStateful
     {
         public struct Marshaller
         {
             private IntWrapper managed;
-            private int* native;
+            private unsafe int* native;
             public void FromManaged(IntWrapper wrapper)
             {
                 managed = wrapper;
             }
 
-            public int* ToUnmanaged()
+            public unsafe int* ToUnmanaged()
             {
-                native = (int*)Marshal.AllocCoTaskMem(sizeof(int));
-                *native = managed.i;
-                return native;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    native = (int*)Marshal.AllocCoTaskMem(sizeof(int));
+                    *native = managed.i;
+                    return native;
+                }
             }
 
-            public void FromUnmanaged(int* value)
+            public unsafe void FromUnmanaged(int* value)
             {
-                native = value;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    native = value;
+                }
             }
 
-            public IntWrapper ToManaged() => managed = new IntWrapper() { i = *native };
+            public IntWrapper ToManaged()
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return managed = new IntWrapper() { i = *native };
+                }
+            }
 
             public void Free()
             {
-                Marshal.FreeCoTaskMem((IntPtr)native);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeCoTaskMem((IntPtr)native);
+                }
             }
         }
     }
@@ -262,44 +321,56 @@ namespace SharedTypes
     }
 
     [CustomMarshaller(typeof(IntWrapperWithoutGetPinnableReference), MarshalMode.Default, typeof(IntWrapperWithoutGetPinnableReferenceMarshaller))]
-    public static unsafe class IntWrapperWithoutGetPinnableReferenceMarshaller
+    public static class IntWrapperWithoutGetPinnableReferenceMarshaller
     {
-        public static int* ConvertToUnmanaged(IntWrapperWithoutGetPinnableReference managed)
+        public static unsafe int* ConvertToUnmanaged(IntWrapperWithoutGetPinnableReference managed)
         {
             int* ret = (int*)Marshal.AllocCoTaskMem(sizeof(int));
-            *ret = managed.i;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *ret = managed.i;
+            }
             return ret;
         }
 
-        public static IntWrapperWithoutGetPinnableReference ConvertToManaged(int* unmanaged)
+        public static unsafe IntWrapperWithoutGetPinnableReference ConvertToManaged(int* unmanaged)
         {
-            return new IntWrapperWithoutGetPinnableReference { i = *unmanaged };
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new IntWrapperWithoutGetPinnableReference { i = *unmanaged };
+            }
         }
 
         public static ref int GetPinnableReference(IntWrapperWithoutGetPinnableReference wrapper) => ref wrapper.i;
 
-        public static void Free(int* unmanaged)
+        public static unsafe void Free(int* unmanaged)
         {
-            Marshal.FreeCoTaskMem((IntPtr)unmanaged);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.FreeCoTaskMem((IntPtr)unmanaged);
+            }
         }
     }
 
     [CustomMarshaller(typeof(IntWrapperWithoutGetPinnableReference), MarshalMode.ManagedToUnmanagedIn, typeof(StatelessGetPinnableReference))]
-    public static unsafe class IntWrapperWithoutGetPinnableReferenceStatefulMarshaller
+    public static class IntWrapperWithoutGetPinnableReferenceStatefulMarshaller
     {
         public struct StatelessGetPinnableReference
         {
             // We explicitly throw here as we're expecting to use the stateless GetPinnableReference method
             public void FromManaged(IntWrapperWithoutGetPinnableReference managed) => throw new NotImplementedException();
 
-            public int* ToUnmanaged() => throw new NotImplementedException();
+            public unsafe int* ToUnmanaged() => throw new NotImplementedException();
 
             public static ref int GetPinnableReference(IntWrapperWithoutGetPinnableReference wrapper) => ref wrapper.i;
         }
     }
 
     [CustomMarshaller(typeof(IntWrapperWithoutGetPinnableReference), MarshalMode.ManagedToUnmanagedIn, typeof(StatefulGetPinnableReference))]
-    public static unsafe class IntWrapperWithoutGetPinnableReferenceStatefulNoAllocMarshaller
+    public static class IntWrapperWithoutGetPinnableReferenceStatefulNoAllocMarshaller
     {
         public struct StatefulGetPinnableReference
         {
@@ -307,7 +378,14 @@ namespace SharedTypes
             public void FromManaged(IntWrapperWithoutGetPinnableReference managed) => _managed = managed;
 
             // Unsafe.AsPointer is safe since buffer must be pinned
-            public int* ToUnmanaged() => (int*)Unsafe.AsPointer(ref _managed.i);
+            public unsafe int* ToUnmanaged()
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (int*)Unsafe.AsPointer(ref _managed.i);
+                }
+            }
 
             public ref int GetPinnableReference() => ref _managed.i;
         }
@@ -398,9 +476,9 @@ namespace SharedTypes
 
     [ContiguousCollectionMarshaller]
     [CustomMarshaller(typeof(List<>), MarshalMode.Default, typeof(ListMarshaller<,>))]
-    public unsafe static class ListMarshaller<T, TUnmanagedElement> where TUnmanagedElement : unmanaged
+    public static class ListMarshaller<T, TUnmanagedElement> where TUnmanagedElement : unmanaged
     {
-        public static byte* AllocateContainerForUnmanagedElements(List<T> managed, out int numElements)
+        public static unsafe byte* AllocateContainerForUnmanagedElements(List<T> managed, out int numElements)
         {
             if (managed is null)
             {
@@ -418,10 +496,16 @@ namespace SharedTypes
         public static ReadOnlySpan<T> GetManagedValuesSource(List<T> managed)
             => CollectionsMarshal.AsSpan(managed);
 
-        public static Span<TUnmanagedElement> GetUnmanagedValuesDestination(byte* unmanaged, int numElements)
-            => new Span<TUnmanagedElement>(unmanaged, numElements);
+        public static unsafe Span<TUnmanagedElement> GetUnmanagedValuesDestination(byte* unmanaged, int numElements)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new Span<TUnmanagedElement>(unmanaged, numElements);
+            }
+        }
 
-        public static List<T> AllocateContainerForManagedElements(byte* unmanaged, int length)
+        public static unsafe List<T> AllocateContainerForManagedElements(byte* unmanaged, int length)
         {
             if (unmanaged is null)
                 return null;
@@ -438,20 +522,32 @@ namespace SharedTypes
         public static Span<T> GetManagedValuesDestination(List<T> managed)
             => CollectionsMarshal.AsSpan(managed);
 
-        public static ReadOnlySpan<TUnmanagedElement> GetUnmanagedValuesSource(byte* nativeValue, int numElements)
-            => new ReadOnlySpan<TUnmanagedElement>(nativeValue, numElements);
+        public static unsafe ReadOnlySpan<TUnmanagedElement> GetUnmanagedValuesSource(byte* nativeValue, int numElements)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new ReadOnlySpan<TUnmanagedElement>(nativeValue, numElements);
+            }
+        }
 
-        public static void Free(byte* unmanaged)
-            => Marshal.FreeCoTaskMem((IntPtr)unmanaged);
+        public static unsafe void Free(byte* unmanaged)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.FreeCoTaskMem((IntPtr)unmanaged);
+            }
+        }
     }
 
     [ContiguousCollectionMarshaller]
     [CustomMarshaller(typeof(List<>), MarshalMode.ManagedToUnmanagedIn, typeof(ListMarshallerWithBuffer<,>))]
-    public unsafe static class ListMarshallerWithBuffer<T, TUnmanagedElement> where TUnmanagedElement : unmanaged
+    public static class ListMarshallerWithBuffer<T, TUnmanagedElement> where TUnmanagedElement : unmanaged
     {
         public static int BufferSize { get; } = 0x200;
 
-        public static byte* AllocateContainerForUnmanagedElements(List<T> managed, Span<byte> buffer, out int numElements)
+        public static unsafe byte* AllocateContainerForUnmanagedElements(List<T> managed, Span<byte> buffer, out int numElements)
         {
             if (managed is null)
             {
@@ -466,19 +562,29 @@ namespace SharedTypes
                 throw new InvalidOperationException();
 
             // Unsafe.AsPointer is safe since buffer must be pinned
-            return (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(buffer));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(buffer));
+            }
         }
 
         public static ReadOnlySpan<T> GetManagedValuesSource(List<T> managed)
             => CollectionsMarshal.AsSpan(managed);
 
-        public static Span<TUnmanagedElement> GetUnmanagedValuesDestination(byte* unmanaged, int numElements)
-            => new Span<TUnmanagedElement>(unmanaged, numElements);
+        public static unsafe Span<TUnmanagedElement> GetUnmanagedValuesDestination(byte* unmanaged, int numElements)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new Span<TUnmanagedElement>(unmanaged, numElements);
+            }
+        }
     }
 
     [ContiguousCollectionMarshaller]
     [CustomMarshaller(typeof(List<>), MarshalMode.Default, typeof(ListMarshallerStateful<,>.Marshaller))]
-    public unsafe static class ListMarshallerStateful<T, TUnmanagedElement> where TUnmanagedElement : unmanaged
+    public static class ListMarshallerStateful<T, TUnmanagedElement> where TUnmanagedElement : unmanaged
     {
         public ref struct Marshaller
         {
@@ -513,7 +619,11 @@ namespace SharedTypes
                 else
                 {
                     _allocatedMemory = Marshal.AllocCoTaskMem(countToAllocate * sizeof(TUnmanagedElement));
-                    _span = new Span<TUnmanagedElement>((void*)_allocatedMemory, managed.Count);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        _span = new Span<TUnmanagedElement>((void*)_allocatedMemory, managed.Count);
+                    }
                 }
             }
 
@@ -521,10 +631,24 @@ namespace SharedTypes
 
             public Span<TUnmanagedElement> GetUnmanagedValuesDestination() => _span;
 
-            public ref TUnmanagedElement GetPinnableReference() => ref MemoryMarshal.GetReference(_span);
+            public ref TUnmanagedElement GetPinnableReference()
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref MemoryMarshal.GetReference(_span);
+                }
+            }
 
             // Unsafe.AsPointer is safe since buffer must be pinned
-            public byte* ToUnmanaged() => (byte*)Unsafe.AsPointer(ref GetPinnableReference());
+            public unsafe byte* ToUnmanaged()
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (byte*)Unsafe.AsPointer(ref GetPinnableReference());
+                }
+            }
 
             public Span<T> GetManagedValuesDestination(int length)
             {
@@ -547,25 +671,36 @@ namespace SharedTypes
                 if (_allocatedMemory == IntPtr.Zero)
                     return default;
 
-                return _span = new Span<TUnmanagedElement>((void*)_allocatedMemory, length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _span = new Span<TUnmanagedElement>((void*)_allocatedMemory, length);
+                }
             }
 
-            public void FromUnmanaged(byte* value)
+            public unsafe void FromUnmanaged(byte* value)
             {
                 _allocatedMemory = (IntPtr)value;
             }
 
             public List<T> ToManaged() => _list;
 
-            public void Free() => Marshal.FreeCoTaskMem(_allocatedMemory);
+            public void Free()
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeCoTaskMem(_allocatedMemory);
+                }
+            }
         }
     }
 
     [CustomMarshaller(typeof(List<>), MarshalMode.Default, typeof(ListMarshallerWithPinning<,>))]
     [ContiguousCollectionMarshaller]
-    public unsafe static class ListMarshallerWithPinning<T, TUnmanagedElement> where TUnmanagedElement : unmanaged
+    public static class ListMarshallerWithPinning<T, TUnmanagedElement> where TUnmanagedElement : unmanaged
     {
-        public static byte* AllocateContainerForUnmanagedElements(List<T> managed, out int numElements)
+        public static unsafe byte* AllocateContainerForUnmanagedElements(List<T> managed, out int numElements)
         {
             if (managed is null)
             {
@@ -583,10 +718,16 @@ namespace SharedTypes
         public static ReadOnlySpan<T> GetManagedValuesSource(List<T> managed)
             => CollectionsMarshal.AsSpan(managed);
 
-        public static Span<TUnmanagedElement> GetUnmanagedValuesDestination(byte* unmanaged, int numElements)
-            => new Span<TUnmanagedElement>(unmanaged, numElements);
+        public static unsafe Span<TUnmanagedElement> GetUnmanagedValuesDestination(byte* unmanaged, int numElements)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new Span<TUnmanagedElement>(unmanaged, numElements);
+            }
+        }
 
-        public static List<T> AllocateContainerForManagedElements(byte* unmanaged, int length)
+        public static unsafe List<T> AllocateContainerForManagedElements(byte* unmanaged, int length)
         {
             if (unmanaged is null)
                 return null;
@@ -603,11 +744,23 @@ namespace SharedTypes
         public static Span<T> GetManagedValuesDestination(List<T> managed)
             => CollectionsMarshal.AsSpan(managed);
 
-        public static ReadOnlySpan<TUnmanagedElement> GetUnmanagedValuesSource(byte* nativeValue, int numElements)
-            => new ReadOnlySpan<TUnmanagedElement>(nativeValue, numElements);
+        public static unsafe ReadOnlySpan<TUnmanagedElement> GetUnmanagedValuesSource(byte* nativeValue, int numElements)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new ReadOnlySpan<TUnmanagedElement>(nativeValue, numElements);
+            }
+        }
 
-        public static void Free(byte* unmanaged)
-            => Marshal.FreeCoTaskMem((IntPtr)unmanaged);
+        public static unsafe void Free(byte* unmanaged)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.FreeCoTaskMem((IntPtr)unmanaged);
+            }
+        }
 
         public static ref T GetPinnableReference(List<T> managed)
         {
@@ -615,7 +768,11 @@ namespace SharedTypes
             {
                 return ref Unsafe.NullRef<T>();
             }
-            return ref MemoryMarshal.GetReference(CollectionsMarshal.AsSpan(managed));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ref MemoryMarshal.GetReference(CollectionsMarshal.AsSpan(managed));
+            }
         }
     }
 }

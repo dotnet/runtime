@@ -26,7 +26,7 @@ namespace System.Tests
         }
 
         [Fact]
-        public static unsafe void Ctor_CharSpan_Empty()
+        public static void Ctor_CharSpan_Empty()
         {
             Assert.Same(string.Empty, new string((ReadOnlySpan<char>)null));
             Assert.Same(string.Empty, new string(ReadOnlySpan<char>.Empty));
@@ -46,7 +46,7 @@ namespace System.Tests
         }
 
         [Fact]
-        public static unsafe void Ctor_CharPtr_DoesNotAccessInvalidPage()
+        public static void Ctor_CharPtr_DoesNotAccessInvalidPage()
         {
             // Allocates a buffer of all 'x' followed by a null terminator,
             // then attempts to create a string instance from this at various offsets.
@@ -62,13 +62,18 @@ namespace System.Tests
             for (int i = 0; i < MaxCharCount; i++)
             {
                 string expectedString = new string('x', MaxCharCount - i - 1);
-                string actualString = new string((char*)memoryHandle.Pointer + i);
+                string actualString;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    actualString = new string((char*)memoryHandle.Pointer + i);
+                }
                 Assert.Equal(expectedString, actualString);
             }
         }
 
         [ConditionalFact(typeof(StringTests), nameof(IsSimpleActiveCodePage))]
-        public static unsafe void Ctor_SBytePtr_DoesNotAccessInvalidPage()
+        public static void Ctor_SBytePtr_DoesNotAccessInvalidPage()
         {
             // Allocates a buffer of all ' ' followed by a null terminator,
             // then attempts to create a string instance from this at various offsets.
@@ -86,7 +91,12 @@ namespace System.Tests
             for (int i = 0; i < MaxByteCount; i++)
             {
                 string expectedString = new string(' ', MaxByteCount - i - 1);
-                string actualString = new string((sbyte*)memoryHandle.Pointer + i);
+                string actualString;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    actualString = new string((sbyte*)memoryHandle.Pointer + i);
+                }
                 Assert.Equal(expectedString, actualString);
             }
         }
@@ -1244,7 +1254,7 @@ namespace System.Tests
         [Theory]
         [InlineData("")] // empty string
         [InlineData("hello")] // non-empty string
-        public static unsafe void GetPinnableReference_ReturnsSameAsGCHandleAndLegacyFixed(string input)
+        public static void GetPinnableReference_ReturnsSameAsGCHandleAndLegacyFixed(string input)
         {
             Assert.NotNull(input); // test shouldn't have null input
 
@@ -1261,16 +1271,28 @@ namespace System.Tests
             try
             {
                 // Unsafe.AsPointer is safe since it's pinned by the gc handle
-                Assert.Equal((IntPtr)Unsafe.AsPointer(in rChar), gcHandle.AddrOfPinnedObject());
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((IntPtr)Unsafe.AsPointer(in rChar), gcHandle.AddrOfPinnedObject());
+                }
             }
             finally
             {
-                gcHandle.Free();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    gcHandle.Free();
+                }
             }
 
             // Next, ensure that GetPinnableReference matches the string projected as a ROS<char>.
 
-            Assert.True(Unsafe.AreSame(ref Unsafe.AsRef(in rChar), ref MemoryMarshal.GetReference((ReadOnlySpan<char>)input)));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(Unsafe.AreSame(ref Unsafe.AsRef(in rChar), ref MemoryMarshal.GetReference((ReadOnlySpan<char>)input)));
+            }
 
             // Finally, ensure that GetPinnableReference matches the legacy 'fixed' keyword.
 
@@ -1303,7 +1325,7 @@ namespace System.Tests
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
-        public static unsafe void GetPinnableReference_WithNullInput_ThrowsNullRef()
+        public static void GetPinnableReference_WithNullInput_ThrowsNullRef()
         {
             // This test uses an explicit call instead of the normal callvirt that C# would emit.
             // This allows us to make sure the NullReferenceException is coming from *within*
@@ -1328,14 +1350,18 @@ namespace System.Tests
         [InlineData("a")]
         [InlineData("\0")]
         [InlineData("abc")]
-        public static unsafe void ImplicitCast_ResultingSpanMatches(string s)
+        public static void ImplicitCast_ResultingSpanMatches(string s)
         {
             ReadOnlySpan<char> span = s;
             Assert.Equal(s.Length, span.Length);
-            fixed (char* stringPtr = s)
-            fixed (char* spanPtr = &MemoryMarshal.GetReference(span))
+            // SAFETY: To be audited
+            unsafe
             {
-                Assert.Equal((IntPtr)stringPtr, (IntPtr)spanPtr);
+                fixed (char* stringPtr = s)
+                fixed (char* spanPtr = &MemoryMarshal.GetReference(span))
+                {
+                    Assert.Equal((IntPtr)stringPtr, (IntPtr)spanPtr);
+                }
             }
         }
 
@@ -1986,7 +2012,7 @@ namespace System.Tests
         /// <summary>
         /// Returns true only if U+0020 SPACE is represented as the single byte 0x20 in the active code page.
         /// </summary>
-        public static unsafe bool IsSimpleActiveCodePage
+        public static bool IsSimpleActiveCodePage
         {
             get
             {
@@ -1994,13 +2020,21 @@ namespace System.Tests
                 try
                 {
                     pAnsiStr = Marshal.StringToHGlobalAnsi(" ");
-                    return ((byte*)pAnsiStr)[0] == (byte)' ' && ((byte*)pAnsiStr)[1] == (byte)'\0';
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return ((byte*)pAnsiStr)[0] == (byte)' ' && ((byte*)pAnsiStr)[1] == (byte)'\0';
+                    }
                 }
                 finally
                 {
                     if (pAnsiStr != IntPtr.Zero)
                     {
-                        Marshal.FreeHGlobal(pAnsiStr);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.FreeHGlobal(pAnsiStr);
+                        }
                     }
                 }
             }
