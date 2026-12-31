@@ -102,7 +102,7 @@ The skill contains baked-in examples and guidelines for writing good proposals (
 
 1. Create a new branch: `api-proposal/<short-name>`. The prototype must be kept as a **single commit** on this branch.
    - Commit the initial prototype as a single commit.
-   - When addressing feedback **before publication**, amend the existing commit or squash locally and force-push so the branch history remains a single commit. This is the one place the repo's no-force-push rule doesn't apply — nothing links to the commit yet.
+   - When addressing feedback while the prototype is still local, amend or squash locally to keep it a single commit. Do not force-push without explicit authorization.
    - After publication, use Phase 6 instead: a force-push invalidates the commit URL the proposal links to.
 
 2. Implement the API surface with:
@@ -251,7 +251,7 @@ Rules:
 - **No extensive XML docs.** Comments only as brief clarifications for the review board.
 - Naming must follow the [Framework Design Guidelines](https://github.com/dotnet/runtime/blob/main/docs/coding-guidelines/framework-design-guidelines-digest.md).
 
-Include the prototype link at the bottom of this section: "Prototype: `https://github.com/<owner>/<repo>/commit/<sha>`"
+Identify the prototype at the bottom of this section. For a local-only prototype, use "Prototype (local commit): `<sha>`". Use "Prototype: `https://github.com/<owner>/<repo>/commit/<sha>`" once a remote commit URL is verified.
 
 **3. API Usage**
 
@@ -306,7 +306,7 @@ Format as a table or grouped list:
 
 #### After Drafting
 
-Present the complete draft to the user for review. Iterate based on feedback before publishing.
+In interactive mode, present the complete draft to the user for review unless publication without review was already authorized. Honor any review requirement before publishing. See Phase 5 for publication authorization.
 
 ---
 
@@ -314,23 +314,23 @@ Present the complete draft to the user for review. Iterate based on feedback bef
 
 > **AI-generated content disclosure:** When posting any content to GitHub (issue body, PR body, comments) under a user's credentials — i.e., the account is **not** a dedicated "copilot" or "bot" account/app (e.g., `github-actions[bot]`, `copilot`) — add a concise, visible note (e.g. a `> [!NOTE]` alert) at the bottom of the content indicating the content was AI/Copilot-generated. This applies to the initial proposal, iteration updates, and any follow-up comments posted on the user's behalf. Skip this if the user explicitly asks you to omit it.
 
-#### Step 1: Push and capture commit URL
+#### Step 1: Prepare the draft and check publication authorization
 
-Commit the prototype changes, then push the branch to the user's fork — confirm first unless running non-interactively (see Step 2), or ask for an alternative remote. Capture the commit URL for inclusion in the proposal (e.g., `https://github.com/<owner>/<repo>/commit/<sha>`).
+Keep the prototype as a single local commit and save the complete draft as `proposal.md`. Do not push merely to obtain a commit URL.
 
-#### Step 2: Non-interactive mode (Copilot Coding Agent)
+Follow the [GitHub publication authorization policy](../../copilot-instructions.md#github-publication-authorization). Check that authorization covers each remote action (push, comment, issue, or PR) and its destination before taking it. A caller's explicit in-scope authorization is sufficient; do not ask again. A workflow may authorize only the outputs covered by the policy: those of the configured agentic workflow actually running or the documented publication contract of a workflow the user requested. Use the workflow's required output mechanisms and honor any stricter caller restrictions, including local-only and review-before-publication.
 
-If the agent cannot prompt the user for input (e.g., running as Copilot Coding Agent), automatically post the API proposal as a comment on the associated pull request:
+Before posting the proposal, replace the local SHA in `proposal.md` with a verified remote commit URL. If a push is needed to make the commit accessible to the proposal's readers, push only when authorized and verify the resulting URL before posting.
 
-```bash
-gh pr comment <pr-number> --body-file proposal.md
-```
+#### Step 2: Non-interactive mode (e.g., Copilot Coding Agent)
 
-Skip the interactive options below.
+If the agent cannot prompt, keep `proposal.md` and the prototype commit local by default. For any proposed action whose authorization is missing or unclear, do not take that action. Report the exact proposed content (the saved draft), action, destination, and publishing account as a pending decision. Identify any unknown destination or account rather than guessing. An associated PR, unattended execution, and invoking this skill do not authorize publication.
+
+If publication is authorized, carry out only the actions covered by Step 1. Skip the interactive options below.
 
 #### Step 3: Interactive mode — offer publishing options
 
-Present the user with the following options. Which options appear depends on context:
+Present the user with the following options. Which options appear depends on context. For any action not already authorized, present the exact proposed content, destination, and publishing account and ask before acting. If a push is needed and not authorized, confirm the destination (the user's fork or an alternative remote) and get approval before pushing.
 
 > **Note:** Always write the proposal text to a temporary file (e.g., `proposal.md`) and use `--body-file` instead of `--body` to avoid shell quoting/escaping issues with multi-line text.
 
@@ -366,7 +366,7 @@ Apply the requested changes, then re-run the full **Phase 2 validation** (build,
 
 #### Step 2: Choose push strategy
 
-Before committing, ask the user which push strategy to use:
+If a push strategy has not already been authorized and the agent can prompt, ask the user which strategy to use before committing:
 
 1. **Incremental commit** — Push a new commit on top of the existing branch. Simple and safe, but the branch will have multiple commits instead of a single clean prototype commit.
 2. **New branch with amended commit** — Create a new branch (`api-proposal/<short-name>-v2`, `-v3`, etc.) with a single amended commit. The original branch is preserved.
@@ -374,7 +374,7 @@ Before committing, ask the user which push strategy to use:
 
 #### Step 3: Update the published proposal
 
-After pushing, automatically edit the published proposal text (comment, issue, or PR body) to:
+Treat the push and the edit of the published proposal (comment, issue, or PR body) as separate actions under Phase 5. If either is not authorized, keep that action pending; when unable to prompt, save the revised text locally and report the pending decision as in Phase 5. When authorized to edit and the new commit URL is verified:
 
 - Update the **Prototype** link to the new commit URL.
 - Update the **API Proposal** section if the API surface changed (re-extract from ref source).
