@@ -46,7 +46,10 @@ namespace System
             // A MissingMethodException thrown by the constructor itself must still be wrapped.
             catch (Exception e) when (GetDefaultConstructorPointer<T>() != GetFallbackDefaultConstructor())
             {
-                throw new TargetInvocationException(e);
+                ThrowHelper.ThrowTargetInvocationException(e);
+                // Unreachable.
+                // This doesn't return default! to avoid interfering with exact-type propagation in JIT.
+                throw null!;
             }
         }
 
