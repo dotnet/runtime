@@ -29,11 +29,15 @@ namespace System
 
         public override int Read(Span<byte> buffer) => throw Error.GetReadNotSupported();
 
-        public override unsafe void Write(ReadOnlySpan<byte> buffer)
+        public override void Write(ReadOnlySpan<byte> buffer)
         {
             fixed (byte* bufPtr = buffer)
             {
-                Write(_handle, bufPtr, buffer.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Write(_handle, bufPtr, buffer.Length);
+                }
             }
         }
 
@@ -41,7 +45,12 @@ namespace System
         {
             while (count > 0)
             {
-                int bytesWritten = Interop.Sys.Write(fd, bufPtr, count);
+                int bytesWritten;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    bytesWritten = Interop.Sys.Write(fd, bufPtr, count);
+                }
                 if (bytesWritten < 0)
                 {
                     Interop.ErrorInfo errorInfo = Interop.Sys.GetLastErrorInfo();
@@ -73,7 +82,7 @@ namespace System
     internal static partial class ConsolePal
     {
         [LibraryImport(Interop.Libraries.SystemBrowserNative, EntryPoint = "SystemJS_ConsoleClear")]
-        public static partial void Clear();
+        public static unsafe partial void Clear();
 
         private static Encoding? s_outputEncoding;
 

@@ -14,7 +14,12 @@ internal static partial class Interop
             Debug.Assert(count >= 0);
 
             int errorCode;
-            int ret = AppleCryptoNative_GetRandomBytes(pbBuffer, count, &errorCode);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = AppleCryptoNative_GetRandomBytes(pbBuffer, count, &errorCode);
+            }
 
             if (ret == 0)
             {

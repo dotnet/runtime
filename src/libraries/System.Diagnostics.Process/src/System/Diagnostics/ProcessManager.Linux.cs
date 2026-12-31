@@ -49,7 +49,7 @@ namespace System.Diagnostics
         /// <summary>
         /// Fills in the thread information of a ProcessInfo from the /proc/pid/task directory.
         /// </summary>
-        internal static unsafe void PopulateThreads(Interop.procfs.ProcPid procPid, ProcessInfo pi)
+        internal static void PopulateThreads(Interop.procfs.ProcPid procPid, ProcessInfo pi)
         {
             int pid = pi.ProcessId;
 
@@ -73,16 +73,20 @@ namespace System.Diagnostics
                     if (int.TryParse(dirName, NumberStyles.Integer, CultureInfo.InvariantCulture, out tid) &&
                         Interop.procfs.TryReadStatFile(procPid, tid, out stat))
                     {
-                        pi._threadInfoList.Add(new ThreadInfo()
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            _processId = pid,
-                            _threadId = (ulong)tid,
-                            _basePriority = pi.BasePriority,
-                            _currentPriority = (int)stat.nice,
-                            _startAddress = null,
-                            _threadState = ProcFsStateToThreadState(stat.state),
-                            _threadWaitReason = ThreadWaitReason.Unknown
-                        });
+                            pi._threadInfoList.Add(new ThreadInfo()
+                            {
+                                _processId = pid,
+                                _threadId = (ulong)tid,
+                                _basePriority = pi.BasePriority,
+                                _currentPriority = (int)stat.nice,
+                                _startAddress = null,
+                                _threadState = ProcFsStateToThreadState(stat.state),
+                                _threadWaitReason = ThreadWaitReason.Unknown
+                            });
+                        }
                     }
                 }
             }

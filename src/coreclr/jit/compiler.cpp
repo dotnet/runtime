@@ -9864,9 +9864,9 @@ JITDBGAPI void __cdecl cTreeFlags(Compiler* comp, GenTree* tree)
                         chars += printf("[CALL_MD_GUARDED]");
                     }
 
-                    if (call->gtCallDebugFlags & GTF_CALL_MD_UNBOXED)
+                    if (call->IsUnboxed())
                     {
-                        chars += printf("[CALL_MD_UNBOXED]");
+                        chars += printf("[CALL_UNBOXED]");
                     }
                 }
                 break;

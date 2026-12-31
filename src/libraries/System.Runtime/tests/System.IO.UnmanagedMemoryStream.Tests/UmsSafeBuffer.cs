@@ -20,7 +20,7 @@ namespace System.IO.Tests
         }
     }
 
-    internal unsafe class TestSafeBuffer : SafeBuffer
+    internal class TestSafeBuffer : SafeBuffer
     {
         private bool _isDisposed;
 
@@ -28,6 +28,7 @@ namespace System.IO.Tests
         {
             Assert.True(capacity >= 0);
             Initialize((ulong)capacity);
+            // SAFETY: To be audited
             unsafe
             {
                 IntPtr memory = Marshal.AllocHGlobal(capacity);
@@ -45,6 +46,7 @@ namespace System.IO.Tests
         {
             int capacity = seedData.Length;
             Initialize((ulong)capacity);
+            // SAFETY: To be audited
             unsafe
             {
                 IntPtr memory = Marshal.AllocHGlobal(capacity);
@@ -62,7 +64,11 @@ namespace System.IO.Tests
             Assert.True(ByteLength <= int.MaxValue);
             int count = (int)this.ByteLength;
             var array = new byte[count];
-            ReadArray(0, array, 0, count);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ReadArray(0, array, 0, count);
+            }
             return array;
         }
 
@@ -81,7 +87,11 @@ namespace System.IO.Tests
 
         protected override bool ReleaseHandle()
         {
-            Marshal.FreeHGlobal(this.handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.FreeHGlobal(this.handle);
+            }
             return true;
         }
     }

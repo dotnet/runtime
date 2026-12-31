@@ -37,7 +37,7 @@ namespace System.Security.Cryptography
             }
         }
 
-        internal static unsafe byte[] DeriveKeyFromHmac(
+        internal static byte[] DeriveKeyFromHmac(
             ECDiffieHellmanPublicKey otherPartyPublicKey,
             HashAlgorithmName hashAlgorithm,
             byte[]? hmacKey,
@@ -100,7 +100,7 @@ namespace System.Security.Cryptography
         private const int Sha1Size = 20;
         private const int Md5Size = 16;
 
-        internal static unsafe byte[] DeriveKeyTls(
+        internal static byte[] DeriveKeyTls(
             ECDiffieHellmanPublicKey otherPartyPublicKey,
             ReadOnlySpan<byte> prfLabel,
             ReadOnlySpan<byte> prfSeed,
@@ -173,7 +173,7 @@ namespace System.Security.Cryptography
             }
         }
 
-        private static unsafe void PHash(
+        private static void PHash(
             HashAlgorithmName algorithmName,
             ReadOnlySpan<byte> secret,
             ReadOnlySpan<byte> prfLabel,

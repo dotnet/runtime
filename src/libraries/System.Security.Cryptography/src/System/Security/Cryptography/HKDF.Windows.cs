@@ -101,11 +101,17 @@ namespace System.Security.Cryptography
 
         private static int GetMaxCngKeyLengthInBytes()
         {
-            NTSTATUS status = Interop.BCrypt.BCryptOpenAlgorithmProvider(
-                out SafeBCryptAlgorithmHandle handle,
-                Internal.NativeCrypto.BCryptNative.AlgorithmName.HKDF,
-                null,
-                BCryptOpenAlgorithmProviderFlags.None);
+            SafeBCryptAlgorithmHandle handle;
+            NTSTATUS status;
+            // SAFETY: To be audited
+            unsafe
+            {
+                status = Interop.BCrypt.BCryptOpenAlgorithmProvider(
+                    out handle,
+                    Internal.NativeCrypto.BCryptNative.AlgorithmName.HKDF,
+                    null,
+                    BCryptOpenAlgorithmProviderFlags.None);
+            }
 
             using (handle)
             {
@@ -120,6 +126,7 @@ namespace System.Security.Cryptography
                 int bytesWritten;
                 int keyLengthsSize;
 
+                // SAFETY: To be audited
                 unsafe
                 {
                     keyLengthsSize = sizeof(Interop.BCrypt.BCRYPT_KEY_LENGTHS_STRUCT);
@@ -143,7 +150,7 @@ namespace System.Security.Cryptography
             }
         }
 
-        private static unsafe void CngDeriveKey(
+        private static void CngDeriveKey(
             HashAlgorithmName hashAlgorithmName,
             ReadOnlySpan<byte> secret,
             ReadOnlySpan<byte> info,
@@ -189,14 +196,18 @@ namespace System.Security.Cryptography
             {
                 fixed (byte* pSecret = &Helpers.GetNonNullPinnableReference(secret))
                 {
-                    status = Interop.BCrypt.BCryptGenerateSymmetricKey(
-                        (nuint)BCryptAlgPseudoHandle.BCRYPT_HKDF_ALG_HANDLE,
-                        out keyHandle,
-                        pbKeyObject: IntPtr.Zero,
-                        cbKeyObject: 0,
-                        pSecret,
-                        secret.Length,
-                        dwFlags: 0);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        status = Interop.BCrypt.BCryptGenerateSymmetricKey(
+                            (nuint)BCryptAlgPseudoHandle.BCRYPT_HKDF_ALG_HANDLE,
+                            out keyHandle,
+                            pbKeyObject: IntPtr.Zero,
+                            cbKeyObject: 0,
+                            pSecret,
+                            secret.Length,
+                            dwFlags: 0);
+                    }
 
                     if (status != NTSTATUS.STATUS_SUCCESS)
                     {
@@ -209,23 +220,31 @@ namespace System.Security.Cryptography
                     {
                         fixed (byte* pSalt = &Helpers.GetNonNullPinnableReference(salt))
                         {
-                            status = Interop.BCrypt.BCryptSetProperty(
-                                keyHandle,
-                                BCRYPT_HKDF_SALT_AND_FINALIZE,
-                                pSalt,
-                                (uint)salt.Length,
-                                dwFlags: 0);
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                status = Interop.BCrypt.BCryptSetProperty(
+                                    keyHandle,
+                                    BCRYPT_HKDF_SALT_AND_FINALIZE,
+                                    pSalt,
+                                    (uint)salt.Length,
+                                    dwFlags: 0);
+                            }
                         }
                     }
                     else
                     {
                         Debug.Assert(salt.IsEmpty);
-                        status = Interop.BCrypt.BCryptSetProperty(
-                            keyHandle,
-                            BCRYPT_HKDF_PRK_AND_FINALIZE,
-                            null,
-                            0U,
-                            dwFlags: 0);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            status = Interop.BCrypt.BCryptSetProperty(
+                                keyHandle,
+                                BCRYPT_HKDF_PRK_AND_FINALIZE,
+                                null,
+                                0U,
+                                dwFlags: 0);
+                        }
                     }
 
                     if (status != NTSTATUS.STATUS_SUCCESS)
@@ -247,13 +266,18 @@ namespace System.Security.Cryptography
                     bufferDesc.cBuffers = 1;
                     bufferDesc.pBuffers = (IntPtr)(&infoBuffer);
 
-                    status = Interop.BCrypt.BCryptKeyDerivation(
-                        keyHandle,
-                        &bufferDesc,
-                        pDestination,
-                        destination.Length,
-                        out uint resultLength,
-                        dwFlags: 0);
+                    uint resultLength;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        status = Interop.BCrypt.BCryptKeyDerivation(
+                            keyHandle,
+                            &bufferDesc,
+                            pDestination,
+                            destination.Length,
+                            out resultLength,
+                            dwFlags: 0);
+                    }
 
                     if (status != NTSTATUS.STATUS_SUCCESS)
                     {

@@ -466,7 +466,11 @@ namespace System.SpanTests
                     s_randomLatin1Chars[i] = (char)rng.Next(0, 256);
                 }
 
-                rng.NextBytes(MemoryMarshal.Cast<char, byte>(s_randomChars.AsSpan()));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    rng.NextBytes(MemoryMarshal.Cast<char, byte>(s_randomChars.AsSpan()));
+                }
 
                 s_randomAsciiBytes = Encoding.ASCII.GetBytes(s_randomAsciiChars);
 
@@ -523,9 +527,14 @@ namespace System.SpanTests
                 ReadOnlySpan<T> haystack = GetRandomSlice(rng, haystackRandom, MaxHaystackLength);
                 ReadOnlySpan<T> needle = GetRandomSlice(rng, needleRandom, MaxNeedleLength);
 
-                SearchValues<T> searchValuesInstance = (SearchValues<T>)(object)(typeof(T) == typeof(byte)
-                    ? SearchValues.Create(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.As<T, byte>(ref MemoryMarshal.GetReference(needle)), needle.Length))
-                    : SearchValues.Create(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.As<T, char>(ref MemoryMarshal.GetReference(needle)), needle.Length)));
+                SearchValues<T> searchValuesInstance;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    searchValuesInstance = (SearchValues<T>)(object)(typeof(T) == typeof(byte)
+                        ? SearchValues.Create(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.As<T, byte>(ref MemoryMarshal.GetReference(needle)), needle.Length))
+                        : SearchValues.Create(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.As<T, char>(ref MemoryMarshal.GetReference(needle)), needle.Length)));
+                }
 
                 int expectedIndex = expected(haystack, needle);
                 int indexOfAnyIndex = indexOfAny(haystack, needle);

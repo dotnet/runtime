@@ -10,6 +10,6 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.WinMM)]
-        internal static partial int mmioClose(IntPtr hMIO, int flags);
+        internal static unsafe partial int mmioClose(IntPtr hMIO, int flags);
     }
 }

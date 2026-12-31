@@ -23,7 +23,7 @@ namespace System.Buffers
         /// True if successful. <paramref name="value"/> will be default if failed (due to lack of space).
         /// </returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static unsafe bool TryRead<T>(ref this SequenceReader<byte> reader, out T value) where T : unmanaged
+        internal static bool TryRead<T>(ref this SequenceReader<byte> reader, out T value) where T : unmanaged
         {
             ReadOnlySpan<byte> span = reader.UnreadSpan;
             if (span.Length < sizeof(T))
@@ -34,21 +34,25 @@ namespace System.Buffers
             return true;
         }
 
-        private static unsafe bool TryReadMultisegment<T>(ref SequenceReader<byte> reader, out T value) where T : unmanaged
+        private static bool TryReadMultisegment<T>(ref SequenceReader<byte> reader, out T value) where T : unmanaged
         {
             Debug.Assert(reader.UnreadSpan.Length < sizeof(T));
 
             // Not enough data in the current segment, try to peek for the data we need.
             T buffer = default;
-            Span<byte> tempSpan = new Span<byte>(&buffer, sizeof(T));
-
-            if (!reader.TryCopyTo(tempSpan))
+            // SAFETY: To be audited
+            unsafe
             {
-                value = default;
-                return false;
-            }
+                Span<byte> tempSpan = new Span<byte>(&buffer, sizeof(T));
 
-            value = MemoryMarshal.Read<T>(tempSpan);
+                if (!reader.TryCopyTo(tempSpan))
+                {
+                    value = default;
+                    return false;
+                }
+
+                value = MemoryMarshal.Read<T>(tempSpan);
+            }
             reader.Advance(sizeof(T));
             return true;
         }

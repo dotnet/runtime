@@ -68,25 +68,33 @@ namespace System.Diagnostics
             // When we know for sure that the handle is inheritable, we don't need to duplicate.
             // When GetHandleInformation fails, we still attempt to call DuplicateHandle,
             // just to keep throwing the same exception (backward compatibility).
-            if (Interop.Kernel32.GetHandleInformation(sourceHandle, out Interop.Kernel32.HandleFlags flags)
-                && (flags & Interop.Kernel32.HandleFlags.HANDLE_FLAG_INHERIT) != 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                // Add ref, so the raw handle won't be closed while we're working with it. The caller is responsible for releasing the ref.
-                sourceHandle.DangerousAddRef(ref refAdded);
-                standardHandle = sourceHandle.DangerousGetHandle();
-                return;
+                if (Interop.Kernel32.GetHandleInformation(sourceHandle, out Interop.Kernel32.HandleFlags flags)
+                    && (flags & Interop.Kernel32.HandleFlags.HANDLE_FLAG_INHERIT) != 0)
+                {
+                    // Add ref, so the raw handle won't be closed while we're working with it. The caller is responsible for releasing the ref.
+                    sourceHandle.DangerousAddRef(ref refAdded);
+                    standardHandle = sourceHandle.DangerousGetHandle();
+                    return;
+                }
             }
 
-            IntPtr currentProcHandle = Interop.Kernel32.GetCurrentProcess();
-            if (!Interop.Kernel32.DuplicateHandle(currentProcHandle,
-                sourceHandle,
-                currentProcHandle,
-                out standardHandle,
-                0,
-                bInheritHandle: true,
-                Interop.Kernel32.HandleOptions.DUPLICATE_SAME_ACCESS))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new Win32Exception(Marshal.GetLastWin32Error());
+                IntPtr currentProcHandle = Interop.Kernel32.GetCurrentProcess();
+                if (!Interop.Kernel32.DuplicateHandle(currentProcHandle,
+                    sourceHandle,
+                    currentProcHandle,
+                    out standardHandle,
+                    0,
+                    bInheritHandle: true,
+                    Interop.Kernel32.HandleOptions.DUPLICATE_SAME_ACCESS))
+                {
+                    throw new Win32Exception(Marshal.GetLastWin32Error());
+                }
             }
         }
 

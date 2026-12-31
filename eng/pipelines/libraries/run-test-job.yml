@@ -26,7 +26,7 @@ parameters:
   unifiedBuildNameSuffix: ''
   unifiedBuildConfigOverride: ''
   templatePath: 'templates'
-  useHelixMonitor: false
+  useHelixMonitor: true
 
 jobs:
   - template: /eng/common/${{ parameters.templatePath }}/job/job.yml

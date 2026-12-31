@@ -6,5 +6,5 @@ using System.Runtime.InteropServices;
 internal static partial class Interop
 {
     [DllImport("libc")]
-    internal static extern int getsid(int pid);
+    internal static extern unsafe int getsid(int pid);
 }

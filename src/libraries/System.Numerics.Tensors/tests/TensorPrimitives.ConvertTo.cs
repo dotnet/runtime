@@ -252,9 +252,13 @@ namespace System.Numerics.Tensors.Tests
                 expected[i] = TTo.CreateSaturating(buffer[i]);
             }
 
-            Span<TTo> destination = MemoryMarshal.Cast<TFrom, TTo>(buffer.Span);
-            TensorPrimitives.ConvertSaturating<TFrom, TTo>(buffer.Span, destination);
-            Assert.Equal(expected, destination.ToArray());
+            // SAFETY: To be audited
+            unsafe
+            {
+                Span<TTo> destination = MemoryMarshal.Cast<TFrom, TTo>(buffer.Span);
+                TensorPrimitives.ConvertSaturating<TFrom, TTo>(buffer.Span, destination);
+                Assert.Equal(expected, destination.ToArray());
+            }
         }
 
         [Theory]
@@ -280,23 +284,27 @@ namespace System.Numerics.Tensors.Tests
             where TTo : unmanaged, IBinaryInteger<TTo>
         {
             using BoundedMemory<TFrom> buffer = BoundedMemory.Allocate<TFrom>(length);
-            Span<TTo> destination = MemoryMarshal.Cast<TFrom, TTo>(buffer.Span).Slice(0, length);
-            TTo[] expected = new TTo[length];
-            for (int mode = 0; mode < 2; mode++)
+            // SAFETY: To be audited
+            unsafe
             {
-                for (int i = 0; i < length; i++)
+                Span<TTo> destination = MemoryMarshal.Cast<TFrom, TTo>(buffer.Span).Slice(0, length);
+                TTo[] expected = new TTo[length];
+                for (int mode = 0; mode < 2; mode++)
                 {
-                    buffer[i] = (i % 4) switch
+                    for (int i = 0; i < length; i++)
                     {
-                        0 => TFrom.MinValue,
-                        1 => TFrom.MaxValue,
-                        _ => TFrom.CreateTruncating((i * 127) - 65),
-                    };
-                    expected[i] = mode == 0 ? TTo.CreateSaturating(buffer[i]) : TTo.CreateTruncating(buffer[i]);
-                }
+                        buffer[i] = (i % 4) switch
+                        {
+                            0 => TFrom.MinValue,
+                            1 => TFrom.MaxValue,
+                            _ => TFrom.CreateTruncating((i * 127) - 65),
+                        };
+                        expected[i] = mode == 0 ? TTo.CreateSaturating(buffer[i]) : TTo.CreateTruncating(buffer[i]);
+                    }
 
-                Convert<TFrom, TTo>(buffer.Span, destination, mode);
-                Assert.Equal(expected, destination.ToArray());
+                    Convert<TFrom, TTo>(buffer.Span, destination, mode);
+                    Assert.Equal(expected, destination.ToArray());
+                }
             }
         }
 

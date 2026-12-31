@@ -1065,7 +1065,7 @@ namespace System.Tests
             yield return new object[] { typeof(object).MakeByRefType() };
             yield return new object[] { typeof(int).MakePointerType() };
             yield return new object[] { FunctionPointerType() };
-            static unsafe Type FunctionPointerType() => typeof(delegate*<void>);
+            static Type FunctionPointerType() => typeof(delegate*<void>);
         }
 
         [Theory]
@@ -1357,6 +1357,13 @@ namespace System.Tests
                 int index = Array.IndexOf(actualMapping.InterfaceMethods, expectedMap[i].Item1);
                 Assert.Equal(expectedMap[i].Item2, actualMapping.TargetMethods[index]);
             }
+        }
+
+        [Fact]
+        public void GetInterfaceMap_SZArray_Throws()
+        {
+            Assert.Throws<ArgumentException>(() => typeof(int[]).GetInterfaceMap(typeof(List<int>)));
+            Assert.Throws<ArgumentException>(() => typeof(int[]).GetInterfaceMap(typeof(IList<int>)));
         }
 
         interface ISimpleInterface

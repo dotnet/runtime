@@ -49,24 +49,32 @@ namespace System.SpanTests
             {
                 int[] a = new int[] { 1, 2, 3, 4, 5, 6 };
 
-                Span<byte> bytes = MemoryMarshal.AsBytes(a.AsSpan());
-                Span<int> source = MemoryMarshal.Cast<byte, int>(bytes.Slice(2, 5 * sizeof(int)));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Span<byte> bytes = MemoryMarshal.AsBytes(a.AsSpan());
+                    Span<int> source = MemoryMarshal.Cast<byte, int>(bytes.Slice(2, 5 * sizeof(int)));
 
-                Span<int> actual = a.AsSpan(0, 5);
+                    Span<int> actual = a.AsSpan(0, 5);
 
-                DoubleEachElementForwards(source, actual);
+                    DoubleEachElementForwards(source, actual);
+                }
             });
 
             Assert.Throws<ArgumentException>(() =>
             {
                 int[] a = new int[] { 1, 2, 3, 4, 5, 6 };
 
-                Span<byte> bytes = MemoryMarshal.AsBytes(a.AsSpan());
-                Span<int> source = MemoryMarshal.Cast<byte, int>(bytes.Slice(2, 5 * sizeof(int)));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Span<byte> bytes = MemoryMarshal.AsBytes(a.AsSpan());
+                    Span<int> source = MemoryMarshal.Cast<byte, int>(bytes.Slice(2, 5 * sizeof(int)));
 
-                Span<int> actual = a.AsSpan(1, 5);
+                    Span<int> actual = a.AsSpan(1, 5);
 
-                DoubleEachElementForwards(source, actual);
+                    DoubleEachElementForwards(source, actual);
+                }
             });
         }
 
@@ -111,24 +119,32 @@ namespace System.SpanTests
             {
                 int[] a = new int[] { 1, 2, 3, 4, 5, 6 };
 
-                Span<byte> bytes = MemoryMarshal.AsBytes(a.AsSpan());
-                Span<int> source = MemoryMarshal.Cast<byte, int>(bytes.Slice(2, 5 * sizeof(int)));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Span<byte> bytes = MemoryMarshal.AsBytes(a.AsSpan());
+                    Span<int> source = MemoryMarshal.Cast<byte, int>(bytes.Slice(2, 5 * sizeof(int)));
 
-                Span<int> actual = a.AsSpan(0, 5);
+                    Span<int> actual = a.AsSpan(0, 5);
 
-                DoubleEachElementBackwards(source, actual);
+                    DoubleEachElementBackwards(source, actual);
+                }
             });
 
             Assert.Throws<ArgumentException>(() =>
             {
                 int[] a = new int[] { 1, 2, 3, 4, 5, 6 };
 
-                Span<byte> bytes = MemoryMarshal.AsBytes(a.AsSpan());
-                Span<int> source = MemoryMarshal.Cast<byte, int>(bytes.Slice(2, 5 * sizeof(int)));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Span<byte> bytes = MemoryMarshal.AsBytes(a.AsSpan());
+                    Span<int> source = MemoryMarshal.Cast<byte, int>(bytes.Slice(2, 5 * sizeof(int)));
 
-                Span<int> actual = a.AsSpan(1, 5);
+                    Span<int> actual = a.AsSpan(1, 5);
 
-                DoubleEachElementBackwards(source, actual);
+                    DoubleEachElementBackwards(source, actual);
+                }
             });
         }
 

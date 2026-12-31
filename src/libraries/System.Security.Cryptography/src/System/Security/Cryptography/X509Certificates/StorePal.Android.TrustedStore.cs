@@ -35,12 +35,13 @@ namespace System.Security.Cryptography.X509Certificates
                 throw new CryptographicException(SR.Cryptography_X509_StoreReadOnly);
             }
 
-            public unsafe void CloneTo(X509Certificate2Collection collection)
+            public void CloneTo(X509Certificate2Collection collection)
             {
                 EnumCertificatesContext context = default;
                 context.Results = new HashSet<X509Certificate2>();
 
                 bool systemOnly = _location == StoreLocation.LocalMachine;
+                // SAFETY: To be audited
                 unsafe
                 {
                     bool success = Interop.AndroidCrypto.X509StoreEnumerateTrustedCertificates(
@@ -70,8 +71,12 @@ namespace System.Security.Cryptography.X509Certificates
                 EnumCertificatesContext* callbackContext = (EnumCertificatesContext*)context;
                 var handle = new SafeX509Handle((IntPtr)certPtr);
                 var cert = new X509Certificate2(new AndroidCertificatePal(handle));
-                if (!callbackContext->Results.Add(cert))
-                    cert.Dispose();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!callbackContext->Results.Add(cert))
+                        cert.Dispose();
+                }
             }
         }
     }

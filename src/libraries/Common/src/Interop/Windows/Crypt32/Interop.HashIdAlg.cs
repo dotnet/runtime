@@ -16,16 +16,25 @@ internal static partial class Interop
         [LibraryImport(Libraries.Crypt32)]
         private static unsafe partial CRYPT_OID_INFO* CryptFindOIDInfo(CryptOidInfoKeyType dwKeyType, void* pvKey, OidGroup group);
 
-        public static unsafe CRYPT_OID_INFO FindAlgIdOidInfo(Interop.BCrypt.ECC_CURVE_ALG_ID_ENUM algId)
+        public static CRYPT_OID_INFO FindAlgIdOidInfo(Interop.BCrypt.ECC_CURVE_ALG_ID_ENUM algId)
         {
-            CRYPT_OID_INFO* fullOidInfo = CryptFindOIDInfo(
-                CryptOidInfoKeyType.CRYPT_OID_INFO_ALGID_KEY,
-                &algId,
-                OidGroup.HashAlgorithm);
+            CRYPT_OID_INFO* fullOidInfo;
+            // SAFETY: To be audited
+            unsafe
+            {
+                fullOidInfo = CryptFindOIDInfo(
+                    CryptOidInfoKeyType.CRYPT_OID_INFO_ALGID_KEY,
+                    &algId,
+                    OidGroup.HashAlgorithm);
+            }
 
             if (fullOidInfo != null)
             {
-                return *fullOidInfo;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return *fullOidInfo;
+                }
             }
 
             // Otherwise the lookup failed.

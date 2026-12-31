@@ -63,21 +63,25 @@ namespace System.Diagnostics
             // Attempt to open handle for Idle process (processId == 0) fails with ERROR_INVALID_PARAMETER.
             if (processId != 0)
             {
-                using (SafeProcessHandle processHandle = Interop.Kernel32.OpenProcess(ProcessOptions.PROCESS_QUERY_LIMITED_INFORMATION | ProcessOptions.SYNCHRONIZE, false, processId))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    if (processHandle.IsInvalid)
+                    using (SafeProcessHandle processHandle = Interop.Kernel32.OpenProcess(ProcessOptions.PROCESS_QUERY_LIMITED_INFORMATION | ProcessOptions.SYNCHRONIZE, false, processId))
                     {
-                        int error = Marshal.GetLastWin32Error();
-                        if (error == Interop.Errors.ERROR_INVALID_PARAMETER)
+                        if (processHandle.IsInvalid)
                         {
-                            Debug.Assert(processId != 0, "OpenProcess fails with ERROR_INVALID_PARAMETER for Idle Process");
-                            return false;
+                            int error = Marshal.GetLastWin32Error();
+                            if (error == Interop.Errors.ERROR_INVALID_PARAMETER)
+                            {
+                                Debug.Assert(processId != 0, "OpenProcess fails with ERROR_INVALID_PARAMETER for Idle Process");
+                                return false;
+                            }
                         }
-                    }
-                    else
-                    {
-                        bool signaled = false;
-                        return !HasExited(processHandle, ref signaled, out _);
+                        else
+                        {
+                            bool signaled = false;
+                            return !HasExited(processHandle, ref signaled, out _);
+                        }
                     }
                 }
             }
@@ -213,7 +217,7 @@ namespace System.Diagnostics
                 !baseName.Equals(Interop.Kernel32.GetComputerName(), StringComparison.OrdinalIgnoreCase);
         }
 
-        static unsafe ProcessManager()
+        static ProcessManager()
         {
             // In order to query information (OpenProcess) on some protected processes
             // like csrss, we need SeDebugPrivilege privilege.
@@ -223,20 +227,28 @@ namespace System.Diagnostics
             // We could fail if the user account doesn't have right to do this, but that's fair.
 
             Interop.Advapi32.LUID luid;
-            if (!Interop.Advapi32.LookupPrivilegeValue(null, Interop.Advapi32.SeDebugPrivilege, out luid))
+            // SAFETY: To be audited
+            unsafe
             {
-                return;
+                if (!Interop.Advapi32.LookupPrivilegeValue(null, Interop.Advapi32.SeDebugPrivilege, out luid))
+                {
+                    return;
+                }
             }
 
             SafeTokenHandle? tokenHandle = null;
             try
             {
-                if (!Interop.Advapi32.OpenProcessToken(
-                        Interop.Kernel32.GetCurrentProcess(),
-                        Interop.Kernel32.HandleOptions.TOKEN_ADJUST_PRIVILEGES,
-                        out tokenHandle))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    return;
+                    if (!Interop.Advapi32.OpenProcessToken(
+                            Interop.Kernel32.GetCurrentProcess(),
+                            Interop.Kernel32.HandleOptions.TOKEN_ADJUST_PRIVILEGES,
+                            out tokenHandle))
+                    {
+                        return;
+                    }
                 }
 
                 Interop.Advapi32.TOKEN_PRIVILEGE tp;
@@ -245,7 +257,11 @@ namespace System.Diagnostics
                 tp.Privileges.Attributes = Interop.Advapi32.SEPrivileges.SE_PRIVILEGE_ENABLED;
 
                 // AdjustTokenPrivileges can return true even if it didn't succeed (when ERROR_NOT_ALL_ASSIGNED is returned).
-                Interop.Advapi32.AdjustTokenPrivileges(tokenHandle, false, &tp, 0, null, null);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Advapi32.AdjustTokenPrivileges(tokenHandle, false, &tp, 0, null, null);
+                }
             }
             finally
             {
@@ -255,7 +271,12 @@ namespace System.Diagnostics
 
         public static SafeProcessHandle OpenProcess(int processId, int access, bool throwOnError)
         {
-            SafeProcessHandle processHandle = Interop.Kernel32.OpenProcess(access, false, processId);
+            SafeProcessHandle processHandle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                processHandle = Interop.Kernel32.OpenProcess(access, false, processId);
+            }
             int result = Marshal.GetLastWin32Error();
             if (!processHandle.IsInvalid)
             {
@@ -284,7 +305,12 @@ namespace System.Diagnostics
 
         public static SafeThreadHandle OpenThread(uint threadId, int access)
         {
-            SafeThreadHandle threadHandle = Interop.Kernel32.OpenThread(access, false, threadId);
+            SafeThreadHandle threadHandle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                threadHandle = Interop.Kernel32.OpenThread(access, false, threadId);
+            }
             int result = Marshal.GetLastWin32Error();
             if (threadHandle.IsInvalid)
             {
@@ -306,9 +332,13 @@ namespace System.Diagnostics
             // to allow 259 to function as a valid exit code and to break as few people as possible that
             // took the ReadToEnd dependency, we check for an exit code before doing the more correct
             // check to see if we have been signaled.
-            if (Interop.Kernel32.GetExitCodeProcess(handle, out exitCode) && exitCode != Interop.Kernel32.HandleOptions.STILL_ACTIVE)
+            // SAFETY: To be audited
+            unsafe
             {
-                return true;
+                if (Interop.Kernel32.GetExitCodeProcess(handle, out exitCode) && exitCode != Interop.Kernel32.HandleOptions.STILL_ACTIVE)
+                {
+                    return true;
+                }
             }
 
             // The best check for exit is that the kernel process object handle is invalid,
@@ -324,8 +354,12 @@ namespace System.Diagnostics
             }
             if (signaled)
             {
-                if (!Interop.Kernel32.GetExitCodeProcess(handle, out exitCode))
-                    throw new Win32Exception();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!Interop.Kernel32.GetExitCodeProcess(handle, out exitCode))
+                        throw new Win32Exception();
+                }
 
                 return true;
             }
@@ -345,35 +379,47 @@ namespace System.Diagnostics
         private IntPtr _bestHandle;
         private int _processId;
 
-        public static unsafe IntPtr FindMainWindow(int processId)
+        public static IntPtr FindMainWindow(int processId)
         {
             MainWindowFinder instance;
 
             instance._bestHandle = IntPtr.Zero;
             instance._processId = processId;
 
-            Interop.User32.EnumWindows(&EnumWindowsCallback, (IntPtr)(void*)&instance);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.User32.EnumWindows(&EnumWindowsCallback, (IntPtr)(void*)&instance);
+            }
 
             return instance._bestHandle;
         }
 
         private static bool IsMainWindow(IntPtr handle)
         {
-            return (Interop.User32.GetWindow(handle, GW_OWNER) == IntPtr.Zero) && Interop.User32.IsWindowVisible(handle) != Interop.BOOL.FALSE;
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (Interop.User32.GetWindow(handle, GW_OWNER) == IntPtr.Zero) && Interop.User32.IsWindowVisible(handle) != Interop.BOOL.FALSE;
+            }
         }
 
         [UnmanagedCallersOnly]
-        private static unsafe Interop.BOOL EnumWindowsCallback(IntPtr handle, IntPtr extraParameter)
+        private static Interop.BOOL EnumWindowsCallback(IntPtr handle, IntPtr extraParameter)
         {
             MainWindowFinder* instance = (MainWindowFinder*)extraParameter;
 
             int processId = 0; // Avoid uninitialized variable if the window got closed in the meantime
-            Interop.User32.GetWindowThreadProcessId(handle, &processId);
-
-            if ((processId == instance->_processId) && IsMainWindow(handle))
+            // SAFETY: To be audited
+            unsafe
             {
-                instance->_bestHandle = handle;
-                return Interop.BOOL.FALSE;
+                Interop.User32.GetWindowThreadProcessId(handle, &processId);
+
+                if ((processId == instance->_processId) && IsMainWindow(handle))
+                {
+                    instance->_bestHandle = handle;
+                    return Interop.BOOL.FALSE;
+                }
             }
             return Interop.BOOL.TRUE;
         }
@@ -432,9 +478,13 @@ namespace System.Diagnostics
             while (true)
             {
                 int size = processIds.Length * sizeof(int);
-                if (!Interop.Kernel32.EnumProcesses(processIds, size, out needed))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw new Win32Exception();
+                    if (!Interop.Kernel32.EnumProcesses(processIds, size, out needed))
+                    {
+                        throw new Win32Exception();
+                    }
                 }
 
                 if (needed == size)
@@ -513,111 +563,115 @@ namespace System.Diagnostics
             Dictionary<int, ProcessInfo> processInfos = new Dictionary<int, ProcessInfo>();
             List<ThreadInfo> threadInfos = new List<ThreadInfo>();
 
-            ref readonly PERF_DATA_BLOCK dataBlock = ref MemoryMarshal.AsRef<PERF_DATA_BLOCK>(data);
-            dataBlock.Validate(data.Length);
-
-            int typePos = dataBlock.HeaderLength;
-            ReadOnlySpan<byte> dataSpan;
-
-            for (int i = 0; i < dataBlock.NumObjectTypes; i++)
+            // SAFETY: To be audited
+            unsafe
             {
-                dataSpan = data.Slice(typePos);
-                ref readonly PERF_OBJECT_TYPE type = ref MemoryMarshal.AsRef<PERF_OBJECT_TYPE>(dataSpan);
-                type.Validate(dataSpan.Length);
+                ref readonly PERF_DATA_BLOCK dataBlock = ref MemoryMarshal.AsRef<PERF_DATA_BLOCK>(data);
+                dataBlock.Validate(data.Length);
 
-                PERF_COUNTER_DEFINITION[] counters = new PERF_COUNTER_DEFINITION[type.NumCounters];
+                int typePos = dataBlock.HeaderLength;
+                ReadOnlySpan<byte> dataSpan;
 
-                int counterPos = typePos + type.HeaderLength;
-                for (int j = 0; j < type.NumCounters; j++)
+                for (int i = 0; i < dataBlock.NumObjectTypes; i++)
                 {
-                    dataSpan = data.Slice(counterPos);
-                    ref readonly PERF_COUNTER_DEFINITION counter = ref MemoryMarshal.AsRef<PERF_COUNTER_DEFINITION>(dataSpan);
-                    counter.Validate(dataSpan.Length);
+                    dataSpan = data.Slice(typePos);
+                    ref readonly PERF_OBJECT_TYPE type = ref MemoryMarshal.AsRef<PERF_OBJECT_TYPE>(dataSpan);
+                    type.Validate(dataSpan.Length);
 
-                    string counterName = library.GetCounterName(counter.CounterNameTitleIndex);
+                    PERF_COUNTER_DEFINITION[] counters = new PERF_COUNTER_DEFINITION[type.NumCounters];
 
-                    counters[j] = counter;
-                    if (type.ObjectNameTitleIndex == ProcessPerfCounterId)
-                        counters[j].CounterNameTitlePtr = (int)GetValueId(counterName);
-                    else if (type.ObjectNameTitleIndex == ThreadPerfCounterId)
-                        counters[j].CounterNameTitlePtr = (int)GetValueId(counterName);
-
-                    counterPos += counter.ByteLength;
-                }
-
-                int instancePos = typePos + type.DefinitionLength;
-                for (int j = 0; j < type.NumInstances; j++)
-                {
-                    dataSpan = data.Slice(instancePos);
-                    ref readonly PERF_INSTANCE_DEFINITION instance = ref MemoryMarshal.AsRef<PERF_INSTANCE_DEFINITION>(dataSpan);
-                    instance.Validate(dataSpan.Length);
-
-                    ReadOnlySpan<char> instanceName = PERF_INSTANCE_DEFINITION.GetName(in instance, data.Slice(instancePos));
-
-                    if (instanceName is "_Total")
+                    int counterPos = typePos + type.HeaderLength;
+                    for (int j = 0; j < type.NumCounters; j++)
                     {
-                        // continue
+                        dataSpan = data.Slice(counterPos);
+                        ref readonly PERF_COUNTER_DEFINITION counter = ref MemoryMarshal.AsRef<PERF_COUNTER_DEFINITION>(dataSpan);
+                        counter.Validate(dataSpan.Length);
+
+                        string counterName = library.GetCounterName(counter.CounterNameTitleIndex);
+
+                        counters[j] = counter;
+                        if (type.ObjectNameTitleIndex == ProcessPerfCounterId)
+                            counters[j].CounterNameTitlePtr = (int)GetValueId(counterName);
+                        else if (type.ObjectNameTitleIndex == ThreadPerfCounterId)
+                            counters[j].CounterNameTitlePtr = (int)GetValueId(counterName);
+
+                        counterPos += counter.ByteLength;
                     }
-                    else if (type.ObjectNameTitleIndex == ProcessPerfCounterId)
+
+                    int instancePos = typePos + type.DefinitionLength;
+                    for (int j = 0; j < type.NumInstances; j++)
                     {
-                        ProcessInfo processInfo = GetProcessInfo(data.Slice(instancePos + instance.ByteLength), counters);
-                        if (processInfo.ProcessId == 0 && !instanceName.Equals("Idle", StringComparison.OrdinalIgnoreCase))
+                        dataSpan = data.Slice(instancePos);
+                        ref readonly PERF_INSTANCE_DEFINITION instance = ref MemoryMarshal.AsRef<PERF_INSTANCE_DEFINITION>(dataSpan);
+                        instance.Validate(dataSpan.Length);
+
+                        ReadOnlySpan<char> instanceName = PERF_INSTANCE_DEFINITION.GetName(in instance, data.Slice(instancePos));
+
+                        if (instanceName is "_Total")
                         {
-                            // Sometimes we'll get a process structure that is not completely filled in.
-                            // We can catch some of these by looking for non-"idle" processes that have id 0
-                            // and ignoring those.
+                            // continue
                         }
-                        else
+                        else if (type.ObjectNameTitleIndex == ProcessPerfCounterId)
                         {
-                            if (!processInfos.TryAdd(processInfo.ProcessId, processInfo))
+                            ProcessInfo processInfo = GetProcessInfo(data.Slice(instancePos + instance.ByteLength), counters);
+                            if (processInfo.ProcessId == 0 && !instanceName.Equals("Idle", StringComparison.OrdinalIgnoreCase))
                             {
-                                // We've found two entries in the perfcounters that claim to be the
-                                // same process.  We throw an exception.  Is this really going to be
-                                // helpful to the user?  Should we just ignore?
+                                // Sometimes we'll get a process structure that is not completely filled in.
+                                // We can catch some of these by looking for non-"idle" processes that have id 0
+                                // and ignoring those.
                             }
                             else
                             {
-                                // the performance counters keep a 15 character prefix of the exe name, and then delete the ".exe",
-                                // if it's in the first 15.  The problem is that sometimes that will leave us with part of ".exe"
-                                // at the end.  If instanceName ends in ".", ".e", or ".ex" we remove it.
-                                if (instanceName.Length == 15)
+                                if (!processInfos.TryAdd(processInfo.ProcessId, processInfo))
                                 {
-                                    if (instanceName[^1] == '.')
-                                    {
-                                        instanceName = instanceName.Slice(0, 14);
-                                    }
-                                    else if (instanceName.EndsWith(".e", StringComparison.Ordinal))
-                                    {
-                                        instanceName = instanceName.Slice(0, 13);
-                                    }
-                                    else if (instanceName.EndsWith(".ex", StringComparison.Ordinal))
-                                    {
-                                        instanceName = instanceName.Slice(0, 12);
-                                    }
+                                    // We've found two entries in the perfcounters that claim to be the
+                                    // same process.  We throw an exception.  Is this really going to be
+                                    // helpful to the user?  Should we just ignore?
                                 }
-                                processInfo.ProcessName = instanceName.ToString();
+                                else
+                                {
+                                    // the performance counters keep a 15 character prefix of the exe name, and then delete the ".exe",
+                                    // if it's in the first 15.  The problem is that sometimes that will leave us with part of ".exe"
+                                    // at the end.  If instanceName ends in ".", ".e", or ".ex" we remove it.
+                                    if (instanceName.Length == 15)
+                                    {
+                                        if (instanceName[^1] == '.')
+                                        {
+                                            instanceName = instanceName.Slice(0, 14);
+                                        }
+                                        else if (instanceName.EndsWith(".e", StringComparison.Ordinal))
+                                        {
+                                            instanceName = instanceName.Slice(0, 13);
+                                        }
+                                        else if (instanceName.EndsWith(".ex", StringComparison.Ordinal))
+                                        {
+                                            instanceName = instanceName.Slice(0, 12);
+                                        }
+                                    }
+                                    processInfo.ProcessName = instanceName.ToString();
+                                }
                             }
                         }
-                    }
-                    else if (type.ObjectNameTitleIndex == ThreadPerfCounterId)
-                    {
-                        ThreadInfo threadInfo = GetThreadInfo(data.Slice(instancePos + instance.ByteLength), counters);
-                        if (threadInfo._threadId != 0)
+                        else if (type.ObjectNameTitleIndex == ThreadPerfCounterId)
                         {
-                            threadInfos.Add(threadInfo);
+                            ThreadInfo threadInfo = GetThreadInfo(data.Slice(instancePos + instance.ByteLength), counters);
+                            if (threadInfo._threadId != 0)
+                            {
+                                threadInfos.Add(threadInfo);
+                            }
                         }
+
+                        instancePos += instance.ByteLength;
+
+                        dataSpan = data.Slice(instancePos);
+                        ref readonly PERF_COUNTER_BLOCK perfCounterBlock = ref MemoryMarshal.AsRef<PERF_COUNTER_BLOCK>(dataSpan);
+                        perfCounterBlock.Validate(dataSpan.Length);
+
+                        instancePos += perfCounterBlock.ByteLength;
                     }
 
-                    instancePos += instance.ByteLength;
-
-                    dataSpan = data.Slice(instancePos);
-                    ref readonly PERF_COUNTER_BLOCK perfCounterBlock = ref MemoryMarshal.AsRef<PERF_COUNTER_BLOCK>(dataSpan);
-                    perfCounterBlock.Validate(dataSpan.Length);
-
-                    instancePos += perfCounterBlock.ByteLength;
+                    typePos += type.TotalByteLength;
                 }
-
-                typePos += type.TotalByteLength;
             }
 
             for (int i = 0; i < threadInfos.Count; i++)
@@ -632,7 +686,7 @@ namespace System.Diagnostics
             return processInfos;
         }
 
-        private static unsafe ThreadInfo GetThreadInfo(ReadOnlySpan<byte> instanceData, PERF_COUNTER_DEFINITION[] counters)
+        private static ThreadInfo GetThreadInfo(ReadOnlySpan<byte> instanceData, PERF_COUNTER_DEFINITION[] counters)
         {
             ThreadInfo threadInfo = new ThreadInfo();
             for (int i = 0; i < counters.Length; i++)
@@ -654,7 +708,11 @@ namespace System.Diagnostics
                         threadInfo._currentPriority = (int)value;
                         break;
                     case ValueId.StartAddress:
-                        threadInfo._startAddress = (void*)value;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            threadInfo._startAddress = (void*)value;
+                        }
                         break;
                     case ValueId.ThreadState:
                         threadInfo._threadState = (ThreadState)value;
@@ -805,7 +863,13 @@ namespace System.Diagnostics
             {
                 processHandle = ProcessManager.OpenProcess(processId, Interop.Advapi32.ProcessOptions.PROCESS_QUERY_INFORMATION | Interop.Advapi32.ProcessOptions.PROCESS_VM_READ, true);
 
-                bool succeeded = Interop.Kernel32.EnumProcessModulesEx(processHandle, null, 0, out int needed, Interop.Kernel32.LIST_MODULES_ALL);
+                int needed;
+                bool succeeded;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    succeeded = Interop.Kernel32.EnumProcessModulesEx(processHandle, null, 0, out needed, Interop.Kernel32.LIST_MODULES_ALL);
+                }
 
                 // The API we need to use to enumerate process modules differs on two factors:
                 //   1) If our process is running in WOW64.
@@ -819,14 +883,20 @@ namespace System.Diagnostics
                 // do the enumeration at all.  So we'll detect this case and bail out.
                 if (!succeeded)
                 {
-                    if (!Interop.Kernel32.IsWow64Process(Interop.Kernel32.GetCurrentProcess(), out bool sourceProcessIsWow64))
-                    {
-                        throw new Win32Exception();
-                    }
+                    bool sourceProcessIsWow64;
 
-                    if (!Interop.Kernel32.IsWow64Process(processHandle, out bool targetProcessIsWow64))
+                    bool targetProcessIsWow64;
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        throw new Win32Exception();
+                        if (!Interop.Kernel32.IsWow64Process(Interop.Kernel32.GetCurrentProcess(), out sourceProcessIsWow64))
+                        {
+                            throw new Win32Exception();
+                        }
+                        if (!Interop.Kernel32.IsWow64Process(processHandle, out targetProcessIsWow64))
+                        {
+                            throw new Win32Exception();
+                        }
                     }
 
                     if (sourceProcessIsWow64 && !targetProcessIsWow64)
@@ -889,11 +959,15 @@ namespace System.Diagnostics
                         }
 
                         int length = 0;
-                        while ((length = Interop.Kernel32.GetModuleBaseName(processHandle, moduleHandle, chars, chars.Length)) == chars.Length)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            char[] toReturn = chars;
-                            chars = ArrayPool<char>.Shared.Rent(length * 2);
-                            ArrayPool<char>.Shared.Return(toReturn);
+                            while ((length = Interop.Kernel32.GetModuleBaseName(processHandle, moduleHandle, chars, chars.Length)) == chars.Length)
+                            {
+                                char[] toReturn = chars;
+                                chars = ArrayPool<char>.Shared.Rent(length * 2);
+                                ArrayPool<char>.Shared.Return(toReturn);
+                            }
                         }
 
                         if (length == 0)
@@ -904,11 +978,15 @@ namespace System.Diagnostics
 
                         string moduleName = new string(chars, 0, length);
 
-                        while ((length = Interop.Kernel32.GetModuleFileNameEx(processHandle, moduleHandle, chars, chars.Length)) == chars.Length)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            char[] toReturn = chars;
-                            chars = ArrayPool<char>.Shared.Rent(length * 2);
-                            ArrayPool<char>.Shared.Return(toReturn);
+                            while ((length = Interop.Kernel32.GetModuleFileNameEx(processHandle, moduleHandle, chars, chars.Length)) == chars.Length)
+                            {
+                                char[] toReturn = chars;
+                                chars = ArrayPool<char>.Shared.Rent(length * 2);
+                                ArrayPool<char>.Shared.Return(toReturn);
+                            }
                         }
 
                         if (length == 0)
@@ -956,9 +1034,13 @@ namespace System.Diagnostics
             int i = 0;
             while (true)
             {
-                if (Interop.Kernel32.EnumProcessModulesEx(processHandle, modules, size, out needed, filterFlag))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    return;
+                    if (Interop.Kernel32.EnumProcessModulesEx(processHandle, modules, size, out needed, filterFlag))
+                    {
+                        return;
+                    }
                 }
 
                 if (i++ > 50)
@@ -1002,7 +1084,7 @@ namespace System.Diagnostics
         /// <param name="processIdFilter">Optional filter used to filter processes down to only those with the specified id.</param>
         /// <param name="processNameFilter">Optional filter used to filter processes down to only those with the specified name.</param>
         /// <remarks>All specified non-null filters are applied.</remarks>
-        internal static unsafe Dictionary<int, ProcessInfo> GetProcessInfos(int? processIdFilter = null, string? processNameFilter = null)
+        internal static Dictionary<int, ProcessInfo> GetProcessInfos(int? processIdFilter = null, string? processNameFilter = null)
         {
             // Start with the default buffer size.
             uint bufferSize = MostRecentSize;
@@ -1014,11 +1096,16 @@ namespace System.Diagnostics
                 try
                 {
                     uint actualSize = 0;
-                    uint status = Interop.NtDll.NtQuerySystemInformation(
-                        Interop.NtDll.SystemProcessInformation,
-                        bufferPtr,
-                        bufferSize,
-                        &actualSize);
+                    uint status;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        status = Interop.NtDll.NtQuerySystemInformation(
+                            Interop.NtDll.SystemProcessInformation,
+                            bufferPtr,
+                            bufferSize,
+                            &actualSize);
+                    }
 
                     if (status != Interop.NtDll.STATUS_INFO_LENGTH_MISMATCH)
                     {
@@ -1031,7 +1118,11 @@ namespace System.Diagnostics
                         Debug.Assert(actualSize > 0 && actualSize <= bufferSize, $"Actual size reported by NtQuerySystemInformation was {actualSize} for a buffer of size={bufferSize}.");
                         MostRecentSize = GetEstimatedBufferSize(actualSize);
                         // Parse the data block to get process information
-                        return GetProcessInfos(new ReadOnlySpan<byte>(bufferPtr, (int)actualSize), processIdFilter, processNameFilter);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            return GetProcessInfos(new ReadOnlySpan<byte>(bufferPtr, (int)actualSize), processIdFilter, processNameFilter);
+                        }
                     }
 
                     Debug.Assert(actualSize > bufferSize, $"Actual size reported by NtQuerySystemInformation was {actualSize} for a buffer of size={bufferSize}.");
@@ -1048,7 +1139,7 @@ namespace System.Diagnostics
         // kicked in since new call to NtQuerySystemInformation
         private static uint GetEstimatedBufferSize(uint actualSize) => actualSize + 1024 * 10;
 
-        private static unsafe Dictionary<int, ProcessInfo> GetProcessInfos(ReadOnlySpan<byte> data, int? processIdFilter, string? processNameFilter)
+        private static Dictionary<int, ProcessInfo> GetProcessInfos(ReadOnlySpan<byte> data, int? processIdFilter, string? processNameFilter)
         {
             // Use a dictionary to avoid duplicate entries if any
             // 60 is a reasonable number for processes on a normal machine.
@@ -1058,74 +1149,78 @@ namespace System.Diagnostics
 
             while (true)
             {
-                ref readonly SYSTEM_PROCESS_INFORMATION pi = ref MemoryMarshal.AsRef<SYSTEM_PROCESS_INFORMATION>(data.Slice(processInformationOffset));
-
-                // Process ID shouldn't overflow. OS API GetCurrentProcessID returns DWORD.
-                int processId = pi.UniqueProcessId.ToInt32();
-                if (processIdFilter is null || processIdFilter.GetValueOrDefault() == processId)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    string? processName = null;
-                    ReadOnlySpan<char> processNameSpan =
-                        pi.ImageName.Buffer != IntPtr.Zero ? GetProcessShortName(new ReadOnlySpan<char>(pi.ImageName.Buffer.ToPointer(), pi.ImageName.Length / sizeof(char))) :
-                        (processName =
-                            processId == NtProcessManager.SystemProcessID ? "System" :
-                            processId == NtProcessManager.IdleProcessID ? "Idle" :
-                            processId.ToString(CultureInfo.InvariantCulture)); // use the process ID for a normal process without a name
+                    ref readonly SYSTEM_PROCESS_INFORMATION pi = ref MemoryMarshal.AsRef<SYSTEM_PROCESS_INFORMATION>(data.Slice(processInformationOffset));
 
-                    if (processNameFilter is null || processNameSpan.Equals(processNameFilter, StringComparison.OrdinalIgnoreCase))
+                    // Process ID shouldn't overflow. OS API GetCurrentProcessID returns DWORD.
+                    int processId = pi.UniqueProcessId.ToInt32();
+                    if (processIdFilter is null || processIdFilter.GetValueOrDefault() == processId)
                     {
-                        processName ??= processNameSpan.ToString();
+                        string? processName = null;
+                        ReadOnlySpan<char> processNameSpan =
+                            pi.ImageName.Buffer != IntPtr.Zero ? GetProcessShortName(new ReadOnlySpan<char>(pi.ImageName.Buffer.ToPointer(), pi.ImageName.Length / sizeof(char))) :
+                            (processName =
+                                processId == NtProcessManager.SystemProcessID ? "System" :
+                                processId == NtProcessManager.IdleProcessID ? "Idle" :
+                                processId.ToString(CultureInfo.InvariantCulture)); // use the process ID for a normal process without a name
 
-                        // get information for a process
-                        ProcessInfo processInfo = new ProcessInfo((int)pi.NumberOfThreads)
+                        if (processNameFilter is null || processNameSpan.Equals(processNameFilter, StringComparison.OrdinalIgnoreCase))
                         {
-                            ProcessName = processName,
-                            ProcessId = processId,
-                            SessionId = (int)pi.SessionId,
-                            PoolPagedBytes = (long)pi.QuotaPagedPoolUsage,
-                            PoolNonPagedBytes = (long)pi.QuotaNonPagedPoolUsage,
-                            VirtualBytes = (long)pi.VirtualSize,
-                            VirtualBytesPeak = (long)pi.PeakVirtualSize,
-                            WorkingSetPeak = (long)pi.PeakWorkingSetSize,
-                            WorkingSet = (long)pi.WorkingSetSize,
-                            PageFileBytesPeak = (long)pi.PeakPagefileUsage,
-                            PageFileBytes = (long)pi.PagefileUsage,
-                            PrivateBytes = (long)pi.PrivatePageCount,
-                            BasePriority = pi.BasePriority,
-                            HandleCount = (int)pi.HandleCount,
-                        };
+                            processName ??= processNameSpan.ToString();
 
-                        processInfos[processInfo.ProcessId] = processInfo;
-
-                        // get the threads for current process
-                        int threadInformationOffset = processInformationOffset + sizeof(SYSTEM_PROCESS_INFORMATION);
-                        for (int i = 0; i < pi.NumberOfThreads; i++)
-                        {
-                            ref readonly SYSTEM_THREAD_INFORMATION ti = ref MemoryMarshal.AsRef<SYSTEM_THREAD_INFORMATION>(data.Slice(threadInformationOffset));
-
-                            ThreadInfo threadInfo = new ThreadInfo
+                            // get information for a process
+                            ProcessInfo processInfo = new ProcessInfo((int)pi.NumberOfThreads)
                             {
-                                _processId = (int)ti.ClientId.UniqueProcess,
-                                _threadId = (ulong)ti.ClientId.UniqueThread,
-                                _basePriority = ti.BasePriority,
-                                _currentPriority = ti.Priority,
-                                _startAddress = ti.StartAddress,
-                                _threadState = (ThreadState)ti.ThreadState,
-                                _threadWaitReason = NtProcessManager.GetThreadWaitReason((int)ti.WaitReason),
+                                ProcessName = processName,
+                                ProcessId = processId,
+                                SessionId = (int)pi.SessionId,
+                                PoolPagedBytes = (long)pi.QuotaPagedPoolUsage,
+                                PoolNonPagedBytes = (long)pi.QuotaNonPagedPoolUsage,
+                                VirtualBytes = (long)pi.VirtualSize,
+                                VirtualBytesPeak = (long)pi.PeakVirtualSize,
+                                WorkingSetPeak = (long)pi.PeakWorkingSetSize,
+                                WorkingSet = (long)pi.WorkingSetSize,
+                                PageFileBytesPeak = (long)pi.PeakPagefileUsage,
+                                PageFileBytes = (long)pi.PagefileUsage,
+                                PrivateBytes = (long)pi.PrivatePageCount,
+                                BasePriority = pi.BasePriority,
+                                HandleCount = (int)pi.HandleCount,
                             };
 
-                            processInfo._threadInfoList.Add(threadInfo);
+                            processInfos[processInfo.ProcessId] = processInfo;
 
-                            threadInformationOffset += sizeof(SYSTEM_THREAD_INFORMATION);
+                            // get the threads for current process
+                            int threadInformationOffset = processInformationOffset + sizeof(SYSTEM_PROCESS_INFORMATION);
+                            for (int i = 0; i < pi.NumberOfThreads; i++)
+                            {
+                                ref readonly SYSTEM_THREAD_INFORMATION ti = ref MemoryMarshal.AsRef<SYSTEM_THREAD_INFORMATION>(data.Slice(threadInformationOffset));
+
+                                ThreadInfo threadInfo = new ThreadInfo
+                                {
+                                    _processId = (int)ti.ClientId.UniqueProcess,
+                                    _threadId = (ulong)ti.ClientId.UniqueThread,
+                                    _basePriority = ti.BasePriority,
+                                    _currentPriority = ti.Priority,
+                                    _startAddress = ti.StartAddress,
+                                    _threadState = (ThreadState)ti.ThreadState,
+                                    _threadWaitReason = NtProcessManager.GetThreadWaitReason((int)ti.WaitReason),
+                                };
+
+                                processInfo._threadInfoList.Add(threadInfo);
+
+                                threadInformationOffset += sizeof(SYSTEM_THREAD_INFORMATION);
+                            }
                         }
                     }
-                }
 
-                if (pi.NextEntryOffset == 0)
-                {
-                    break;
+                    if (pi.NextEntryOffset == 0)
+                    {
+                        break;
+                    }
+                    processInformationOffset += (int)pi.NextEntryOffset;
                 }
-                processInformationOffset += (int)pi.NextEntryOffset;
             }
 
             return processInfos;

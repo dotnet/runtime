@@ -393,24 +393,6 @@ VOID StubLinkerCPU::X64EmitMovSDToMem(X86Reg Xmmreg, X86Reg baseReg, int32_t ofs
     X64EmitMovXmmWorker(0xF2, 0x11, Xmmreg, baseReg, ofs);
 }
 
-//---------------------------------------------------------------
-// movss XmmN, [baseReg + offset]
-//---------------------------------------------------------------
-VOID StubLinkerCPU::X64EmitMovSSFromMem(X86Reg Xmmreg, X86Reg baseReg, int32_t ofs)
-{
-    STANDARD_VM_CONTRACT;
-    X64EmitMovXmmWorker(0xF3, 0x10, Xmmreg, baseReg, ofs);
-}
-
-//---------------------------------------------------------------
-// movss [baseReg + offset], XmmN
-//---------------------------------------------------------------
-VOID StubLinkerCPU::X64EmitMovSSToMem(X86Reg Xmmreg, X86Reg baseReg, int32_t ofs)
-{
-    STANDARD_VM_CONTRACT;
-    X64EmitMovXmmWorker(0xF3, 0x11, Xmmreg, baseReg, ofs);
-}
-
 VOID StubLinkerCPU::X64EmitMovqRegXmm(X86Reg reg, X86Reg Xmmreg)
 {
     STANDARD_VM_CONTRACT;
@@ -1072,9 +1054,18 @@ VOID StubLinkerCPU::EmitShuffleThunk(ShuffleEntry *pShuffleEntryArray)
         {
             if (pEntry->dstofs & ShuffleEntry::REGMASK)
             {
-                // movq dstReg, xmm8
                 int dstRegIndex = pEntry->dstofs & ShuffleEntry::OFSREGMASK;
-                X64EmitMovqRegXmm(c_argRegs[dstRegIndex], (X86Reg)kXMM8);
+
+                if (pEntry->dstofs & ShuffleEntry::FPREGMASK)
+                {
+                    // movaps dstReg, xmm8
+                    X64EmitMovXmmXmm((X86Reg)(kXMM0 + dstRegIndex), (X86Reg)kXMM8);
+                }
+                else
+                {
+                    // movq dstReg, xmm8
+                    X64EmitMovqRegXmm(c_argRegs[dstRegIndex], (X86Reg)kXMM8);
+                }
             }
             else
             {
@@ -1087,9 +1078,18 @@ VOID StubLinkerCPU::EmitShuffleThunk(ShuffleEntry *pShuffleEntryArray)
         {
             if (pEntry->srcofs & ShuffleEntry::REGMASK)
             {
-                // movq xmm8, srcReg
                 int srcRegIndex = pEntry->srcofs & ShuffleEntry::OFSREGMASK;
-                X64EmitMovqXmmReg((X86Reg)kXMM8, c_argRegs[srcRegIndex]);
+
+                if (pEntry->srcofs & ShuffleEntry::FPREGMASK)
+                {
+                    // movaps xmm8, srcReg
+                    X64EmitMovXmmXmm((X86Reg)kXMM8, (X86Reg)(kXMM0 + srcRegIndex));
+                }
+                else
+                {
+                    // movq xmm8, srcReg
+                    X64EmitMovqXmmReg((X86Reg)kXMM8, c_argRegs[srcRegIndex]);
+                }
             }
             else
             {
@@ -1129,16 +1129,8 @@ VOID StubLinkerCPU::EmitShuffleThunk(ShuffleEntry *pShuffleEntryArray)
 
                 if (pEntry->srcofs & ShuffleEntry::FPREGMASK)
                 {
-                    if (pEntry->dstofs & ShuffleEntry::FPSINGLEMASK)
-                    {
-                        // movss [rax + dst], srcReg
-                        X64EmitMovSSToMem((X86Reg)(kXMM0 + srcRegIndex), SCRATCH_REGISTER_X86REG, dstOffset);
-                    }
-                    else
-                    {
-                        // movsd [rax + dst], srcReg
-                        X64EmitMovSDToMem((X86Reg)(kXMM0 + srcRegIndex), SCRATCH_REGISTER_X86REG, dstOffset);
-                    }
+                    // movsd [rax + dst], srcReg
+                    X64EmitMovSDToMem((X86Reg)(kXMM0 + srcRegIndex), SCRATCH_REGISTER_X86REG, dstOffset);
                 }
                 else
                 {
@@ -1157,16 +1149,8 @@ VOID StubLinkerCPU::EmitShuffleThunk(ShuffleEntry *pShuffleEntryArray)
 
             if (pEntry->dstofs & ShuffleEntry::FPREGMASK)
             {
-                if (pEntry->dstofs & ShuffleEntry::FPSINGLEMASK)
-                {
-                    // movss dstReg, [rax + src]
-                    X64EmitMovSSFromMem((X86Reg)(kXMM0 + dstRegIndex), SCRATCH_REGISTER_X86REG, srcOffset);
-                }
-                else
-                {
-                    // movsd dstReg, [rax + src]
-                    X64EmitMovSDFromMem((X86Reg)(kXMM0 + dstRegIndex), SCRATCH_REGISTER_X86REG, srcOffset);
-                }
+                // movsd dstReg, [rax + src]
+                X64EmitMovSDFromMem((X86Reg)(kXMM0 + dstRegIndex), SCRATCH_REGISTER_X86REG, srcOffset);
             }
             else
             {

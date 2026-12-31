@@ -17,10 +17,10 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_GetPriority", SetLastError = true)]
-        private static partial int GetPriority(PriorityWhich which, int who);
+        private static unsafe partial int GetPriority(PriorityWhich which, int who);
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_SetPriority", SetLastError = true)]
-        internal static partial int SetPriority(PriorityWhich which, int who, int nice);
+        internal static unsafe partial int SetPriority(PriorityWhich which, int who, int nice);
 
         /// <summary>
         /// Wrapper around getpriority since getpriority can return from -20 to 20; therefore,
@@ -31,7 +31,11 @@ internal static partial class Interop
         /// <returns>Returns 0 on success; otherwise, returns the errno value</returns>
         internal static int GetPriority(PriorityWhich which, int who, out int priority)
         {
-            priority = GetPriority(which, who);
+            // SAFETY: To be audited
+            unsafe
+            {
+                priority = GetPriority(which, who);
+            }
             return Marshal.GetLastPInvokeError();
         }
 
