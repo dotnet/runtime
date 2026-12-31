@@ -1065,7 +1065,7 @@ namespace System.Tests
             yield return new object[] { typeof(object).MakeByRefType() };
             yield return new object[] { typeof(int).MakePointerType() };
             yield return new object[] { FunctionPointerType() };
-            static unsafe Type FunctionPointerType() => typeof(delegate*<void>);
+            static Type FunctionPointerType() => typeof(delegate*<void>);
         }
 
         [Theory]

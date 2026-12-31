@@ -1873,6 +1873,7 @@ namespace System.Tests
                             catch (OverflowException) { }
                         }
                         else
+                            // SAFETY: To be audited
                             unsafe
                             {
                                 decimal actual = d1 + d2;
@@ -1911,6 +1912,7 @@ namespace System.Tests
                             catch (OverflowException) { }
                         }
                         else
+                            // SAFETY: To be audited
                             unsafe
                             {
                                 decimal actual = d1 * d2;
@@ -1951,6 +1953,7 @@ namespace System.Tests
                             catch (OverflowException) { }
                         }
                         else
+                            // SAFETY: To be audited
                             unsafe
                             {
                                 decimal actual = d1 / d2;
@@ -1981,6 +1984,7 @@ namespace System.Tests
                         try
                         {
                             decimal actual = d1 % d2;
+                            // SAFETY: To be audited
                             unsafe
                             {
                                 if (expected.Scale != (byte)(*(uint*)&actual >> BigDecimal.ScaleShift) || expected.CompareTo(new BigDecimal(actual)) != 0)
@@ -2005,6 +2009,7 @@ namespace System.Tests
                 decimal d1 = decimalValues[i];
                 BigDecimal expected = bigDecimals[i].Floor();
                 decimal actual = decimal.Floor(d1);
+                // SAFETY: To be audited
                 unsafe
                 {
                     if (expected.Scale != (byte)(*(uint*)&actual >> BigDecimal.ScaleShift) || expected.CompareTo(new BigDecimal(actual)) != 0)
@@ -2022,6 +2027,7 @@ namespace System.Tests
                 decimal d1 = decimalValues[i];
                 BigDecimal expected = bigDecimals[i].Ceiling();
                 decimal actual = decimal.Ceiling(d1);
+                // SAFETY: To be audited
                 unsafe
                 {
                     if (expected.Scale != (byte)(*(uint*)&actual >> BigDecimal.ScaleShift) || expected.CompareTo(new BigDecimal(actual)) != 0)
@@ -2039,6 +2045,7 @@ namespace System.Tests
                 decimal d1 = decimalValues[i];
                 BigDecimal expected = bigDecimals[i].Truncate();
                 decimal actual = decimal.Truncate(d1);
+                // SAFETY: To be audited
                 unsafe
                 {
                     if (expected.Scale != (byte)(*(uint*)&actual >> BigDecimal.ScaleShift) || expected.CompareTo(new BigDecimal(actual)) != 0)
@@ -2112,6 +2119,7 @@ namespace System.Tests
 
                     BigDecimal expected = b1.Round(j);
                     decimal actual = decimal.Round(d1, j);
+                    // SAFETY: To be audited
                     unsafe
                     {
                         if (expected.Scale != (byte)(*(uint*)&actual >> BigDecimal.ScaleShift) || expected.CompareTo(new BigDecimal(actual)) != 0)
@@ -2134,6 +2142,7 @@ namespace System.Tests
 
                     BigDecimal expected = b1.RoundAwayFromZero(j);
                     decimal actual = decimal.Round(d1, j, MidpointRounding.AwayFromZero);
+                    // SAFETY: To be audited
                     unsafe
                     {
                         if (expected.Scale != (byte)(*(uint*)&actual >> BigDecimal.ScaleShift) || expected.CompareTo(new BigDecimal(actual)) != 0)
@@ -2189,6 +2198,7 @@ namespace System.Tests
                                 for (byte lastScale = scale; lastScale < 28;)
                                 {
                                     d *= 1.0m;
+                                    // SAFETY: To be audited
                                     unsafe
                                     {
                                         byte curScale = (byte)(*(uint*)&d >> BigDecimal.ScaleShift);
@@ -2244,10 +2254,14 @@ namespace System.Tests
             public readonly BigInteger Integer;
             public readonly byte Scale;
 
-            public unsafe BigDecimal(decimal value)
+            public BigDecimal(decimal value)
             {
-                Scale = (byte)(*(uint*)&value >> ScaleShift);
-                *(uint*)&value &= ~ScaleMask;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Scale = (byte)(*(uint*)&value >> ScaleShift);
+                    *(uint*)&value &= ~ScaleMask;
+                }
                 Integer = new BigInteger(value);
             }
 

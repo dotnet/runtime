@@ -75,7 +75,11 @@ namespace System.Text.Tests
 
             for (int i = asciiSpan.Length - 1; i >= 0; i--)
             {
-                RandomNumberGenerator.Fill(MemoryMarshal.Cast<char, byte>(utf16Span)); // fill with garbage
+                // SAFETY: To be audited
+                unsafe
+                {
+                    RandomNumberGenerator.Fill(MemoryMarshal.Cast<char, byte>(utf16Span)); // fill with garbage
+                }
 
                 // First, keep track of the garbage we wrote to the destination.
                 // We want to ensure it wasn't overwritten.
