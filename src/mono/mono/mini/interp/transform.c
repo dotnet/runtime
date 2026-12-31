@@ -5595,6 +5595,9 @@ retry_emit:
 			// If the new bblock was already emitted, skip its instructions
 			if (new_bb->emit_state == BB_STATE_EMITTED) {
 				if (link_bblocks) {
+					// The new bblock was already emitted from another predecessor. Move the values
+					// on our stack into the vars expected by its stack state.
+					fixup_newbb_stack_locals (td, new_bb);
 					interp_link_bblocks (td, td->cbb, new_bb);
 					// Further emitting can only start at a point where the bblock is not fallthrough
 					link_bblocks = FALSE;
