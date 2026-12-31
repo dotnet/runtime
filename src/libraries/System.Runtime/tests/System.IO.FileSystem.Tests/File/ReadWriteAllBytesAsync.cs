@@ -283,10 +283,9 @@ namespace System.IO.Tests
         }
 
         [Fact]
-        [PlatformSpecific(TestPlatforms.AnyUnix)]
-        public async Task Read_DevNull_ReturnsEmptyArrayAsync()
+        public async Task Read_NullDevice_ReturnsEmptyArrayAsync()
         {
-            Assert.Empty(await File.ReadAllBytesAsync("/dev/null"));
+            Assert.Empty(await File.ReadAllBytesAsync(OperatingSystem.IsWindows() ? "NUL" : "/dev/null"));
         }
     }
 }

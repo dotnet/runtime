@@ -266,10 +266,9 @@ namespace System.IO.Tests
         }
 
         [Fact]
-        [PlatformSpecific(TestPlatforms.AnyUnix)]
-        public void Read_DevNull_ReturnsEmptyArray()
+        public void Read_NullDevice_ReturnsEmptyArray()
         {
-            Assert.Empty(File.ReadAllBytes("/dev/null"));
+            Assert.Empty(File.ReadAllBytes(OperatingSystem.IsWindows() ? "NUL" : "/dev/null"));
         }
     }
 }
