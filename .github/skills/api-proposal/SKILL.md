@@ -173,7 +173,7 @@ This:
 
 ### Phase 3: Review (encapsulates code-review skill) — BLOCKING
 
-1. Invoke the **code-review** skill against the prototype diff.
+1. Invoke the **code-review** skill against the prototype diff. Keep its output local, do not post it, and continue to Phase 4 after completing this phase.
 
 2. **All errors and warnings must be fixed** before proceeding to the draft phase.
 
@@ -318,19 +318,21 @@ In interactive mode, present the complete draft to the user for review unless pu
 
 Keep the prototype as a single local commit and save the complete draft as `proposal.md`. Do not push merely to obtain a commit URL.
 
-Follow the [GitHub publication authorization policy](../../copilot-instructions.md#github-publication-authorization). Check that authorization covers each remote action (push, comment, issue, or PR) and its destination before taking it. A caller's explicit in-scope authorization is sufficient; do not ask again. A workflow may authorize only the outputs covered by the policy: those of the configured agentic workflow actually running or the documented publication contract of a workflow the user requested. Use the workflow's required output mechanisms and honor any stricter caller restrictions, including local-only and review-before-publication.
+Follow the [GitHub publication authorization policy](../../copilot-instructions.md#github-publication-authorization). Check that authorization covers the publication action and destination before acting. A caller's explicit in-scope authorization covers a normal push needed to make the prototype reachable; do not ask for push permission again. If the push remote was not named, confirm it before pushing. Never force-push without explicit authorization. A workflow may authorize only the outputs covered by the policy: those of the configured agentic workflow actually running or the documented publication contract of a workflow the user requested. Use the workflow's required output mechanisms and honor any stricter caller restrictions, including local-only and review-before-publication.
 
-Before posting the proposal, replace the local SHA in `proposal.md` with a verified remote commit URL. If a push is needed to make the commit accessible to the proposal's readers, push only when authorized and verify the resulting URL before posting.
+Before posting the proposal, replace the local SHA in `proposal.md` with a verified remote commit URL accessible to the proposal's readers. If the commit is not reachable, push only when authorized and the target remote is confirmed. If publication is authorized but that push cannot proceed, do not post; report both the push and the blocked publication as pending.
 
 #### Step 2: Non-interactive mode (e.g., Copilot Coding Agent)
 
-If the agent cannot prompt, keep `proposal.md` and the prototype commit local by default. For any proposed action whose authorization is missing or unclear, do not take that action. Report the exact proposed content (the saved draft), action, destination, and publishing account as a pending decision. Identify any unknown destination or account rather than guessing. An associated PR, unattended execution, and invoking this skill do not authorize publication.
+If the agent cannot prompt, keep `proposal.md` and the prototype commit local by default. Copilot Coding Agent (CCA) may use the prototype commit on its own assigned PR branch for the URL once the commit is reachable there. CCA must not push to other branches or remotes. An assigned PR, unattended execution, and invoking this skill do not authorize creating or editing issues, PRs, or comments.
+
+Do not take any action whose authorization is missing or unclear. Report the exact proposed content (the saved draft), action, destination, and publishing account as a pending decision in the session summary or, if already authorized to edit it, the assigned PR description. Do not post a new comment to report a pending decision. Identify any unknown destination or account rather than guessing.
 
 If publication is authorized, carry out only the actions covered by Step 1. Skip the interactive options below.
 
 #### Step 3: Interactive mode — offer publishing options
 
-Present the user with the following options. Which options appear depends on context. For any action not already authorized, present the exact proposed content, destination, and publishing account and ask before acting. If a push is needed and not authorized, confirm the destination (the user's fork or an alternative remote) and get approval before pushing.
+If a specific publication action is already authorized, perform it subject to Step 1; otherwise present the user with the applicable options below. For any action not already authorized, present the exact proposed content, destination, and publishing account and ask before acting.
 
 > **Note:** Always write the proposal text to a temporary file (e.g., `proposal.md`) and use `--body-file` instead of `--body` to avoid shell quoting/escaping issues with multi-line text.
 
