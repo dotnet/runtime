@@ -39,42 +39,56 @@ namespace System
             {
                 // Grab the pointer to the default constructor of the type. If T doesn't have a default
                 // constructor, the intrinsic returns a marker pointer that we check for.
-                nint constructor = GetDefaultConstructorPointer<T>();
-
-                // Check if we got the marker back.
-                //
-                // TODO: might want to disambiguate the different cases for abstract class, interface, etc.
-                if (constructor == GetFallbackDefaultConstructor())
-                {
-                    throw new MissingMethodException(SR.Format(SR.MissingConstructor_Name, typeof(T)));
-                }
-
-                if (!typeof(T).IsValueType)
-                {
-                    T instance = AllocatorOf<T>();
-
-                    // Call the default constructor on the allocated instance.
-                    DefaultConstructorOf<T>(instance!);
-
-                    // Debugger goo so that stepping in works. Only affects debug info generation.
-                    // The call gets optimized away.
-                    DebugAnnotations.PreviousCallContainsDebuggerStepInCode();
-                    return instance;
-                }
-
-                T value = default!;
-                RawCalliHelper.CallDefaultStructConstructor(constructor, ref Unsafe.As<T, byte>(ref value));
-
-                // Debugger goo so that stepping in works. Only affects debug info generation.
-                // The call gets optimized away.
-                DebugAnnotations.PreviousCallContainsDebuggerStepInCode();
-                return value;
+                // Pass the lookup result directly to this helper so the JIT can see the constant when it
+                // inlines the call. Storing it in a local first can hide it from IsKnownConstant.
+                return CreateInstanceCore<T>(GetDefaultConstructorPointer<T>());
             }
             // A MissingMethodException thrown by the constructor itself must still be wrapped.
             catch (Exception e) when (GetDefaultConstructorPointer<T>() != GetFallbackDefaultConstructor())
             {
                 throw new TargetInvocationException(e);
             }
+        }
+
+        [DebuggerGuidedStepThrough]
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static T CreateInstanceCore<T>(nint constructor)
+        {
+            // Check if we got the marker back.
+            //
+            // TODO: might want to disambiguate the different cases for abstract class, interface, etc.
+            if (constructor == GetFallbackDefaultConstructor())
+            {
+                throw new MissingMethodException(SR.Format(SR.MissingConstructor_Name, typeof(T)));
+            }
+
+            if (!typeof(T).IsValueType)
+            {
+                T instance = AllocatorOf<T>();
+
+                // Call the default constructor on the allocated instance.
+                if (RuntimeHelpers.IsKnownConstant(constructor))
+                {
+                    DefaultConstructorOf<T>(instance!);
+                }
+                else
+                {
+                    RawCalliHelper.Call(constructor, instance!);
+                }
+
+                // Debugger goo so that stepping in works. Only affects debug info generation.
+                // The call gets optimized away.
+                DebugAnnotations.PreviousCallContainsDebuggerStepInCode();
+                return instance;
+            }
+
+            T value = default!;
+            RawCalliHelper.CallDefaultStructConstructor(constructor, ref Unsafe.As<T, byte>(ref value));
+
+            // Debugger goo so that stepping in works. Only affects debug info generation.
+            // The call gets optimized away.
+            DebugAnnotations.PreviousCallContainsDebuggerStepInCode();
+            return value;
         }
 
         [Intrinsic]
