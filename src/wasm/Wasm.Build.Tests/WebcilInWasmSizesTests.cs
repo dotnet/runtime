@@ -1314,7 +1314,7 @@ public class WebcilInWasmSizesTests
                         ReadName(wasm, ref offset);
                         string name = ReadName(wasm, ref offset);
                         byte kind = wasm[offset++];
-                        if (kind == 2) // memory: flags, min, optional max
+                        if (kind == 2) // memory: flags, min, optional max, optional max
                         {
                             byte flags = wasm[offset++];
                             uint minimum = ReadULEB(wasm, ref offset);
