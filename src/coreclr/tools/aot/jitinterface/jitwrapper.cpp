@@ -23,14 +23,6 @@ DLL_EXPORT int JitCompileMethod(
 {
     *ppException = nullptr;
 
-    GUID versionId;
-    pJit->getVersionIdentifier(&versionId);
-    if (memcmp(&versionId, &JITEEVersionIdentifier, sizeof(GUID)) != 0)
-    {
-        // JIT and the compiler disagree on how the interface looks like.
-        return 1;
-    }
-
     try
     {
         JitInterfaceWrapper jitInterfaceWrapper(thisHandle, callbacks);
@@ -46,6 +38,13 @@ DLL_EXPORT int JitCompileMethod(
     }
 
     return 1;
+}
+
+DLL_EXPORT int JitIsInterfaceVersionCompatible(ICorJitCompiler* pJit)
+{
+    GUID versionId;
+    pJit->getVersionIdentifier(&versionId);
+    return memcmp(&versionId, &JITEEVersionIdentifier, sizeof(GUID)) == 0;
 }
 
 DLL_EXPORT void JitSetOs(ICorJitCompiler* pJit, CORINFO_OS os)

@@ -11,14 +11,18 @@ namespace System.Tests
     public static class BitConverterTests
     {
         [Fact]
-        public static unsafe void IsLittleEndian()
+        public static void IsLittleEndian()
         {
             short s = 1;
-            Assert.Equal(BitConverter.IsLittleEndian, *((byte*)&s) == 1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(BitConverter.IsLittleEndian, *((byte*)&s) == 1);
+            }
         }
 
         [Fact]
-        public static unsafe void IsLittleEndianReflection()
+        public static void IsLittleEndianReflection()
         {
             bool value = (bool)typeof(BitConverter).GetField("IsLittleEndian").GetValue(null);
             Assert.Equal(BitConverter.IsLittleEndian, value);

@@ -393,7 +393,11 @@ namespace System.IO.Tests
         public void FalseForNonRegularFile()
         {
             string fileName = GetTestFilePath();
-            Assert.Equal(0, mkfifo(fileName, 0));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(0, mkfifo(fileName, 0));
+            }
             Assert.False(Directory.Exists(fileName));
         }
     }

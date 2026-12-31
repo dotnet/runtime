@@ -1653,7 +1653,7 @@ namespace System.Tests
         }
 
         [Fact]
-        public static unsafe void Copy_CompatiblePointers()
+        public static void Copy_CompatiblePointers()
         {
             // Can copy between compatible pointers
             uint*[] uintPointerArray = new uint*[1];
@@ -1664,6 +1664,7 @@ namespace System.Tests
         [Fact]
         public static void Copy_SourceAndDestinationPointers_ThrowsArrayTypeMismatchException()
         {
+            // SAFETY: To be audited
             unsafe
             {
                 // Can't copy between pointer and object
@@ -1854,7 +1855,7 @@ namespace System.Tests
             AssertExtensions.Throws<ArgumentException>("destinationArray", "", () => new int[3].CopyTo(new int[10], (long)10));
         }
 
-        public static unsafe IEnumerable<object[]> CreateInstance_TestData()
+        public static IEnumerable<object[]> CreateInstance_TestData()
         {
             return new object[][]
             {
@@ -4323,26 +4324,26 @@ namespace System.Tests
         }
 
         [Fact]
-        public static unsafe void GetValue_ArrayOfPointers_ThrowsNotSupportedException()
+        public static void GetValue_ArrayOfPointers_ThrowsNotSupportedException()
         {
             Assert.Throws<NotSupportedException>(() => new int*[2].GetValue(0));
         }
 
         [Fact]
-        public static unsafe void SetValue_ArrayOfPointers_ThrowsNotSupportedException()
+        public static void SetValue_ArrayOfPointers_ThrowsNotSupportedException()
         {
             Assert.Throws<NotSupportedException>(() => new int*[2].SetValue(null, 0));
         }
 
         [Fact]
-        public static unsafe void Copy_PointerArrayToNonPointerArray_ThrowsArrayTypeMismatchException()
+        public static void Copy_PointerArrayToNonPointerArray_ThrowsArrayTypeMismatchException()
         {
             Copy_SourceAndDestinationNeverConvertible_ThrowsArrayTypeMismatchException(new int[1], new int*[1]);
             Copy_SourceAndDestinationNeverConvertible_ThrowsArrayTypeMismatchException(new int*[1], new int[1]);
         }
 
         [Fact]
-        public static unsafe void GetEnumerator_ArrayOfPointers_ThrowsNotSupportedException()
+        public static void GetEnumerator_ArrayOfPointers_ThrowsNotSupportedException()
         {
             Array nonEmptyArray = new int*[2];
             Assert.Throws<NotSupportedException>(() => { foreach (object obj in nonEmptyArray) { } });
@@ -4352,21 +4353,21 @@ namespace System.Tests
         }
 
         [Fact]
-        public static unsafe void IndexOf_ArrayOfPointers_ThrowsNotSupportedException()
+        public static void IndexOf_ArrayOfPointers_ThrowsNotSupportedException()
         {
             Assert.Throws<NotSupportedException>(() => Array.IndexOf((Array)new int*[2], null));
             Assert.Equal(-1, Array.IndexOf((Array)new int*[0], null));
         }
 
         [Fact]
-        public static unsafe void LastIndexOf_ArrayOfPointers_ThrowsNotSupportedException()
+        public static void LastIndexOf_ArrayOfPointers_ThrowsNotSupportedException()
         {
             Assert.Throws<NotSupportedException>(() => Array.LastIndexOf((Array)new int*[2], null));
             Assert.Equal(-1, Array.LastIndexOf((Array)new int*[0], null));
         }
 
         [Fact]
-        public static unsafe void Reverse_ArrayOfPointers_ThrowsNotSupportedException()
+        public static void Reverse_ArrayOfPointers_ThrowsNotSupportedException()
         {
             Assert.Throws<NotSupportedException>(() => Array.Reverse((Array)new int*[2]));
             Array.Reverse((Array)new int*[0]);

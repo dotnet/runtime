@@ -89,11 +89,15 @@ namespace System.Reflection.Tests
         {
             private static int _backingField = 42;
 
-            public unsafe static ref MyRefStruct ReturnsRefToRefStruct()
+            public static ref MyRefStruct ReturnsRefToRefStruct()
             {
                 fixed (int* pInt = &_backingField)
                 {
-                    return ref *(MyRefStruct*)pInt; // will return a valid ref
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return ref *(MyRefStruct*)pInt; // will return a valid ref
+                    }
                 }
             }
 

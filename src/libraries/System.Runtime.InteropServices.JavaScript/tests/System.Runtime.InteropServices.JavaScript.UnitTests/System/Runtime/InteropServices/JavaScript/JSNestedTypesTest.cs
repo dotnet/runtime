@@ -1118,7 +1118,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
     // [JSExport]s bound by hand, the way the generated registration does it, for shapes the generator doesn't accept yet.
     // BindManagedFunction looks for the wrapper under the name __Wrapper_{method}_{signature hash}.
-    internal static unsafe class HandBoundExports
+    internal static class HandBoundExports
     {
         private const string ClassName = "[System.Runtime.InteropServices.JavaScript.Tests]System.Runtime.InteropServices.JavaScript.Tests.HandBoundExports";
         private const int TaskOfIntArrayHash = 1001;
@@ -1145,11 +1145,11 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         public static Task<int?> TaskOfNullable(int? value, bool pending)
             => pending ? JavaScriptTestHelper.Delayed(value) : Task.FromResult(value);
 
-        internal static void __Wrapper_TaskOfIntArray_1001(JSMarshalerArgument* __arguments_buffer)
+        internal static unsafe void __Wrapper_TaskOfIntArray_1001(JSMarshalerArgument* __arguments_buffer)
         {
-            ref JSMarshalerArgument exception = ref __arguments_buffer[0];
-            ref JSMarshalerArgument result = ref __arguments_buffer[1];
-            ref JSMarshalerArgument arg1 = ref __arguments_buffer[2];
+            ref JSMarshalerArgument exception = ref /* SAFETY: To be audited */ unsafe(__arguments_buffer[0]);
+            ref JSMarshalerArgument result = ref /* SAFETY: To be audited */ unsafe(__arguments_buffer[1]);
+            ref JSMarshalerArgument arg1 = ref /* SAFETY: To be audited */ unsafe(__arguments_buffer[2]);
             try
             {
                 arg1.ToManaged(out bool pending);
@@ -1161,12 +1161,12 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             }
         }
 
-        internal static void __Wrapper_TaskOfNullable_1002(JSMarshalerArgument* __arguments_buffer)
+        internal static unsafe void __Wrapper_TaskOfNullable_1002(JSMarshalerArgument* __arguments_buffer)
         {
-            ref JSMarshalerArgument exception = ref __arguments_buffer[0];
-            ref JSMarshalerArgument result = ref __arguments_buffer[1];
-            ref JSMarshalerArgument arg1 = ref __arguments_buffer[2];
-            ref JSMarshalerArgument arg2 = ref __arguments_buffer[3];
+            ref JSMarshalerArgument exception = ref /* SAFETY: To be audited */ unsafe(__arguments_buffer[0]);
+            ref JSMarshalerArgument result = ref /* SAFETY: To be audited */ unsafe(__arguments_buffer[1]);
+            ref JSMarshalerArgument arg1 = ref /* SAFETY: To be audited */ unsafe(__arguments_buffer[2]);
+            ref JSMarshalerArgument arg2 = ref /* SAFETY: To be audited */ unsafe(__arguments_buffer[3]);
             try
             {
                 arg1.ToManaged(out int? value);

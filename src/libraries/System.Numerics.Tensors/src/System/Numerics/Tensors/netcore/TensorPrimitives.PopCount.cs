@@ -40,7 +40,7 @@ namespace System.Numerics.Tensors
             InvokeSpanIntoSpan<T, PopCountOperator<T>>(x, destination);
 
         /// <summary>T.PopCount(x)</summary>
-        private readonly unsafe struct PopCountOperator<T> : IUnaryOperator<T, T> where T : IBinaryInteger<T>
+        private readonly struct PopCountOperator<T> : IUnaryOperator<T, T> where T : IBinaryInteger<T>
         {
             // TODO https://github.com/dotnet/runtime/issues/96162: Use AVX512 popcount operations when available
 

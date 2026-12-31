@@ -64,6 +64,7 @@
     <MergedWrapperProjectReference Include="leave\try2_r.ilproj" />
     <MergedWrapperProjectReference Include="leave\try3_r.ilproj" />
     <MergedWrapperProjectReference Include="Misc\function_pointer\MutualThdRecur-fptr.ilproj" />
+    <MergedWrapperProjectReference Include="newarr\newarr_eh.ilproj" />
     <MergedWrapperProjectReference Include="perffix\primitivevt\callconv3_r.ilproj" />
     <MergedWrapperProjectReference Include="perffix\primitivevt\identity3_r.ilproj" />
     <MergedWrapperProjectReference Include="pinvoke\pinvoke-bug.csproj" />
