@@ -7614,9 +7614,8 @@ void Lowering::ContainCheckIndir(GenTreeIndir* node)
         GenTreeIntConCommon* icon = addr->AsIntConCommon();
 
 #if defined(FEATURE_SIMD)
-        if ((!node->TypeIs(TYP_SIMD12) ||
-             (!icon->ImmedValNeedsReloc(m_compiler) &&
-              (!icon->FitsInI32() || (icon->IconValue() <= (INT32_MAX - 8))))) &&
+        if ((!node->TypeIs(TYP_SIMD12) || (!icon->ImmedValNeedsReloc(m_compiler) &&
+                                           (!icon->FitsInI32() || (icon->IconValue() <= (INT32_MAX - 8))))) &&
             icon->FitsInAddrBase(m_compiler))
 #else
         if (icon->FitsInAddrBase(m_compiler))
