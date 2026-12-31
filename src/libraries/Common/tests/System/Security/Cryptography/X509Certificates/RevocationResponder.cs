@@ -4,6 +4,7 @@
 using System.Collections.Generic;
 using System.Formats.Asn1;
 using System.Net;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Web;
@@ -32,6 +33,9 @@ namespace System.Security.Cryptography.X509Certificates.Tests.Common
 
         public string UriPrefix { get; }
 
+        // RawUrl includes the listener's path prefix, so request paths start after the URI authority.
+        private int RequestPathStart => UriPrefix.IndexOf('/', UriPrefix.IndexOf("://", StringComparison.Ordinal) + 3);
+
         public RespondKind RespondKind { get; set; }
         public AiaResponseKind AiaResponseKind { get; set; }
 
@@ -53,21 +57,21 @@ namespace System.Security.Cryptography.X509Certificates.Tests.Common
         {
             if (authority.AiaHttpUri != null && authority.AiaHttpUri.StartsWith(UriPrefix))
             {
-                string path = authority.AiaHttpUri.Substring(UriPrefix.Length - 1);
+                string path = authority.AiaHttpUri.Substring(RequestPathStart);
                 Trace($"Adding AIA path : {path}");
                 _aiaPaths.Add(path, authority);
             }
 
             if (authority.CdpUri != null && authority.CdpUri.StartsWith(UriPrefix))
             {
-                string path = authority.CdpUri.Substring(UriPrefix.Length - 1);
+                string path = authority.CdpUri.Substring(RequestPathStart);
                 Trace($"Adding CRL path : {path}");
                 _crlPaths.Add(path, authority);
             }
 
             if (authority.OcspUri != null && authority.OcspUri.StartsWith(UriPrefix))
             {
-                string path = authority.OcspUri.Substring(UriPrefix.Length - 1);
+                string path = authority.OcspUri.Substring(RequestPathStart);
                 Trace($"Adding OCSP path : {path}");
                 _ocspAuthorities.Add((path, authority));
             }
@@ -301,24 +305,81 @@ namespace System.Security.Cryptography.X509Certificates.Tests.Common
 
         private static HttpListener OpenListener(out string uriPrefix)
         {
+            // Starting in Apple OS 26.7, trustd enforces SSRF port filtering (only ports 80 and 8080
+            // are allowed) and literal IP blocking; it also keys failed OCSP fetch backoff by host,
+            // not port. Unique .localhost hostnames require the native resolver support in Apple OS 26+.
+            if (PlatformDetection.IsApplePlatform26OrLater)
+            {
+                return OpenTrustdAllowedListener(() => $"{Guid.NewGuid():N}.localhost", () => "/", out uriPrefix);
+            }
+
+            // macOS 15.8 trustd also skips AIA and OCSP fetches to literal IPs and random ports, but it can't
+            // resolve unique .localhost hostnames. Use localhost and isolate responders by path instead.
+            if (OperatingSystem.IsMacOSVersionAtLeast(15, 8))
+            {
+                return OpenTrustdAllowedListener(() => "localhost", () => $"/{Guid.NewGuid():N}/", out uriPrefix);
+            }
+
             while (true)
             {
                 int port = RandomNumberGenerator.GetInt32(41000, 42000);
-                uriPrefix = $"http://127.0.0.1:{port}/";
 
-                HttpListener listener = new HttpListener();
-                listener.Prefixes.Add(uriPrefix);
-                listener.IgnoreWriteExceptions = true;
-
-                try
+                if (TryStartListener("127.0.0.1", port, "/", out uriPrefix, out HttpListener listener, out _))
                 {
-                    listener.Start();
-                    Trace($"Listening at {uriPrefix}");
                     return listener;
                 }
-                catch
+            }
+        }
+
+        private static HttpListener OpenTrustdAllowedListener(Func<string> getHost, Func<string> getPath, out string uriPrefix)
+        {
+            const int AllowedApplePort = 8080;
+            const int FallbackAllowedApplePort = 80;
+            Exception port8080Exception = null;
+
+            for (int attempt = 0; attempt < 5; attempt++)
+            {
+                if (attempt > 0)
                 {
+                    Thread.Sleep(100);
                 }
+
+                if (TryStartListener(getHost(), AllowedApplePort, getPath(), out uriPrefix, out HttpListener listener, out port8080Exception))
+                {
+                    return listener;
+                }
+            }
+
+            if (TryStartListener(getHost(), FallbackAllowedApplePort, getPath(), out uriPrefix, out HttpListener fallbackListener, out _))
+            {
+                return fallbackListener;
+            }
+
+            throw new InvalidOperationException(
+                $"Failed to bind trustd-allowed ports ({AllowedApplePort} or {FallbackAllowedApplePort}) for {nameof(RevocationResponder)} on {RuntimeInformation.OSDescription}. Ensure port {AllowedApplePort} is not in use by another process.",
+                port8080Exception);
+        }
+
+        private static bool TryStartListener(string host, int port, string path, out string uriPrefix, out HttpListener listener, out Exception error)
+        {
+            uriPrefix = $"http://{host}:{port}{path}";
+            listener = new HttpListener();
+            listener.Prefixes.Add(uriPrefix);
+            listener.IgnoreWriteExceptions = true;
+
+            try
+            {
+                listener.Start();
+                Trace($"Listening at {uriPrefix}");
+                error = null;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                listener.Close();
+                listener = null;
+                error = ex;
+                return false;
             }
         }
 
