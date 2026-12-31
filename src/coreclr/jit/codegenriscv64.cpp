@@ -1295,6 +1295,7 @@ void CodeGen::genCodeForStoreLclVar(GenTreeLclVar* lclNode)
                 inst_Mov(targetType, targetReg, dataReg, true);
             }
             genProduceReg(lclNode);
+            genReportSameRegGCStore(targetType, data, dataReg, targetReg);
         }
     }
 }
