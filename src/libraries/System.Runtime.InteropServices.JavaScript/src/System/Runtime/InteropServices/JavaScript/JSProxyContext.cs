@@ -404,7 +404,7 @@ namespace System.Runtime.InteropServices.JavaScript
             }
         }
 
-        // Different views of the same array have independent lifetimes on the JS side.
+        // Each JS view owns its pin; disposing it must not unpin another view of the same array.
         public nint CreateJSOwnedPinnedGCHandle(Array array)
         {
 #if FEATURE_WASM_MANAGED_THREADS
