@@ -77,11 +77,6 @@ entrypoint. These exclusions do not remove interpreter signature thunks.
 
 # Running tests
 
-Crossgen2 accepts `--webcil-shared-memory` when emitting Browser wasm32
-WebCIL, including composite images and their component bundles. The option
-changes the imported memory type only; it does not enable threads or ReadyToRun
-in threaded applications.
-
 ## Installation of JavaScript engines
 
 The latest engines can be installed with jsvu (JavaScript engine Version Updater https://github.com/GoogleChromeLabs/jsvu)

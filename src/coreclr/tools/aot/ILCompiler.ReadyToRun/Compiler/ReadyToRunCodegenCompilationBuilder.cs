@@ -42,7 +42,6 @@ namespace ILCompiler
         private readonly IEnumerable<string> _inputFiles;
         private readonly string _compositeRootPath;
         private string _webcilComponentBundlePath;
-        private bool _webcilSharedMemory;
         private bool _generateMapFile;
         private bool _generateMapCsvFile;
         private bool _generatePdbFile;
@@ -249,12 +248,6 @@ namespace ILCompiler
             return this;
         }
 
-        public ReadyToRunCodegenCompilationBuilder UseWebcilSharedMemory(bool sharedMemory)
-        {
-            _webcilSharedMemory = sharedMemory;
-            return this;
-        }
-
         public ReadyToRunCodegenCompilationBuilder UseImageBase(ulong imageBase)
         {
             _imageBase = imageBase;
@@ -447,8 +440,7 @@ namespace ILCompiler
                 _format,
                 _wasmDebugInfo,
                 deferredWasmCalls,
-                _webcilComponentBundlePath,
-                _webcilSharedMemory);
+                _webcilComponentBundlePath);
         }
     }
 }

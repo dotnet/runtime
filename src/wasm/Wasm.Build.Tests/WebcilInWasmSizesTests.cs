@@ -138,6 +138,7 @@ public class WebcilInWasmSizesTests
         Assert.Equal(expectedFunctionExports, shape.FunctionExports);
         Assert.Equal<(byte Flags, uint Minimum, uint? Maximum)?>(
             sharedMemory ? (3, 1, 65536) : (memory64 ? (byte)4 : (byte)0, 1, null), shape.MemoryImport);
+        Assert.Equal(0, shape.PayloadFileOffset % 4);
         if (expectedPayloadSegmentMode == 0)
         {
             // global.get of the imported __memory_base, the only imported global.
@@ -167,15 +168,32 @@ public class WebcilInWasmSizesTests
     }
 
     [Theory]
-    [InlineData(115)]
-    [InlineData(116)]
-    [InlineData(16370)]
-    [InlineData(16371)]
-    public void SelfInstallingWrapper_AlignsPayloadAcrossSectionLengthBoundaries(int payloadLength)
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    public void WebcilConverter_RejectsUnsupportedSharedMemoryOptions(int payloadVersion, bool memory64)
+    {
+        Assert.Throws<ArgumentException>("sharedMemory", () =>
+            WebcilConverter.FromPortableExecutable("input.dll", "output.wasm", payloadVersion, memory64, sharedMemory: true));
+        Assert.Throws<ArgumentException>("sharedMemory", () =>
+            new WebcilWasmWrapper(Stream.Null, selfInstalling: payloadVersion == 1, memory64, sharedMemory: true));
+    }
+
+    [Theory]
+    [InlineData(115, false)]
+    [InlineData(116, false)]
+    [InlineData(16370, false)]
+    [InlineData(16371, false)]
+    [InlineData(114, true)]
+    [InlineData(115, true)]
+    [InlineData(116, true)]
+    [InlineData(16369, true)]
+    [InlineData(16370, true)]
+    [InlineData(16371, true)]
+    public void SelfInstallingWrapper_AlignsPayloadAcrossSectionLengthBoundaries(int payloadLength, bool sharedMemory)
     {
         using var payload = new MemoryStream(new byte[payloadLength]);
         using var output = new MemoryStream();
-        new WebcilWasmWrapper(payload, selfInstalling: true).WriteWasmWrappedWebcil(output);
+        new WebcilWasmWrapper(payload, selfInstalling: true, memory64: false, sharedMemory).WriteWasmWrappedWebcil(output);
 
         WrapperShape shape = ReadWrapperShape(output.ToArray());
         Assert.Equal(payloadLength, shape.PayloadLength);

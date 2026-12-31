@@ -62,8 +62,6 @@ namespace Microsoft.NET.WebAssembly.Webcil;
 // getWebcilSize takes an i64 $destPtr. Everything else, including the data section, is unchanged.
 public class WebcilWasmWrapper
 {
-    internal const uint Wasm32MaxMemoryPages = 65536;
-
     private readonly Stream _webcilPayloadStream;
     private readonly uint _webcilPayloadSize;
     private readonly bool _selfInstalling;
