@@ -26,7 +26,7 @@ namespace System.Numerics.Tensors
             InvokeSpanIntoSpan<T, LeadingZeroCountOperator<T>>(x, destination);
 
         /// <summary>T.LeadingZeroCount(x)</summary>
-        internal readonly unsafe struct LeadingZeroCountOperator<T> : IUnaryOperator<T, T> where T : IBinaryInteger<T>
+        internal readonly struct LeadingZeroCountOperator<T> : IUnaryOperator<T, T> where T : IBinaryInteger<T>
         {
             public static bool Vectorizable =>
                 // byte/ushort: the software fallback (bit-smear + PopCount) is a measured win at these widths.
