@@ -91,7 +91,7 @@ namespace System
                 CheckCollectionCount();
                 uint p = s_iteration % PressureCount;
                 long newMemValue = InterlockedAddMemoryPressure(ref s_addPressure[p], bytesAllocated);
-                if (NativeRuntimeEventSource.Log.IsEnabled() &&
+                if (EventSource.IsSupported && NativeRuntimeEventSource.Log.IsEnabled() &&
                     NativeRuntimeEventSource.Log.IsEnabled(EventLevel.Verbose, NativeRuntimeEventSource.Keywords.GCKeyword))
                 {
                     NativeRuntimeEventSource.Log.IncreaseMemoryPressure((ulong)bytesAllocated);
@@ -153,7 +153,7 @@ namespace System
             {
                 CheckCollectionCount();
                 uint p = s_iteration % PressureCount;
-                if (NativeRuntimeEventSource.Log.IsEnabled() &&
+                if (EventSource.IsSupported && NativeRuntimeEventSource.Log.IsEnabled() &&
                     NativeRuntimeEventSource.Log.IsEnabled(EventLevel.Verbose, NativeRuntimeEventSource.Keywords.GCKeyword))
                 {
                     NativeRuntimeEventSource.Log.DecreaseMemoryPressure((ulong)bytesAllocated);

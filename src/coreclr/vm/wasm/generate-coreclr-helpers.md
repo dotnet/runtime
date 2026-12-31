@@ -18,7 +18,9 @@ CoreLib's library-build ILLink pass runs before the host scans it. With
 `BrowserHostUseTrimmedCoreLib=true`, the Browser Production host reuses the
 original CoreLib compilation and runs ILLink with the Production feature switches
 (`EventSource.IsSupported` and `MetadataUpdater.IsSupported` disabled) before
-generating call helpers. The matching CoreLib and native
+generating call helpers. Guarding references to `NativeRuntimeEventSource` with
+`EventSource.IsSupported` lets ILLink remove the provider along with its QCalls.
+The matching CoreLib and native
 prelink are staged together under `production-trimmed`.
 
 The generator lives in

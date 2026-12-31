@@ -219,6 +219,11 @@ namespace System.Runtime.Loader
         [UnmanagedCallersOnly]
         private static unsafe void StartAssemblyLoad(Guid* activityId, Guid* relatedActivityId, Exception* pException)
         {
+            if (!EventSource.IsSupported)
+            {
+                return;
+            }
+
             try
             {
                 // Make sure ActivityTracker is enabled
@@ -239,6 +244,11 @@ namespace System.Runtime.Loader
         [UnmanagedCallersOnly]
         private static unsafe void StopAssemblyLoad(Guid* activityId, Exception* pException)
         {
+            if (!EventSource.IsSupported)
+            {
+                return;
+            }
+
             try
             {
                 // Don't use trace to TPL event source in ActivityTracker - that event source is a singleton and its instantiation may have triggered the load.

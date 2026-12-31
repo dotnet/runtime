@@ -188,7 +188,7 @@ public abstract class EventListener : IDisposable
         eventSource.SendCommand(this, EventProviderType.None, 0, EventCommand.Update, true, level, matchAnyKeyword, arguments);
 
 #if FEATURE_PERFTRACING
-        if (eventSource.GetType() == typeof(NativeRuntimeEventSource))
+        if (EventSource.IsSupported && eventSource.GetType() == typeof(NativeRuntimeEventSource))
         {
             EventPipeEventDispatcher.Instance.SendCommand(this, EventCommand.Update, true, level, matchAnyKeyword);
         }
@@ -206,7 +206,7 @@ public abstract class EventListener : IDisposable
         eventSource.SendCommand(this, EventProviderType.None, 0, EventCommand.Update, false, EventLevel.LogAlways, EventKeywords.None, null);
 
 #if FEATURE_PERFTRACING
-        if (eventSource.GetType() == typeof(NativeRuntimeEventSource))
+        if (EventSource.IsSupported && eventSource.GetType() == typeof(NativeRuntimeEventSource))
         {
             EventPipeEventDispatcher.Instance.SendCommand(this, EventCommand.Update, false, EventLevel.LogAlways, EventKeywords.None);
         }

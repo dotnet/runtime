@@ -75,20 +75,11 @@ namespace System.Diagnostics.Tracing
             CooperativeBlocking,
         }
 
-        public enum WaitHandleWaitSourceMap : byte
-        {
-            Unknown,
-            MonitorWait,
-        }
-
         [Event(90, Level = EventLevel.Informational, Message = Messages.ContentionLockCreated, Task = Tasks.Contention, Opcode = EventOpcode.Info, Version = 0, Keywords = Keywords.ContentionKeyword)]
         private void ContentionLockCreated(nint LockID, nint AssociatedObjectID, ushort ClrInstanceID = DefaultClrInstanceId)
         {
             Debug.Assert(IsEnabled(EventLevel.Informational, Keywords.ContentionKeyword));
-            if (IsSupported)
-            {
-                NativeRuntimeEventSourceNativeSinks.LogContentionLockCreated(LockID, AssociatedObjectID, ClrInstanceID);
-            }
+            LogContentionLockCreated(LockID, AssociatedObjectID, ClrInstanceID);
         }
 
         [NonEvent]
@@ -109,10 +100,7 @@ namespace System.Diagnostics.Tracing
             ulong LockOwnerThreadID)
         {
             Debug.Assert(IsEnabled(EventLevel.Informational, Keywords.ContentionKeyword));
-            if (IsSupported)
-            {
-                NativeRuntimeEventSourceNativeSinks.LogContentionStart(ContentionFlags, ClrInstanceID, LockID, AssociatedObjectID, LockOwnerThreadID);
-            }
+            LogContentionStart(ContentionFlags, ClrInstanceID, LockID, AssociatedObjectID, LockOwnerThreadID);
         }
 
         [NonEvent]
@@ -131,10 +119,7 @@ namespace System.Diagnostics.Tracing
         private void ContentionStop(ContentionFlagsMap ContentionFlags, ushort ClrInstanceID, double DurationNs)
         {
             Debug.Assert(IsEnabled(EventLevel.Informational, Keywords.ContentionKeyword));
-            if (IsSupported)
-            {
-                NativeRuntimeEventSourceNativeSinks.LogContentionStop(ContentionFlags, ClrInstanceID, DurationNs);
-            }
+            LogContentionStop(ContentionFlags, ClrInstanceID, DurationNs);
         }
 
         [NonEvent]
@@ -150,7 +135,7 @@ namespace System.Diagnostics.Tracing
         {
             if (IsEnabled(EventLevel.Informational, Keywords.ThreadingKeyword))
             {
-                NativeRuntimeEventSourceNativeSinks.LogThreadPoolWorkerThreadStart(ActiveWorkerThreadCount, RetiredWorkerThreadCount, ClrInstanceID);
+                LogThreadPoolWorkerThreadStart(ActiveWorkerThreadCount, RetiredWorkerThreadCount, ClrInstanceID);
             }
         }
 
@@ -162,7 +147,7 @@ namespace System.Diagnostics.Tracing
         {
             if (IsEnabled(EventLevel.Informational, Keywords.ThreadingKeyword))
             {
-                NativeRuntimeEventSourceNativeSinks.LogThreadPoolWorkerThreadStop(ActiveWorkerThreadCount, RetiredWorkerThreadCount, ClrInstanceID);
+                LogThreadPoolWorkerThreadStop(ActiveWorkerThreadCount, RetiredWorkerThreadCount, ClrInstanceID);
             }
         }
 
@@ -175,7 +160,7 @@ namespace System.Diagnostics.Tracing
         {
             if (IsEnabled(EventLevel.Informational, Keywords.ThreadingKeyword))
             {
-                NativeRuntimeEventSourceNativeSinks.LogThreadPoolWorkerThreadWait(ActiveWorkerThreadCount, RetiredWorkerThreadCount, ClrInstanceID);
+                LogThreadPoolWorkerThreadWait(ActiveWorkerThreadCount, RetiredWorkerThreadCount, ClrInstanceID);
             }
         }
 
@@ -188,7 +173,7 @@ namespace System.Diagnostics.Tracing
             {
                 return;
             }
-            NativeRuntimeEventSourceNativeSinks.LogThreadPoolWorkerThreadAdjustmentSample(Throughput, ClrInstanceID);
+            LogThreadPoolWorkerThreadAdjustmentSample(Throughput, ClrInstanceID);
         }
 
         [Event(55, Level = EventLevel.Informational, Message = Messages.WorkerThreadAdjustmentAdjustment, Task = Tasks.ThreadPoolWorkerThreadAdjustment, Opcode = Opcodes.Adjustment, Version = 0, Keywords = Keywords.ThreadingKeyword)]
@@ -202,7 +187,7 @@ namespace System.Diagnostics.Tracing
             {
                 return;
             }
-            NativeRuntimeEventSourceNativeSinks.LogThreadPoolWorkerThreadAdjustmentAdjustment(AverageThroughput, NewWorkerThreadCount, Reason, ClrInstanceID);
+            LogThreadPoolWorkerThreadAdjustmentAdjustment(AverageThroughput, NewWorkerThreadCount, Reason, ClrInstanceID);
         }
 
         [Event(56, Level = EventLevel.Verbose, Message = Messages.WorkerThreadAdjustmentStats, Task = Tasks.ThreadPoolWorkerThreadAdjustment, Opcode = Opcodes.Stats, Version = 0, Keywords = Keywords.ThreadingKeyword)]
@@ -223,7 +208,7 @@ namespace System.Diagnostics.Tracing
             {
                 return;
             }
-            NativeRuntimeEventSourceNativeSinks.LogThreadPoolWorkerThreadAdjustmentStats(Duration, Throughput, ThreadWave, ThroughputWave, ThroughputErrorEstimate, AverageThroughputErrorEstimate, ThroughputRatio, Confidence, NewControlSetting, NewThreadWaveMagnitude, ClrInstanceID);
+            LogThreadPoolWorkerThreadAdjustmentStats(Duration, Throughput, ThreadWave, ThroughputWave, ThroughputErrorEstimate, AverageThroughputErrorEstimate, ThroughputRatio, Confidence, NewControlSetting, NewThreadWaveMagnitude, ClrInstanceID);
         }
 
         [Event(63, Level = EventLevel.Verbose, Message = Messages.IOEnqueue, Task = Tasks.ThreadPool, Opcode = Opcodes.IOEnqueue, Version = 0, Keywords = Keywords.ThreadingKeyword | Keywords.ThreadTransferKeyword)]
@@ -233,10 +218,7 @@ namespace System.Diagnostics.Tracing
             bool MultiDequeues,
             ushort ClrInstanceID = DefaultClrInstanceId)
         {
-            if (IsSupported)
-            {
-                NativeRuntimeEventSourceNativeSinks.LogThreadPoolIOEnqueue(NativeOverlapped, Overlapped, MultiDequeues, ClrInstanceID);
-            }
+            LogThreadPoolIOEnqueue(NativeOverlapped, Overlapped, MultiDequeues, ClrInstanceID);
         }
 
         [NonEvent]
@@ -273,10 +255,7 @@ namespace System.Diagnostics.Tracing
             IntPtr Overlapped,
             ushort ClrInstanceID = DefaultClrInstanceId)
         {
-            if (IsSupported)
-            {
-                NativeRuntimeEventSourceNativeSinks.LogThreadPoolIODequeue(NativeOverlapped, Overlapped, ClrInstanceID);
-            }
+            LogThreadPoolIODequeue(NativeOverlapped, Overlapped, ClrInstanceID);
         }
 
         [NonEvent]
@@ -311,7 +290,7 @@ namespace System.Diagnostics.Tracing
             {
                 return;
             }
-            NativeRuntimeEventSourceNativeSinks.LogThreadPoolWorkingThreadCount(Count, ClrInstanceID);
+            LogThreadPoolWorkingThreadCount(Count, ClrInstanceID);
         }
 
         [NonEvent]
@@ -333,10 +312,7 @@ namespace System.Diagnostics.Tracing
             IntPtr Overlapped,
             ushort ClrInstanceID = DefaultClrInstanceId)
         {
-            if (IsSupported)
-            {
-                NativeRuntimeEventSourceNativeSinks.LogThreadPoolIOPack(NativeOverlapped, Overlapped, ClrInstanceID);
-            }
+            LogThreadPoolIOPack(NativeOverlapped, Overlapped, ClrInstanceID);
         }
 
 
@@ -350,7 +326,7 @@ namespace System.Diagnostics.Tracing
         {
             if (IsEnabled(EventLevel.Informational, Keywords.ThreadingKeyword))
             {
-                NativeRuntimeEventSourceNativeSinks.LogThreadPoolMinMaxThreads(MinWorkerThreads, MaxWorkerThreads, MinIOCompletionThreads, MaxIOCompletionThreads, ClrInstanceID);
+                LogThreadPoolMinMaxThreads(MinWorkerThreads, MaxWorkerThreads, MinIOCompletionThreads, MaxIOCompletionThreads, ClrInstanceID);
             }
         }
 
@@ -360,10 +336,7 @@ namespace System.Diagnostics.Tracing
         {
             Debug.Assert(IsEnabled(EventLevel.Verbose, Keywords.GCKeyword));
             _ = ClrInstanceID;
-            if (IsSupported)
-            {
-                NativeRuntimeEventSourceNativeSinks.LogIncreaseMemoryPressure(BytesAllocated);
-            }
+            LogIncreaseMemoryPressure(BytesAllocated);
         }
 
         [Event(201, Level = EventLevel.Verbose, Message = Messages.DecreaseMemoryPressure, Task = Tasks.GarbageCollection, Opcode = Opcodes.DecreaseMemoryPressure, Version = 0, Keywords = Keywords.GCKeyword)]
@@ -371,10 +344,7 @@ namespace System.Diagnostics.Tracing
         {
             Debug.Assert(IsEnabled(EventLevel.Verbose, Keywords.GCKeyword));
             _ = ClrInstanceID;
-            if (IsSupported)
-            {
-                NativeRuntimeEventSourceNativeSinks.LogDecreaseMemoryPressure(BytesFreed);
-            }
+            LogDecreaseMemoryPressure(BytesFreed);
         }
 
         [Event(301, Level = EventLevel.Verbose, Message = Messages.WaitHandleWaitStart, Task = Tasks.WaitHandleWait, Opcode = EventOpcode.Start, Version = 0, Keywords = Keywords.WaitHandleKeyword)]
@@ -384,10 +354,7 @@ namespace System.Diagnostics.Tracing
             ushort ClrInstanceID = DefaultClrInstanceId)
         {
             Debug.Assert(IsEnabled(EventLevel.Verbose, Keywords.WaitHandleKeyword));
-            if (IsSupported)
-            {
-                NativeRuntimeEventSourceNativeSinks.LogWaitHandleWaitStart(WaitSource, AssociatedObjectID, ClrInstanceID);
-            }
+            LogWaitHandleWaitStart(WaitSource, AssociatedObjectID, ClrInstanceID);
         }
 
         [NonEvent]
@@ -401,10 +368,7 @@ namespace System.Diagnostics.Tracing
         public void WaitHandleWaitStop(ushort ClrInstanceID = DefaultClrInstanceId)
         {
             Debug.Assert(IsEnabled(EventLevel.Verbose, Keywords.WaitHandleKeyword));
-            if (IsSupported)
-            {
-                NativeRuntimeEventSourceNativeSinks.LogWaitHandleWaitStop(ClrInstanceID);
-            }
+            LogWaitHandleWaitStop(ClrInstanceID);
         }
     }
 }

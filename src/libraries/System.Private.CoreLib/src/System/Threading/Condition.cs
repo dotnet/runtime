@@ -160,7 +160,7 @@ namespace System.Threading
                         millisecondsTimeout,
                         false, // useTrivialWaits
                         associatedObjectForMonitorWait,
-                        NativeRuntimeEventSource.WaitHandleWaitSourceMap.MonitorWait);
+                        WaitHandleWaitSourceMap.MonitorWait);
             }
             finally
             {

@@ -3066,7 +3066,7 @@ namespace System.Diagnostics.Tracing
                     if (eventSourceAttrib != null && eventSourceAttrib.LocalizationResources != null)
                         resources = new ResourceManager(eventSourceAttrib.LocalizationResources, eventSourceType.Assembly);
 
-                    if (source?.GetType() == typeof(NativeRuntimeEventSource))
+                    if (IsSupported && source?.GetType() == typeof(NativeRuntimeEventSource))
                     {
                         // Don't emit nor generate the manifest for NativeRuntimeEventSource i.e., Microsoft-Windows-DotNETRuntime.
                         manifest = new ManifestBuilder(resources, flags);
