@@ -660,7 +660,8 @@ namespace System.Net.Http
                          request.Method == HttpMethod.Put ||
                          request.Method == HttpMethod.Delete ||
                          request.Method == HttpMethod.Options ||
-                         request.Method == HttpMethod.Trace) &&
+                         request.Method == HttpMethod.Trace ||
+                         request.Method == HttpMethod.Query) &&
                         (request.Content is null || allowExpect100ToContinue is not null))
                     {
                         _canRetry = true;
