@@ -28,7 +28,7 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 #endif
 
 #include "patchpointinfo.h"
-#include "optcse.h" // for cse metrics
+#include "optimization/cse/optcse.h" // for cse metrics
 
 #include "jitstd/algorithm.h"
 
