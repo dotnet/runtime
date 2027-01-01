@@ -6,6 +6,7 @@ using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using Antlr4.Runtime;
+using Antlr4.Runtime.Atn;
 
 namespace Microsoft.DotNet.ILAssembler;
 public sealed class DocumentCompiler
@@ -16,6 +17,16 @@ public sealed class DocumentCompiler
     }
 
     public (ImmutableArray<Diagnostic>, CompilationResult?) Compile(ImmutableArray<SourceText> documents, Func<string, SourceText> includedDocumentLoader, Func<string, byte[]?> resourceLocator, Options options)
+    {
+        // ANTLR's SLL mode is much faster than the default LL mode, for example for the custom attributes of parameters.
+        // It either gives the same result or reports a syntax error. A few constructs need LL, like function pointers
+        // as return types. So use LL only if there are syntax errors.
+        return Compile(documents, includedDocumentLoader, resourceLocator, options, PredictionMode.SLL)
+            ?? Compile(documents, includedDocumentLoader, resourceLocator, options, PredictionMode.LL)!.Value;
+    }
+
+    // Returns null if there are syntax errors in SLL mode.
+    private static (ImmutableArray<Diagnostic>, CompilationResult?)? Compile(ImmutableArray<SourceText> documents, Func<string, SourceText> includedDocumentLoader, Func<string, byte[]?> resourceLocator, Options options, PredictionMode predictionMode)
     {
         Dictionary<string, SourceText> loadedDocuments = new();
         ImmutableArray<Diagnostic>.Builder diagnostics = ImmutableArray.CreateBuilder<Diagnostic>();
@@ -57,10 +68,16 @@ public sealed class DocumentCompiler
                 Actions = actions,
                 BuildParseTree = false
             };
+            parser.Interpreter.PredictionMode = predictionMode;
             parser.RemoveErrorListeners();
             ImmutableArray<Diagnostic>.Builder parserDiagnostics = ImmutableArray.CreateBuilder<Diagnostic>();
             parser.AddErrorListener(new ParserErrorListener(parserDiagnostics, loadedDocuments, actions.RecordSyntaxError));
             _ = parser.document();
+
+            if (predictionMode == PredictionMode.SLL && parser.NumberOfSyntaxErrors > 0)
+            {
+                return null;
+            }
 
             // Add parser diagnostics to the main list
             diagnostics.AddRange(parserDiagnostics);
