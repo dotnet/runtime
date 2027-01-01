@@ -14,7 +14,7 @@ translation units, build registration, and include dependencies can be updated t
 | `analysis/dataflow` | Liveness and data-flow state computation | `liveness.cpp` |
 | `analysis/known-bits` | Known-bit primitives and analysis | `knownbits.h`, `knownbitsanalysis.h/.cpp` |
 | `analysis/scev` | Scalar-evolution representation, analysis, simplification, and interning | `scev.h`, `scev.cpp` |
-| `analysis/value-numbering` | Value-number types, function table, and value-number computation | `valuenum.h`, `valuenumfuncs.h`, `valuenum.cpp` |
+| `analysis/value-numbering` | Value-number store, function table, and value-number computation | `valuenum.h`, `valuenumfuncs.h`, `valuenum.cpp` |
 | `optimization/cse` | Common-subexpression elimination and its optimization heuristics | `optcse.h`, `optcse.cpp` |
 | `optimization/loops` | Loop transformations built on CFG, SSA, and analysis results | `inductionvariableopts.cpp` |
 | `optimization/range-checking` | Range-check elimination and range-check cloning | `rangecheck.h/.cpp`, `rangecheckcloning.h/.cpp` |
@@ -57,7 +57,7 @@ Rules:
 
 ## Incremental migration plan
 
-1. Continue reducing the dependency surface of the shared `compiler.h` header; SCEV now uses a forward declaration in that header.
+1. Continue reducing the dependency surface of the shared `compiler.h` header; SCEV now uses a forward declaration, while ValueNumStore and range-check cloning still contribute direct dependencies.
 2. Complete analysis-module moves and identify remaining shared IR metadata that must stay in the core layer.
 3. Separate optimization passes by responsibility and make pass dependencies/invalidation explicit.
 4. Introduce a machine-independent backend boundary, then isolate target-specific lowering, LSRA, and code generation.
