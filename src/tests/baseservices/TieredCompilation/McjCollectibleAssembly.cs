@@ -40,14 +40,13 @@ public static class McjCollectibleAssembly
                 File.Delete(profile);
                 if (!RunProcess(scenario + "-record", profile, prefix))
                 {
-                    Console.WriteLine($"{scenario}: recording failed");
                     passed = false;
                     continue;
                 }
 
                 if (!HasData(profile))
                 {
-                    Console.WriteLine($"{scenario}: recording succeeded but the profile is missing or empty");
+                    Console.WriteLine($"{scenario}: missing or empty profile after recording");
                     passed = false;
                     continue;
                 }
