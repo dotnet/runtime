@@ -1649,7 +1649,7 @@ bool StrengthReductionContext::TryStrengthReduce()
         // focused on candidates that replace at least two use sites.
         if (cursors->Height() < 2)
         {
-            JITDUMP("    Skipping: Candidate has fewer than two uses\\n");
+            JITDUMP("    Skipping: Candidate has fewer than two uses\n");
             continue;
         }
 
