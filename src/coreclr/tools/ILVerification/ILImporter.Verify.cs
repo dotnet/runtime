@@ -1675,14 +1675,16 @@ namespace Internal.IL
 
                 if (constrained != null)
                 {
-                    Check(actualThis.Kind == StackValueKind.ByRef, VerifierError.ConstrainedCallWithNonByRefThis);
-
-                    // We just dereference this and test for equality
-                    //todo: improve error - "this type mismatch with constrained type operand"
-                    Check(actualThis.Type == constrained, VerifierError.StackUnexpected);
+                    if (Check(actualThis.Kind == StackValueKind.ByRef, VerifierError.ConstrainedCallWithNonByRefThis))
+                    {
+                        // We just dereference this and test for equality of the verification types
+                        Check(actualThis.Type.GetVerificationType() == constrained.GetVerificationType(),
+                            VerifierError.ConstrainedCallThisMismatch, actualThis, StackValue.CreateByRef(constrained));
+                    }
 
                     // Now pretend the this type is the boxed constrained type, for the sake of subsequent checks
                     actualThis = StackValue.CreateObjRef(constrained);
+                    instance = constrained;
                 }
 
                 // To support direct calls on readonly byrefs, just pretend declaredThis is readonly too
