@@ -20,6 +20,22 @@ public class ScevAddRecCombine
             Assert.Equal(ExpectedSubtracting(n), SumSubtractingInductionVariable(n));
         }
 
+        for (int outer = 0; outer <= 8; outer++)
+        {
+            for (int inner = 0; inner <= 9; inner++)
+            {
+                Assert.Equal(ExpectedNestedLoops(outer, inner), SumNestedLoopIVs(outer, inner));
+            }
+        }
+
+        for (int n = 0; n <= 100; n++)
+        {
+            for (int stop = -1; stop <= n; stop++)
+            {
+                Assert.Equal(ExpectedMultipleExit(n, stop), SumMultipleExit(n, stop));
+            }
+        }
+
         Assert.Equal(-18, SumNegativeDescending());
         Assert.Equal(1, CountSignedUnderflowExit());
         Assert.Equal(1, CountUnsignedUnderflowExit());
@@ -35,6 +51,61 @@ public class ScevAddRecCombine
         Assert.Equal(ExpectedStridedArray(5, 100), SumStridedArray(values, 5, 100));
         Assert.Equal(ExpectedShiftedArray(5, 100), SumShiftedArray(values, 5, 100));
         Assert.Equal(ExpectedShiftedLong(100), SumShiftedLong(100));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int SumNestedLoopIVs(int outer, int inner)
+    {
+        int sum = 0;
+        for (int i = 0; i < outer; i++)
+        {
+            for (int j = 0; j < inner; j++)
+            {
+                sum += (i * 3) + (j * 2);
+            }
+        }
+        return sum;
+    }
+
+    private static int ExpectedNestedLoops(int outer, int inner)
+    {
+        int outerContribution = 3 * inner * outer * (outer - 1) / 2;
+        int innerContribution = 2 * outer * inner * (inner - 1) / 2;
+        return outerContribution + innerContribution;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int SumMultipleExit(int n, int stop)
+    {
+        int sum = 0;
+        for (int i = 0; i < n; i++)
+        {
+            if (i == stop)
+            {
+                break;
+            }
+
+            if ((i & 3) == 1)
+            {
+                continue;
+            }
+
+            sum += i * 5;
+        }
+        return sum;
+    }
+
+    private static int ExpectedMultipleExit(int n, int stop)
+    {
+        int sum = 0;
+        for (int i = 0; i < n && i != stop; i++)
+        {
+            if ((i & 3) != 1)
+            {
+                sum += i * 5;
+            }
+        }
+        return sum;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
