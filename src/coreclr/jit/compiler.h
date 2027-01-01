@@ -41,7 +41,6 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 #include "hashbv.h"
 #include "jitexpandarray.h"
 #include "valuenum.h"
-#include "analysis/scev/scev.h"
 #include "namedintrinsiclist.h"
 #include "segmentlist.h"
 #ifdef LATE_DISASM
@@ -87,6 +86,7 @@ class OptBoolsDsc;         // defined in optimizer.cpp
 struct JumpThreadInfo;     // defined in redundantbranchopts.cpp
 class ProfileSynthesis;    // defined in profilesynthesis.h
 class PerLoopInfo;         // defined in inductionvariableopts.cpp
+struct ScevAddRec;
 class RangeCheck;          // defined in rangecheck.h
 struct KnownBits;          // defined in knownbits.h
 #ifdef TARGET_WASMARCH
