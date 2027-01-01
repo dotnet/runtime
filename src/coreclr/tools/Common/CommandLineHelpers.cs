@@ -342,7 +342,12 @@ namespace System.CommandLine
 
             if (Directory.Exists(directoryName))
             {
-                foreach (string fileName in Directory.EnumerateFiles(directoryName, searchPattern))
+                // Most callers pass the path of a single file. Don't enumerate the whole directory for each of them. This is slow
+                // for directories that contain many symbolic links, because .NET checks the target of each link.
+                // Other platforms don't only match the exact file name. For example, they ignore the casing. So they always enumerate.
+                bool isSingleFile = OperatingSystem.IsLinux() && !searchPattern.AsSpan().ContainsAny('*', '?') && File.Exists(pattern);
+                IEnumerable<string> fileNames = isSingleFile ? [pattern] : Directory.EnumerateFiles(directoryName, searchPattern);
+                foreach (string fileName in fileNames)
                 {
                     string fullFileName = Path.GetFullPath(fileName);
 
