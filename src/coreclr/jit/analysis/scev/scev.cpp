@@ -517,7 +517,7 @@ ScalarEvolutionContext::ScalarEvolutionContext(Compiler* comp)
     , m_ephemeralCache(comp->getAllocator(CMK_LoopIVOpts))
 {
 }
- 
+
 //------------------------------------------------------------------------
 // ~ScalarEvolutionContext: Report per-method SCEV cache and node statistics.
 //------------------------------------------------------------------------
