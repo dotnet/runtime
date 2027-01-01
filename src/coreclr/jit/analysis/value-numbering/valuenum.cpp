@@ -16,7 +16,7 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 #endif
 
 #include <inttypes.h>
-#include "valuenum.h"
+#include "analysis/value-numbering/valuenum.h"
 #include "ssaconfig.h"
 
 // We need to use target-specific NaN values when statically compute expressions.
