@@ -5,8 +5,8 @@
 
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using System.Text.Json;
-using Mono.Options;
 
 namespace Microsoft.WebAssembly.AppHost;
 
@@ -19,14 +19,10 @@ internal sealed class BrowserArguments
     public BrowserArguments(CommonConfiguration commonConfig)
     {
         CommonConfig = commonConfig;
-        AppArgs = GetOptions().Parse(commonConfig.RemainingArgs).ToArray();
+        AppArgs = commonConfig.RemainingArgs.ToArray();
 
         ParseJsonProperties(CommonConfig.HostConfig.Properties);
     }
-
-    private static OptionSet GetOptions() => new OptionSet
-    {
-    };
 
     public void ParseJsonProperties(IDictionary<string, JsonElement>? properties)
     {

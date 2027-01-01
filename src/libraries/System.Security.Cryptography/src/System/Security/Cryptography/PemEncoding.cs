@@ -127,7 +127,7 @@ namespace System.Security.Cryptography
             return TryFindCore<byte, Utf8PemEncoder>(pemData, out fields);
         }
 
-        private static unsafe bool TryFindCore<TChar, T>(ReadOnlySpan<TChar> pemData, out PemFields fields)
+        private static bool TryFindCore<TChar, T>(ReadOnlySpan<TChar> pemData, out PemFields fields)
             where T : IPemEncoder<TChar>
             where TChar : unmanaged, IEquatable<TChar>, INumber<TChar>
         {
@@ -734,7 +734,7 @@ namespace System.Security.Cryptography
         ///
         ///   <paramref name="label"/> contains invalid characters.
         /// </exception>
-        public static unsafe string WriteString(ReadOnlySpan<char> label, ReadOnlySpan<byte> data)
+        public static string WriteString(ReadOnlySpan<char> label, ReadOnlySpan<byte> data)
         {
             if (!IsValidLabel(label))
                 throw new ArgumentException(SR.Argument_PemEncoding_InvalidLabel, nameof(label));
@@ -746,10 +746,15 @@ namespace System.Security.Cryptography
                 (LabelPointer: (IntPtr)(&label), DataPointer: (IntPtr)(&data)),
                 static (destination, state) =>
                 {
-                    ReadOnlySpan<char> label = *(ReadOnlySpan<char>*)state.LabelPointer;
-                    ReadOnlySpan<byte> data = *(ReadOnlySpan<byte>*)state.DataPointer;
 
-                    int charsWritten = WriteCore<char, Utf16PemEncoder>(label, data, destination);
+                    int charsWritten;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ReadOnlySpan<char> label = *(ReadOnlySpan<char>*)state.LabelPointer;
+                        ReadOnlySpan<byte> data = *(ReadOnlySpan<byte>*)state.DataPointer;
+                        charsWritten = WriteCore<char, Utf16PemEncoder>(label, data, destination);
+                    }
 
                     if (charsWritten != destination.Length)
                     {

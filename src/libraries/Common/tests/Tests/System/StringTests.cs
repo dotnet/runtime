@@ -33,26 +33,38 @@ namespace System.Tests
         [InlineData(new char[] { '\0' }, "")]
         [InlineData(new char[] { '?', '@', ' ', '\0' }, "?@ ")] // ? and @ don't have overlapping bits
         [InlineData(new char[] { '\u8001', '\u8002', '\ufffd', '\u1234', '\ud800', '\udfff', '\0' }, "\u8001\u8002\ufffd\u1234\ud800\udfff")] // chars with high bits set
-        public static unsafe void Ctor_CharPtr(char[] valueArray, string expected)
+        public static void Ctor_CharPtr(char[] valueArray, string expected)
         {
             fixed (char* value = valueArray)
             {
-                Assert.Equal(expected, new string(value));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(expected, new string(value));
+                }
             }
-            fixed (char* value = &MemoryMarshal.GetReference<char>(valueArray))
+            // SAFETY: To be audited
+            unsafe
             {
-                Assert.Equal(expected, new string(value));
+                fixed (char* value = &MemoryMarshal.GetReference<char>(valueArray))
+                {
+                    Assert.Equal(expected, new string(value));
+                }
             }
         }
 
         [Fact]
-        public static unsafe void Ctor_CharPtr_Empty()
+        public static void Ctor_CharPtr_Empty()
         {
-            Assert.Same(string.Empty, new string((char*)null));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Same(string.Empty, new string((char*)null));
+            }
         }
 
         [Fact]
-        public static unsafe void Ctor_CharPtr_OddAddressShouldStillWork()
+        public static void Ctor_CharPtr_OddAddressShouldStillWork()
         {
             // We need to get an odd address, so allocate a byte[] and
             // take the address of the second element
@@ -65,7 +77,12 @@ namespace System.Tests
 
                 // This should handle the odd address when trying to get
                 // the length of the string to allocate
-                string actual = new string(pCh);
+                string actual;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    actual = new string(pCh);
+                }
 
                 // Since we're casting between pointers of types with different sizes,
                 // the result will vary on little/big endian platforms
@@ -82,38 +99,74 @@ namespace System.Tests
         [InlineData(new char[] { '\0' }, 0, 1, "\0")]
         [InlineData(new char[] { 'a', 'b', 'c' }, 0, 0, "")]
         [InlineData(new char[] { 'a', 'b', 'c' }, 1, 0, "")]
-        public static unsafe void Ctor_CharPtr_Int_Int(char[] valueArray, int startIndex, int length, string expected)
+        public static void Ctor_CharPtr_Int_Int(char[] valueArray, int startIndex, int length, string expected)
         {
             _ = valueArray; // xunit analyzer bug: https://github.com/xunit/xunit/issues/1969
             fixed (char* value = valueArray)
             {
-                Assert.Equal(expected, new string(value, startIndex, length));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(expected, new string(value, startIndex, length));
+                }
             }
         }
 
         [Fact]
-        public static unsafe void Ctor_CharPtr_Int_Int_Empty()
+        public static void Ctor_CharPtr_Int_Int_Empty()
         {
-            Assert.Same(string.Empty, new string((char*)null, 0, 0));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Same(string.Empty, new string((char*)null, 0, 0));
+            }
         }
 
         [Fact]
-        public static unsafe void Ctor_CharPtr_Int_Int_Invalid()
+        public static void Ctor_CharPtr_Int_Int_Invalid()
         {
             var valueArray = new char[] { 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', '\0' };
 
             AssertExtensions.Throws<ArgumentOutOfRangeException>("startIndex", () =>
             {
-                fixed (char* value = valueArray) { new string(value, -1, 8); } // Start index < 0
+                fixed (char* value = valueArray)
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        new string(value, -1, 8);
+                    }
+                } // Start index < 0
             });
 
             AssertExtensions.Throws<ArgumentOutOfRangeException>("length", () =>
             {
-                fixed (char* value = valueArray) { new string(value, 0, -1); } // Length < 0
+                fixed (char* value = valueArray)
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        new string(value, 0, -1);
+                    }
+                } // Length < 0
             });
 
-            AssertExtensions.Throws<ArgumentOutOfRangeException>("ptr", () => new string((char*)null, 0, 1)); // null ptr with non-zero length
-            AssertExtensions.Throws<ArgumentOutOfRangeException>("startIndex", () => new string(UIntPtr.Size == 4 ? (char*)uint.MaxValue : (char*)ulong.MaxValue, 42, 0)); // overflowing ptr + startIndex
+            AssertExtensions.Throws<ArgumentOutOfRangeException>("ptr", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new string((char*)null, 0, 1);
+                }
+            }); // null ptr with non-zero length
+            AssertExtensions.Throws<ArgumentOutOfRangeException>("startIndex", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new string(UIntPtr.Size == 4 ? (char*)uint.MaxValue : (char*)ulong.MaxValue, 42, 0);
+                }
+            }); // overflowing ptr + startIndex
         }
 
         [Theory]
@@ -7297,29 +7350,41 @@ namespace System.Tests
         }
 
         [Fact]
-        public static unsafe void Ctor_SByte()
+        public static void Ctor_SByte()
         {
             string s = "This is a string constructor test";
             byte[] encodedBytes = Encoding.Default.GetBytes(s);
             fixed (byte* pBytes = encodedBytes)
             {
-                Assert.Equal(s, new string((sbyte*)pBytes));
-                Assert.Equal(s, new string((sbyte*)pBytes, 0, encodedBytes.Length));
-                Assert.Equal(s, new string((sbyte*)pBytes, 0, encodedBytes.Length, Encoding.Default));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(s, new string((sbyte*)pBytes));
+                    Assert.Equal(s, new string((sbyte*)pBytes, 0, encodedBytes.Length));
+                    Assert.Equal(s, new string((sbyte*)pBytes, 0, encodedBytes.Length, Encoding.Default));
+                }
             }
 
             s = "This is some string \u0393\u0627\u3400\u0440\u1100";
             encodedBytes = Encoding.UTF8.GetBytes(s);
             fixed (byte* pBytes = encodedBytes)
             {
-                Assert.Equal(s, new string((sbyte*)pBytes, 0, encodedBytes.Length, Encoding.UTF8));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(s, new string((sbyte*)pBytes, 0, encodedBytes.Length, Encoding.UTF8));
+                }
             }
 
             fixed (byte* pBytes = new byte[1] { 0 })
             {
-                Assert.Equal(string.Empty, new string((sbyte*)pBytes));
-                Assert.Equal(string.Empty, new string((sbyte*)pBytes, 0, 0));
-                Assert.Equal(string.Empty, new string((sbyte*)pBytes, 0, 0, Encoding.UTF8));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(string.Empty, new string((sbyte*)pBytes));
+                    Assert.Equal(string.Empty, new string((sbyte*)pBytes, 0, 0));
+                    Assert.Equal(string.Empty, new string((sbyte*)pBytes, 0, 0, Encoding.UTF8));
+                }
             }
         }
 
@@ -7617,48 +7682,126 @@ namespace System.Tests
 
         [Fact]
         [PlatformSpecific(TestPlatforms.AnyUnix)] // These tests assume that UTF8 is the default encoding
-        public static unsafe void Ctor_SByte_InvalidUTF8()
+        public static void Ctor_SByte_InvalidUTF8()
         {
             byte[] invalidUTF8Bytes = new byte[] { (byte)'A', (byte)'B', 0xEE, (byte)'C', (byte)'D', 0 };
 
             fixed (byte* pBytes = invalidUTF8Bytes)
             {
-                Assert.Equal("AB\ufffdCD", new string((sbyte*)pBytes));
-                Assert.Equal("B\ufffdC", new string((sbyte*)pBytes, 1, 3));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal("AB\ufffdCD", new string((sbyte*)pBytes));
+                    Assert.Equal("B\ufffdC", new string((sbyte*)pBytes, 1, 3));
+                }
             }
         }
 
         [Fact]
-        public static unsafe void Ctor_SByte_InvalidArguments()
+        public static void Ctor_SByte_InvalidArguments()
         {
-            AssertExtensions.Throws<ArgumentNullException>("value", () => new string ((sbyte*) null, 0, 1, Encoding.Default));
-            AssertExtensions.Throws<ArgumentNullException>("value", () => new string ((sbyte*) null, 1, 1, Encoding.Default));
+            AssertExtensions.Throws<ArgumentNullException>("value", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new string ((sbyte*) null, 0, 1, Encoding.Default);
+                }
+            });
+            AssertExtensions.Throws<ArgumentNullException>("value", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new string ((sbyte*) null, 1, 1, Encoding.Default);
+                }
+            });
 
-            AssertExtensions.Throws<ArgumentNullException>("value", () => new string ((sbyte*) null, 0, 1, null));
-            AssertExtensions.Throws<ArgumentNullException>("value", () => new string ((sbyte*) null, 1, 1, null));
+            AssertExtensions.Throws<ArgumentNullException>("value", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new string ((sbyte*) null, 0, 1, null);
+                }
+            });
+            AssertExtensions.Throws<ArgumentNullException>("value", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new string ((sbyte*) null, 1, 1, null);
+                }
+            });
 
-            AssertExtensions.Throws<ArgumentOutOfRangeException>("startIndex", () => new string((sbyte*)null, -1, 0));
-            AssertExtensions.Throws<ArgumentOutOfRangeException>("startIndex", () => new string((sbyte*)null, -1, 0, Encoding.UTF8));
-            AssertExtensions.Throws<ArgumentOutOfRangeException>("length", () => new string((sbyte*)null, 0, -1));
-            AssertExtensions.Throws<ArgumentOutOfRangeException>("length", () => new string((sbyte*)null, 0, -1, Encoding.UTF8));
-            AssertExtensions.Throws<ArgumentOutOfRangeException>("value", () => new string(UIntPtr.Size == 4 ? (sbyte*)uint.MaxValue : (sbyte*)ulong.MaxValue, 42, 0));
-            AssertExtensions.Throws<ArgumentOutOfRangeException>("startIndex", () => new string(UIntPtr.Size == 4 ? (sbyte*)uint.MaxValue : (sbyte*)ulong.MaxValue, 42, 0, Encoding.UTF8));
+            AssertExtensions.Throws<ArgumentOutOfRangeException>("startIndex", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new string((sbyte*)null, -1, 0);
+                }
+            });
+            AssertExtensions.Throws<ArgumentOutOfRangeException>("startIndex", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new string((sbyte*)null, -1, 0, Encoding.UTF8);
+                }
+            });
+            AssertExtensions.Throws<ArgumentOutOfRangeException>("length", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new string((sbyte*)null, 0, -1);
+                }
+            });
+            AssertExtensions.Throws<ArgumentOutOfRangeException>("length", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new string((sbyte*)null, 0, -1, Encoding.UTF8);
+                }
+            });
+            AssertExtensions.Throws<ArgumentOutOfRangeException>("value", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new string(UIntPtr.Size == 4 ? (sbyte*)uint.MaxValue : (sbyte*)ulong.MaxValue, 42, 0);
+                }
+            });
+            AssertExtensions.Throws<ArgumentOutOfRangeException>("startIndex", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new string(UIntPtr.Size == 4 ? (sbyte*)uint.MaxValue : (sbyte*)ulong.MaxValue, 42, 0, Encoding.UTF8);
+                }
+            });
         }
 
         [Fact]
-        public static unsafe void Ctor_SByte_NullPointer_ReturnsEmptyString()
+        public static void Ctor_SByte_NullPointer_ReturnsEmptyString()
         {
-            Assert.Equal(string.Empty, new string((sbyte*) null));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(string.Empty, new string((sbyte*) null));
 
-            Assert.Equal(string.Empty, new string((char*) null, 0, 0));
+                Assert.Equal(string.Empty, new string((char*) null, 0, 0));
 
-            Assert.Equal(string.Empty, new string((sbyte*) null, 0, 0));
+                Assert.Equal(string.Empty, new string((sbyte*) null, 0, 0));
 
-            Assert.Equal(string.Empty, new string((sbyte*) null, 0, 0, Encoding.Default));
-            Assert.Equal(string.Empty, new string((sbyte*) null, 1, 0, Encoding.Default));
+                Assert.Equal(string.Empty, new string((sbyte*) null, 0, 0, Encoding.Default));
+                Assert.Equal(string.Empty, new string((sbyte*) null, 1, 0, Encoding.Default));
 
-            Assert.Equal(string.Empty, new string((sbyte*) null, 0, 0, null));
-            Assert.Equal(string.Empty, new string((sbyte*) null, 1, 0, null));
+                Assert.Equal(string.Empty, new string((sbyte*) null, 0, 0, null));
+                Assert.Equal(string.Empty, new string((sbyte*) null, 1, 0, null));
+            }
         }
 
         [Fact]
@@ -7673,7 +7816,7 @@ namespace System.Tests
         }
 
         [Fact]
-        public static unsafe void CloneTest()
+        public static void CloneTest()
         {
             string s = "some string to clone";
             string cloned = (string) s.Clone();
@@ -7682,7 +7825,7 @@ namespace System.Tests
         }
 
         [Fact]
-        public static unsafe void CopyTest()
+        public static void CopyTest()
         {
 #pragma warning disable 0618 // suppress obsolete warning for String.Copy
             AssertExtensions.Throws<ArgumentNullException>("str", () => string.Copy(null));
@@ -7696,7 +7839,7 @@ namespace System.Tests
 
         [Fact]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/69919", typeof(PlatformDetection), nameof(PlatformDetection.IsNativeAot))]
-        public static unsafe void InternTest()
+        public static void InternTest()
         {
             AssertExtensions.Throws<ArgumentNullException>("str", () => string.Intern(null));
             AssertExtensions.Throws<ArgumentNullException>("str", () => string.IsInterned(null));
@@ -7743,7 +7886,7 @@ namespace System.Tests
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotInvariantGlobalization))]
-        public static unsafe void NormalizationTest() // basic test; more tests in globalization tests
+        public static void NormalizationTest() // basic test; more tests in globalization tests
         {
             // U+0063  LATIN SMALL LETTER C
             // U+0301  COMBINING ACUTE ACCENT
@@ -7807,7 +7950,7 @@ namespace System.Tests
         }
 
         [Fact]
-        public static unsafe void GetEnumeratorTest()
+        public static void GetEnumeratorTest()
         {
             string s = "This is some string to enumerate its characters using String.GetEnumerator";
             CharEnumerator chEnum = s.GetEnumerator();

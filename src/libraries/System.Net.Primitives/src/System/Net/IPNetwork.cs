@@ -93,9 +93,14 @@ namespace System.Net
                 UInt128 baseAddressValue = default;
                 UInt128 otherAddressValue = default;
 
-                BaseAddress.TryWriteBytes(MemoryMarshal.AsBytes(new Span<UInt128>(ref baseAddressValue)), out int bytesWritten);
-                Debug.Assert(bytesWritten == IPAddressParserStatics.IPv6AddressBytes);
-                address.TryWriteBytes(MemoryMarshal.AsBytes(new Span<UInt128>(ref otherAddressValue)), out bytesWritten);
+                int bytesWritten;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    BaseAddress.TryWriteBytes(MemoryMarshal.AsBytes(new Span<UInt128>(ref baseAddressValue)), out bytesWritten);
+                    Debug.Assert(bytesWritten == IPAddressParserStatics.IPv6AddressBytes);
+                    address.TryWriteBytes(MemoryMarshal.AsBytes(new Span<UInt128>(ref otherAddressValue)), out bytesWritten);
+                }
                 Debug.Assert(bytesWritten == IPAddressParserStatics.IPv6AddressBytes);
 
                 UInt128 mask = UInt128.MaxValue << (128 - PrefixLength);
@@ -260,7 +265,12 @@ namespace System.Net
                 }
 
                 UInt128 value = default;
-                baseAddress.TryWriteBytes(MemoryMarshal.AsBytes(new Span<UInt128>(ref value)), out int bytesWritten);
+                int bytesWritten;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    baseAddress.TryWriteBytes(MemoryMarshal.AsBytes(new Span<UInt128>(ref value)), out bytesWritten);
+                }
                 Debug.Assert(bytesWritten == IPAddressParserStatics.IPv6AddressBytes);
 
                 UInt128 mask = UInt128.MaxValue << (128 - prefixLength);
@@ -270,9 +280,13 @@ namespace System.Net
                 }
 
                 UInt128 newAddress = value & mask;
-                return newAddress == value
-                    ? baseAddress
-                    : new IPAddress(MemoryMarshal.AsBytes(new Span<UInt128>(ref newAddress)));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return newAddress == value
+                        ? baseAddress
+                        : new IPAddress(MemoryMarshal.AsBytes(new Span<UInt128>(ref newAddress)));
+                }
             }
         }
 

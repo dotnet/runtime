@@ -14,7 +14,11 @@ namespace System.Formats.Tar.Tests
             Interop.Sys.FileStatus status = default;
             status.Mode = default;
             status.Dev = default;
-            Interop.CheckIo(Interop.Sys.LStat(filePath, out status));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.CheckIo(Interop.Sys.LStat(filePath, out status));
+            }
 
             Assert.Equal((int)status.Uid, entry.Uid);
             Assert.Equal((int)status.Gid, entry.Gid);

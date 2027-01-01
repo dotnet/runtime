@@ -5,7 +5,7 @@ using System.IO;
 using System.Text;
 using Xunit;
 
-namespace ILDisassembler.Tests;
+namespace Microsoft.DotNet.ILDisassembler.Tests;
 
 public class DisassemblerTests
 {

@@ -54,11 +54,21 @@ namespace System.Security.Cryptography.X509Certificates
             Tuple<SafeX509StackHandle, SafeX509StackHandle> nativeColls = GetCollections();
             SafeX509StackHandle nativeColl = _isRoot ? nativeColls.Item1 : nativeColls.Item2;
 
-            int count = Interop.Crypto.GetX509StackFieldCount(nativeColl);
+            int count;
+            // SAFETY: To be audited
+            unsafe
+            {
+                count = Interop.Crypto.GetX509StackFieldCount(nativeColl);
+            }
 
             for (int i = 0; i < count; i++)
             {
-                X509Certificate2 clone = new X509Certificate2(Interop.Crypto.GetX509StackField(nativeColl, i));
+                X509Certificate2 clone;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    clone = new X509Certificate2(Interop.Crypto.GetX509StackField(nativeColl, i));
+                }
                 collection.Add(clone);
             }
         }
@@ -145,9 +155,15 @@ namespace System.Security.Cryptography.X509Certificates
                 Monitor.IsEntered(s_recheckStopwatch),
                 "LoadMachineStores assumes a lock(s_recheckStopwatch)");
 
-            SafeX509StackHandle rootStore = Interop.Crypto.NewX509Stack();
-            Interop.Crypto.CheckValidOpenSslHandle(rootStore);
-            SafeX509StackHandle intermedStore = Interop.Crypto.NewX509Stack();
+            SafeX509StackHandle rootStore;
+            SafeX509StackHandle intermedStore;
+            // SAFETY: To be audited
+            unsafe
+            {
+                rootStore = Interop.Crypto.NewX509Stack();
+                Interop.Crypto.CheckValidOpenSslHandle(rootStore);
+                intermedStore = Interop.Crypto.NewX509Stack();
+            }
             Interop.Crypto.CheckValidOpenSslHandle(intermedStore);
 
             var uniqueRootCerts = new HashSet<X509Certificate2>();
@@ -220,68 +236,72 @@ namespace System.Security.Cryptography.X509Certificates
                     return true;
                 }
 
-                using (SafeBioHandle fileBio = Interop.Crypto.BioNewFile(file, "rb"))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    // The handle may be invalid, for example when we don't have read permission for the file.
-                    if (fileBio.IsInvalid)
+                    using (SafeBioHandle fileBio = Interop.Crypto.BioNewFile(file, "rb"))
                     {
-                        Interop.Crypto.ErrClearError();
-                        return false;
-                    }
-
-                    // Some distros ship with two variants of the same certificate.
-                    // One is the regular format ('BEGIN CERTIFICATE') and the other
-                    // contains additional AUX-data ('BEGIN TRUSTED CERTIFICATE').
-                    // The additional data contains the appropriate usage (e.g. emailProtection, serverAuth, ...).
-                    // Because we don't validate for a specific usage, derived certificates are rejected.
-                    // For now, we skip the certificates with AUX data and use the regular certificates.
-                    ICertificatePal? pal;
-                    while (OpenSslX509CertificateReader.TryReadX509PemNoAux(fileBio, out pal))
-                    {
-                        readData = true;
-                        X509Certificate2 cert = new X509Certificate2(pal);
-
-                        // The HashSets are just used for uniqueness filters, they do not survive this method.
-                        if (StringComparer.Ordinal.Equals(cert.Subject, cert.Issuer))
+                        // The handle may be invalid, for example when we don't have read permission for the file.
+                        if (fileBio.IsInvalid)
                         {
-                            if (uniqueRootCerts.Add(cert))
-                            {
-                                using (SafeX509Handle tmp = Interop.Crypto.X509UpRef(pal.Handle))
-                                {
-                                    if (!Interop.Crypto.PushX509StackField(rootStore, tmp))
-                                    {
-                                        throw Interop.Crypto.CreateOpenSslCryptographicException();
-                                    }
-
-                                    // The ownership has been transferred to the stack
-                                    tmp.SetHandleAsInvalid();
-                                }
-
-                                continue;
-                            }
-                        }
-                        else
-                        {
-                            if (uniqueIntermediateCerts.Add(cert))
-                            {
-                                using (SafeX509Handle tmp = Interop.Crypto.X509UpRef(pal.Handle))
-                                {
-                                    if (!Interop.Crypto.PushX509StackField(intermedStore, tmp))
-                                    {
-                                        throw Interop.Crypto.CreateOpenSslCryptographicException();
-                                    }
-
-                                    // The ownership has been transferred to the stack
-                                    tmp.SetHandleAsInvalid();
-                                }
-
-                                continue;
-                            }
+                            Interop.Crypto.ErrClearError();
+                            return false;
                         }
 
-                        // There's a good chance we'll encounter duplicates on systems that have both one-cert-per-file
-                        // and one-big-file trusted certificate stores. Anything that wasn't unique will end up here.
-                        cert.Dispose();
+                        // Some distros ship with two variants of the same certificate.
+                        // One is the regular format ('BEGIN CERTIFICATE') and the other
+                        // contains additional AUX-data ('BEGIN TRUSTED CERTIFICATE').
+                        // The additional data contains the appropriate usage (e.g. emailProtection, serverAuth, ...).
+                        // Because we don't validate for a specific usage, derived certificates are rejected.
+                        // For now, we skip the certificates with AUX data and use the regular certificates.
+                        ICertificatePal? pal;
+                        while (OpenSslX509CertificateReader.TryReadX509PemNoAux(fileBio, out pal))
+                        {
+                            readData = true;
+                            X509Certificate2 cert = new X509Certificate2(pal);
+
+                            // The HashSets are just used for uniqueness filters, they do not survive this method.
+                            if (StringComparer.Ordinal.Equals(cert.Subject, cert.Issuer))
+                            {
+                                if (uniqueRootCerts.Add(cert))
+                                {
+                                    using (SafeX509Handle tmp = Interop.Crypto.X509UpRef(pal.Handle))
+                                    {
+                                        if (!Interop.Crypto.PushX509StackField(rootStore, tmp))
+                                        {
+                                            throw Interop.Crypto.CreateOpenSslCryptographicException();
+                                        }
+
+                                        // The ownership has been transferred to the stack
+                                        tmp.SetHandleAsInvalid();
+                                    }
+
+                                    continue;
+                                }
+                            }
+                            else
+                            {
+                                if (uniqueIntermediateCerts.Add(cert))
+                                {
+                                    using (SafeX509Handle tmp = Interop.Crypto.X509UpRef(pal.Handle))
+                                    {
+                                        if (!Interop.Crypto.PushX509StackField(intermedStore, tmp))
+                                        {
+                                            throw Interop.Crypto.CreateOpenSslCryptographicException();
+                                        }
+
+                                        // The ownership has been transferred to the stack
+                                        tmp.SetHandleAsInvalid();
+                                    }
+
+                                    continue;
+                                }
+                            }
+
+                            // There's a good chance we'll encounter duplicates on systems that have both one-cert-per-file
+                            // and one-big-file trusted certificate stores. Anything that wasn't unique will end up here.
+                            cert.Dispose();
+                        }
                     }
                 }
 
@@ -380,10 +400,15 @@ namespace System.Security.Cryptography.X509Certificates
             lastModified = default;
             fileId = default;
             // Use Stat to follow links.
-            if (Interop.Sys.Stat(path, out Interop.Sys.FileStatus status) < 0 ||
-                (status.Mode & Interop.Sys.FileTypes.S_IFMT) != fileType)
+            Interop.Sys.FileStatus status;
+            // SAFETY: To be audited
+            unsafe
             {
-                return false;
+                if (Interop.Sys.Stat(path, out status) < 0 ||
+                    (status.Mode & Interop.Sys.FileTypes.S_IFMT) != fileType)
+                {
+                    return false;
+                }
             }
 
             fileId = (status.Ino, status.Dev);

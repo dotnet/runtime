@@ -48,7 +48,8 @@ internal static partial class Interop
             // No-op that exists to provide a hook for other static constructors.
         }
 
+        // SAFETY: Returns a constant.
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "CryptoNative_EnsureOpenSslInitialized")]
-        private static partial int EnsureOpenSslInitialized();
+        private static safe partial int EnsureOpenSslInitialized();
     }
 }

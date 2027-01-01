@@ -64,6 +64,20 @@ namespace
         g_context_initializing_cv.notify_all();
     }
 
+    // Matches the false values of the SDK's own DOTNET_CLI_ENABLEAOT parsing. The SDK reads it only after
+    // the AOT library and its runtime are already initialized, which is too late for it to act as an opt-out.
+    bool is_aot_sdk_disabled()
+    {
+        pal::string_t value;
+        if (!pal::getenv(_X("DOTNET_CLI_ENABLEAOT"), &value))
+            return false;
+
+        return value == _X("0")
+            || pal::strcasecmp(value.c_str(), _X("false")) == 0
+            || pal::strcasecmp(value.c_str(), _X("no")) == 0
+            || pal::strcasecmp(value.c_str(), _X("off")) == 0;
+    }
+
     // Try to load and invoke the AOT-ed SDK from the resolved SDK directory.
     // Returns true if the AOT entry point was found and invoked, with the result in exit_code.
     // Returns false if the AOT library is not available or cannot be used.
@@ -79,6 +93,12 @@ namespace
         append_path(&sdk_aot_path, LIB_FILE_NAME_X("dotnet-aot"));
         if (!pal::file_exists(sdk_aot_path))
             return false;
+
+        if (is_aot_sdk_disabled())
+        {
+            trace::verbose(_X("Not using AOT-ed SDK [%s] because DOTNET_CLI_ENABLEAOT disables it"), sdk_aot_path.c_str());
+            return false;
+        }
 
         trace::verbose(_X("Found AOT-ed SDK [%s]"), sdk_aot_path.c_str());
 

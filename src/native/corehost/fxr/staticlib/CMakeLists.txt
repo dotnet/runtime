@@ -35,12 +35,9 @@ if (WIN32)
     )
 endif(WIN32)
 
-if (MSVC)
-    # We ship libhostfxr.lib as a static library for external consumption, so
-    # LTCG must be disabled to ensure that non-MSVC toolchains can work with it.
-
-    set_target_properties(libhostfxr PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF)
-endif()
+# We ship libhostfxr as a static library for external consumption, so LTO must be
+# disabled to ensure that other toolchains can work with it.
+set_target_properties(libhostfxr PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF)
 
 # Only Windows creates a symbols file for static libs.
 if (WIN32)

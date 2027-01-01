@@ -23,7 +23,11 @@ internal static partial class Interop
         {
             // We always want to add for CreateDirectory to get around the legacy 248 character limitation
             path = PathInternal.EnsureExtendedPrefix(path);
-            return CreateDirectoryPrivate(path, lpSecurityAttributes);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CreateDirectoryPrivate(path, lpSecurityAttributes);
+            }
         }
     }
 }

@@ -175,7 +175,7 @@ namespace System.Security.Cryptography
                 return secretAgreement;
             }
 
-            private unsafe byte[]? DeriveSecretAgreement(ECDiffieHellmanPublicKey otherPartyPublicKey, IncrementalHash? hasher)
+            private byte[]? DeriveSecretAgreement(ECDiffieHellmanPublicKey otherPartyPublicKey, IncrementalHash? hasher)
             {
                 if (!(otherPartyPublicKey is ECDiffieHellmanAppleCryptoPublicKey secTransPubKey))
                 {
@@ -187,11 +187,15 @@ namespace System.Security.Cryptography
                 {
                     SafeSecKeyRefHandle otherPublic = secTransPubKey.KeyHandle;
 
-                    if (Interop.AppleCrypto.EccGetKeySizeInBits(otherPublic) != KeySize)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        throw new ArgumentException(
-                            SR.Cryptography_ArgECDHKeySizeMismatch,
-                            nameof(otherPartyPublicKey));
+                        if (Interop.AppleCrypto.EccGetKeySizeInBits(otherPublic) != KeySize)
+                        {
+                            throw new ArgumentException(
+                                SR.Cryptography_ArgECDHKeySizeMismatch,
+                                nameof(otherPartyPublicKey));
+                        }
                     }
 
                     SafeSecKeyRefHandle? thisPrivate = GetKeys().PrivateKey;

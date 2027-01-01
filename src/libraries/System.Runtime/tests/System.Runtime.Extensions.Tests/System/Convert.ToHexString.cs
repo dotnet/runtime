@@ -171,21 +171,40 @@ namespace System.Tests
         }
 
         [Fact]
-        public static unsafe void InputTooLarge()
+        public static void InputTooLarge()
         {
-            AssertExtensions.Throws<ArgumentOutOfRangeException>("bytes", () => Convert.ToHexString(new ReadOnlySpan<byte>((void*)0, int.MaxValue)));
-            AssertExtensions.Throws<ArgumentOutOfRangeException>("bytes", () => Convert.ToHexStringLower(new ReadOnlySpan<byte>((void*)0, int.MaxValue)));
+            AssertExtensions.Throws<ArgumentOutOfRangeException>("bytes", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Convert.ToHexString(new ReadOnlySpan<byte>((void*)0, int.MaxValue));
+                }
+            });
+            AssertExtensions.Throws<ArgumentOutOfRangeException>("bytes", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Convert.ToHexStringLower(new ReadOnlySpan<byte>((void*)0, int.MaxValue));
+                }
+            });
 
-            Span<char> output = new Span<char>((void*)0, int.MaxValue);
-            Assert.False(Convert.TryToHexString(new ReadOnlySpan<byte>((void*)0, int.MaxValue), output, out int charsWritten));
-            Assert.Equal(0, charsWritten);
-            Assert.False(Convert.TryToHexStringLower(new ReadOnlySpan<byte>((void*)0, int.MaxValue), output, out charsWritten));
-            Assert.Equal(0, charsWritten);
+            int bytesWritten;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Span<char> output = new Span<char>((void*)0, int.MaxValue);
+                Assert.False(Convert.TryToHexString(new ReadOnlySpan<byte>((void*)0, int.MaxValue), output, out int charsWritten));
+                Assert.Equal(0, charsWritten);
+                Assert.False(Convert.TryToHexStringLower(new ReadOnlySpan<byte>((void*)0, int.MaxValue), output, out charsWritten));
+                Assert.Equal(0, charsWritten);
 
-            Span<byte> outputUtf8 = new Span<byte>((void*)0, int.MaxValue);
-            Assert.False(Convert.TryToHexString(new ReadOnlySpan<byte>((void*)0, int.MaxValue), outputUtf8, out int bytesWritten));
-            Assert.Equal(0, bytesWritten);
-            Assert.False(Convert.TryToHexStringLower(new ReadOnlySpan<byte>((void*)0, int.MaxValue), outputUtf8, out bytesWritten));
+                Span<byte> outputUtf8 = new Span<byte>((void*)0, int.MaxValue);
+                Assert.False(Convert.TryToHexString(new ReadOnlySpan<byte>((void*)0, int.MaxValue), outputUtf8, out bytesWritten));
+                Assert.Equal(0, bytesWritten);
+                Assert.False(Convert.TryToHexStringLower(new ReadOnlySpan<byte>((void*)0, int.MaxValue), outputUtf8, out bytesWritten));
+            }
             Assert.Equal(0, bytesWritten);
         }
 
@@ -223,7 +242,7 @@ namespace System.Tests
 
         [Theory]
         [MemberData(nameof(ToHexStringTestData))]
-        public static unsafe void ToHexString(byte[] input, string expected)
+        public static void ToHexString(byte[] input, string expected)
         {
             string actual = Convert.ToHexString(input);
             Assert.Equal(expected, actual);
@@ -231,7 +250,7 @@ namespace System.Tests
 
         [Theory]
         [MemberData(nameof(ToHexStringTestData))]
-        public static unsafe void TryToHexString(byte[] input, string expected)
+        public static void TryToHexString(byte[] input, string expected)
         {
             Span<char> output = new char[expected.Length];
             Assert.True(Convert.TryToHexString(input, output, out int charsWritten));
@@ -247,7 +266,7 @@ namespace System.Tests
 
         [Theory]
         [MemberData(nameof(ToHexStringTestData))]
-        public static unsafe void ToHexStringLower(byte[] input, string expected)
+        public static void ToHexStringLower(byte[] input, string expected)
         {
             string actual = Convert.ToHexStringLower(input);
             Assert.Equal(expected.ToLower(), actual);
@@ -255,7 +274,7 @@ namespace System.Tests
 
         [Theory]
         [MemberData(nameof(ToHexStringTestData))]
-        public static unsafe void TryToHexStringLower(byte[] input, string expected)
+        public static void TryToHexStringLower(byte[] input, string expected)
         {
             Span<char> output = new char[expected.Length];
             Assert.True(Convert.TryToHexStringLower(input, output, out int charsWritten));

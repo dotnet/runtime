@@ -109,14 +109,18 @@ namespace System.Reflection.Tests
             AssertPointerMatches(expected, actual);
         }
 
-        private static unsafe void AssertPointerMatches(object expected, object actual)
+        private static void AssertPointerMatches(object expected, object actual)
         {
             // Pointer.Equals compares only the address, so the type is checked here.
             if (expected is Pointer expectedPointer)
             {
                 Pointer actualPointer = Assert.IsType<Pointer>(actual);
                 Assert.Equal(expectedPointer.PointerType, actualPointer.PointerType);
-                Assert.Equal((IntPtr)expectedPointer.Value, (IntPtr)actualPointer.Value);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((IntPtr)expectedPointer.Value, (IntPtr)actualPointer.Value);
+                }
             }
         }
 
@@ -158,7 +162,11 @@ namespace System.Reflection.Tests
                 // Make sure subsequent invocations also succeed.
 
                 object value = fieldInfo.GetValue(null);
-                Assert.Equal(valueArray, MemoryMarshal.CreateReadOnlySpan(ref Unsafe.As<object, RawData>(ref value).Data, valueArray.Length));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(valueArray, MemoryMarshal.CreateReadOnlySpan(ref Unsafe.As<object, RawData>(ref value).Data, valueArray.Length));
+                }
             }
         }
 
@@ -874,10 +882,10 @@ namespace System.Reflection.Tests
             // This does not report FieldAttributes.HasFieldRVA since Roslyn wraps the .data with generated helper class.
             public static readonly int[] s_rvaIntField = [1, 2, 3];
 
-            public unsafe static object intPtrForComparison = Pointer.Box((void*)42, typeof(int*));
+            public static object intPtrForComparison = /* SAFETY: To be audited */ unsafe(Pointer.Box((void*)42, typeof(int*)));
             public unsafe static int* s_intPtr = (int*)43;
             public unsafe static int* s_intPtr_Set = (int*)0;
-            public unsafe static object s_intPtrForComparison = Pointer.Box((void*)43, typeof(int*));
+            public static object s_intPtrForComparison = /* SAFETY: To be audited */ unsafe(Pointer.Box((void*)43, typeof(int*)));
             public bool boolField = true;
             public int intField = 101;
             public object objectField = null;

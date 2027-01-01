@@ -310,16 +310,20 @@ namespace System.Runtime.InteropServices.Tests
 
         [Fact]
         [SkipOnPlatform(TestPlatforms.Browser, "Built-in COM / ComWrappers is not supported on WebAssembly")]
-        public unsafe void GeneratedComInterfaceType_Marshals_To_UNKNOWN()
+        public void GeneratedComInterfaceType_Marshals_To_UNKNOWN()
         {
             var obj = new ComExposedType();
             ComVariant variant = ComVariantMarshaller.ConvertToUnmanaged(obj);
             Assert.Equal(VarEnum.VT_UNKNOWN, variant.VarType);
             // Validate that the correct object is wrapped.
-            Assert.True(ComWrappers.TryGetObject(variant.GetRawDataRef<nint>(), out object wrappedObj));
-            Assert.Same(obj, wrappedObj);
-            // Validate that we use the same ComWrappers instance as ComInterfaceMarshaller<T>.
-            Assert.Same(obj, ComInterfaceMarshaller<object>.ConvertToManaged((void*)variant.GetRawDataRef<nint>()));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(ComWrappers.TryGetObject(variant.GetRawDataRef<nint>(), out object wrappedObj));
+                Assert.Same(obj, wrappedObj);
+                // Validate that we use the same ComWrappers instance as ComInterfaceMarshaller<T>.
+                Assert.Same(obj, ComInterfaceMarshaller<object>.ConvertToManaged((void*)variant.GetRawDataRef<nint>()));
+            }
             Assert.Same(obj, ComVariantMarshaller.ConvertToManaged(variant));
             ComVariantMarshaller.Free(variant);
         }
@@ -331,7 +335,12 @@ namespace System.Runtime.InteropServices.Tests
             var obj = new ComExposedType();
             ComVariant variant = ComVariantMarshaller.ConvertToUnmanaged(new UnknownWrapper(obj));
             Assert.Equal(VarEnum.VT_UNKNOWN, variant.VarType);
-            Assert.True(ComWrappers.TryGetObject(variant.GetRawDataRef<nint>(), out object wrappedObj));
+            object wrappedObj;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(ComWrappers.TryGetObject(variant.GetRawDataRef<nint>(), out wrappedObj));
+            }
             Assert.Same(obj, wrappedObj);
             Assert.Same(obj, ComVariantMarshaller.ConvertToManaged(variant));
             ComVariantMarshaller.Free(variant);
@@ -341,7 +350,12 @@ namespace System.Runtime.InteropServices.Tests
         [MemberData(nameof(ValidIntValues))]
         public void INT_Marshals_as_Int(int n)
         {
-            ComVariant variant = ComVariant.CreateRaw(VarEnum.VT_INT, n);
+            ComVariant variant;
+            // SAFETY: To be audited
+            unsafe
+            {
+                variant = ComVariant.CreateRaw(VarEnum.VT_INT, n);
+            }
             Assert.Equal(n, Assert.IsType<int>(ComVariantMarshaller.ConvertToManaged(variant)));
         }
 
@@ -349,7 +363,12 @@ namespace System.Runtime.InteropServices.Tests
         [MemberData(nameof(ValidUIntValues))]
         public void UINT_Marshals_as_UInt(uint n)
         {
-            ComVariant variant = ComVariant.CreateRaw(VarEnum.VT_UINT, n);
+            ComVariant variant;
+            // SAFETY: To be audited
+            unsafe
+            {
+                variant = ComVariant.CreateRaw(VarEnum.VT_UINT, n);
+            }
             Assert.Equal(n, Assert.IsType<uint>(ComVariantMarshaller.ConvertToManaged(variant)));
         }
 
@@ -376,10 +395,15 @@ namespace System.Runtime.InteropServices.Tests
         [InlineData(VarEnum.VT_BOOL, true)]
         [InlineData(VarEnum.VT_BOOL, false)]
         [Theory]
-        public unsafe void ByRef_Primitives(VarEnum elementType, object valueToSet)
+        public void ByRef_Primitives(VarEnum elementType, object valueToSet)
         {
             long storage = 0;
-            ComVariant variant = ComVariant.CreateRaw(VarEnum.VT_BYREF | elementType, (nint)(&storage));
+            ComVariant variant;
+            // SAFETY: To be audited
+            unsafe
+            {
+                variant = ComVariant.CreateRaw(VarEnum.VT_BYREF | elementType, (nint)(&storage));
+            }
             // Set up the marshaller
             ComVariantMarshaller.RefPropagate marshaller = default;
             marshaller.FromUnmanaged(variant);
@@ -390,11 +414,271 @@ namespace System.Runtime.InteropServices.Tests
             ComVariant updated = marshaller.ToUnmanaged();
 
             // Make sure we didn't change the pointer.
-            Assert.Equal(variant.GetRawDataRef<nint>(), updated.GetRawDataRef<nint>());
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(variant.GetRawDataRef<nint>(), updated.GetRawDataRef<nint>());
+            }
 
             // Validate that the new value of the variant is the same as the value we set.
             // Go through IConvertible to handle the case of "same size, different signedness" (e.g. int and uint)
             Assert.Equal(valueToSet, ((IConvertible)ComVariantMarshaller.ConvertToManaged(variant)).ToType(valueToSet.GetType(), null));
+        }
+
+        [Theory]
+        [InlineData(VarEnum.VT_UNKNOWN)]
+        [InlineData(VarEnum.VT_DISPATCH)]
+        [SkipOnPlatform(TestPlatforms.Browser, "ComWrappers is not supported on WebAssembly")]
+        public void ByRef_Null_ReleasesPreviousInterface(VarEnum elementType)
+        {
+            nint* table = stackalloc nint[3];
+            ReferenceCountedUnknown previous;
+            // SAFETY: To be audited
+            unsafe
+            {
+                InitializeReferenceCountVtable(table);
+                previous = new() { Table = table, References = 1 };
+            }
+            nint storage = (nint)(&previous);
+            ComVariant variant;
+            // SAFETY: To be audited
+            unsafe
+            {
+                variant = ComVariant.CreateRaw(VarEnum.VT_BYREF | elementType, (nint)(&storage));
+            }
+            ComVariantMarshaller.RefPropagate marshaller = default;
+            marshaller.FromUnmanaged(variant);
+            marshaller.FromManaged(null);
+            try
+            {
+                ComVariant updated = marshaller.ToUnmanaged();
+                marshaller.Free();
+                Assert.Equal(variant.VarType, updated.VarType);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(variant.GetRawDataRef<nint>(), updated.GetRawDataRef<nint>());
+                }
+                Assert.Equal(0, storage);
+                Assert.Equal(0, previous.References);
+                Assert.Equal(1, previous.Releases);
+            }
+            finally
+            {
+                if (previous.References != 0)
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.Release((nint)(&previous));
+                    }
+                }
+            }
+        }
+
+        [Fact]
+        [SkipOnPlatform(TestPlatforms.Browser, "ComWrappers is not supported on WebAssembly")]
+        public void ByRef_Unknown_Replacement_ReleasesPreviousInterface()
+        {
+            nint* table = stackalloc nint[3];
+            ReferenceCountedUnknown previous;
+            // SAFETY: To be audited
+            unsafe
+            {
+                InitializeReferenceCountVtable(table);
+                previous = new() { Table = table, References = 1 };
+            }
+            nint storage = (nint)(&previous);
+            ComVariant variant;
+            // SAFETY: To be audited
+            unsafe
+            {
+                variant = ComVariant.CreateRaw(VarEnum.VT_BYREF | VarEnum.VT_UNKNOWN, (nint)(&storage));
+            }
+            ComVariantMarshaller.RefPropagate marshaller = default;
+            marshaller.FromUnmanaged(variant);
+            object next = new ComExposedType();
+            marshaller.FromManaged(next);
+            try
+            {
+                _ = marshaller.ToUnmanaged();
+                Assert.Equal(0, previous.References);
+                Assert.Equal(1, previous.Releases);
+                object wrapped;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.True(ComWrappers.TryGetObject(storage, out wrapped));
+                }
+                Assert.Same(next, wrapped);
+            }
+            finally
+            {
+                if (storage != (nint)(&previous))
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.Release(storage);
+                    }
+                }
+                if (previous.References != 0)
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.Release((nint)(&previous));
+                    }
+                }
+            }
+        }
+
+        [Fact]
+        [SkipOnPlatform(TestPlatforms.Browser, "ComWrappers is not supported on WebAssembly")]
+        public void ByRef_Unknown_SameObject_PreservesReferenceCount()
+        {
+            object value = new ComExposedType();
+            ComVariant owned = ComVariantMarshaller.ConvertToUnmanaged(value);
+            nint storage;
+            int before;
+            ComVariant variant;
+            // SAFETY: To be audited
+            unsafe
+            {
+                storage = owned.GetRawDataRef<nint>();
+                before = Marshal.AddRef(storage) - 1;
+                Marshal.Release(storage);
+                variant = ComVariant.CreateRaw(VarEnum.VT_BYREF | VarEnum.VT_UNKNOWN, (nint)(&storage));
+            }
+            ComVariantMarshaller.RefPropagate marshaller = default;
+            marshaller.FromUnmanaged(variant);
+            marshaller.FromManaged(value);
+            int referencesToRelease = 1;
+            try
+            {
+                _ = marshaller.ToUnmanaged();
+                int after;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(owned.GetRawDataRef<nint>(), storage);
+                    after = Marshal.AddRef(storage) - 1;
+                    Marshal.Release(storage);
+                }
+                referencesToRelease += Math.Max(0, after - before);
+                Assert.Equal(before, after);
+            }
+            finally
+            {
+                // Also clean up any extra reference exposed by a failing regression.
+                for (int i = 0; i < referencesToRelease; i++)
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.Release(storage);
+                    }
+                }
+            }
+        }
+
+        [Theory]
+        [InlineData(null, VarEnum.VT_EMPTY)]
+        [InlineData(42, VarEnum.VT_I4)]
+        [SkipOnPlatform(TestPlatforms.Browser, "ComWrappers is not supported on WebAssembly")]
+        public void ByRef_Variant_Replacement_ReleasesPreviousInterface(object? value, VarEnum expectedType)
+        {
+            nint* table = stackalloc nint[3];
+            ReferenceCountedUnknown previous;
+            ComVariant storage;
+            ComVariant variant;
+            // SAFETY: To be audited
+            unsafe
+            {
+                InitializeReferenceCountVtable(table);
+                previous = new() { Table = table, References = 1 };
+                storage = ComVariant.CreateRaw(VarEnum.VT_UNKNOWN, (nint)(&previous));
+                variant = ComVariant.CreateRaw(VarEnum.VT_BYREF | VarEnum.VT_VARIANT, (nint)(&storage));
+            }
+            ComVariantMarshaller.RefPropagate marshaller = default;
+            marshaller.FromUnmanaged(variant);
+            marshaller.FromManaged(value);
+            try
+            {
+                ComVariant updated = marshaller.ToUnmanaged();
+                marshaller.Free();
+                Assert.Equal(variant.VarType, updated.VarType);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(variant.GetRawDataRef<nint>(), updated.GetRawDataRef<nint>());
+                }
+                Assert.Equal(expectedType, storage.VarType);
+                Assert.Equal(value, ComVariantMarshaller.ConvertToManaged(storage));
+                Assert.Equal(0, previous.References);
+                Assert.Equal(1, previous.Releases);
+            }
+            finally
+            {
+                if (previous.References != 0)
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.Release((nint)(&previous));
+                    }
+                }
+            }
+        }
+
+        private struct ReferenceCountedUnknown
+        {
+            public unsafe nint* Table;
+            public int References;
+            public int Releases;
+        }
+
+        private static unsafe void InitializeReferenceCountVtable(nint* table)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                table[0] = (nint)(delegate* unmanaged[Stdcall]<nint, Guid*, nint*, int>)&ReferenceCountQueryInterface;
+                table[1] = (nint)(delegate* unmanaged[Stdcall]<nint, uint>)&ReferenceCountAddRef;
+                table[2] = (nint)(delegate* unmanaged[Stdcall]<nint, uint>)&ReferenceCountRelease;
+            }
+        }
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(System.Runtime.CompilerServices.CallConvStdcall) })]
+        private static unsafe int ReferenceCountQueryInterface(nint instance, Guid* iid, nint* result)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                *result = 0;
+            }
+            return unchecked((int)0x80004002);
+        }
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(System.Runtime.CompilerServices.CallConvStdcall) })]
+        private static uint ReferenceCountAddRef(nint instance)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (uint)++((ReferenceCountedUnknown*)instance)->References;
+            }
+        }
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(System.Runtime.CompilerServices.CallConvStdcall) })]
+        private static uint ReferenceCountRelease(nint instance)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                ((ReferenceCountedUnknown*)instance)->Releases++;
+                return (uint)--((ReferenceCountedUnknown*)instance)->References;
+            }
         }
     }
 }

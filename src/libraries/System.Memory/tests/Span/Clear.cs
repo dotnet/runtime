@@ -65,7 +65,7 @@ namespace System.SpanTests
         }
 
         [Fact]
-        public static unsafe void ClearByteUnalignedFixed()
+        public static void ClearByteUnalignedFixed()
         {
             const byte initial = 5;
             const int length = 32;
@@ -80,10 +80,15 @@ namespace System.SpanTests
             var expectedSpan = new Span<byte>(expectedFull, start, length - start - 1);
             fixed (byte* p = actualFull)
             {
-                var actualSpan = new Span<byte>(p + start, length - start - 1);
-                actualSpan.Clear();
 
-                byte[] actual = actualSpan.ToArray();
+                byte[] actual;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    var actualSpan = new Span<byte>(p + start, length - start - 1);
+                    actualSpan.Clear();
+                    actual = actualSpan.ToArray();
+                }
                 byte[] expected = expectedSpan.ToArray();
                 Assert.Equal<byte>(expected, actual);
                 Assert.Equal(initial, actualFull[0]);
@@ -258,7 +263,7 @@ namespace System.SpanTests
         [Fact]
         [OuterLoop]
         [PlatformSpecific(TestPlatforms.Windows | TestPlatforms.OSX)]
-        static unsafe void ClearLongerThanUintMaxValueBytes()
+        static void ClearLongerThanUintMaxValueBytes()
         {
             if (sizeof(IntPtr) == sizeof(long))
             {
@@ -274,20 +279,24 @@ namespace System.SpanTests
 
                 try
                 {
-                    Span<int> span = new Span<int>(memory.ToPointer(), length);
-                    span.Fill(5);
-
-                    // Act
-                    span.Clear();
-
-                    // Assert using custom code for perf and to avoid allocating extra memory
-                    ref int data = ref Unsafe.AsRef<int>(memory.ToPointer());
-                    for (int i = 0; i < length; i++)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        var actual = Unsafe.Add(ref data, i);
-                        if (actual != 0)
+                        Span<int> span = new Span<int>(memory.ToPointer(), length);
+                        span.Fill(5);
+
+                        // Act
+                        span.Clear();
+
+                        // Assert using custom code for perf and to avoid allocating extra memory
+                        ref int data = ref Unsafe.AsRef<int>(memory.ToPointer());
+                        for (int i = 0; i < length; i++)
                         {
-                            Assert.Equal(0, actual);
+                            var actual = Unsafe.Add(ref data, i);
+                            if (actual != 0)
+                            {
+                                Assert.Equal(0, actual);
+                            }
                         }
                     }
                 }

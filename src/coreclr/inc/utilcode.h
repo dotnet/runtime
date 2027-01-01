@@ -1294,7 +1294,7 @@ inline ULONG HashiStringNKnownLower80(LPCWSTR szStr, DWORD count) {
     ULONG hash = 5381;
     int c;
     int mask = ~0x20;
-    while ((c = *szStr) !=0 && count--) {
+    while (count-- && (c = *szStr) != 0) {
         //If we have a lowercase character, ANDing off 0x20
         //(mask) will make it an uppercase character.
         if (c>='a' && c<='z') {
@@ -2377,13 +2377,34 @@ public:
 
     static void* GetStackBase()
     {
-        return PAL_GetStackBase();
+        return GetStackBounds().high;
     }
 
     static void* GetStackLimit()
     {
-        return PAL_GetStackLimit();
+        return GetStackBounds().low;
     }
+
+private:
+    struct StackBounds
+    {
+        void* low;
+        void* high;
+    };
+
+    // The bounds don't change for the lifetime of a thread, so look them up once per thread.
+    static const StackBounds& GetStackBounds()
+    {
+        static thread_local StackBounds t_stackBounds;
+        if (t_stackBounds.high == NULL)
+        {
+            minipal_get_current_thread_stack_bounds(&t_stackBounds.low, &t_stackBounds.high);
+        }
+
+        return t_stackBounds;
+    }
+
+public:
 
 #else // HOST_UNIX
 

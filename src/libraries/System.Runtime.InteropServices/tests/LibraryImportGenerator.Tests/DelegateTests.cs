@@ -12,12 +12,12 @@ namespace LibraryImportGenerator.IntegrationTests
         public delegate void VoidVoid();
 
         [LibraryImport(NativeExportsNE_Binary, EntryPoint = "invoke_callback_after_gc")]
-        public static partial void InvokeAfterGC(VoidVoid cb);
+        public static unsafe partial void InvokeAfterGC(VoidVoid cb);
 
         public delegate int IntIntInt(int a, int b);
 
         [LibraryImport(NativeExportsNE_Binary, EntryPoint = "invoke_callback_blittable_args")]
-        public static partial int InvokeWithBlittableArgument(IntIntInt cb, int a, int b);
+        public static unsafe partial int InvokeWithBlittableArgument(IntIntInt cb, int a, int b);
     }
 
     public class DelegateTests
@@ -26,7 +26,11 @@ namespace LibraryImportGenerator.IntegrationTests
         public void DelegateIsKeptAliveDuringCall()
         {
             bool wasCalled = false;
-            NativeExportsNE.InvokeAfterGC(new NativeExportsNE.VoidVoid(Callback));
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeExportsNE.InvokeAfterGC(new NativeExportsNE.VoidVoid(Callback));
+            }
             Assert.True(wasCalled);
 
             void Callback()
@@ -42,10 +46,14 @@ namespace LibraryImportGenerator.IntegrationTests
             const int b = 50;
             int result;
 
-            result = NativeExportsNE.InvokeWithBlittableArgument(new NativeExportsNE.IntIntInt(Callback), a, b);
-            Assert.Equal(Callback(a, b), result);
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = NativeExportsNE.InvokeWithBlittableArgument(new NativeExportsNE.IntIntInt(Callback), a, b);
+                Assert.Equal(Callback(a, b), result);
 
-            result = NativeExportsNE.InvokeWithBlittableArgument(new NativeExportsNE.IntIntInt(Callback), b, a);
+                result = NativeExportsNE.InvokeWithBlittableArgument(new NativeExportsNE.IntIntInt(Callback), b, a);
+            }
             Assert.Equal(Callback(b, a), result);
 
             static int Callback(int a, int b)

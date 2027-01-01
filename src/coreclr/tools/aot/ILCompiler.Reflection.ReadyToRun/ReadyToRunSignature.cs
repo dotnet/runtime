@@ -123,7 +123,7 @@ namespace ILCompiler.Reflection.ReadyToRun
                         return EmitTypeReferenceName((TypeReferenceHandle)handle, namespaceQualified, signaturePrefix);
 
                     case HandleKind.TypeSpecification:
-                        return EmitTypeSpecificationName((TypeSpecificationHandle)handle, namespaceQualified, signaturePrefix);
+                        return EmitTypeSpecificationName((TypeSpecificationHandle)handle);
 
                     case HandleKind.TypeDefinition:
                         return EmitTypeDefinitionName((TypeDefinitionHandle)handle, namespaceQualified, signaturePrefix);
@@ -232,7 +232,7 @@ namespace ILCompiler.Reflection.ReadyToRun
         /// Emit method generic arguments and parameter list.
         /// </summary>
         /// <param name="methodSignature">Method signature to format</param>
-        private string EmitMethodSignature(MethodSignature<string> methodSignature)
+        private static string EmitMethodSignature(MethodSignature<string> methodSignature)
         {
             StringBuilder builder = new StringBuilder();
             if (methodSignature.GenericParameterCount != 0)
@@ -350,8 +350,7 @@ namespace ILCompiler.Reflection.ReadyToRun
         /// Emit an arbitrary type specification.
         /// </summary>
         /// <param name="typeSpecHandle">Type specification handle</param>
-        /// <param name="namespaceQualified">When set to true, include namespace information</param>
-        private string EmitTypeSpecificationName(TypeSpecificationHandle typeSpecHandle, bool namespaceQualified, string signaturePrefix)
+        private string EmitTypeSpecificationName(TypeSpecificationHandle typeSpecHandle)
         {
             ValidateHandle(typeSpecHandle, TableIndex.TypeSpec);
             TypeSpecification typeSpec = _metadataReader.GetTypeSpecification(typeSpecHandle);
@@ -1204,6 +1203,13 @@ namespace ILCompiler.Reflection.ReadyToRun
                     builder.Append(" (METHOD_HANDLE)");
                     break;
 
+                case ReadyToRunFixupKind.PgoInstrumentationData:
+                    ParseMethod(builder);
+                    builder.Append(" (PGO_INSTRUMENTATION_DATA schema ");
+                    builder.Append(ReadUInt());
+                    builder.Append(')');
+                    break;
+
                 case ReadyToRunFixupKind.FieldHandle:
                     ParseField(builder);
                     builder.Append(" (FIELD_HANDLE)");
@@ -1809,6 +1815,15 @@ namespace ILCompiler.Reflection.ReadyToRun
 
                 case ReadyToRunHelper.WasmProfSamplepoint:
                     builder.Append("WASM_PROF_SAMPLEPOINT");
+                    break;
+                case ReadyToRunHelper.ValueProfile64:
+                    builder.Append("VALUE_PROFILE64");
+                    break;
+                case ReadyToRunHelper.ClassProfile64:
+                    builder.Append("CLASS_PROFILE64");
+                    break;
+                case ReadyToRunHelper.DelegateProfile64:
+                    builder.Append("DELEGATE_PROFILE64");
                     break;
 
                 case ReadyToRunHelper.GetCurrentManagedThreadId:

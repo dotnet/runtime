@@ -336,7 +336,13 @@ namespace System.Net.Sockets.Tests
             await client.ConnectAsync(listener.LocalEndPoint!);
             using Socket server = await acceptTask;
 
-            Assert.False(IsReady(server, SelectMode.SelectRead, useSelect), "readable before send");
+            // Wasmtime's Tokio backend assumes newly accepted sockets are readable until a read returns
+            // would-block. See https://github.com/tokio-rs/tokio/pull/8435.
+            if (!OperatingSystem.IsWasi())
+            {
+                Assert.False(IsReady(server, SelectMode.SelectRead, useSelect), "readable before send");
+            }
+
             Assert.True(IsReady(client, SelectMode.SelectWrite, useSelect), "writable");
 
             await client.SendAsync(new byte[] { 42 }, SocketFlags.None);
@@ -353,9 +359,7 @@ namespace System.Net.Sockets.Tests
             Assert.Equal(42, buffer[0]);
             if (!OperatingSystem.IsWasi())
             {
-                // WASI readiness is advisory: it is cleared only when a read returns would-block,
-                // so the socket can still report readable after the data is drained.
-                // See https://github.com/bytecodealliance/wasmtime/issues/9667.
+                // WASI can still report readable after a successful read drains the socket.
                 Assert.False(IsReady(server, SelectMode.SelectRead, useSelect), "readable after drain");
             }
 

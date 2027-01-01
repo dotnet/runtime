@@ -15,6 +15,7 @@ set(SOURCES
     ospagesize.c
     guid.c
     instructioncache.c
+    intrinsics.c
     random.c
     rwlock.c
     debugger.c

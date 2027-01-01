@@ -66,7 +66,7 @@ namespace Internal.IL.Stubs
             }
         }
 
-        private MethodIL EmitIL()
+        private PInvokeILStubMethodIL EmitIL()
         {
             if (!_importMetadata.Flags.PreserveSig)
                 throw new NotSupportedException();

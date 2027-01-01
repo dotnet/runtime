@@ -58,14 +58,27 @@ namespace System
 
             try
             {
-                Marshal.StructureToPtr(shareInfo, infoBuffer, false);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.StructureToPtr(shareInfo, infoBuffer, false);
+                }
 
                 const int NERR_DuplicateShare = 2118;
-                int shareResult = NetShareAdd(string.Empty, 502, infoBuffer, IntPtr.Zero);
+                int shareResult;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    shareResult = NetShareAdd(string.Empty, 502, infoBuffer, IntPtr.Zero);
+                }
                 if (shareResult == NERR_DuplicateShare)
                 {
-                    NetShareDel(string.Empty, _shareName, 0);
-                    shareResult = NetShareAdd(string.Empty, 502, infoBuffer, IntPtr.Zero);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        NetShareDel(string.Empty, _shareName, 0);
+                        shareResult = NetShareAdd(string.Empty, 502, infoBuffer, IntPtr.Zero);
+                    }
                 }
 
                 if (shareResult != 0 && shareResult != NERR_DuplicateShare)
@@ -75,15 +88,19 @@ namespace System
             }
             finally
             {
-                Marshal.FreeCoTaskMem(infoBuffer);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeCoTaskMem(infoBuffer);
+                }
             }
         }
 
         [LibraryImport(Interop.Libraries.Netapi32)]
-        private static partial int NetShareAdd([MarshalAs(UnmanagedType.LPWStr)] string servername, int level, IntPtr buf, IntPtr parm_err);
+        private static unsafe partial int NetShareAdd([MarshalAs(UnmanagedType.LPWStr)] string servername, int level, IntPtr buf, IntPtr parm_err);
 
         [LibraryImport(Interop.Libraries.Netapi32)]
-        private static partial int NetShareDel([MarshalAs(UnmanagedType.LPWStr)] string servername, [MarshalAs(UnmanagedType.LPWStr)] string netname, int reserved);
+        private static unsafe partial int NetShareDel([MarshalAs(UnmanagedType.LPWStr)] string servername, [MarshalAs(UnmanagedType.LPWStr)] string netname, int reserved);
 
         public void Dispose()
         {
@@ -92,7 +109,11 @@ namespace System
                 return;
             }
 
-            NetShareDel(string.Empty, _shareName, 0);
+            // SAFETY: To be audited
+            unsafe
+            {
+                NetShareDel(string.Empty, _shareName, 0);
+            }
             _disposedValue = true;
         }
 

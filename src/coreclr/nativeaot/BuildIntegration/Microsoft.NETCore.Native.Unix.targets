@@ -230,23 +230,18 @@ The .NET Foundation licenses this file to you under the MIT license.
       <StaticSslLibs Include="-Wl,-Bdynamic" Condition="'$(StaticExecutable)' != 'true'" />
     </ItemGroup>
 
+    <!-- The linker uses directives in native archive members to link other Apple frameworks and system libraries as needed. -->
     <ItemGroup Condition="'$(_IsApplePlatform)' == 'true'">
       <NativeFramework Include="CoreFoundation" />
-      <NativeFramework Include="CryptoKit" />
       <NativeFramework Include="Foundation" />
-      <NativeFramework Include="Network" />
-      <NativeFramework Include="Security" />
-      <!-- The library builds don't reference the GSS API on tvOS builds. -->
-      <NativeFramework Condition="!$(_targetOS.StartsWith('tvos'))" Include="GSS" />
     </ItemGroup>
 
     <ItemGroup>
       <NativeSystemLibrary Include="stdc++" Condition="'$(LinkStandardCPlusPlusLibrary)' == 'true'" />
       <NativeSystemLibrary Include="dl" Condition="'$(_targetOS)' != 'openbsd'" />
       <NativeSystemLibrary Include="objc" Condition="'$(_IsApplePlatform)' == 'true'" />
-      <NativeSystemLibrary Include="swiftCore" Condition="'$(_IsApplePlatform)' == 'true'" />
-      <NativeSystemLibrary Include="swiftFoundation" Condition="'$(_IsApplePlatform)' == 'true'" />
-      <NativeSystemLibrary Include="z" Condition="'$(UseSystemZlib)' == 'true'" />
+      <!-- Apple packs without libz.a auto-link the system zlib. Packs with libz.a still need -lz if UseSystemZlib is set explicitly. -->
+      <NativeSystemLibrary Include="z" Condition="'$(UseSystemZlib)' == 'true' and ('$(_IsApplePlatform)' != 'true' or Exists('$(IlcFrameworkNativePath)libz.a'))" />
       <NativeSystemLibrary Include="brotlienc;brotlidec;brotlicommon" Condition="'$(UseSystemBrotli)' == 'true'" />
       <NativeSystemLibrary Include="zstd" Condition="'$(UseSystemZstd)' == 'true'" />
       <NativeSystemLibrary Include="rt" Condition="'$(_IsApplePlatform)' != 'true' and '$(_linuxLibcFlavor)' != 'bionic' and '$(_targetOS)' != 'openbsd'" />

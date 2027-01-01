@@ -169,56 +169,24 @@
 
 
 // static methods:
-DEFINE_METASIG_T(SM(Int_RuntimeTypeHandle_IntPtr_RetException, i g(RT_TYPE_HANDLE) I, C(EXCEPTION)))
 DEFINE_METASIG(SM(RefIntPtr_IntPtr_IntPtr_Int_RetObj, r(I) I I i, j))
-DEFINE_METASIG(SM(VoidPtr_RetVoidPtr, P(v), P(v)))
-DEFINE_METASIG(SM(Obj_VoidPtr_RetVoidPtr, j P(v), P(v)))
-DEFINE_METASIG(SM(Obj_RefBool_RetVoid, j r(F), v))
 DEFINE_METASIG(SM(Obj_IntPtr_IntPtr_Int_RetIntPtr, j I I i, I))
-DEFINE_METASIG_T(SM(PtrObj_PtrExInfo_RetVoid, P(j) P(g(EXINFO)), v))
-DEFINE_METASIG_T(SM(UInt_PtrExInfo_RetVoid, K P(g(EXINFO)), v))
-DEFINE_METASIG_T(SM(PtrExInfo_PtrExInfo_RetVoid, P(g(EXINFO)) P(g(EXINFO)), v))
 #ifdef FEATURE_COMINTEROP
 DEFINE_METASIG(SM(Obj_IntPtr_Int_RefIntPtr_RefBool_RetIntPtr, j I i r(I) r(F), I))
 #endif // FEATURE_COMINTEROP
-#ifdef FEATURE_OBJCMARSHAL
-DEFINE_METASIG_T(SM(PtrException_IntPtr_PtrIntPtr_PtrException_RetVoidPtr, P(C(EXCEPTION)) I P(I) P(C(EXCEPTION)), P(v)))
-#endif // FEATURE_OBJCMARSHAL
 DEFINE_METASIG(SM(Int_RetVoid, i, v))
 DEFINE_METASIG(SM(Int_RetObj, i, j))
-DEFINE_METASIG(SM(Int_Int_RetVoid, i i, v))
-DEFINE_METASIG(SM(IntPtr_IntPtr_RetVoid, I I, v))
 DEFINE_METASIG(SM(IntPtr_Int_IntPtr_RetObj, I i I, j))
-DEFINE_METASIG_T(SM(Obj_Array_RetVoid, j C(ARRAY), v))
 DEFINE_METASIG(SM(Obj_IntPtr_RetVoid, j I, v))
-DEFINE_METASIG(SM(RetIntPtr, _, I))
-DEFINE_METASIG(SM(RetUInt, _, K))
 DEFINE_METASIG(SM(IntPtr_RetStr, I, s))
-DEFINE_METASIG(SM(Char_Bool_Bool_RetByte, u F F, b))
-DEFINE_METASIG(SM(Byte_RetChar, b, u))
-DEFINE_METASIG(SM(Str_Bool_Bool_RefInt_RetIntPtr, s F F r(i), I))
-DEFINE_METASIG(SM(IntPtr_Int_RetStr, I i, s))
-DEFINE_METASIG_T(SM(SafeHandle_RefCleanupWorkListElement_RetIntPtr, C(SAFE_HANDLE) r(C(CLEANUP_WORK_LIST_ELEMENT)), I))
-DEFINE_METASIG(SM(Str_Bool_Bool_RefInt_RetArrByte, s F F r(i), a(b) ))
 DEFINE_METASIG(SM(PtrByte_Int_ArrByte_Int_Int_RetVoid, P(b) i a(b) i i, v))
-DEFINE_METASIG(SM(PtrByte_RetInt, P(b), i))
 DEFINE_METASIG(SM(PtrByte_PtrByte_Int_RetVoid, P(b) P(b) i, v))
-DEFINE_METASIG(SM(RefByte_RefByte_UIntPtr_RetVoid, r(b) r(b) U, v))
 DEFINE_METASIG(SM(RefByte_Byte_UIntPtr_RetVoid, r(b) b U, v))
-DEFINE_METASIG(SM(RefByte_UIntPtr_RetVoid, r(b) U, v))
 DEFINE_METASIG(SM(PtrVoid_Byte_UInt_RetVoid, P(v) b K, v))
-#ifdef FEATURE_COMINTEROP
-DEFINE_METASIG_T(SM(PtrICustomQueryInterface_PtrGuid_PtrIntPtr_PtrException_RetInt, P(C(ICUSTOM_QUERYINTERFACE)) P(g(GUID)) P(I) P(C(EXCEPTION)), i))
-DEFINE_METASIG_T(SM(PtrPropertyInfo_PtrException_RetInt, P(C(PROPERTY_INFO)) P(C(EXCEPTION)), i))
-#endif // FEATURE_COMINTEROP
 DEFINE_METASIG(SM(IntPtr_RefObj_IntPtr_RetVoid, I r(j) I, v))
-DEFINE_METASIG(SM(IntPtr_IntPtr_Int_Int_IntPtr_IntPtr_RetVoid, I I i i I I, v))
 DEFINE_METASIG(SM(IntPtr_RefObj_IntPtr_Obj_RetVoid, I r(j) I j, v))
-DEFINE_METASIG(SM(Obj_Int_RetVoid, j i,v))
-DEFINE_METASIG(SM(PtrVoid_Obj_RetObj, P(v) j, j))
 DEFINE_METASIG_T(SM(ICustomMarshaler_RefObj_PtrIntPtr_RetVoid, C(ICUSTOM_MARSHALER) r(j) P(I), v))
 DEFINE_METASIG_T(SM(PtrICustomMarshaler_PtrObj_PtrIntPtr_PtrException_RetVoid, P(C(ICUSTOM_MARSHALER)) P(j) P(I) P(C(EXCEPTION)), v))
-DEFINE_METASIG_T(SM(PtrVoid_PtrByte_Int_PtrObj_PtrException_RetVoid, P(v) P(b) i P(j) P(C(EXCEPTION)), v))
 
 DEFINE_METASIG(SM(Long_Long_RetLong, l l, l))
 DEFINE_METASIG(SM(ULong_ULong_RetULong, L L, L))
@@ -241,57 +209,31 @@ DEFINE_METASIG(GM(RefT_Int_RetRefT, IMAGE_CEE_CS_CALLCONV_DEFAULT, 1, r(M(0)) i,
 DEFINE_METASIG(GM(RefT_IntPtr_RetRefT, IMAGE_CEE_CS_CALLCONV_DEFAULT, 1, r(M(0)) I, r(M(0))))
 DEFINE_METASIG(GM(RefT_UIntPtr_RetRefT, IMAGE_CEE_CS_CALLCONV_DEFAULT, 1, r(M(0)) U, r(M(0))))
 DEFINE_METASIG(GM(PtrVoid_Int_RetPtrVoid, IMAGE_CEE_CS_CALLCONV_DEFAULT, 1, P(v) i, P(v)))
-DEFINE_METASIG(GM(RefT_RetVoid, IMAGE_CEE_CS_CALLCONV_DEFAULT, 1, r(M(0)), v))
 DEFINE_METASIG(GM(PtrVoid_RefT_RetVoid, IMAGE_CEE_CS_CALLCONV_DEFAULT, 1, P(v) r(M(0)), v))
 DEFINE_METASIG(GM(RefT_PtrVoid_RetVoid, IMAGE_CEE_CS_CALLCONV_DEFAULT, 1, r(M(0)) P(v), v))
 
 DEFINE_METASIG_T(SM(Array_RetRefByte, C(ARRAY), r(b)))
 
-DEFINE_METASIG_T(SM(SafeHandle_RefBool_RetIntPtr, C(SAFE_HANDLE) r(F), I ))
-DEFINE_METASIG_T(SM(SafeHandle_RetVoid, C(SAFE_HANDLE), v ))
-
 DEFINE_METASIG(SM(RetVoid, _, v))
-DEFINE_METASIG(SM(Str_IntPtr_Int_RetVoid, s I i, v))
-DEFINE_METASIG(SM(Int_RetIntPtr, i, I))
-
-DEFINE_METASIG_T(SM(DateTime_RetDbl, g(DATE_TIME), d))
-DEFINE_METASIG(SM(Dbl_RetLong, d, l))
 
 DEFINE_METASIG(SM(IntPtr_RetObj, I, j))
-DEFINE_METASIG_T(SM(Int_RetException, i, C(EXCEPTION)))
-DEFINE_METASIG_T(SM(RetException, _, C(EXCEPTION)))
 DEFINE_METASIG_T(SM(Exception_RetInt, C(EXCEPTION), i))
 
-
-DEFINE_METASIG(SM(IntPtr_RetVoid, I, v))
-DEFINE_METASIG(SM(IntPtr_UInt_IntPtr_RetVoid, I K I, v))
-DEFINE_METASIG(SM(IntPtr_RetUInt, I, K))
-DEFINE_METASIG(SM(PtrChar_RetInt, P(u), i))
-DEFINE_METASIG(SM(PtrVoid_RetVoid, P(v), v))
-DEFINE_METASIG(SM(PtrVoid_PtrVoid_RetVoid, P(v) P(v), v))
-DEFINE_METASIG_T(SM(PtrVoid_PtrVoid_PtrException_RetVoid, P(v) P(v) P(C(EXCEPTION)), v))
 DEFINE_METASIG(SM(PtrVoid_PtrVoid_PtrVoid_RetVoid, P(v) P(v) P(v), v))
 DEFINE_METASIG(SM(PtrVoid_PtrVoid_UInt_RetVoid, P(v) P(v) K, v))
 DEFINE_METASIG(IM(Obj_RetBool, j, F))
-DEFINE_METASIG(SM(Obj_RetVoid, j, v))
 DEFINE_METASIG(SM(Obj_RetInt, j, i))
 
 DEFINE_METASIG(SM(Str_RetInt, s, i))
-DEFINE_METASIG(SM(Int_Str_RetIntPtr, i s, I))
-DEFINE_METASIG(SM(Int_Str_IntPtr_RetIntPtr, i s I, I))
-DEFINE_METASIG(SM(Int_Str_IntPtr_Int_RetVoid, i s I i, v))
 DEFINE_METASIG(SM(Str_IntPtr_RetIntPtr, s I, I))
 
-DEFINE_METASIG_T(SM(Type_RetObj, C(TYPE), j))
 DEFINE_METASIG_T(SM(Type_RetInt, C(TYPE), i))
 
 DEFINE_METASIG(IM(Long_RetVoid, l, v))
-DEFINE_METASIG(IM(IntPtr_Int_RetVoid, I i, v))
 DEFINE_METASIG(IM(RetIntPtr, _, I))
 DEFINE_METASIG(IM(RetInt, _, i))
 DEFINE_METASIG(IM(RetStr, _, s))
 
-DEFINE_METASIG_T(IM(RetType, _, C(TYPE)))
 DEFINE_METASIG(IM(RetVoid, _, v))
 
 DEFINE_METASIG(IM(PtrChar_RetVoid, P(u), v))
@@ -300,8 +242,6 @@ DEFINE_METASIG_T(IM(ReadOnlySpanOfChar_RetVoid, GI(g(READONLY_SPAN), 1, u), v))
 DEFINE_METASIG(IM(PtrSByt_RetVoid, P(B), v))
 DEFINE_METASIG(IM(PtrSByt_Int_Int_RetVoid, P(B) i i, v))
 DEFINE_METASIG_T(IM(PtrSByt_Int_Int_Encoding_RetVoid, P(B) i i C(ENCODING), v))
-DEFINE_METASIG(IM(PtrChar_Int_RetVoid, P(u) i, v))
-DEFINE_METASIG(IM(PtrSByt_Int_RetVoid, P(B) i, v))
 
 DEFINE_METASIG(SM(ArrChar_RetStr, a(u), s))
 DEFINE_METASIG(SM(ArrChar_Int_Int_RetStr, a(u) i i, s))
@@ -312,38 +252,24 @@ DEFINE_METASIG_T(SM(ReadOnlySpanOfChar_RetStr, GI(g(READONLY_SPAN), 1, u), s))
 DEFINE_METASIG(SM(PtrSByt_RetStr, P(B), s))
 DEFINE_METASIG(SM(PtrSByt_Int_Int_RetStr, P(B) i i, s))
 DEFINE_METASIG_T(SM(PtrSByt_Int_Int_Encoding_RetStr, P(B) i i C(ENCODING), s))
-DEFINE_METASIG(IM(Obj_Int_RetIntPtr, j i, I))
-DEFINE_METASIG(IM(Obj_Int_RetVoid, j i, v))
-
 
 DEFINE_METASIG(IM(Char_Int_RetVoid, u i, v))
 DEFINE_METASIG_T(SM(RetCultureInfo, _, C(CULTURE_INFO)))
 DEFINE_METASIG_T(SM(CultureInfo_RetVoid, C(CULTURE_INFO), v))
 DEFINE_METASIG(IM(Int_RetVoid, i, v))
 
-DEFINE_METASIG(IM(IntPtr_RetVoid, I, v))
-
 DEFINE_METASIG(IM(Obj_IntPtr_RetVoid, j I, v))
 DEFINE_METASIG(IM(Obj_UIntPtr_RetVoid, j U, v))
 DEFINE_METASIG(SM(VoidPtr_RetObj, P(v), j))
 
-DEFINE_METASIG_T(SM(PtrPtrChar_PtrPtrChar_Int_PtrException_RetVoid, P(P(u)) P(P(u)) i P(C(EXCEPTION)), v))
 DEFINE_METASIG_T(SM(Delegate_RetIntPtr, C(DELEGATE), I))
-DEFINE_METASIG_T(SM(RuntimeTypeHandle_RetType, g(RT_TYPE_HANDLE), C(TYPE)))
-DEFINE_METASIG_T(SM(RuntimeTypeHandle_RetIntPtr, g(RT_TYPE_HANDLE), I))
-DEFINE_METASIG_T(SM(RuntimeMethodHandle_RetIntPtr, g(METHOD_HANDLE), I))
 DEFINE_METASIG_T(SM(IntPtr_Type_RetDelegate, I C(TYPE), C(DELEGATE)))
 DEFINE_METASIG_T(SM(IntPtr_RuntimeType_RetDelegate, I C(CLASS), C(DELEGATE)))
 
 DEFINE_METASIG(IM(ArrChar_RetVoid, a(u), v))
 DEFINE_METASIG(IM(ArrChar_Int_Int_RetVoid, a(u) i i, v))
-DEFINE_METASIG_T(SM(IntPtr_RetRuntimeType, I , C(CLASS)))
 
 // Exception
-#ifdef FEATURE_COMINTEROP
-DEFINE_METASIG_T(SM(PtrException_PtrException_RetIntPtr, P(C(EXCEPTION)) P(C(EXCEPTION)), I))
-DEFINE_METASIG_T(SM(PtrException_PtrIntPtr_PtrUInt_PtrException_RetVoid, P(C(EXCEPTION)) P(I) P(K) P(C(EXCEPTION)), v))
-#endif //FEATURE_COMINTEROP
 
 // Assembly Load Context
 DEFINE_METASIG_T(SM(PtrAssembly_PtrException_RetVoid, P(C(ASSEMBLY)) P(C(EXCEPTION)), v))
@@ -352,13 +278,10 @@ DEFINE_METASIG_T(SM(PtrAssembly_PtrChar_PtrAssembly_PtrException_RetVoid, P(C(AS
 DEFINE_METASIG_T(SM(IntPtr_PtrAssemblyName_PtrAssemblyBase_PtrException_RetVoid, I P(C(ASSEMBLY_NAME)) P(C(ASSEMBLYBASE)) P(C(EXCEPTION)), v))
 DEFINE_METASIG_T(SM(PtrException_RetVoid, P(C(EXCEPTION)), v))
 DEFINE_METASIG_T(SM(PtrObj_PtrException_RetVoid, P(j) P(C(EXCEPTION)), v))
-DEFINE_METASIG_T(SM(IntPtr_PtrArrStr_PtrInt_Bool_PtrException_RetVoid, I P(a(s)) P(i) F P(C(EXCEPTION)), v))
-DEFINE_METASIG_T(SM(IntPtr_PtrChar_PtrException_RetInt, I P(u) P(C(EXCEPTION)), i))
 DEFINE_METASIG_T(SM(PtrChar_PtrException_RetVoid, P(u) P(C(EXCEPTION)), v))
 DEFINE_METASIG_T(SM(Int_PtrObj_PtrException_RetVoid, i P(j) P(C(EXCEPTION)), v))
 DEFINE_METASIG_T(SM(PtrObj_PtrByte_PtrException_RetVoid, P(j) P(b) P(C(EXCEPTION)), v))
 DEFINE_METASIG_T(SM(PtrObj_PtrInt_PtrException_RetVoid, P(j) P(i) P(C(EXCEPTION)), v))
-DEFINE_METASIG_T(SM(PtrException_PtrObj_PtrException_RetVoid, P(C(EXCEPTION)) P(j) P(C(EXCEPTION)), v))
 DEFINE_METASIG_T(SM(PtrResolver_PtrInt_PtrClass_PtrException_RetVoid, P(C(RESOLVER)) P(i) P(C(CLASS)) P(C(EXCEPTION)), v))
 DEFINE_METASIG_T(SM(PtrResolver_PtrInt_PtrInt_PtrInt_PtrArrByte_PtrException_RetVoid, P(C(RESOLVER)) P(i) P(i) P(i) P(a(b)) P(C(EXCEPTION)), v))
 DEFINE_METASIG_T(SM(PtrResolver_PtrArrByte_PtrException_RetVoid, P(C(RESOLVER)) P(a(b)) P(C(EXCEPTION)), v))
@@ -367,54 +290,23 @@ DEFINE_METASIG_T(SM(PtrResolver_Int_PtrIntPtr_PtrIntPtr_PtrIntPtr_PtrException_R
 DEFINE_METASIG_T(SM(PtrResolver_Int_Int_PtrArrByte_PtrException_RetVoid, P(C(RESOLVER)) i i P(a(b)) P(C(EXCEPTION)), v))
 DEFINE_METASIG_T(SM(PtrResolver_Int_PtrStr_PtrException_RetVoid, P(C(RESOLVER)) i P(s) P(C(EXCEPTION)), v))
 #ifdef FEATURE_COMINTEROP
-DEFINE_METASIG_T(SM(PtrParameter_PtrStr_PtrException_RetVoid, P(C(PARAMETER)) P(s) P(C(EXCEPTION)), v))
-DEFINE_METASIG_T(SM(PtrMember_PtrStr_PtrException_RetVoid, P(C(MEMBER)) P(s) P(C(EXCEPTION)), v))
-DEFINE_METASIG_T(SM(PtrMember_PtrException_RetInt, P(C(MEMBER)) P(C(EXCEPTION)), i))
-DEFINE_METASIG_T(SM(PtrMember_PtrType_PtrBool_PtrException_RetVoid, P(C(MEMBER)) P(C(TYPE)) P(F) P(C(EXCEPTION)), v))
-DEFINE_METASIG_T(SM(PtrMember_PtrArrParameter_PtrException_RetVoid, P(C(MEMBER)) P(a(C(PARAMETER))) P(C(EXCEPTION)), v))
-DEFINE_METASIG_T(SM(PtrPropertyInfo_PtrInt_PtrModule_PtrException_RetVoid, P(C(PROPERTY_INFO)) P(i) P(C(MODULE)) P(C(EXCEPTION)), v))
-DEFINE_METASIG_T(SM(PtrPropertyInfo_Bool_Bool_PtrIntPtr_PtrException_RetVoid, P(C(PROPERTY_INFO)) F F P(I) P(C(EXCEPTION)), v))
-DEFINE_METASIG_T(SM(PtrFieldInfo_PtrObj_PtrObj_PtrException_RetVoid, P(C(FIELD_INFO)) P(j) P(j) P(C(EXCEPTION)), v))
-DEFINE_METASIG_T(SM(PtrFieldInfo_PtrObj_PtrObj_Int_PtrBinder_PtrCultureInfo_PtrException_RetVoid, P(C(FIELD_INFO)) P(j) P(j) i P(C(BINDER)) P(C(CULTURE_INFO)) P(C(EXCEPTION)), v))
-DEFINE_METASIG_T(SM(PtrPropertyInfo_PtrObj_Int_PtrBinder_PtrArrObj_PtrCultureInfo_PtrObj_PtrException_RetVoid, P(C(PROPERTY_INFO)) P(j) i P(C(BINDER)) P(a(j)) P(C(CULTURE_INFO)) P(j) P(C(EXCEPTION)), v))
-DEFINE_METASIG_T(SM(PtrPropertyInfo_PtrObj_PtrObj_Int_PtrBinder_PtrArrObj_PtrCultureInfo_PtrException_RetVoid, P(C(PROPERTY_INFO)) P(j) P(j) i P(C(BINDER)) P(a(j)) P(C(CULTURE_INFO)) P(C(EXCEPTION)), v))
-DEFINE_METASIG_T(SM(PtrMethodInfo_PtrObj_Int_PtrBinder_PtrArrObj_PtrCultureInfo_PtrObj_PtrException_RetVoid, P(C(METHOD_INFO)) P(j) i P(C(BINDER)) P(a(j)) P(C(CULTURE_INFO)) P(j) P(C(EXCEPTION)), v))
-DEFINE_METASIG_T(SM(PtrIReflect_PtrStr_Int_PtrBinder_PtrObj_PtrArrObj_PtrArrParameterModifier_PtrCultureInfo_PtrArrStr_PtrObj_PtrException_RetVoid, P(C(IREFLECT)) P(s) i P(C(BINDER)) P(j) P(a(j)) P(a(g(PARAMETER_MODIFIER))) P(C(CULTURE_INFO)) P(a(s)) P(j) P(C(EXCEPTION)), v))
-DEFINE_METASIG_T(SM(PtrIReflect_Int_PtrArrPropertyInfo_PtrException_RetVoid, P(C(IREFLECT)) i P(a(C(PROPERTY_INFO))) P(C(EXCEPTION)), v))
-DEFINE_METASIG_T(SM(PtrIReflect_Int_PtrArrFieldInfo_PtrException_RetVoid, P(C(IREFLECT)) i P(a(C(FIELD_INFO))) P(C(EXCEPTION)), v))
-DEFINE_METASIG_T(SM(PtrIReflect_Int_PtrArrMethodInfo_PtrException_RetVoid, P(C(IREFLECT)) i P(a(C(METHOD_INFO))) P(C(EXCEPTION)), v))
-DEFINE_METASIG_T(SM(PtrException_PtrException_PtrException_RetVoid, P(C(EXCEPTION)) P(C(EXCEPTION)) P(C(EXCEPTION)), v))
-#endif // FEATURE_COMINTEROP
-DEFINE_METASIG_T(SM(PtrObj_PtrObj_PtrException_RetVoid, P(j) P(j) P(C(EXCEPTION)), v))
-DEFINE_METASIG_T(SM(PtrObj_PtrStr_PtrException_RetVoid, P(j) P(s) P(C(EXCEPTION)), v))
-#ifdef FEATURE_COMINTEROP
 DEFINE_METASIG_T(SM(PtrObj_PtrComVariant_PtrException_RetVoid, P(j) P(g(COMVARIANT)) P(C(EXCEPTION)), v))
 DEFINE_METASIG_T(SM(PtrObj_Int_PtrComVariant_PtrException_RetVoid, P(j) i P(g(COMVARIANT)) P(C(EXCEPTION)), v))
 DEFINE_METASIG_T(SM(PtrComVariant_PtrObj_PtrException_RetVoid, P(g(COMVARIANT)) P(j) P(C(EXCEPTION)), v))
 #endif // FEATURE_COMINTEROP
 DEFINE_METASIG_T(SM(PtrException_PtrException_RetVoid, P(C(EXCEPTION)) P(C(EXCEPTION)), v))
-DEFINE_METASIG_T(SM(PtrChar_PtrException_PtrObj_PtrException_RetVoid, P(u) P(C(EXCEPTION)) P(j) P(C(EXCEPTION)), v))
-DEFINE_METASIG_T(SM(PtrChar_PtrStr_PtrException_RetVoid, P(u) P(s) P(C(EXCEPTION)), v))
 
-DEFINE_METASIG_T(SM(PtrGuid_PtrException_RetVoid, P(g(GUID)) P(C(EXCEPTION)), v))
-DEFINE_METASIG_T(SM(PtrGuid_PtrGuid_PtrException_RetVoid, P(g(GUID)) P(g(GUID)) P(C(EXCEPTION)), v))
 DEFINE_METASIG_T(SM(PtrLock_Int_UInt_PtrException_RetVoid, P(C(LOCK)) i K P(C(EXCEPTION)), v))
-DEFINE_METASIG_T(SM(PtrThread_RetVoid, P(C(THREAD)), v))
 DEFINE_METASIG_T(SM(PtrThread_PtrException_RetVoid, P(C(THREAD)) P(C(EXCEPTION)), v))
-DEFINE_METASIG_T(SM(PtrChar_PtrVoid_PtrException_RetVoid, P(u) P(v) P(C(EXCEPTION)), v))
-DEFINE_METASIG_T(SM(PtrAssemblyName_PtrNativeAssemblyNameParts_PtrException_RetVoid, P(C(ASSEMBLY_NAME)) P(g(NATIVE_ASSEMBLY_NAME_PARTS)) P(C(EXCEPTION)), v))
 DEFINE_METASIG_T(SM(PtrChar_Int_PtrPtrChar_PtrArrStr_PtrException_RetVoid, P(u) i P(P(u)) P(a(s)) P(C(EXCEPTION)), v))
 DEFINE_METASIG_T(SM(PtrIDynamicInterfaceCastable_PtrClass_CLR_BOOL_PtrCLR_BOOL_PtrException_RetVoid, P(C(IDYNAMICINTERFACECASTABLE)) P(C(CLASS)) F P(F) P(C(EXCEPTION)), v))
 DEFINE_METASIG_T(SM(PtrIDynamicInterfaceCastable_PtrClass_PtrClass_PtrException_RetVoid, P(C(IDYNAMICINTERFACECASTABLE)) P(C(CLASS)) P(C(CLASS)) P(C(EXCEPTION)), v))
 DEFINE_METASIG_T(SM(PtrChar_PtrAssembly_CLR_BOOL_CLR_BOOL_IntPtr_PtrClass_PtrException_RetVoid, P(u) P(C(ASSEMBLY)) F F I P(C(CLASS)) P(C(EXCEPTION)), v))
 DEFINE_METASIG_T(SM(IntPtr_PtrStr_PtrException_RetVoid, I P(s) P(C(EXCEPTION)), v))
 DEFINE_METASIG_T(SM(PtrStr_PtrException_RetIntPtr, P(s) P(C(EXCEPTION)), I))
-DEFINE_METASIG_T(SM(IntPtr_PtrObj_PtrException_RetVoid, I P(j) P(C(EXCEPTION)), v))
 DEFINE_METASIG_T(SM(PtrObj_PtrIntPtr_PtrException_RetVoid, P(j) P(I) P(C(EXCEPTION)), v))
 DEFINE_METASIG_T(SM(IntPtr_Int_PtrObj_PtrException_RetVoid, I i P(j) P(C(EXCEPTION)), v))
-DEFINE_METASIG_T(SM(PtrChar_IntPtr_PtrException_RetIntPtr, P(u) I P(C(EXCEPTION)), I))
 DEFINE_METASIG_T(SM(PtrChar_PtrAssemblyBase_CLR_BOOL_UInt_PtrException_RetIntPtr, P(u) P(C(ASSEMBLYBASE)) F K P(C(EXCEPTION)), I))
-DEFINE_METASIG_T(SM(PtrChar_PtrAssemblyBase_IntPtr_PtrException_RetIntPtr, P(u) P(C(ASSEMBLYBASE)) I P(C(EXCEPTION)), I))
 #ifdef FEATURE_COMINTEROP
 DEFINE_METASIG_T(SM(PtrComObject_PtrException_RetVoid, P(C(COM_OBJECT)) P(C(EXCEPTION)), v))
 #endif // FEATURE_COMINTEROP
@@ -427,16 +319,11 @@ DEFINE_METASIG_T(SM(PtrManagedObjectWrapperHolder_PtrGuid_PtrIntPtr_PtrException
 
 // Runtime Helpers
 
-DEFINE_METASIG_T(IM(Dec_RetVoid, g(DECIMAL), v))
 DEFINE_METASIG_T(IM(Currency_RetVoid, g(CURRENCY), v))
 
 DEFINE_METASIG_T(GM(Exception_RetTaskOfT, IMAGE_CEE_CS_CALLCONV_DEFAULT, 1, C(EXCEPTION), GI(C(TASK_1), 1, M(0))))
-DEFINE_METASIG_T(GM(T_RetTaskOfT, IMAGE_CEE_CS_CALLCONV_DEFAULT, 1, M(0), GI(C(TASK_1), 1, M(0))))
 DEFINE_METASIG_T(GM(Exception_RetValueTaskOfT, IMAGE_CEE_CS_CALLCONV_DEFAULT, 1, C(EXCEPTION), GI(g(VALUETASK_1), 1, M(0))))
-DEFINE_METASIG_T(GM(T_RetValueTaskOfT, IMAGE_CEE_CS_CALLCONV_DEFAULT, 1, M(0), GI(g(VALUETASK_1), 1, M(0))))
 
-DEFINE_METASIG_T(SM(RetTask, , C(TASK)))
-DEFINE_METASIG_T(SM(RetValueTask, , g(VALUETASK)))
 DEFINE_METASIG_T(SM(Exception_RetTask, C(EXCEPTION), C(TASK)))
 DEFINE_METASIG_T(SM(Exception_RetValueTask, C(EXCEPTION), g(VALUETASK)))
 
@@ -445,31 +332,13 @@ DEFINE_METASIG(SM(RefObject_Object_Object_RetObject, r(j) j j, j))
 DEFINE_METASIG(SM(RefByte_Byte_Byte_RetByte, r(b) b b, b))
 DEFINE_METASIG(SM(RefUShrt_UShrt_UShrt_RetUShrt, r(H) H H, H))
 
-DEFINE_METASIG_T(SM(RefCleanupWorkListElement_RetVoid, r(C(CLEANUP_WORK_LIST_ELEMENT)), v))
-DEFINE_METASIG_T(SM(RefCleanupWorkListElement_SafeHandle_RetIntPtr, r(C(CLEANUP_WORK_LIST_ELEMENT)) C(SAFE_HANDLE), I))
-
-DEFINE_METASIG(SM(PtrVoid_RetPtrVoid, P(v), P(v)))
-
-DEFINE_METASIG_T(IM(ArrByte_Int_Int_AsyncCallback_Object_RetIAsyncResult, a(b) i i C(ASYNCCALLBACK) j, C(IASYNCRESULT)))
-DEFINE_METASIG_T(IM(IAsyncResult_RetInt, C(IASYNCRESULT), i))
-DEFINE_METASIG_T(IM(IAsyncResult_RetVoid, C(IASYNCRESULT), v))
-
 DEFINE_METASIG(GM(RetT, IMAGE_CEE_CS_CALLCONV_DEFAULT, 1, _, M(0)))
-
-DEFINE_METASIG(SM(ArrObject_IntPtr_Obj_RetVoid, a(j) I j, v))
-DEFINE_METASIG(SM(ArrObject_IntPtr_PtrVoid_RetRefObj, a(j) I P(v), r(j)))
 
 DEFINE_METASIG(SM(Obj_IntPtr_Bool_RetVoid, j I F, v))
 DEFINE_METASIG(SM(IntPtr_Obj_RetVoid, I j, v))
 DEFINE_METASIG_T(SM(IntPtr_Type_RetVoid, I C(TYPE), v))
 
-DEFINE_METASIG_T(IM(Str_SpanOfByte_RetVoid, s GI(g(SPAN), 1, b), v))
-DEFINE_METASIG(IM(RetPtrByte, , P(b)))
 DEFINE_METASIG(IM(VoidPtr_Int_RetVoid, P(v) i, v))
-
-DEFINE_METASIG(SM(PtrByte_RetStr, P(b), s))
-DEFINE_METASIG(SM(Str_RetPtrByte, s, P(b)))
-DEFINE_METASIG(SM(PtrByte_RetVoid, P(b), v))
 
 DEFINE_METASIG_T(SM(RefRuntimeAsyncAwaitState_RetTask, r(g(RUNTIME_ASYNC_AWAIT_STATE)), C(TASK)))
 DEFINE_METASIG_T(SM(RefRuntimeAsyncAwaitState_RetValueTask, r(g(RUNTIME_ASYNC_AWAIT_STATE)), g(VALUETASK)))

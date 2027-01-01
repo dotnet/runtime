@@ -4727,8 +4727,7 @@ HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::GetThreadObject(VMPTR_Thread vmTh
 
         if ( (threadState & Thread::TS_Stopped) ||
              (threadState & Thread::TS_Unstarted) ||
-             (threadState & Thread::TS_Detached) ||
-             g_fProcessDetach )
+             (threadState & Thread::TS_Detached))
         {
             ThrowHR(CORDBG_E_BAD_THREAD_STATE);
         }
@@ -6116,7 +6115,7 @@ HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::WriteRegistersToContext(
     IN ContextBuffer contextBuffer,
     IN const CorDebugRegister * regs,
     IN ULONG32 nRegs,
-    IN const TADDR * values)
+    IN const CORDB_REGISTER * values)
 {
     DD_ENTER_MAY_THROW;
 

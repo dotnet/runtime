@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.Build.NoTargets">
+
+  <PropertyGroup>
+    <!-- Include the sdk band in the id as per the workload installer spec. -->
+    <PackageId>Microsoft.NET.Workload.Mono.ToolChain.Current.Manifest-$(SdkBandVersionForWorkload_FromRuntimeVersions)</PackageId>
+    <PackageDescription>Internal toolchain package not meant for direct consumption. Please do not reference directly.</PackageDescription>
+    <BeforePack>$(BeforePack);GenerateWorkloadManifest</BeforePack>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.DotNet.Build.Tasks.Templating" Version="$(MicrosoftDotNetBuildTasksTemplatingVersion)" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="WasmFeatures.props" Pack="true" PackagePath="data/" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <WorkloadManifestPath>$(IntermediateOutputPath)WorkloadManifest.json</WorkloadManifestPath>
+    <WorkloadManifestTargetsPath>$(IntermediateOutputPath)WorkloadManifest.targets</WorkloadManifestTargetsPath>
+  </PropertyGroup>
+
+  <Target Name="GenerateWorkloadManifest">
+    <Error Condition="'$(SdkBandVersionForWorkload_FromRuntimeVersions)' == ''"
+           Text="%24(SdkBandVersionForWorkload_FromRuntimeVersions) is not set" />
+
+    <ItemGroup>
+      <!-- When changing 'NetVersion', also change Microsoft.NET.Runtime.WebAssembly.Templates.csproj 'PackageId' -->
+      <_WorkloadManifestValues Include="NetVersion" Value="net12" /> <!-- NetCurrent -->
+      <_WorkloadManifestValues Include="FrameworkVersionCurrent" Value="12.0" />
+      <_WorkloadManifestValues Include="WorkloadVersion" Value="$(PackageVersion)" />
+      <_WorkloadManifestValues Include="PackageVersion" Value="$(PackageVersion)" />
+      <_WorkloadManifestValues Include="NetCoreAppCurrent" Value="$(NetCoreAppCurrent)" />
+      <_WorkloadManifestValues Include="EmscriptenVersion" Value="$(MicrosoftNETRuntimeEmscriptenVersion)" />
+    </ItemGroup>
+
+    <Error Condition="'%(_WorkloadManifestValues.Value)' == ''"
+           Text="No version specified for template variable '%(_WorkloadManifestValues.Identity)'" />
+
+    <GenerateFileFromTemplate TemplateFile="WorkloadManifest.json.in"
+                              Properties="@(_WorkloadManifestValues->'%(Identity)=%(Value)')"
+                              OutputPath="$(WorkloadManifestPath)" />
+
+    <GenerateFileFromTemplate TemplateFile="WorkloadManifest.targets.in"
+                              Properties="@(_WorkloadManifestValues->'%(Identity)=%(Value)')"
+                              OutputPath="$(WorkloadManifestTargetsPath)" />
+
+    <ItemGroup>
+      <None Include="$(WorkloadManifestPath);$(WorkloadManifestTargetsPath)" Pack="true" PackagePath="data/" />
+      <FileWrites Include="$(WorkloadManifestPath);$(WorkloadManifestTargetsPath)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

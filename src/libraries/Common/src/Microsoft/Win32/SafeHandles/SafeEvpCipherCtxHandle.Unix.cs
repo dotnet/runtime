@@ -16,7 +16,11 @@ namespace Microsoft.Win32.SafeHandles
 
         protected override bool ReleaseHandle()
         {
-            Interop.Crypto.EvpCipherDestroy(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Crypto.EvpCipherDestroy(handle);
+            }
             SetHandle(IntPtr.Zero);
             return true;
         }

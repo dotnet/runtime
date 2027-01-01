@@ -102,7 +102,12 @@ namespace System.IO.FileSystem.Tests
             const int fileSystemNameLen = 50;
             StringBuilder fileSystemName = new StringBuilder(fileSystemNameLen);
             int serialNumber, maxFileNameLen, fileSystemFlags;
-            bool r = GetVolumeInformation(validDrive.Name, volumeName, volNameLen, out serialNumber, out maxFileNameLen, out fileSystemFlags, fileSystemName, fileSystemNameLen);
+            bool r;
+            // SAFETY: To be audited
+            unsafe
+            {
+                r = GetVolumeInformation(validDrive.Name, volumeName, volNameLen, out serialNumber, out maxFileNameLen, out fileSystemFlags, fileSystemName, fileSystemNameLen);
+            }
             var fileSystem = fileSystemName.ToString();
 
             if (r)
@@ -123,7 +128,12 @@ namespace System.IO.FileSystem.Tests
         public void TestDriveType()
         {
             var validDrive = DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed).First();
-            var expectedDriveType = GetDriveType(validDrive.Name);
+            int expectedDriveType;
+            // SAFETY: To be audited
+            unsafe
+            {
+                expectedDriveType = GetDriveType(validDrive.Name);
+            }
             Assert.Equal((DriveType)expectedDriveType, validDrive.DriveType);
 
             // Test Invalid drive
@@ -143,7 +153,11 @@ namespace System.IO.FileSystem.Tests
             drive = DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed).First();
             if (drive.IsReady)
             {
-                win32Result = GetDiskFreeSpaceEx(drive.Name, out fbUser, out tbUser, out fbTotal);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    win32Result = GetDiskFreeSpaceEx(drive.Name, out fbUser, out tbUser, out fbTotal);
+                }
                 Assert.True(win32Result);
 
                 if (fbUser != drive.AvailableFreeSpace)
@@ -194,7 +208,12 @@ namespace System.IO.FileSystem.Tests
                 StringBuilder fileSystemName = new StringBuilder(fileNameLen);
 
                 DriveInfo validDrive = DriveInfo.GetDrives().First(d => d.DriveType == DriveType.Fixed);
-                bool volumeInformationSuccess = GetVolumeInformation(validDrive.Name, volumeName, volNameLen, out serialNumber, out maxFileNameLen, out fileSystemFlags, fileSystemName, fileNameLen);
+                bool volumeInformationSuccess;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    volumeInformationSuccess = GetVolumeInformation(validDrive.Name, volumeName, volNameLen, out serialNumber, out maxFileNameLen, out fileSystemFlags, fileSystemName, fileNameLen);
+                }
 
                 if (volumeInformationSuccess)
                 {
@@ -255,20 +274,25 @@ namespace System.IO.FileSystem.Tests
         }
 
         [DllImport("kernel32.dll", SetLastError = true)]
-        internal static extern int GetLogicalDrives();
+        internal static extern unsafe int GetLogicalDrives();
 
         [DllImport("kernel32.dll", EntryPoint = "GetVolumeInformationW", CharSet = CharSet.Unicode, SetLastError = true, BestFitMapping = false)]
-        internal static extern bool GetVolumeInformation(string drive, StringBuilder volumeName, int volumeNameBufLen, out int volSerialNumber, out int maxFileNameLen, out int fileSystemFlags, StringBuilder fileSystemName, int fileSystemNameBufLen);
+        internal static extern unsafe bool GetVolumeInformation(string drive, StringBuilder volumeName, int volumeNameBufLen, out int volSerialNumber, out int maxFileNameLen, out int fileSystemFlags, StringBuilder fileSystemName, int fileSystemNameBufLen);
 
         [DllImport("kernel32.dll", SetLastError = true, EntryPoint = "GetDriveTypeW", CharSet = CharSet.Unicode)]
-        internal static extern int GetDriveType(string drive);
+        internal static extern unsafe int GetDriveType(string drive);
 
         [DllImport("kernel32.dll", SetLastError = true)]
-        internal static extern bool GetDiskFreeSpaceEx(string drive, out long freeBytesForUser, out long totalBytes, out long freeBytes);
+        internal static extern unsafe bool GetDiskFreeSpaceEx(string drive, out long freeBytesForUser, out long totalBytes, out long freeBytes);
 
         private IEnumerable<char> GetValidDriveLettersOnMachine()
         {
-            uint mask = (uint)GetLogicalDrives();
+            uint mask;
+            // SAFETY: To be audited
+            unsafe
+            {
+                mask = (uint)GetLogicalDrives();
+            }
             Assert.NotEqual<uint>(0, mask);
 
             var bits = new BitArray(new int[] { (int)mask });
@@ -282,7 +306,12 @@ namespace System.IO.FileSystem.Tests
 
         private IEnumerable<char> GetInvalidDriveLettersOnMachine()
         {
-            uint mask = (uint)GetLogicalDrives();
+            uint mask;
+            // SAFETY: To be audited
+            unsafe
+            {
+                mask = (uint)GetLogicalDrives();
+            }
             Assert.NotEqual<uint>(0, mask);
 
             var bits = new BitArray(new int[] { (int)mask });

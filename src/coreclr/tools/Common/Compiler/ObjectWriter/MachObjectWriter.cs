@@ -5,13 +5,10 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Globalization;
 using System.IO;
-using System.Linq;
 using System.Numerics;
 using System.Text;
 using ILCompiler.DependencyAnalysis;
-using ILCompiler.DependencyAnalysisFramework;
 using Internal.Text;
 using Internal.TypeSystem;
 using static ILCompiler.DependencyAnalysis.RelocType;
@@ -143,7 +140,7 @@ namespace ILCompiler.ObjectWriter
             segmentSize = 0;
             foreach (MachSection section in _sections)
             {
-                uint alignment = 1u << (int)section.Log2Alignment;
+                uint alignment = section.Alignment;
 
                 fileOffset = (fileOffset + alignment - 1) & ~(alignment - 1);
                 virtualAddress = (virtualAddress + alignment - 1) & ~(alignment - 1);
@@ -202,7 +199,14 @@ namespace ILCompiler.ObjectWriter
 
             // We added the compact unwinding section, debug sections, and relocations,
             // so re-run the layout and this time calculate with the correct file offsets.
-            uint fileOffset = (uint)MachHeader64.HeaderSize + loadCommandsSize;
+            // Align the segment so section padding is the same on disk and in memory.
+            uint segmentAlignment = 1;
+            foreach (MachSection section in _sections)
+            {
+                segmentAlignment = Math.Max(segmentAlignment, section.Alignment);
+            }
+
+            uint fileOffset = (uint)(MachHeader64.HeaderSize + loadCommandsSize).AlignUp(segmentAlignment);
             LayoutSections(
                 recordFinalLayout: true,
                 ref fileOffset,
@@ -641,7 +645,9 @@ namespace ILCompiler.ObjectWriter
         }
 
 #if READYTORUN
-        private bool IsEhFrameSection(int sectionIndex) => false;
+#pragma warning disable IDE0060 // The shared call sites also use the NativeAOT implementation.
+        private static bool IsEhFrameSection(int sectionIndex) => false;
+#pragma warning restore IDE0060
 #endif
 
         // Apple ld-prime stores the addend of SUBTRACTOR/UNSIGNED relocations in a
@@ -1098,6 +1104,7 @@ namespace ILCompiler.ObjectWriter
             public ulong Size => (ulong)dataStream.Length;
             public uint FileOffset { get; set; }
             public uint Log2Alignment { get; set; }
+            public uint Alignment => 1u << (int)Log2Alignment;
             public uint RelocationOffset { get; set; }
             public uint NumberOfRelocationEntries => relocationCollection is null ? 0u : (uint)relocationCollection.Count;
             public uint Flags { get; set; }

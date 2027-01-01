@@ -258,10 +258,14 @@ namespace System.Formats.Asn1.Tests.Reader
             {
                 Assert.True(got, "reader.TryReadUTF8StringBytes");
 
-                Assert.True(
-                    Unsafe.AreSame(
-                        ref MemoryMarshal.GetReference(contents),
-                        ref inputData[2]));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.True(
+                        Unsafe.AreSame(
+                            ref MemoryMarshal.GetReference(contents),
+                            ref inputData[2]));
+                }
             }
             else
             {

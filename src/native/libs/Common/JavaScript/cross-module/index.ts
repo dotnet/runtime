@@ -155,6 +155,7 @@ export function dotnetUpdateInternalsSubscriber() {
             initializeCoreCLR: table[3],
             registerPdbBytes: table[4],
             instantiateWebcilModule: table[5],
+            getLoadedAssemblyBytes: table[6],
         };
         Object.assign(native, nativeLocal);
     }

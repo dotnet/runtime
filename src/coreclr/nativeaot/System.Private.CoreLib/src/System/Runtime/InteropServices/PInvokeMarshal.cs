@@ -26,18 +26,6 @@ namespace System.Runtime.InteropServices
         [ThreadStatic]
         internal static int t_lastError;
 
-        [MethodImplAttribute(MethodImplOptions.NoInlining)]
-        public static int GetHRForException(Exception e)
-        {
-            if (e == null)
-            {
-                return HResults.S_OK;
-            }
-
-            // @TODO: Setup IErrorInfo
-            return e.HResult;
-        }
-
         #region Delegate marshalling
 
         private static object s_thunkPoolHeap;

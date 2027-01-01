@@ -20,7 +20,6 @@ parameters:
         src/libraries/sendtohelix-wasi.targets
         src/libraries/sendtohelix-wasm.targets
         src/libraries/System.Runtime.InteropServices.JavaScript/src/*
-        src/mono/mono/**/*wasm*
         src/wasm/packaging/Microsoft.NET.Runtime.WebAssembly.Sdk/*
         src/wasm/packaging/Microsoft.NET.Runtime.WebAssembly.Wasi.Sdk/*
         src/wasm/packaging/Microsoft.NET.Sdk.WebAssembly.Pack/*
@@ -29,7 +28,6 @@ parameters:
         src/wasm/browser/*
         src/wasm/wasi/*
         src/wasm/*
-        src/mono/mono/mini/interp/jiterpreter*
         src/tasks/WasmAppBuilder/*
         src/tasks/WasmBuildTasks/*
         src/tasks/WorkloadBuildTasks/*
@@ -97,58 +95,29 @@ jobs:
       - eng/Version.Details.xml
       - docs/*
       - src/installer/*
-      - src/mono/*
       - src/libraries/*
       - src/native/libs/*
       - src/native/managed/cdac/*
       - src/tests/*
       - src/tools/*
       - eng/pipelines/installer/*
-      - eng/pipelines/mono/*
       - eng/pipelines/libraries/*
       - ${{ parameters._const_paths._wasm_specific_only }}
       - ${{ parameters._const_paths._wasm_pipelines }}
       - ${{ parameters._const_paths._always_exclude }}
       - ${{ parameters._const_paths._perf_pipeline_specific_only }}
-
-    - subset: mono_excluding_wasm
-      include:
-      - src/libraries/System.Private.CoreLib/*
-      - src/native/libs/Common/*
-      - src/native/libs/System.Globalization.Native/*
-      - src/native/libs/System.IO.Compression.Native/*
-      exclude:
-      - ${{ parameters._const_paths._wasm_specific_only }}
-      - ${{ parameters._const_paths._wasm_pipelines }}
-      - ${{ parameters._const_paths._always_exclude }}
-      - ${{ parameters._const_paths._perf_pipeline_specific_only }}
-
-      - eng/Version.Details.xml
-      - docs/*
-      - src/installer/*
-      - src/coreclr/*
-      - src/libraries/*
-      - src/native/libs/*
-      - src/native/managed/cdac/*
-      - src/tests/*
-      - src/tools/*
-      - eng/pipelines/installer/*
-      - eng/pipelines/coreclr/*
-      - eng/pipelines/libraries/*
 
     - subset: libraries
       exclude:
       - eng/Version.Details.xml
       - docs/*
       - src/installer/*
-      - src/mono/*
       - src/coreclr/*
       - src/tests/*
       - src/tools/*
       - src/native/eventpipe/*
       - src/native/managed/cdac/*
       - eng/pipelines/coreclr/*
-      - eng/pipelines/mono/*
       - eng/pipelines/installer/*
       - ${{ parameters._const_paths._wasm_specific_only }}
       - ${{ parameters._const_paths._wasm_pipelines }}
@@ -182,14 +151,12 @@ jobs:
       - eng/Version.Details.xml
       - docs/*
       - src/coreclr/*
-      - src/mono/*
       - src/libraries/*
       - src/tests/*
       - src/tools/*
       - src/native/eventpipe/*
       - src/native/managed/cdac/*
       - eng/pipelines/coreclr/*
-      - eng/pipelines/mono/*
       - eng/pipelines/libraries/*
       - ${{ parameters._const_paths._wasm_specific_only }}
       - ${{ parameters._const_paths._wasm_pipelines }}
@@ -234,7 +201,6 @@ jobs:
       - src/libraries/System.Net.WebSockets.Client/*
       - src/libraries/System.Runtime.InteropServices/*
       - src/libraries/System.Runtime.InteropServices.JavaScript/*
-      - src/mono/mono/*
       - src/wasm/packaging/Microsoft.NET.Runtime.WebAssembly.Sdk/*
       - src/wasm/packaging/Microsoft.NET.Runtime.WebAssembly.Wasi.Sdk/*
       - src/wasm/packaging/Microsoft.NET.Sdk.WebAssembly.Pack/*
@@ -292,14 +258,11 @@ jobs:
       include:
       - ${{ parameters._const_paths._wasm_specific_only }}
       - ${{ parameters._const_paths._wasm_pipelines }}
-      # other paths that should also trigger wasm jobs
-      - src/mono/*
       exclude:
       - eng/testing/workloads-testing.core.targets
       - eng/testing/workloads-browser.targets
       - eng/testing/workloads-testing.targets
       - eng/testing/workloads-wasi.targets
-      - src/mono/mono/component/mini-wasm-debugger.c
       - src/wasm/host/*
       - src/wasm/templates/*
       - src/wasm/testassets/*
@@ -315,10 +278,9 @@ jobs:
       include:
       - ${{ parameters._const_paths._wasm_chrome }}
 
-    # anything other than mono, or wasm specific paths
-    - subset: non_mono_and_wasm
+    # Anything outside the platform-specific WebAssembly and mobile paths
+    - subset: non_wasm_and_mobile
       exclude:
-      - eng/pipelines/mono/*
       - ${{ parameters._const_paths._wasm_specific_only }}
       - ${{ parameters._const_paths._wasm_pipelines }}
       - ${{ parameters._const_paths._always_exclude }}
@@ -326,7 +288,6 @@ jobs:
       - eng/testing/Android/*
       - eng/testing/Apple/*
       - eng/testing/tests.mobile.targets
-      - src/mono/*
       - src/samples/Android/*
       - src/samples/AppleMobile/*
       - src/tasks/AndroidAppBuilder/*

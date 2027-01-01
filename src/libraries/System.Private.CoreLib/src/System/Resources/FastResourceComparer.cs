@@ -70,7 +70,7 @@ namespace System.Resources
 
         // Input is one string to compare with, and a byte[] containing chars in
         // little endian unicode.  Pass in the number of valid chars.
-        public static unsafe int CompareOrdinal(string a, byte[] bytes, int bCharLength)
+        public static int CompareOrdinal(string a, byte[] bytes, int bCharLength)
         {
             Debug.Assert(a != null && bytes != null, "FastResourceComparer::CompareOrdinal must have non-null params");
             Debug.Assert(bCharLength * 2 <= bytes.Length, "FastResourceComparer::CompareOrdinal - numChars is too big!");
@@ -90,7 +90,12 @@ namespace System.Resources
                 while (i < numChars && r == 0)
                 {
                     // little endian format
-                    int b = pChar[0] | pChar[1] << 8;
+                    int b;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        b = pChar[0] | pChar[1] << 8;
+                    }
                     r = a[i++] - b;
                     pChar += sizeof(char);
                 }
@@ -121,7 +126,12 @@ namespace System.Resources
             while (i < numChars && r == 0)
             {
                 // Must compare character by character, not byte by byte.
-                char aCh = (char)(*a++ | (*a++ << 8));
+                char aCh;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    aCh = (char)(*a++ | (*a++ << 8));
+                }
                 r = aCh - b[i++];
             }
             if (r != 0) return r;

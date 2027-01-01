@@ -15,7 +15,6 @@
          binaries are up to date and which are stale. -->
     <GenerateDependencyFile>false</GenerateDependencyFile>
     <Configurations>Debug;Release;Checked</Configurations>
-    <NoWarn>$(NoWarn);CA1859;CA1822</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

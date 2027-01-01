@@ -36,6 +36,8 @@ namespace ILCompiler
             new("--obj-format", "-f") { CustomParser = MakeOutputFormat, DefaultValueFactory = MakeOutputFormat, Description = SR.OutputFormat, HelpName = "arg" };
         public Option<string> CompositeRootPath { get; } =
             new("--compositerootpath", "--crp") { Description = SR.CompositeRootPath };
+        public Option<string> WebcilComponentBundle { get; } =
+            new("--webcil-component-bundle") { Description = SR.WebcilComponentBundle };
         public Option<bool> Optimize { get; } =
             new("--optimize", "-O") { Description = SR.EnableOptimizationsOption };
         public Option<bool> OptimizeDisabled { get; } =
@@ -106,6 +108,8 @@ namespace ILCompiler
             new("--print-repro-instructions") { Description = SR.PrintReproInstructionsOption };
         public Option<string> GeneratePortableCallHelpers { get; } =
             new("--generate-portable-callhelpers") { Description = SR.GeneratePortableCallHelpersOption };
+        public Option<string> GenerateWasmDataObject { get; } =
+            new("--generate-wasm-data-object") { Description = SR.GenerateWasmDataObjectOption };
         public Option<string[]> DirectPInvoke { get; } =
             new("--directpinvoke") { DefaultValueFactory = _ => Array.Empty<string>(), Description = SR.DirectPInvokeOption };
         public Option<string[]> DirectPInvokeList { get; } =
@@ -170,6 +174,8 @@ namespace ILCompiler
             new("--strip-debug-info") { Description = SR.StripDebugInfoOption };
         public Option<bool> StripILBodies { get; } =
             new("--strip-il-bodies") { Description = SR.StripILBodiesOption };
+        public Option<bool> PgoInstrumentation { get; } =
+            new("--pgo-instrumentation") { Description = SR.PgoInstrumentationOption };
         public Option<bool> SynthesizeRandomMibc { get; } =
             new("--synthesize-random-mibc");
 
@@ -191,6 +197,7 @@ namespace ILCompiler
             Options.Add(OutputFilePath);
             Options.Add(OutputFormat);
             Options.Add(CompositeRootPath);
+            Options.Add(WebcilComponentBundle);
             Options.Add(Optimize);
             Options.Add(OptimizeDisabled);
             Options.Add(OptimizeSpace);
@@ -228,6 +235,7 @@ namespace ILCompiler
             Options.Add(JitPath);
             Options.Add(PrintReproInstructions);
             Options.Add(GeneratePortableCallHelpers);
+            Options.Add(GenerateWasmDataObject);
             Options.Add(DirectPInvoke);
             Options.Add(DirectPInvokeList);
             Options.Add(SingleMethodTypeName);
@@ -258,6 +266,7 @@ namespace ILCompiler
             Options.Add(StripInliningInfo);
             Options.Add(StripDebugInfo);
             Options.Add(StripILBodies);
+            Options.Add(PgoInstrumentation);
             Options.Add(SynthesizeRandomMibc);
             Options.Add(DeterminismStress);
 

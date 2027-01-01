@@ -46,6 +46,7 @@ namespace System.Security.Cryptography
             }
             else
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     Span<byte> otherPublicKey = stackalloc byte[PublicKeySizeInBytes];
@@ -61,6 +62,7 @@ namespace System.Security.Cryptography
             Debug.Assert(destination.Length == SecretAgreementSizeInBytes);
             ThrowIfPrivateNeeded();
 
+            // SAFETY: To be audited
             unsafe
             {
                 Span<byte> spki = stackalloc byte[SpkiSizeInBytes];
@@ -92,6 +94,7 @@ namespace System.Security.Cryptography
             // than needed, but anything larger than that we won't attempt to process.
             scoped Span<byte> pkcs8Buffer;
 
+            // SAFETY: To be audited
             unsafe
             {
                 pkcs8Buffer = stackalloc byte[512];
@@ -162,6 +165,7 @@ namespace System.Security.Cryptography
 
             scoped Span<byte> spkiBuffer;
 
+            // SAFETY: To be audited
             unsafe
             {
                 spkiBuffer = stackalloc byte[SpkiSizeInBytes];
@@ -216,6 +220,7 @@ namespace System.Security.Cryptography
         {
             Debug.Assert(source.Length == PrivateKeySizeInBytes);
 
+            // SAFETY: To be audited
             unsafe
             {
                 Span<byte> pkcs8 = stackalloc byte[Pkcs8SizeInBytes];
@@ -284,6 +289,7 @@ namespace System.Security.Cryptography
         {
             scoped Span<byte> spki;
 
+            // SAFETY: To be audited
             unsafe
             {
                  spki = stackalloc byte[SpkiSizeInBytes];

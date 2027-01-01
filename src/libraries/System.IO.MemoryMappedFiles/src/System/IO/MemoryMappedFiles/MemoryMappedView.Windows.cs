@@ -14,7 +14,7 @@ namespace System.IO.MemoryMappedFiles
         private const int MaxFlushWaits = 15;  // must be <=30
         private const int MaxFlushRetriesPerWait = 20;
 
-        public static unsafe MemoryMappedView CreateView(SafeMemoryMappedFileHandle memMappedFileHandle,
+        public static MemoryMappedView CreateView(SafeMemoryMappedFileHandle memMappedFileHandle,
                                             MemoryMappedFileAccess access, long offset, long size)
         {
             // MapViewOfFile can only create views that start at a multiple of the system memory allocation
@@ -44,7 +44,11 @@ namespace System.IO.MemoryMappedFiles
 
             // Query the view for its size and allocation type
             Interop.Kernel32.MEMORY_BASIC_INFORMATION viewInfo = default;
-            Interop.Kernel32.VirtualQuery(viewHandle, ref viewInfo, (UIntPtr)sizeof(Interop.Kernel32.MEMORY_BASIC_INFORMATION));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Kernel32.VirtualQuery(viewHandle, ref viewInfo, (UIntPtr)sizeof(Interop.Kernel32.MEMORY_BASIC_INFORMATION));
+            }
             ulong viewSize = (ulong)viewInfo.RegionSize;
 
             // Allocate the pages if we were using the MemoryMappedFileOptions.DelayAllocatePages option
@@ -70,7 +74,11 @@ namespace System.IO.MemoryMappedFiles
                 }
                 // again query the view for its new size
                 viewInfo = default;
-                Interop.Kernel32.VirtualQuery(viewHandle, ref viewInfo, (UIntPtr)sizeof(Interop.Kernel32.MEMORY_BASIC_INFORMATION));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Kernel32.VirtualQuery(viewHandle, ref viewInfo, (UIntPtr)sizeof(Interop.Kernel32.MEMORY_BASIC_INFORMATION));
+                }
                 viewSize = (ulong)viewInfo.RegionSize;
             }
 
@@ -93,15 +101,23 @@ namespace System.IO.MemoryMappedFiles
         // flush to the disk.
         // NOTE: This will flush all bytes before and after the view up until an offset that is a multiple
         //       of SystemPageSize.
-        public unsafe void Flush(UIntPtr capacity)
+        public void Flush(UIntPtr capacity)
         {
             byte* firstPagePtr = null;
             try
             {
-                _viewHandle.AcquirePointer(ref firstPagePtr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _viewHandle.AcquirePointer(ref firstPagePtr);
+                }
 
-                if (Interop.Kernel32.FlushViewOfFile((IntPtr)firstPagePtr, capacity))
-                    return;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (Interop.Kernel32.FlushViewOfFile((IntPtr)firstPagePtr, capacity))
+                        return;
+                }
 
                 // It is a known issue within the NTFS transaction log system that
                 // causes FlushViewOfFile to intermittently fail with ERROR_LOCK_VIOLATION
@@ -122,8 +138,12 @@ namespace System.IO.MemoryMappedFiles
 
                     for (int r = 0; r < MaxFlushRetriesPerWait; r++)
                     {
-                        if (Interop.Kernel32.FlushViewOfFile((IntPtr)firstPagePtr, capacity))
-                            return;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            if (Interop.Kernel32.FlushViewOfFile((IntPtr)firstPagePtr, capacity))
+                                return;
+                        }
 
                         error = Marshal.GetLastPInvokeError();
                         if (error != Interop.Errors.ERROR_LOCK_VIOLATION)
@@ -148,6 +168,7 @@ namespace System.IO.MemoryMappedFiles
         private static int GetSystemPageAllocationGranularity()
         {
             Interop.Kernel32.SYSTEM_INFO info;
+            // SAFETY: To be audited
             unsafe
             {
                 Interop.Kernel32.GetSystemInfo(&info);

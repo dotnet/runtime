@@ -22,7 +22,8 @@ using MethodCodeNode = Internal.Runtime.JitSupport.JitMethodCodeNode;
 using RyuJitCompilation = ILCompiler.Compilation;
 #endif
 
-#pragma warning disable IDE0060
+// Generated callbacks call instance methods and pass arguments the implementation may not use.
+#pragma warning disable CA1822, IDE0060
 
 namespace Internal.JitInterface
 {
@@ -1610,10 +1611,12 @@ namespace Internal.JitInterface
             }
             else if (targetMethod.OwningType.IsInterface
                 && ((flags & CORINFO_CALLINFO_FLAGS.CORINFO_CALLINFO_LDFTN) == 0
-                    || _compilation.TypeSystemContext.Target.Architecture == TargetArchitecture.Wasm32))
+                    || _compilation.TypeSystemContext.Target.Architecture is TargetArchitecture.Wasm32 or TargetArchitecture.X86))
             {
-                bool isWasm = _compilation.TypeSystemContext.Target.Architecture == TargetArchitecture.Wasm32;
-                pResult->kind = isWasm
+                // On x86, the interface dispatch slow path cannot unwind to the caller since it does not know the size of
+                // the callee-popped arguments, so the target is resolved with a helper call instead.
+                bool resolveWithHelper = _compilation.TypeSystemContext.Target.Architecture is TargetArchitecture.Wasm32 or TargetArchitecture.X86;
+                pResult->kind = resolveWithHelper
                     ? CORINFO_CALL_KIND.CORINFO_VIRTUALCALL_LDVIRTFTN
                     : CORINFO_CALL_KIND.CORINFO_VIRTUALCALL_STUB;
 
@@ -1630,7 +1633,7 @@ namespace Internal.JitInterface
                 {
                     pResult->codePointerOrStubLookup.lookupKind.needsRuntimeLookup = false;
                     pResult->codePointerOrStubLookup.constLookup.accessType =
-                        isWasm ? InfoAccessType.IAT_VALUE : InfoAccessType.IAT_PVALUE;
+                        resolveWithHelper ? InfoAccessType.IAT_VALUE : InfoAccessType.IAT_PVALUE;
 #pragma warning disable SA1001, SA1113, SA1115 // Commas should be spaced correctly
                     pResult->codePointerOrStubLookup.constLookup.addr = (void*)ObjectToHandle(
                         _compilation.NodeFactory.DispatchCell(targetMethod
@@ -1641,7 +1644,7 @@ namespace Internal.JitInterface
 #pragma warning restore SA1001, SA1113, SA1115 // Commas should be spaced correctly
                 }
 
-                pResult->nullInstanceCheck = isWasm;
+                pResult->nullInstanceCheck = resolveWithHelper;
             }
             else if ((flags & CORINFO_CALLINFO_FLAGS.CORINFO_CALLINFO_LDFTN) == 0)
             {
@@ -1919,9 +1922,7 @@ namespace Internal.JitInterface
             throw new NotImplementedException("allocPgoInstrumentationBySchema");
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private CORINFO_CLASS_STRUCT_* getLikelyClass(CORINFO_METHOD_STRUCT_* ftnHnd, CORINFO_CLASS_STRUCT_* baseHnd, uint IlOffset, ref uint pLikelihood, ref uint pNumberOfClasses)
-#pragma warning restore CA1822 // Mark members as static
         {
             return null;
         }
@@ -2051,21 +2052,15 @@ namespace Internal.JitInterface
             _ehClauses[EHnumber] = clause;
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private void beginInlining(CORINFO_METHOD_STRUCT_* inlinerHnd, CORINFO_METHOD_STRUCT_* inlineeHnd)
-#pragma warning restore CA1822 // Mark members as static
         {
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private void reportInliningDecision(CORINFO_METHOD_STRUCT_* inlinerHnd, CORINFO_METHOD_STRUCT_* inlineeHnd, CorInfoInline inlineResult, byte* reason)
-#pragma warning restore CA1822 // Mark members as static
         {
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private void updateEntryPointForTailCall(ref CORINFO_CONST_LOOKUP entryPoint)
-#pragma warning restore CA1822 // Mark members as static
         {
         }
 
@@ -2476,28 +2471,20 @@ namespace Internal.JitInterface
             pInfo->tlsGetAddrFtnPtr = CreateConstLookupToSymbol(_compilation.NodeFactory.ReadyToRunHelper(ReadyToRunHelper.TlsGetAddr));
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private bool notifyMethodInfoUsage(CORINFO_METHOD_STRUCT_* ftn)
-#pragma warning restore CA1822 // Mark members as static
         {
             return true;
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private void recordCallSite(uint instrOffset, CORINFO_SIG_INFO* callSig, CORINFO_METHOD_STRUCT_* methodHandle)
-#pragma warning restore CA1822 // Mark members as static
         {
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private void recordWasmManagedCallSig(CORINFO_SIG_INFO* callSig)
-#pragma warning restore CA1822 // Mark members as static
         {
         }
 
-#pragma warning disable CA1822 // Mark members as static
         private void recordWasmVirtualFunctionPointerLookup(CORINFO_METHOD_STRUCT_* method)
-#pragma warning restore CA1822 // Mark members as static
         {
         }
     }

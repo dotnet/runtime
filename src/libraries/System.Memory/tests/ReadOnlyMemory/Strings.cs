@@ -86,14 +86,19 @@ namespace System.MemoryTests
         public static void AsMemory_TryGetArray_ReturnsFalse()
         {
             ReadOnlyMemory<char> m = "0123456789".AsMemory();
-            Assert.False(MemoryMarshal.TryGetArray(m, out ArraySegment<char> array));
+            ArraySegment<char> array;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.False(MemoryMarshal.TryGetArray(m, out array));
+            }
             Assert.Null(array.Array);
             Assert.Equal(0, array.Offset);
             Assert.Equal(0, array.Count);
         }
 
         [Fact]
-        public static unsafe void AsMemory_Pin_ExpectedPointerValue()
+        public static void AsMemory_Pin_ExpectedPointerValue()
         {
             string input = "0123456789";
             ReadOnlyMemory<char> m = input.AsMemory();
@@ -103,14 +108,18 @@ namespace System.MemoryTests
                 GC.Collect();
                 fixed (char* ptr = input)
                 {
-                    Assert.Equal((IntPtr)ptr, (IntPtr)h.Pointer);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((IntPtr)ptr, (IntPtr)h.Pointer);
+                    }
                 }
             }
         }
 
         [Theory]
         [MemberData(nameof(TestHelpers.StringSliceTestData), MemberType = typeof(TestHelpers))]
-        public static unsafe void AsMemory_StartAndLength(string text, int start, int length)
+        public static void AsMemory_StartAndLength(string text, int start, int length)
         {
             ReadOnlyMemory<char> m;
             if (start == -1)
@@ -136,7 +145,12 @@ namespace System.MemoryTests
                 fixed (char* pText = text)
                 {
                     char* expected = pText + start;
-                    void* actual = h.Pointer;
+                    void* actual;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        actual = h.Pointer;
+                    }
                     Assert.Equal((IntPtr)expected, (IntPtr)actual);
                 }
             }
@@ -144,14 +158,14 @@ namespace System.MemoryTests
 
         [Theory]
         [MemberData(nameof(TestHelpers.StringSlice2ArgTestOutOfRangeData), MemberType = typeof(TestHelpers))]
-        public static unsafe void AsMemory_2Arg_OutOfRange(string text, int start)
+        public static void AsMemory_2Arg_OutOfRange(string text, int start)
         {
             AssertExtensions.Throws<ArgumentOutOfRangeException>("start", () => text.AsMemory(start));
         }
 
         [Theory]
         [MemberData(nameof(TestHelpers.StringSlice3ArgTestOutOfRangeData), MemberType = typeof(TestHelpers))]
-        public static unsafe void AsMemory_3Arg_OutOfRange(string text, int start, int length)
+        public static void AsMemory_3Arg_OutOfRange(string text, int start, int length)
         {
             AssertExtensions.Throws<ArgumentOutOfRangeException>("start", () => text.AsMemory(start, length));
         }

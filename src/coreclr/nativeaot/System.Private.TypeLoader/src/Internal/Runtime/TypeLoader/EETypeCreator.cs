@@ -149,7 +149,8 @@ namespace Internal.Runtime.TypeLoader
                 bool isGeneric = pTemplateEEType->IsGeneric;
                 bool hasSealedVTable = pTemplateEEType->HasSealedVTableEntries;
                 ushort runtimeInterfacesLength = pTemplateEEType->NumInterfaces;
-                Debug.Assert(runtimeInterfacesLength == state.TypeBeingBuilt.RuntimeInterfaces.Length);
+                bool isArray = pTemplateEEType->IsArray;
+                Debug.Assert(isArray || runtimeInterfacesLength == state.TypeBeingBuilt.RuntimeInterfaces.Length);
                 uint flags = pTemplateEEType->Flags | (uint)EETypeFlags.IsDynamicTypeFlag;
                 bool isMdArray = state.TypeBeingBuilt.IsMdArray;
 
@@ -189,8 +190,13 @@ namespace Internal.Runtime.TypeLoader
                 if (state.GcStaticDesc != IntPtr.Zero)
                     dynamicTypeFlags |= DynamicTypeFlags.HasGCStatics;
 
-                if (state.ThreadStaticDesc != IntPtr.Zero)
+#if FEATURE_MULTITHREADING
+                bool hasThreadStatics = state.ThreadStaticDesc != IntPtr.Zero;
+                if (hasThreadStatics)
                     dynamicTypeFlags |= DynamicTypeFlags.HasThreadStatics;
+#else
+                const bool hasThreadStatics = false;
+#endif
 
                 ushort numVtableSlots = pTemplateEEType->NumVtableSlots;
 
@@ -199,7 +205,7 @@ namespace Internal.Runtime.TypeLoader
                 {
                     int cbEEType = (int)MethodTable.GetSizeofEEType(
                         numVtableSlots,
-                        runtimeInterfacesLength,
+                        isArray ? (ushort)0 : runtimeInterfacesLength,
                         hasDispatchMap,
                         hasFinalizer,
                         hasSealedVTable,
@@ -207,7 +213,7 @@ namespace Internal.Runtime.TypeLoader
                         numFunctionPointerTypeParameters,
                         allocatedNonGCDataSize != 0,
                         state.GcStaticDesc != IntPtr.Zero,
-                        state.ThreadStaticDesc != IntPtr.Zero);
+                        hasThreadStatics);
 
                     // Dynamic types have an extra pointer-sized field that contains a pointer to their template type
                     cbEEType += IntPtr.Size;
@@ -296,7 +302,8 @@ namespace Internal.Runtime.TypeLoader
                     }
                 }
 
-                if (state.ThreadStaticDesc != IntPtr.Zero)
+#if FEATURE_MULTITHREADING
+                if (hasThreadStatics)
                 {
                     state.ThreadStaticOffset = TypeLoaderEnvironment.Instance.GetNextThreadStaticsOffsetValue(pEEType->TypeManager);
 
@@ -305,6 +312,7 @@ namespace Internal.Runtime.TypeLoader
                     *(((IntPtr*)threadStaticIndex) + 1) = (IntPtr)state.ThreadStaticOffset;
                     pEEType->DynamicThreadStaticsIndex = (IntPtr)threadStaticIndex;
                 }
+#endif
 
                 if (state.GcStaticDesc != IntPtr.Zero)
                 {
@@ -475,9 +483,11 @@ namespace Internal.Runtime.TypeLoader
             {
                 Debug.Assert(0 == state.NonGcDataSize);
                 Debug.Assert(!state.HasStaticConstructor);
-                Debug.Assert(0 == state.ThreadStaticOffset);
                 Debug.Assert(IntPtr.Zero == state.GcStaticDesc);
+#if FEATURE_MULTITHREADING
+                Debug.Assert(0 == state.ThreadStaticOffset);
                 Debug.Assert(IntPtr.Zero == state.ThreadStaticDesc);
+#endif
 
                 RuntimeTypeHandle templateTypeHandle;
                 if (type is FunctionPointerType)

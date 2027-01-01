@@ -95,7 +95,9 @@ private:
     // If our control PC indicates that we're in the universal transition thunk that we use to generically
     // dispatch arbitrary managed calls, then handle the stack walk specially.
     // NOTE: This function always publishes a non-NULL conservative stack range lower bound.
+#if !defined(TARGET_X86)
     void UnwindInterfaceDispatchSlowThunk();
+#endif
 
     void EnterInitialInvalidState(Thread * pThreadToWalk);
 

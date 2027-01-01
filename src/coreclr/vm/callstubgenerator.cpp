@@ -2434,7 +2434,9 @@ void CallStubGenerator::ComputeCallStubWorker(bool hasUnmanagedCallConv, CorInfo
 
             assert(interpreterStackOffset == ALIGN_UP(interpreterStackOffset, align));
 
-            interpStackSlotSize = ALIGN_UP(thArgTypeHandle.GetSize(), align);
+            // Only the start of the argument is aligned. Like the interpreter's own
+            // layout, the next argument follows at the next stack slot boundary.
+            interpStackSlotSize = ALIGN_UP(thArgTypeHandle.GetSize(), INTERP_STACK_SLOT_SIZE);
         }
 
 #if defined(TARGET_APPLE) && defined(TARGET_ARM64)

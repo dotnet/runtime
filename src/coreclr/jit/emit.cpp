@@ -5734,8 +5734,9 @@ void emitter::emitCheckAlignFitInCurIG(unsigned nAlignInstr)
 {
     size_t instrDescSize = nAlignInstr * (m_debugInfoSize + sizeof(instrDescAlign));
 
-    // Ensure that all align instructions fall in same IG.
-    if (emitCurIGfreeNext + instrDescSize >= emitCurIGfreeEndp)
+    // Ensure that all align instructions fit in the same IG.
+    if ((emitCurIGfreeNext + instrDescSize >= emitCurIGfreeEndp) ||
+        (emitCurIGinsCnt + nAlignInstr >= EMIT_MAX_IG_INS_COUNT))
     {
         emitForceNewIG = true;
     }
@@ -8525,7 +8526,7 @@ void emitter::emitOutputDataSec(dataSecDsc* sec, AllocMemChunk* chunks)
                 // Async call may have been removed very late, after we have introduced suspension/resumption.
                 // In those cases just encode null.
 #ifdef TARGET_WASMARCH
-                BYTE* target = emitLoc->Valid() && m_compiler->IsReadyToRun() ? emitCodeBlock : nullptr;
+                BYTE* target = emitLoc->Valid() ? emitCodeBlock : nullptr;
 #else
                 BYTE* target = emitLoc->Valid() ? emitOffsetToPtr(emitLoc->CodeOffset(this)) : nullptr;
 #endif
@@ -8537,7 +8538,10 @@ void emitter::emitOutputDataSec(dataSecDsc* sec, AllocMemChunk* chunks)
                     emitRecordRelocation(&aDstRW[i].Resume, emitAsyncResumeStubEntryPoint, CorInfoReloc::DIRECT);
                     if (target != nullptr)
                     {
-#ifdef TARGET_WASMARCH
+#if defined(TARGET_WASM64)
+                        emitRecordRelocation(&aDstRW[i].DiagnosticIP, target,
+                                             CorInfoReloc::WASM_METHOD_RELATIVE_VIRTUAL_IP_I64);
+#elif defined(TARGET_WASM)
                         emitRecordRelocation(&aDstRW[i].DiagnosticIP, target,
                                              CorInfoReloc::WASM_METHOD_RELATIVE_VIRTUAL_IP_I32);
 #else

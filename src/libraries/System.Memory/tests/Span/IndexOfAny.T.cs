@@ -1049,9 +1049,14 @@ namespace System.SpanTests
         {
             if (typeof(T) == typeof(byte) || typeof(T) == typeof(char))
             {
-                SearchValues<T> searchValuesInstance = (SearchValues<T>)(object)(typeof(T) == typeof(byte)
-                    ? SearchValues.Create(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.As<T, byte>(ref MemoryMarshal.GetReference(values)), values.Length))
-                    : SearchValues.Create(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.As<T, char>(ref MemoryMarshal.GetReference(values)), values.Length)));
+                SearchValues<T> searchValuesInstance;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    searchValuesInstance = (SearchValues<T>)(object)(typeof(T) == typeof(byte)
+                        ? SearchValues.Create(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.As<T, byte>(ref MemoryMarshal.GetReference(values)), values.Length))
+                        : SearchValues.Create(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.As<T, char>(ref MemoryMarshal.GetReference(values)), values.Length)));
+                }
 
                 Assert.Equal(expectedIndex, span.IndexOfAny(searchValuesInstance));
                 Assert.Equal(expectedIndex, ((ReadOnlySpan<T>)span).IndexOfAny(searchValuesInstance));

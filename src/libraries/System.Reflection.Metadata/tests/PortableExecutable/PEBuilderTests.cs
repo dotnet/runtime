@@ -39,7 +39,7 @@ namespace System.Reflection.PortableExecutable.Tests
             }
         }
 
-        private static unsafe void VerifyStrongNameSignatureDirectory(PEReader peReader, byte[] expectedSignature)
+        private static void VerifyStrongNameSignatureDirectory(PEReader peReader, byte[] expectedSignature)
         {
             var headers = peReader.PEHeaders;
             int rva = headers.CorHeader.StrongNameSignatureDirectory.RelativeVirtualAddress;
@@ -596,7 +596,7 @@ namespace System.Reflection.PortableExecutable.Tests
         }
 
         [Fact]
-        public unsafe void NativeResources()
+        public void NativeResources()
         {
             var peStream = new MemoryStream();
             var ilBuilder = new BlobBuilder();
@@ -621,7 +621,12 @@ namespace System.Reflection.PortableExecutable.Tests
 
             var image = peReader.GetEntireImage();
 
-            var reader = new BlobReader(image.Pointer + sectionHeader.PointerToRawData, sectionHeader.SizeOfRawData);
+            BlobReader reader;
+            // SAFETY: To be audited
+            unsafe
+            {
+                reader = new BlobReader(image.Pointer + sectionHeader.PointerToRawData, sectionHeader.SizeOfRawData);
+            }
             Assert.Equal(0x12345678, reader.ReadInt32());
             Assert.Equal(sectionHeader.PointerToRawData, reader.ReadInt32());
             Assert.Equal(sectionHeader.VirtualAddress, reader.ReadInt32());
@@ -640,7 +645,7 @@ namespace System.Reflection.PortableExecutable.Tests
         }
 
         [Fact]
-        public unsafe void NativeResources_BadImpl()
+        public void NativeResources_BadImpl()
         {
             var peStream = new MemoryStream();
             var ilBuilder = new BlobBuilder();

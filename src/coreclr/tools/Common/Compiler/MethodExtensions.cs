@@ -198,10 +198,39 @@ namespace ILCompiler
         /// <summary>
         /// Determines whether a method uses the async calling convention.
         /// Returns true for async variants (compiler-generated wrappers around Task-returning methods),
-        /// return dropping async thunks, and for special async intrinsics that don't return Task/ValueTask
-        /// but use async calling convention.
+        /// return-dropping async thunks, instantiating thunks for async methods, and special async
+        /// intrinsics that don't return Task/ValueTask but use the async calling convention.
         /// </summary>
-        public static bool IsAsyncCall(this MethodDesc method) => method.IsAsyncVariant() || method.IsReturnDroppingAsyncThunk() || (method.IsAsync && !method.GetTypicalMethodDefinition().Signature.ReturnsTaskOrValueTask());
+        public static bool IsAsyncCall(this MethodDesc method)
+        {
+            if (method.CanHaveAsyncSuspensionPoints())
+            {
+                return true;
+            }
+
+#if !READYTORUN
+            if (method.Context is CompilerTypeSystemContext context)
+            {
+                if (context.IsSpecialUnboxingThunk(method))
+                {
+                    return context.GetTargetOfSpecialUnboxingThunk(method).IsAsyncCall();
+                }
+
+                if (context.IsDefaultInterfaceMethodImplementationInstantiationThunk(method))
+                {
+                    return context.GetTargetOfDefaultInterfaceMethodImplementationInstantiationThunk(method).IsAsyncCall();
+                }
+            }
+#endif
+
+            return false;
+        }
+
+        // Instantiating thunks use the async ABI but forward with a tail await,
+        // so they cannot have suspension points of their own.
+        public static bool CanHaveAsyncSuspensionPoints(this MethodDesc method)
+            => method.IsAsyncVariant() || method.IsReturnDroppingAsyncThunk() ||
+                (method.IsAsync && !method.GetTypicalMethodDefinition().Signature.ReturnsTaskOrValueTask());
 
         /// <summary>
         /// Check if this is an async method whose codegen supports passing it the IL of the original non-async method.

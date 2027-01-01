@@ -66,6 +66,9 @@ Copyright (c) .NET Foundation. All rights reserved.
   <UsingTask TaskName="Microsoft.NET.Sdk.WebAssembly.ComputeWasmPublishAssets" AssemblyFile="$(_WebAssemblySdkTasksAssembly)" TaskFactory="TaskHostFactory" />
   <UsingTask TaskName="Microsoft.NET.Sdk.WebAssembly.ConvertDllsToWebcil" AssemblyFile="$(_WebAssemblySdkTasksAssembly)" TaskFactory="TaskHostFactory" />
   <UsingTask TaskName="Microsoft.NET.Sdk.WebAssembly.AttachWebcilSizes" AssemblyFile="$(_WebAssemblySdkTasksAssembly)" TaskFactory="TaskHostFactory" />
+  <UsingTask TaskName="Microsoft.NET.Sdk.WebAssembly.GetCompositeLazyExclusions" AssemblyFile="$(_WebAssemblySdkTasksAssembly)" TaskFactory="TaskHostFactory" />
+  <UsingTask TaskName="Microsoft.NET.Sdk.WebAssembly.ValidateCompositeLazyReferences" AssemblyFile="$(_WebAssemblySdkTasksAssembly)" TaskFactory="TaskHostFactory" />
+  <UsingTask TaskName="Microsoft.NET.Sdk.WebAssembly.FilterWebcilBundleComponents" AssemblyFile="$(_WebAssemblySdkTasksAssembly)" TaskFactory="TaskHostFactory" />
 
   <PropertyGroup>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
@@ -140,17 +143,17 @@ Copyright (c) .NET Foundation. All rights reserved.
       GenerateBuildRuntimeConfigurationFiles;
       ComputeWasmVfs;
       ResolveWasmOutputs;
-      _AddWasmDiagnosticPortsEnvironmentVariable;
+      _ResolveWasmDiagnosticPorts;
       _AddWasmPerformanceInstrumentationEnvironmentVariables;
     </GenerateBuildWasmBootJsonDependsOn>
     <GeneratePublishWasmBootJsonDependsOn>
       $(GeneratePublishWasmBootJsonDependsOn);
-      _AddWasmDiagnosticPortsEnvironmentVariable;
+      _ResolveWasmDiagnosticPorts;
       _AddWasmPerformanceInstrumentationEnvironmentVariables;
     </GeneratePublishWasmBootJsonDependsOn>
   </PropertyGroup>
 
-  <Target Name="_WasmNativeForBuild" DependsOnTargets="_GatherWasmFilesToBuild;WasmBuildApp" Condition="'$(UsingBrowserRuntimeWorkload)' == 'true'" />
+  <Target Name="_WasmNativeForBuild" DependsOnTargets="_GatherWasmFilesToBuild;WasmBuildApp" Condition="'$(UsingBrowserRuntimeWorkload)' == 'true' and '$(PublishAot)' != 'true'" />
 
   <Target Name="_GatherWasmFilesToBuild">
     <ItemGroup>
@@ -168,7 +171,7 @@ Copyright (c) .NET Foundation. All rights reserved.
     <PropertyGroup>
       <_RuntimePackDir>$(MicrosoftNetCoreAppRuntimePackDir)</_RuntimePackDir>
       <_RuntimePackDir Condition="'$(_RuntimePackDir)' == ''">%(ResolvedRuntimePack.PackageDirectory)</_RuntimePackDir>
-      <_RuntimePackNativeDir>$([MSBuild]::NormalizeDirectory($(_RuntimePackDir), 'runtimes', 'browser-wasm', 'native'))</_RuntimePackNativeDir>
+      <_RuntimePackNativeDir>$([MSBuild]::NormalizeDirectory($(_RuntimePackDir), 'runtimes', '$([MSBuild]::ValueOrDefault('$(RuntimeIdentifier)', 'browser-wasm'))', 'native'))</_RuntimePackNativeDir>
       <_LoadCustomIcuData Condition="'$(InvariantGlobalization)' != 'true' AND '$(BlazorWebAssemblyLoadAllGlobalizationData)' != 'true' AND '$(BlazorIcuDataFileName)' != ''">true</_LoadCustomIcuData>
       <_LoadCustomIcuData Condition="'$(_LoadCustomIcuData)' == ''">false</_LoadCustomIcuData>
       <_BlazorIcuDataFileName Condition="'$(_LoadCustomIcuData)' == 'true' AND Exists('$(BlazorIcuDataFileName)')">$(BlazorIcuDataFileName)</_BlazorIcuDataFileName>
@@ -209,7 +212,14 @@ Copyright (c) .NET Foundation. All rights reserved.
     </ItemGroup>
   </Target>
 
-  <Target Name="_ResolveWasmConfiguration" DependsOnTargets="_ResolveGlobalizationConfiguration;_ResolveWasmFeatureSwitches">
+  <Target Name="_ResolveWasmDiagnostics">
+    <PropertyGroup>
+      <_WasmBuildEnableDiagnostics Condition="'$(_WasmBuildEnableDiagnostics)' == ''">$(EnableDiagnostics)</_WasmBuildEnableDiagnostics>
+      <_WasmPublishEnableDiagnostics Condition="'$(_WasmPublishEnableDiagnostics)' == ''">$(EnableDiagnostics)</_WasmPublishEnableDiagnostics>
+    </PropertyGroup>
+  </Target>
+
+  <Target Name="_ResolveWasmConfiguration" DependsOnTargets="_ResolveWasmDiagnostics;_ResolveGlobalizationConfiguration;_ResolveWasmFeatureSwitches">
     <PropertyGroup>
       <_BlazorCacheBootResources>$(BlazorCacheBootResources)</_BlazorCacheBootResources>
       <_BlazorCacheBootResources Condition="'$(_BlazorCacheBootResources)' == '' and '$(_TargetingNET100OrLater)' != 'true'">true</_BlazorCacheBootResources>
@@ -230,6 +240,8 @@ Copyright (c) .NET Foundation. All rights reserved.
       <_WasmEnableWebcil Condition="'$(_WasmEnableWebcil)' == ''">true</_WasmEnableWebcil>
       <_WasmWebcilVersion Condition="'$(_WasmWebcilVersion)' == '' and '$(UseMonoRuntime)' == 'true'">0</_WasmWebcilVersion>
       <_WasmWebcilVersion Condition="'$(_WasmWebcilVersion)' == ''">1</_WasmWebcilVersion>
+      <_WasmWebcilMemory64 Condition="'$(_WasmWebcilMemory64)' == '' and '$(RuntimeIdentifier)' == 'browser-wasm64'">true</_WasmWebcilMemory64>
+      <_WasmWebcilMemory64 Condition="'$(_WasmWebcilMemory64)' == ''">false</_WasmWebcilMemory64>
       <_BlazorWebAssemblyJiterpreter>$(BlazorWebAssemblyJiterpreter)</_BlazorWebAssemblyJiterpreter>
       <_BlazorWebAssemblyRuntimeOptions>$(BlazorWebAssemblyRuntimeOptions)</_BlazorWebAssemblyRuntimeOptions>
       <!-- With AOT, each AOT image hard-binds to every assembly it references when the image is
@@ -338,7 +350,11 @@ Copyright (c) .NET Foundation. All rights reserved.
                                     Condition="'$(UseMonoRuntime)' == 'false' and '@(_DebugSymbolsIntermediatePath)' != '' and Exists('%(_WasmProjectAssemblyBuild.RootDir)%(_WasmProjectAssemblyBuild.Directory)%(_WasmProjectAssemblyBuild.FileName).pdb')" />
       <_WasmProjectAssemblyBuild Include="@(IntermediateAssembly)" Condition="@(_WasmProjectAssemblyBuild->Count()) == 0" />
       <_WasmBuildAssetCandidates Include="@(ReferenceCopyLocalPaths)" />
-      <_WasmBuildAssetCandidates Include="@(WasmNativeAsset)" WasmNativeBuildOutput="true" />
+      <_WasmPrelinkedNativeAsset Include="@(WasmNativeAsset->WithMetadataValue('PrelinkedNativeAsset', 'true'))" />
+      <_WasmBuildAssetCandidates Include="@(_WasmPrelinkedNativeAsset)" />
+      <_WasmBuildAssetCandidates Include="@(WasmNativeAsset)"
+                                 Exclude="@(_WasmPrelinkedNativeAsset)"
+                                 WasmNativeBuildOutput="true" />
       <_WasmBuildAssetCandidates Include="@(WasmAssembliesFinal)" />
       <_WasmBuildAssetCandidates Remove="@(_WasmProjectAssemblyBuild)" />
 
@@ -349,7 +365,7 @@ Copyright (c) .NET Foundation. All rights reserved.
     <PropertyGroup>
       <_WasmEmitSourceMapBuild>$(WasmEmitSourceMap)</_WasmEmitSourceMapBuild>
       <_WasmEmitSourceMapBuild Condition="'$(_WasmEmitSourceMapBuild)' == ''">true</_WasmEmitSourceMapBuild>
-      <_WasmEmitDiagnosticModuleBuild Condition="'$(EnableDiagnostics)' == 'true' or '$(WasmEmitSymbolMap)' == 'true' or '$(WasmTestSupport)' == 'true'">true</_WasmEmitDiagnosticModuleBuild>
+      <_WasmEmitDiagnosticModuleBuild Condition="'$(_WasmBuildEnableDiagnostics)' == 'true' or '$(WasmEmitSymbolMap)' == 'true' or '$(WasmTestSupport)' == 'true'">true</_WasmEmitDiagnosticModuleBuild>
       <_WasmEmitDiagnosticModuleBuild Condition="'$(_WasmEmitDiagnosticModuleBuild)' == ''">false</_WasmEmitDiagnosticModuleBuild>
     </PropertyGroup>
 
@@ -414,6 +430,15 @@ Copyright (c) .NET Foundation. All rights reserved.
       <_WasmDllBuildCandidatesCulture Include="@(_WasmDllBuildCandidates)" Condition="'%(AssetTraitName)' == 'Culture'">
         <WebcilOutputPath>$(_WasmBuildWebcilPath)%(AssetTraitValue)/%(FileName).wasm</WebcilOutputPath>
       </_WasmDllBuildCandidatesCulture>
+    </ItemGroup>
+    <FilterWebcilBundleComponents Condition="'@(_WasmNestedPublishCompositeBundle)' != ''"
+                                  BundlePath="@(_WasmNestedPublishCompositeBundle)"
+                                  Candidates="@(_WasmDllBuildCandidatesNonCulture)">
+      <Output TaskParameter="UnbundledCandidates" ItemName="_WasmUnbundledDllBuildCandidatesNonCulture" />
+    </FilterWebcilBundleComponents>
+    <ItemGroup>
+      <_WasmDllBuildCandidatesNonCulture Remove="@(_WasmDllBuildCandidatesNonCulture)" Condition="'@(_WasmNestedPublishCompositeBundle)' != ''" />
+      <_WasmDllBuildCandidatesNonCulture Include="@(_WasmUnbundledDllBuildCandidatesNonCulture)" Condition="'@(_WasmNestedPublishCompositeBundle)' != ''" />
       <!-- Rebuild _WasmDllBuildCandidates with WebcilOutputPath metadata from both groups -->
       <_WasmDllBuildCandidates Remove="@(_WasmDllBuildCandidates)" />
       <_WasmDllBuildCandidates Include="@(_WasmDllBuildCandidatesNonCulture);@(_WasmDllBuildCandidatesCulture)" />
@@ -438,6 +463,7 @@ Copyright (c) .NET Foundation. All rights reserved.
   <ItemGroup>
     <_WasmWebcilStampProperty Include="_WasmEnableWebcil" />
     <_WasmWebcilStampProperty Include="_WasmWebcilVersion" />
+    <_WasmWebcilStampProperty Include="_WasmWebcilMemory64" />
     <_WasmWebcilStampProperty Include="PublishReadyToRun" />
     <_WasmWebcilStampProperty Include="_WasmBuildPrebuiltR2RDirectory" />
     <_WasmWebcilStampProperty Include="_TargetingNET120OrLater" />
@@ -481,7 +507,7 @@ Copyright (c) .NET Foundation. All rights reserved.
     Inputs="@(_WasmDllBuildCandidates);$(IntermediateOutputPath)wasm-webcil-build.stamp;$(MSBuildProjectFullPath);$(MSBuildThisFileFullPath);$(_WebAssemblySdkTasksAssembly)"
     Outputs="@(_WasmDllBuildCandidates->'%(WebcilOutputPath)')">
 
-    <ConvertDllsToWebcil Candidates="@(_WasmDllBuildCandidates)" IntermediateOutputPath="$(_WasmBuildTmpWebcilPath)" OutputPath="$(_WasmBuildWebcilPath)" IsEnabled="$(_WasmEnableWebcil)" WebcilVersion="$(_WasmWebcilVersion)" PrebuiltR2RDirectory="$(_WasmBuildPrebuiltR2RDirectory)" ConversionStamp="$(IntermediateOutputPath)wasm-webcil-build.stamp" EmitMetadataSections="$(_TargetingNET120OrLater)">
+    <ConvertDllsToWebcil Candidates="@(_WasmDllBuildCandidates)" IntermediateOutputPath="$(_WasmBuildTmpWebcilPath)" OutputPath="$(_WasmBuildWebcilPath)" IsEnabled="$(_WasmEnableWebcil)" WebcilVersion="$(_WasmWebcilVersion)" Memory64="$(_WasmWebcilMemory64)" PrebuiltR2RDirectory="$(_WasmBuildPrebuiltR2RDirectory)" ConversionStamp="$(IntermediateOutputPath)wasm-webcil-build.stamp" EmitMetadataSections="$(_TargetingNET120OrLater)">
       <Output TaskParameter="FileWrites" ItemName="FileWrites" />
       <Output TaskParameter="FilesToTouch" ItemName="_WasmConvertedWebcilOutputs" />
     </ConvertDllsToWebcil>
@@ -586,15 +612,24 @@ Copyright (c) .NET Foundation. All rights reserved.
       <Output TaskParameter="Assets" ItemName="_WasmFrameworkAssets" />
     </DefineStaticWebAssets>
 
+    <!-- Materialization only replaces a destination when its source is newer. Use a separate
+         directory for Production native assets so a flavor switch can't reuse the other bytes. -->
+    <ItemGroup>
+      <_WasmFrameworkAssets Update="@(_WasmFrameworkAssets)" MaterializationPath="$(IntermediateOutputPath)" />
+      <_WasmFrameworkAssets Update="@(_WasmPrelinkedNativeAsset)" Condition="'$(_WasmBuildEnableDiagnostics)' != 'true'"
+                            MaterializationPath="$([MSBuild]::NormalizeDirectory('$(IntermediateOutputPath)', 'wasm', 'production'))" />
+    </ItemGroup>
+
     <!-- Let the SDK task handle materialization: copies assets to obj/fx/{SourceId}/, updates
          metadata (e.g., setting SourceType to Discovered and defaulting AssetMode to CurrentProject),
          and remaps any existing endpoints/paths to the new materialized asset Identity. -->
     <UpdatePackageStaticWebAssets
       Assets="@(_WasmFrameworkAssets)"
-      IntermediateOutputPath="$(IntermediateOutputPath)"
+      IntermediateOutputPath="%(_WasmFrameworkAssets.MaterializationPath)"
       ProjectPackageId="$(PackageId)"
       ProjectBasePath="$(StaticWebAssetBasePath)"
     >
+      <Output TaskParameter="OriginalAssets" ItemName="_WasmOriginalFrameworkAssets" />
       <Output TaskParameter="UpdatedAssets" ItemName="_WasmMaterializedFrameworkAssets" />
     </UpdatePackageStaticWebAssets>
 
@@ -634,6 +669,30 @@ Copyright (c) .NET Foundation. All rights reserved.
       FingerprintPatterns="@(FingerprintPatterns);@(_WasmFingerprintPatterns)"
       BasePath="$(StaticWebAssetBasePath)"
     >
+      <Output TaskParameter="Assets" ItemName="WasmStaticWebAsset" />
+    </DefineStaticWebAssets>
+
+    <ItemGroup Condition="'@(_WasmNestedPublishCompositeBundle)' != ''">
+      <!-- Drop the MSBuild task output metadata; its OriginalItemSpec names the project file. -->
+      <_WasmCompositeBundleBuildCandidate Include="@(_WasmNestedPublishCompositeBundle->'%(FullPath)')" KeepMetadata="__none" />
+      <_WasmCompositeBundleBuildCandidate Update="@(_WasmCompositeBundleBuildCandidate)"
+                                          ContentRoot="%(RootDir)%(Directory)"
+                                          RelativePath="_framework/%(FileName)%(Extension)" />
+    </ItemGroup>
+    <DefineStaticWebAssets Condition="'@(_WasmCompositeBundleBuildCandidate)' != ''"
+      CandidateAssets="@(_WasmCompositeBundleBuildCandidate)"
+      SourceId="$(PackageId)"
+      SourceType="Computed"
+      AssetKind="Build"
+      AssetMode="All"
+      AssetRole="Primary"
+      AssetTraitName="WasmResource"
+      AssetTraitValue="webcilBundle"
+      CopyToOutputDirectory="$(_WasmFrameworkCopyToOutputDirectory)"
+      CopyToPublishDirectory="Never"
+      FingerprintCandidates="$(_WasmFingerprintAssets)"
+      FingerprintPatterns="@(FingerprintPatterns);@(_WasmFingerprintPatterns)"
+      BasePath="$(StaticWebAssetBasePath)">
       <Output TaskParameter="Assets" ItemName="WasmStaticWebAsset" />
     </DefineStaticWebAssets>
 
@@ -680,11 +739,11 @@ Copyright (c) .NET Foundation. All rights reserved.
            Text="The interval option is no longer supported in WasmPerformanceInstrumentation. Set DOTNET_EventPipeThreadSamplingRate using a WasmEnvironmentVariable item instead." />
   </Target>
 
-  <Target Name="_AddWasmDiagnosticPortsEnvironmentVariable"
-          Condition="'$(EnableDiagnostics)' == 'true'"
-          DependsOnTargets="_ValidateWasmPerformanceInstrumentation">
-    <ItemGroup>
-      <WasmEnvironmentVariable Include="DOTNET_DiagnosticPorts" Value="$(DiagnosticPorts)" Condition="'$(DiagnosticPorts)' != '' and '$(EnableDiagnostics)' == 'true'"/>
+  <Target Name="_ResolveWasmDiagnosticPorts"
+          DependsOnTargets="_ResolveWasmDiagnostics;_ValidateWasmPerformanceInstrumentation">
+    <ItemGroup Condition="'$(DiagnosticPorts)' != ''">
+      <_WasmBuildDiagnosticPorts Include="DOTNET_DiagnosticPorts" Value="$(DiagnosticPorts)" Condition="'$(_WasmBuildEnableDiagnostics)' == 'true'" />
+      <_WasmPublishDiagnosticPorts Include="DOTNET_DiagnosticPorts" Value="$(DiagnosticPorts)" Condition="'$(_WasmPublishEnableDiagnostics)' == 'true'" />
     </ItemGroup>
   </Target>
 
@@ -774,17 +833,17 @@ Copyright (c) .NET Foundation. All rights reserved.
     </AttachWebcilSizes>
   </Target>
 
-  <!-- Write a property stamp file that captures non-file parameters passed to GenerateWasmBootJson.
-       This ensures property-only changes (e.g., WasmDebugLevel, environment name) invalidate the
-       incremental boot JSON target. WriteOnlyWhenDifferent preserves the timestamp when unchanged. -->
+  <!-- Capture non-file boot JSON inputs, including EnableDiagnostics: switching native flavors
+       can change asset routes without making their files newer than the completion stamp.
+       WriteOnlyWhenDifferent preserves the timestamp when the inputs are unchanged. -->
   <Target Name="_WriteWasmBootJsonBuildPropertyStamp"
     DependsOnTargets="_ResolveBuildWasmBootJsonEndpoints">
     <PropertyGroup>
-      <_WasmBootJsonBuildStampContent>$(WasmDebugLevel)|$(_WasmBuildApplicationEnvironmentName)|$(_BlazorCacheBootResources)|$(InvariantGlobalization)|$(_LoadCustomIcuData)|$(_BlazorWebAssemblyLoadAllGlobalizationData)|$(_BlazorWebAssemblyJiterpreter)|$(_BlazorWebAssemblyRuntimeOptions)|$(RunAOTCompilation)|$(WasmEnableThreads)|$(UseMonoRuntime)|$(_WasmFingerprintAssets)|$(_WasmBundlerFriendlyBootConfig)|$(WasmProfilers)|$(TargetFrameworkVersion)|$(DiagnosticPorts)|$(StaticWebAssetStandaloneHosting)|@(WasmEnvironmentVariable->'%(Identity)=%(Value)')|@(BlazorWebAssemblyLazyLoad)|@(WasmModuleAfterConfigLoaded)|@(WasmModuleAfterRuntimeReady)|$(WasmTestExitOnUnhandledError)|$(WasmTestAppendElementOnExit)|$(WasmTestLogExitCode)|$(WasmTestAsyncFlushOnExit)</_WasmBootJsonBuildStampContent>
+      <_WasmBootJsonBuildStampContent>$(WasmDebugLevel)|$(_WasmBuildApplicationEnvironmentName)|$(_BlazorCacheBootResources)|$(InvariantGlobalization)|$(_LoadCustomIcuData)|$(_BlazorWebAssemblyLoadAllGlobalizationData)|$(_BlazorWebAssemblyJiterpreter)|$(_BlazorWebAssemblyRuntimeOptions)|$(RunAOTCompilation)|$(WasmEnableThreads)|$(UseMonoRuntime)|$(_WasmFingerprintAssets)|$(_WasmBundlerFriendlyBootConfig)|$(WasmProfilers)|$(TargetFrameworkVersion)|$(DiagnosticPorts)|$(StaticWebAssetStandaloneHosting)|@(WasmEnvironmentVariable->'%(Identity)=%(Value)')|@(BlazorWebAssemblyLazyLoad)|@(WasmModuleAfterConfigLoaded)|@(WasmModuleAfterRuntimeReady)|$(WasmTestExitOnUnhandledError)|$(WasmTestAppendElementOnExit)|$(WasmTestLogExitCode)|$(WasmTestAsyncFlushOnExit)|$(WasmDevToolsInstrumentation)</_WasmBootJsonBuildStampContent>
     </PropertyGroup>
     <WriteLinesToFile
       File="$(IntermediateOutputPath)wasm-bootjson-build.stamp"
-      Lines="$(_WasmBootJsonBuildStampContent)|$(_WasmFilesystemUsageDetected)|$(WasmEnableIntegrityCheck)"
+      Lines="$(_WasmBootJsonBuildStampContent)|$(_WasmFilesystemUsageDetected)|$(WasmEnableIntegrityCheck)|$(_WasmBuildEnableDiagnostics)"
       Overwrite="true"
       WriteOnlyWhenDifferent="true" />
     <ItemGroup>
@@ -824,7 +883,7 @@ Copyright (c) .NET Foundation. All rights reserved.
       Jiterpreter="$(_BlazorWebAssemblyJiterpreter)"
       RuntimeOptions="$(_BlazorWebAssemblyRuntimeOptions)"
       Extensions="@(WasmBootConfigExtension)"
-      EnvVariables="@(WasmEnvironmentVariable)"
+      EnvVariables="@(WasmEnvironmentVariable);@(_WasmBuildDiagnosticPorts)"
       Profilers="$(WasmProfilers)"
       RuntimeConfigJsonPath="$(ProjectRuntimeConfigFilePath)"
       RuntimeConfigDevJsonPath="$(ProjectRuntimeConfigDevFilePath)"
@@ -842,6 +901,7 @@ Copyright (c) .NET Foundation. All rights reserved.
       AppendElementOnExit="$(WasmTestAppendElementOnExit)"
       LogExitCode="$(WasmTestLogExitCode)"
       AsyncFlushOnExit="$(WasmTestAsyncFlushOnExit)"
+      DevToolsInstrumentation="$(WasmDevToolsInstrumentation)"
       />
 
     <ItemGroup>
@@ -983,7 +1043,8 @@ Copyright (c) .NET Foundation. All rights reserved.
       <StaticWebAssetEndpoint Include="@(_UpdatedWasmPreloadBuildAssetEndpoint)" />
     </ItemGroup>
   </Target>
-  <Target Name="_AddWasmPreloadPublishProperties" DependsOnTargets="_WasmConfigurePreload;_AddPublishWasmBootJsonToStaticWebAssets" BeforeTargets="GenerateStaticWebAssetsPublishManifest" Condition="'$(_WasmPreloadAssets)' == 'true'">
+  <!-- The manifest and HTML hooks can reach this target outside the guarded compression list. -->
+  <Target Name="_AddWasmPreloadPublishProperties" DependsOnTargets="_WasmConfigurePreload;_AddPublishWasmBootJsonToStaticWebAssets" BeforeTargets="GenerateStaticWebAssetsPublishManifest" Condition="'$(_WasmPreloadAssets)' == 'true' and '$(WasmBuildingForNestedPublish)' != 'true'">
 
     <FilterStaticWebAssetEndpoints
       Endpoints="@(StaticWebAssetEndpoint)"
@@ -1006,10 +1067,23 @@ Copyright (c) .NET Foundation. All rights reserved.
     </ItemGroup>
   </Target>
 
-  <Target Name="ProvideDefaultUserRuntimeConfig" BeforeTargets="_GenerateRuntimeConfigurationFilesInputCache" Condition="'$(GenerateRuntimeConfigurationFiles)' == 'true'">
+  <!-- The default only configures WasmAppHost (dotnet run). NativeAOT publish doesn't use a runtimeconfig.json. -->
+  <Target Name="ProvideDefaultUserRuntimeConfig" BeforeTargets="_GenerateRuntimeConfigurationFilesInputCache" Condition="'$(GenerateRuntimeConfigurationFiles)' == 'true' and ('$(PublishAot)' != 'true' or '$(_IsPublishing)' != 'true')">
     <PropertyGroup Condition="!Exists('$(UserRuntimeConfig)')">
       <UserRuntimeConfig>$(MSBuildThisFileDirectory)browser.runtimeconfig.template.json</UserRuntimeConfig>
     </PropertyGroup>
+  </Target>
+
+  <!-- Static web assets are copied outside ResolvedFileToPublish. Include framework outputs in publish
+       cleanup so a later publish removes stale fingerprinted assets and their compressed variants. -->
+  <Target Name="_TrackWasmFrameworkPublishOutputs"
+          BeforeTargets="_GetCurrentAndPriorPublishFileWrites"
+          DependsOnTargets="CopyStaticWebAssetsToPublishDirectory;_SplitPublishStaticWebAssetsByCopyOptions">
+    <ItemGroup>
+      <_WasmFrameworkPublishAsset Include="@(_PublishStaticWebAssetsTargetPath)"
+        Condition="('%(CopyToPublishDirectory)' == 'Always' or '%(CopyToPublishDirectory)' == 'PreserveNewest' or '%(CopyToPublishDirectory)' == 'IfDifferent') and $([System.String]::Copy('%(RelativePath)').StartsWith('_framework/'))" />
+      <_CurrentPublishFileWritesUnfiltered Include="@(_WasmFrameworkPublishAsset->'$(PublishDir)%(TargetPath)')" />
+    </ItemGroup>
   </Target>
 
   <!-- Publish targets and output directory messages start here -->
@@ -1066,7 +1140,7 @@ Copyright (c) .NET Foundation. All rights reserved.
     <PropertyGroup>
       <_WasmEmitSourceMapPublish>$(WasmEmitSourceMap)</_WasmEmitSourceMapPublish>
       <_WasmEmitSourceMapPublish Condition="'$(_WasmEmitSourceMapPublish)' == ''">false</_WasmEmitSourceMapPublish>
-      <_WasmEmitDiagnosticModulePublish Condition="'$(EnableDiagnostics)' == 'true' or '$(WasmEmitSymbolMap)' == 'true' or '$(WasmTestSupport)' == 'true'">true</_WasmEmitDiagnosticModulePublish>
+      <_WasmEmitDiagnosticModulePublish Condition="'$(_WasmPublishEnableDiagnostics)' == 'true' or '$(WasmEmitSymbolMap)' == 'true' or '$(WasmTestSupport)' == 'true'">true</_WasmEmitDiagnosticModulePublish>
       <_WasmEmitDiagnosticModulePublish Condition="'$(_WasmEmitDiagnosticModulePublish)' == ''">false</_WasmEmitDiagnosticModulePublish>
     </PropertyGroup>
 
@@ -1121,16 +1195,35 @@ Copyright (c) .NET Foundation. All rights reserved.
       <Output TaskParameter="NewCandidates" ItemName="_NewWasmPublishStaticWebAssets" />
       <Output TaskParameter="PromotedAssets" ItemName="_PromotedWasmPublishStaticWebAssets" />
       <Output TaskParameter="FilesToRemove" ItemName="_PublishResolvedFilesToRemove" />
+      <Output TaskParameter="PublishOnlyNativeAssets" ItemName="_WasmPublishOnlyNativeAsset" />
     </ComputeWasmPublishAssets>
 
+    <!-- Use per-project identities so multiple clients can publish assets from the same runtime pack. -->
+    <ItemGroup>
+      <_WasmStagedPublishOnlyNativeAsset Include="@(_WasmPublishOnlyNativeAsset->WithMetadataValue('WasmProjectLocal', 'true'))" />
+      <_WasmSharedPublishOnlyNativeAsset Include="@(_WasmPublishOnlyNativeAsset)" Exclude="@(_WasmStagedPublishOnlyNativeAsset)" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_WasmSharedPublishOnlyNativeAsset)"
+          DestinationFiles="@(_WasmSharedPublishOnlyNativeAsset->'$(IntermediateOutputPath)wasm/publish-native/%(FileName)%(Extension)')"
+          SkipUnchangedFiles="true"
+          Condition="'@(_WasmSharedPublishOnlyNativeAsset)' != ''">
+      <Output TaskParameter="DestinationFiles" ItemName="_WasmStagedPublishOnlyNativeAsset" />
+      <Output TaskParameter="DestinationFiles" ItemName="FileWrites" />
+    </Copy>
+    <ItemGroup>
+      <_NewWasmPublishStaticWebAssets Include="@(_WasmStagedPublishOnlyNativeAsset->'%(FullPath)')"
+                                     SourceId="$(PackageId)" SourceType="Computed" BasePath="$(StaticWebAssetBasePath)"
+                                     AssetKind="Publish" AssetMode="All" AssetRole="Primary"
+                                     AssetTraitName="WasmResource" AssetTraitValue="native"
+                                     CopyToOutputDirectory="Never" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+
     <ItemGroup Condition="'$(UseMonoRuntime)' == 'false' and '$(PublishReadyToRun)' == 'true' and '$(PublishReadyToRunComposite)' == 'true'">
-      <_WasmCompositeCompilation Include="@(_ReadyToRunCompileList)"
-                                 Condition="'%(CreateCompositeImage)' == 'true'" />
+      <_WasmCompositeCompilation Include="@(_ReadyToRunCompileList->WithMetadataValue('CreateCompositeImage', 'true'))" />
       <_WasmCompositePublishCandidate Include="@(_WasmCompositeCompilation->'%(OutputR2RImage)')" KeepMetadata="OutputR2RImage" />
       <_WasmCompositePublishCandidate Update="@(_WasmCompositePublishCandidate)"
                                       ContentRoot="%(RootDir)%(Directory)"
                                       RelativePath="_framework/%(FileName)%(Extension)" />
-      <_WasmCompositeFingerprintPattern Include="WasmFiles" Pattern="*.wasm" Expression="#[.{fingerprint}]!" />
     </ItemGroup>
     <Error Condition="'$(UseMonoRuntime)' == 'false' and '$(PublishReadyToRun)' == 'true' and '$(PublishReadyToRunComposite)' == 'true' and '@(_WasmCompositePublishCandidate)' == ''"
            Text="Composite ReadyToRun compilation did not produce a composite WebAssembly image." />
@@ -1149,7 +1242,32 @@ Copyright (c) .NET Foundation. All rights reserved.
       CopyToOutputDirectory="Never"
       CopyToPublishDirectory="PreserveNewest"
       FingerprintCandidates="$(_WasmFingerprintAssets)"
-      FingerprintPatterns="@(_WasmCompositeFingerprintPattern)">
+      FingerprintPatterns="@(FingerprintPatterns);@(_WasmFingerprintPatterns)">
+      <Output TaskParameter="Assets" ItemName="_WasmCompositePublishStaticWebAsset" />
+    </DefineStaticWebAssets>
+
+    <ItemGroup Condition="'$(_WasmCompositeBundlePath)' != ''">
+      <_WasmCompositeBundlePublishCandidate Include="$(_WasmCompositeBundlePath)" />
+      <_WasmCompositeBundlePublishCandidate Update="@(_WasmCompositeBundlePublishCandidate)"
+                                            ContentRoot="%(RootDir)%(Directory)"
+                                            RelativePath="_framework/%(FileName)%(Extension)" />
+    </ItemGroup>
+    <Error Condition="'$(_WasmCompositeBundlePath)' != '' and !Exists('$(_WasmCompositeBundlePath)')"
+           Text="Composite ReadyToRun compilation did not produce the Webcil component bundle '$(_WasmCompositeBundlePath)'." />
+    <DefineStaticWebAssets Condition="'@(_WasmCompositeBundlePublishCandidate)' != ''"
+      CandidateAssets="@(_WasmCompositeBundlePublishCandidate)"
+      SourceId="$(PackageId)"
+      SourceType="Computed"
+      BasePath="$(StaticWebAssetBasePath)"
+      AssetKind="Publish"
+      AssetMode="All"
+      AssetRole="Primary"
+      AssetTraitName="WasmResource"
+      AssetTraitValue="webcilBundle"
+      CopyToOutputDirectory="Never"
+      CopyToPublishDirectory="PreserveNewest"
+      FingerprintCandidates="$(_WasmFingerprintAssets)"
+      FingerprintPatterns="@(FingerprintPatterns);@(_WasmFingerprintPatterns)">
       <Output TaskParameter="Assets" ItemName="_WasmCompositePublishStaticWebAsset" />
     </DefineStaticWebAssets>
 
@@ -1170,8 +1288,10 @@ Copyright (c) .NET Foundation. All rights reserved.
       <_WasmPublishWebcilStampInput Include="$(MSBuildProjectFullPath);$(MSBuildThisFileFullPath);$(_WebAssemblySdkTasksAssembly);$(_WebcilConverterAssembly)" />
       <_WasmPublishWebcilStampLine Include="_WasmEnableWebcil=$(_WasmEnableWebcil)" />
       <_WasmPublishWebcilStampLine Include="_WasmWebcilVersion=$(_WasmWebcilVersion)" />
+      <_WasmPublishWebcilStampLine Include="_WasmWebcilMemory64=$(_WasmWebcilMemory64)" />
       <_WasmPublishWebcilStampLine Include="PublishReadyToRun=$(PublishReadyToRun)" />
       <_WasmPublishWebcilStampLine Include="PublishReadyToRunComposite=$(PublishReadyToRunComposite)" />
+      <_WasmPublishWebcilStampLine Include="WasmBundleCompositeComponents=$(WasmBundleCompositeComponents)" />
       <_WasmPublishWebcilStampLine Include="PublishTrimmed=$(PublishTrimmed)" />
       <_WasmPublishWebcilStampLine Include="_WasmPublishPrebuiltR2RDirectory=$(_WasmPublishPrebuiltR2RDirectory)" />
       <_WasmPublishWebcilStampLine Include="_TargetingNET120OrLater=$(_TargetingNET120OrLater)" />
@@ -1186,7 +1306,10 @@ Copyright (c) .NET Foundation. All rights reserved.
       <FileWrites Include="$(IntermediateOutputPath)wasm-webcil-publish.stamp" />
     </ItemGroup>
 
-    <ConvertDllsToWebcil Candidates="@(_NewWasmPublishStaticWebAssets)" IntermediateOutputPath="$(_WasmPublishTmpWebcilPath)" OutputPath="$(_WasmPublishWebcilPath)" IsEnabled="$(_WasmEnableWebcil)" WebcilVersion="$(_WasmWebcilVersion)" PrebuiltR2RDirectory="$(_WasmPublishPrebuiltR2RDirectory)" ConversionStamp="$(IntermediateOutputPath)wasm-webcil-publish.stamp" EmitMetadataSections="$(_TargetingNET120OrLater)">
+    <ItemGroup Condition="'$(UseMonoRuntime)' == 'false' and '$(PublishReadyToRun)' == 'true' and '$(PublishReadyToRunComposite)' == 'true'">
+      <_WasmCompositeLazyAssemblies Include="@(BlazorWebAssemblyLazyLoad)" />
+    </ItemGroup>
+    <ConvertDllsToWebcil Candidates="@(_NewWasmPublishStaticWebAssets)" IntermediateOutputPath="$(_WasmPublishTmpWebcilPath)" OutputPath="$(_WasmPublishWebcilPath)" IsEnabled="$(_WasmEnableWebcil)" WebcilVersion="$(_WasmWebcilVersion)" Memory64="$(_WasmWebcilMemory64)" PrebuiltR2RDirectory="$(_WasmPublishPrebuiltR2RDirectory)" CompositeBundlePath="$(_WasmCompositeBundlePath)" CompositeLazyAssemblies="@(_WasmCompositeLazyAssemblies)" ConversionStamp="$(IntermediateOutputPath)wasm-webcil-publish.stamp" EmitMetadataSections="$(_TargetingNET120OrLater)">
       <Output TaskParameter="WebcilCandidates" ItemName="_NewWebcilPublishStaticWebAssetsCandidates" />
       <Output TaskParameter="FileWrites" ItemName="FileWrites" />
       <Output TaskParameter="FilesToTouch" ItemName="_WasmConvertedPublishWebcilOutputs" />
@@ -1385,11 +1508,11 @@ Copyright (c) .NET Foundation. All rights reserved.
       <_WasmFilesystemUsageDetected Condition="'@(WasmFilesToIncludeInFileSystem)' != ''">true</_WasmFilesystemUsageDetected>
       <!-- TODO-WASM: Default to false once IL trimming provides better filesystem usage detection. -->
       <_WasmFilesystemUsageDetected Condition="'$(_WasmFilesystemUsageDetected)' == ''">true</_WasmFilesystemUsageDetected>
-      <_WasmBootJsonPublishStampContent>$(WasmDebugLevel)|$(_WasmPublishApplicationEnvironmentName)|$(_BlazorCacheBootResources)|$(InvariantGlobalization)|$(_LoadCustomIcuData)|$(_BlazorWebAssemblyLoadAllGlobalizationData)|$(_BlazorWebAssemblyJiterpreter)|$(_BlazorWebAssemblyRuntimeOptions)|$(RunAOTCompilation)|$(WasmEnableThreads)|$(UseMonoRuntime)|$(PublishReadyToRunComposite)|$(_WasmFingerprintAssets)|$(_WasmBundlerFriendlyBootConfig)|$(WasmProfilers)|$(TargetFrameworkVersion)|$(DiagnosticPorts)|$(StaticWebAssetStandaloneHosting)|@(WasmEnvironmentVariable->'%(Identity)=%(Value)')|@(BlazorWebAssemblyLazyLoad)|@(WasmModuleAfterConfigLoaded)|@(WasmModuleAfterRuntimeReady)|$(WasmTestExitOnUnhandledError)|$(WasmTestAppendElementOnExit)|$(WasmTestLogExitCode)|$(WasmTestAsyncFlushOnExit)</_WasmBootJsonPublishStampContent>
+      <_WasmBootJsonPublishStampContent>$(WasmDebugLevel)|$(_WasmPublishApplicationEnvironmentName)|$(_BlazorCacheBootResources)|$(InvariantGlobalization)|$(_LoadCustomIcuData)|$(_BlazorWebAssemblyLoadAllGlobalizationData)|$(_BlazorWebAssemblyJiterpreter)|$(_BlazorWebAssemblyRuntimeOptions)|$(RunAOTCompilation)|$(WasmEnableThreads)|$(UseMonoRuntime)|$(PublishReadyToRunComposite)|$(_WasmFingerprintAssets)|$(_WasmBundlerFriendlyBootConfig)|$(WasmProfilers)|$(TargetFrameworkVersion)|$(DiagnosticPorts)|$(StaticWebAssetStandaloneHosting)|@(WasmEnvironmentVariable->'%(Identity)=%(Value)')|@(BlazorWebAssemblyLazyLoad)|@(WasmModuleAfterConfigLoaded)|@(WasmModuleAfterRuntimeReady)|$(WasmTestExitOnUnhandledError)|$(WasmTestAppendElementOnExit)|$(WasmTestLogExitCode)|$(WasmTestAsyncFlushOnExit)|$(WasmDevToolsInstrumentation)</_WasmBootJsonPublishStampContent>
     </PropertyGroup>
     <WriteLinesToFile
       File="$(IntermediateOutputPath)wasm-bootjson-publish.stamp"
-      Lines="$(_WasmBootJsonPublishStampContent)|$(_WasmFilesystemUsageDetected)|$(WasmEnableIntegrityCheck);@(RuntimeHostConfigurationOption->'%(Identity)=%(Value)')"
+      Lines="$(_WasmBootJsonPublishStampContent)|$(_WasmFilesystemUsageDetected)|$(WasmEnableIntegrityCheck)|$(_WasmPublishEnableDiagnostics);@(RuntimeHostConfigurationOption->'%(Identity)=%(Value)')"
       Overwrite="true"
       WriteOnlyWhenDifferent="true" />
     <ItemGroup>
@@ -1423,7 +1546,7 @@ Copyright (c) .NET Foundation. All rights reserved.
       LoadFullICUData="$(_BlazorWebAssemblyLoadAllGlobalizationData)"
       Jiterpreter="$(_BlazorWebAssemblyJiterpreter)"
       RuntimeOptions="$(_BlazorWebAssemblyRuntimeOptions)"
-      EnvVariables="@(WasmEnvironmentVariable)"
+      EnvVariables="@(WasmEnvironmentVariable);@(_WasmPublishDiagnosticPorts)"
       Profilers="$(WasmProfilers)"
       RuntimeConfigJsonPath="$(ProjectRuntimeConfigFilePath)"
       HostConfigurationOptions="@(RuntimeHostConfigurationOption)"
@@ -1442,6 +1565,7 @@ Copyright (c) .NET Foundation. All rights reserved.
       AppendElementOnExit="$(WasmTestAppendElementOnExit)"
       LogExitCode="$(WasmTestLogExitCode)"
       AsyncFlushOnExit="$(WasmTestAsyncFlushOnExit)"
+      DevToolsInstrumentation="$(WasmDevToolsInstrumentation)"
       />
 
     <ItemGroup>
@@ -1459,7 +1583,7 @@ Copyright (c) .NET Foundation. All rights reserved.
   <Target Name="_WasmNative"
       DependsOnTargets="_EnsureWasmRuntimeWorkload;WasmTriggerPublishApp"
       BeforeTargets="ProcessPublishFilesForWasm"
-      Condition="'$(UsingBrowserRuntimeWorkload)' == 'true'" />
+      Condition="'$(UsingBrowserRuntimeWorkload)' == 'true' and '$(PublishAot)' != 'true'" />
 
   <Target Name="_EnsureWasmRuntimeWorkload" Condition="'$(UsingBlazorAOTWorkloadManifest)' != 'true'">
     <Error
@@ -1491,7 +1615,7 @@ Copyright (c) .NET Foundation. All rights reserved.
     <PropertyGroup>
       <_RuntimePackDir>$(MicrosoftNetCoreAppRuntimePackDir)</_RuntimePackDir>
       <_RuntimePackDir Condition="'$(_RuntimePackDir)' == ''">%(ResolvedRuntimePack.PackageDirectory)</_RuntimePackDir>
-      <_RuntimePackNativeDir>$([MSBuild]::NormalizeDirectory($(_RuntimePackDir), 'runtimes', 'browser-wasm', 'native'))</_RuntimePackNativeDir>
+      <_RuntimePackNativeDir>$([MSBuild]::NormalizeDirectory($(_RuntimePackDir), 'runtimes', '$([MSBuild]::ValueOrDefault('$(RuntimeIdentifier)', 'browser-wasm'))', 'native'))</_RuntimePackNativeDir>
       <_DotnetTypesSourcePath>$([MSBuild]::NormalizePath($(_RuntimePackNativeDir), 'dotnet.d.ts'))</_DotnetTypesSourcePath>
     </PropertyGroup>
   </Target>
@@ -1543,7 +1667,8 @@ Copyright (c) .NET Foundation. All rights reserved.
     </ItemGroup>
   </Target>
 
-  <!-- CoreCLR browser-wasm R2R, isolated from older SDKs that still target Mono. -->
+  <!-- CoreCLR browser-wasm R2R, isolated from older SDKs that still target Mono.
+       NativeAOT publish doesn't use ReadyToRun. -->
   <Import Project="$(MSBuildThisFileDirectory)Microsoft.NET.Sdk.WebAssembly.Browser.CoreCLR.targets"
-          Condition="'$(UseMonoRuntime)' == 'false'" />
+          Condition="'$(UseMonoRuntime)' == 'false' and ('$(PublishAot)' != 'true' or '$(_IsPublishing)' != 'true')" />
 </Project>

@@ -160,7 +160,8 @@ namespace Wasm.Build.NativeRebuild.Tests
         {
             const Configuration Config = Configuration.Release;
             string extraArgs = appProductVersion is null ? "-p:_WasmDevel=true" : $"-p:_WasmDevel=true -p:ProductVersion={appProductVersion}";
-            ProjectInfo info = CopyTestAsset(Config, aot: false, TestAsset.WasmBasicTestApp, $"meta_webcil_{appProductVersion ?? "default"}");
+            ProjectInfo info = CopyTestAsset(Config, aot: false, TestAsset.WasmBasicTestApp, $"meta_webcil_{appProductVersion ?? "default"}",
+                extraProperties: "<PublishReadyToRun>false</PublishReadyToRun>");
             string converterVersion = typeof(WebcilWasmWrapper).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
 
             BuildProject(info, Config, new BuildOptions(ExtraMSBuildArgs: extraArgs), isNativeBuild: false);

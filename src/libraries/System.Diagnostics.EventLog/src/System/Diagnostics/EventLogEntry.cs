@@ -278,6 +278,7 @@ namespace System.Diagnostics
 
                 int userNameLen = 256;
                 int domainNameLen = 256;
+                // SAFETY: To be audited
                 unsafe
                 {
                     fixed (char* bufUserName = new char[userNameLen])

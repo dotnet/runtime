@@ -16,6 +16,6 @@
   <ItemGroup>
     <Compile Include="../*.cs" />
     <Compile Remove="../Browser.cs" />
-    <PackageReference Include="Mono.Options" Version="6.12.0.148" />
+    <PackageReference Include="System.CommandLine" Version="$(SystemCommandLineVersion)" />
   </ItemGroup>
 </Project>

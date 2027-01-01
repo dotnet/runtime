@@ -72,7 +72,7 @@ namespace System.Security.Cryptography
         }
 
         [MemberNotNull(nameof(_cryptor))]
-        private unsafe void OpenCryptor()
+        private void OpenCryptor()
         {
             _cryptor = _key.UseKey(
                 this,
@@ -88,7 +88,7 @@ namespace System.Security.Cryptography
                         instance.PaddingSizeInBytes));
         }
 
-        private unsafe void Reset()
+        private void Reset()
         {
             if (!_supportsReset)
             {

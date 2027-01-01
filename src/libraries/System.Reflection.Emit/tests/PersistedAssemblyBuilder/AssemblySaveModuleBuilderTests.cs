@@ -203,7 +203,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Fact]
-        // Field RVA alignment is not working on mono
         public void DefineInitializedData_EnsureAlignmentIsMinimumNeededForUseOfCreateSpan()
         {
             using (TempFile file = TempFile.Create())
@@ -285,7 +284,11 @@ namespace System.Reflection.Emit.Tests
 
                     for (int i = 0; i < dataToVerify.Length; i++)
                     {
-                        Assert.Equal(dataToVerify[i], Marshal.ReadByte(address + (nint)i));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Assert.Equal(dataToVerify[i], Marshal.ReadByte(address + (nint)i));
+                        }
                     }
                     Assert.Equal(name + "_0" + "_" + address.ToString(), name + "_" + (address % minAlignmentRequired).ToString() + "_" + address.ToString());
                 }
@@ -293,7 +296,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Fact]
-        // Standalone signature is not supported on mono
         public void GetABCMetadataToken_Validations()
         {
             PersistedAssemblyBuilder ab = AssemblySaveTools.PopulateAssemblyBuilder(new AssemblyName("MyAssembly"));

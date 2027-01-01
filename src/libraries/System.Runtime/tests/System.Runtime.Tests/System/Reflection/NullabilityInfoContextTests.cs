@@ -777,11 +777,17 @@ namespace System.Reflection.Tests
         }
 
         [Fact]
-        public unsafe void GenericMethodWithPointersTest()
+        public void GenericMethodWithPointersTest()
         {
             // Dummy call to MakeGenericMethod to make the code generated ahead of time 
             if (string.Empty.Length > 0) 
-                new TypeWithNotNullContext().GenericMethodWithPointers<float>(null, null);
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    new TypeWithNotNullContext().GenericMethodWithPointers<float>(null, null);
+                }
+            }
                 
             // GenericMethodWithPointers<T>(T* a, T?* b)
             MethodInfo method = typeof(TypeWithNotNullContext).GetMethod(nameof(TypeWithNotNullContext.GenericMethodWithPointers))!

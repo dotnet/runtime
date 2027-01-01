@@ -189,7 +189,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             return builder.ToObjectData();
         }
 
-        private void WriteEmptyDirectoryEntry(ref ObjectDataBuilder builder)
+        private static void WriteEmptyDirectoryEntry(ref ObjectDataBuilder builder)
         {
             builder.EmitInt(0);
             builder.EmitInt(0);

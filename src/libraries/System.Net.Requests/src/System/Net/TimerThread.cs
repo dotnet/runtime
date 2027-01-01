@@ -244,7 +244,11 @@ namespace System.Net
                             {
                                 if (_thisHandle != IntPtr.Zero)
                                 {
-                                    ((GCHandle)_thisHandle).Free();
+                                    // SAFETY: To be audited
+                                    unsafe
+                                    {
+                                        ((GCHandle)_thisHandle).Free();
+                                    }
                                     _thisHandle = IntPtr.Zero;
                                 }
 

@@ -97,7 +97,7 @@ namespace System
             /// The evaluation stack will have a 1 at the top if all processing was completed at invoked level
             /// of recursion, and a 0 at the top if we're still inside of a conditional that requires more processing.
             /// </returns>
-            private static unsafe string EvaluateInternal(
+            private static string EvaluateInternal(
                 string format, ref int pos, FormatParam[] args, Stack<FormatParam> stack,
                 ref FormatParam[]? dynamicVars, ref FormatParam[]? staticVars)
             {
@@ -348,15 +348,20 @@ namespace System
             /// <param name="format">The printf-style format string.</param>
             /// <param name="arg">The argument to format.  This must be an Int32 or a String.</param>
             /// <returns>The formatted string.</returns>
-            private static unsafe string FormatPrintF(string format, object arg)
+            private static string FormatPrintF(string format, object arg)
             {
                 Debug.Assert(arg is string || arg is int);
 
                 // Determine how much space is needed to store the formatted string.
                 string? stringArg = arg as string;
-                int neededLength = stringArg != null ?
-                    Interop.Sys.SNPrintF(null, 0, format, stringArg) :
-                    Interop.Sys.SNPrintF(null, 0, format, (int)arg);
+                int neededLength;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    neededLength = stringArg != null ?
+                        Interop.Sys.SNPrintF(null, 0, format, stringArg) :
+                        Interop.Sys.SNPrintF(null, 0, format, (int)arg);
+                }
                 if (neededLength == 0)
                 {
                     return string.Empty;
@@ -370,9 +375,14 @@ namespace System
                 byte[] bytes = new byte[neededLength + 1]; // extra byte for the null terminator
                 fixed (byte* ptr = &bytes[0])
                 {
-                    int length = stringArg != null ?
-                        Interop.Sys.SNPrintF(ptr, bytes.Length, format, stringArg) :
-                        Interop.Sys.SNPrintF(ptr, bytes.Length, format, (int)arg);
+                    int length;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        length = stringArg != null ?
+                            Interop.Sys.SNPrintF(ptr, bytes.Length, format, stringArg) :
+                            Interop.Sys.SNPrintF(ptr, bytes.Length, format, (int)arg);
+                    }
                     if (length != neededLength)
                     {
                         throw new InvalidOperationException(SR.InvalidOperation_PrintF);

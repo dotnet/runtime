@@ -39,7 +39,7 @@
 
 FCIMPL0(void, RhDebugBreak)
 {
-    PalDebugBreak();
+    minipal_debugbreak();
 }
 FCIMPLEND
 

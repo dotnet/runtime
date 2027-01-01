@@ -16,5 +16,8 @@ internal static class SinglePolyfills
             uint bits = *(uint*)&f;
             return (~bits & 0x7F80_0000U) != 0;
         }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static unsafe bool IsNegative(float f) => *(int*)&f < 0;
     }
 }

@@ -127,7 +127,7 @@ namespace System.Runtime.InteropServices.Tests
             public static ICustomMarshaler GetInstance(string cookie) => new ClassForwardingCustomMarshaler();
         }
 
-        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseIntPtr")]
         [return: MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(ClassForwardingCustomMarshaler))]
         public static extern StringContainer MarshalerOnClassTypeMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(ClassForwardingCustomMarshaler))] StringContainer str);
 
@@ -247,7 +247,7 @@ namespace System.Runtime.InteropServices.Tests
             }
         }
 
-        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseIntPtr")]
         [return: MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(OrderTrackingCustomMarshaler))]
         public static extern string OrderTrackingMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(OrderTrackingCustomMarshaler))] string str);
 
@@ -264,7 +264,7 @@ namespace System.Runtime.InteropServices.Tests
         [return: MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(OrderTrackingCustomMarshaler))]
         public static extern string OrderTrackingMethodDelegate(int val, TestDelegate dlg);
 
-        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseIntPtr")]
         [return: MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(OrderTrackingCustomMarshaler))]
         public static extern string OrderTrackingMethodReturn([MarshalAs(UnmanagedType.LPStr)] string str);
 
@@ -380,7 +380,8 @@ namespace System.Runtime.InteropServices.Tests
             Assert.Throws<MarshalDirectiveException>(() => MarshalerOnValueTypeMethod(0));
         }
 
-        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeParseInt")]
+        // NativeParseInt takes a pointer, which lowers to a different WebAssembly type than int on wasm64.
+        [DllImport("CustomMarshalersPrimitives", EntryPoint = "NativeIntValue")]
         public static extern int MarshalerOnValueTypeMethod([MarshalAs(UnmanagedType.CustomMarshaler, MarshalTypeRef = typeof(StringForwardingCustomMarshaler))] int str);
 
         public static unsafe void Parameter_MarshalerOnPointer_ThrowsMarshalDirectiveException()

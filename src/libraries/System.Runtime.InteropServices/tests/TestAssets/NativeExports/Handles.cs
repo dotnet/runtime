@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 
 namespace NativeExports
 {
-    public static unsafe class Handles
+    public static class Handles
     {
         /// <summary>
         /// Using <see cref="Microsoft.Win32.SafeHandles.SafeHandleZeroOrMinusOneIsInvalid"/> in tests.
@@ -24,9 +24,13 @@ namespace NativeExports
         }
 
         [UnmanagedCallersOnly(EntryPoint = "alloc_handle_out")]
-        public static void AllocateHandleOut(nint* handle)
+        public static unsafe void AllocateHandleOut(nint* handle)
         {
-            *handle = AllocateHandleCore();
+            // SAFETY: To be audited
+            unsafe
+            {
+                *handle = AllocateHandleCore();
+            }
         }
 
         [UnmanagedCallersOnly(EntryPoint = "release_handle")]
@@ -42,11 +46,15 @@ namespace NativeExports
         }
 
         [UnmanagedCallersOnly(EntryPoint = "modify_handle")]
-        public static void ModifyHandle(nint* handle, byte newHandle)
+        public static unsafe void ModifyHandle(nint* handle, byte newHandle)
         {
             if (newHandle != 0)
             {
-                *handle = AllocateHandleCore();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *handle = AllocateHandleCore();
+                }
             }
         }
 

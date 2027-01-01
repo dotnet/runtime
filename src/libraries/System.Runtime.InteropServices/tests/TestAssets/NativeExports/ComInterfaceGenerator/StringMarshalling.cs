@@ -11,10 +11,10 @@ using static System.Runtime.InteropServices.ComWrappers;
 
 namespace NativeExports.ComInterfaceGenerator
 {
-    public unsafe class StringMarshalling
+    public class StringMarshalling
     {
         [UnmanagedCallersOnly(EntryPoint = "new_utf8_marshalling")]
-        public static void* CreateUtf8ComObject()
+        public static unsafe void* CreateUtf8ComObject()
         {
             MyComWrapper cw = new();
             var myObject = new Utf8Implementation();
@@ -24,7 +24,7 @@ namespace NativeExports.ComInterfaceGenerator
         }
 
         [UnmanagedCallersOnly(EntryPoint = "new_utf16_marshalling")]
-        public static void* CreateUtf16ComObject()
+        public static unsafe void* CreateUtf16ComObject()
         {
             MyComWrapper cw = new();
             var myObject = new Utf16Implementation();
@@ -35,58 +35,82 @@ namespace NativeExports.ComInterfaceGenerator
 
         class MyComWrapper : ComWrappers
         {
-            static void* _s_comInterface1VTable = null;
-            static void* _s_comInterface2VTable = null;
-            static void* S_Utf8VTable
+            static unsafe void* _s_comInterface1VTable = null;
+            static unsafe void* _s_comInterface2VTable = null;
+            static unsafe void* S_Utf8VTable
             {
                 get
                 {
-                    if (_s_comInterface1VTable != null)
-                        return _s_comInterface1VTable;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (_s_comInterface1VTable != null)
+                            return _s_comInterface1VTable;
+                    }
                     void** vtable = (void**)RuntimeHelpers.AllocateTypeAssociatedMemory(typeof(GetAndSetInt), sizeof(void*) * 5);
                     GetIUnknownImpl(out var fpQueryInterface, out var fpAddReference, out var fpRelease);
-                    vtable[0] = (void*)fpQueryInterface;
-                    vtable[1] = (void*)fpAddReference;
-                    vtable[2] = (void*)fpRelease;
-                    vtable[3] = (delegate* unmanaged<void*, byte**, int>)&Utf8Implementation.ABI.GetStringUtf8;
-                    vtable[4] = (delegate* unmanaged<void*, byte*, int>)&Utf8Implementation.ABI.SetStringUtf8;
-                    _s_comInterface1VTable = vtable;
-                    return _s_comInterface1VTable;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        vtable[0] = (void*)fpQueryInterface;
+                        vtable[1] = (void*)fpAddReference;
+                        vtable[2] = (void*)fpRelease;
+                        vtable[3] = (delegate* unmanaged<void*, byte**, int>)&Utf8Implementation.ABI.GetStringUtf8;
+                        vtable[4] = (delegate* unmanaged<void*, byte*, int>)&Utf8Implementation.ABI.SetStringUtf8;
+                        _s_comInterface1VTable = vtable;
+                        return _s_comInterface1VTable;
+                    }
                 }
             }
-            static void* S_Utf16VTable
+            static unsafe void* S_Utf16VTable
             {
                 get
                 {
-                    if (_s_comInterface2VTable != null)
-                        return _s_comInterface2VTable;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (_s_comInterface2VTable != null)
+                            return _s_comInterface2VTable;
+                    }
                     void** vtable = (void**)RuntimeHelpers.AllocateTypeAssociatedMemory(typeof(GetAndSetInt), sizeof(void*) * 5);
                     GetIUnknownImpl(out var fpQueryInterface, out var fpAddReference, out var fpRelease);
-                    vtable[0] = (void*)fpQueryInterface;
-                    vtable[1] = (void*)fpAddReference;
-                    vtable[2] = (void*)fpRelease;
-                    vtable[3] = (delegate* unmanaged<void*, ushort**, int>)&Utf16Implementation.ABI.GetStringUtf16;
-                    vtable[4] = (delegate* unmanaged<void*, ushort*, int>)&Utf16Implementation.ABI.SetStringUtf16;
-                    _s_comInterface2VTable = vtable;
-                    return _s_comInterface2VTable;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        vtable[0] = (void*)fpQueryInterface;
+                        vtable[1] = (void*)fpAddReference;
+                        vtable[2] = (void*)fpRelease;
+                        vtable[3] = (delegate* unmanaged<void*, ushort**, int>)&Utf16Implementation.ABI.GetStringUtf16;
+                        vtable[4] = (delegate* unmanaged<void*, ushort*, int>)&Utf16Implementation.ABI.SetStringUtf16;
+                        _s_comInterface2VTable = vtable;
+                        return _s_comInterface2VTable;
+                    }
                 }
             }
 
-            protected override ComInterfaceEntry* ComputeVtables(object obj, CreateComInterfaceFlags flags, out int count)
+            protected override unsafe ComInterfaceEntry* ComputeVtables(object obj, CreateComInterfaceFlags flags, out int count)
             {
                 if (obj is IUTF8Marshalling)
                 {
                     ComInterfaceEntry* comInterfaceEntry = (ComInterfaceEntry*)RuntimeHelpers.AllocateTypeAssociatedMemory(typeof(Utf8Implementation), sizeof(ComInterfaceEntry));
-                    comInterfaceEntry->IID = new Guid(IUTF8Marshalling.IID);
-                    comInterfaceEntry->Vtable = (nint)S_Utf8VTable;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        comInterfaceEntry->IID = new Guid(IUTF8Marshalling.IID);
+                        comInterfaceEntry->Vtable = (nint)S_Utf8VTable;
+                    }
                     count = 1;
                     return comInterfaceEntry;
                 }
                 else if (obj is IUTF16Marshalling)
                 {
                     ComInterfaceEntry* comInterfaceEntry = (ComInterfaceEntry*)RuntimeHelpers.AllocateTypeAssociatedMemory(typeof(Utf16Implementation), sizeof(ComInterfaceEntry));
-                    comInterfaceEntry->IID = new Guid(IUTF16Marshalling.IID);
-                    comInterfaceEntry->Vtable = (nint)S_Utf16VTable;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        comInterfaceEntry->IID = new Guid(IUTF16Marshalling.IID);
+                        comInterfaceEntry->Vtable = (nint)S_Utf16VTable;
+                    }
                     count = 1;
                     return comInterfaceEntry;
                 }
@@ -115,12 +139,16 @@ namespace NativeExports.ComInterfaceGenerator
             public static class ABI
             {
                 [UnmanagedCallersOnly]
-                public static int GetStringUtf8(void* @this, byte** value)
+                public static unsafe int GetStringUtf8(void* @this, byte** value)
                 {
                     try
                     {
                         string currValue = ComInterfaceDispatch.GetInstance<IUTF8Marshalling>((ComInterfaceDispatch*)@this).GetString();
-                        *value = Utf8StringMarshaller.ConvertToUnmanaged(currValue);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *value = Utf8StringMarshaller.ConvertToUnmanaged(currValue);
+                        }
                         return 0;
                     }
                     catch (Exception e)
@@ -130,7 +158,7 @@ namespace NativeExports.ComInterfaceGenerator
                 }
 
                 [UnmanagedCallersOnly]
-                public static int SetStringUtf8(void* @this, byte* newValue)
+                public static unsafe int SetStringUtf8(void* @this, byte* newValue)
                 {
                     try
                     {
@@ -163,12 +191,16 @@ namespace NativeExports.ComInterfaceGenerator
             public static class ABI
             {
                 [UnmanagedCallersOnly]
-                public static int GetStringUtf16(void* @this, ushort** value)
+                public static unsafe int GetStringUtf16(void* @this, ushort** value)
                 {
                     try
                     {
                         string currValue = ComInterfaceDispatch.GetInstance<IUTF16Marshalling>((ComInterfaceDispatch*)@this).GetString();
-                        *value = Utf16StringMarshaller.ConvertToUnmanaged(currValue);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *value = Utf16StringMarshaller.ConvertToUnmanaged(currValue);
+                        }
                         return 0;
                     }
                     catch (Exception e)
@@ -178,7 +210,7 @@ namespace NativeExports.ComInterfaceGenerator
                 }
 
                 [UnmanagedCallersOnly]
-                public static int SetStringUtf16(void* @this, ushort* newValue)
+                public static unsafe int SetStringUtf16(void* @this, ushort* newValue)
                 {
                     try
                     {

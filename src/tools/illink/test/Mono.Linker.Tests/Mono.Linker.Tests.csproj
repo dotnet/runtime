@@ -18,6 +18,7 @@
   <!-- Tests require ilasm so we make sure that it is live built before executing the tests. -->
   <ItemGroup>
     <ProjectReference Include="$(ToolsProjectRoot)ilasm\src\ilasm\ilasm_inbuild.csproj"
+                      GlobalPropertiesToRemove="$(BuildMachineProjectPropertiesToRemove)"
                       Targets="Publish"
                       ReferenceOutputAssembly="false"
                       SkipGetTargetFrameworkProperties="true" />

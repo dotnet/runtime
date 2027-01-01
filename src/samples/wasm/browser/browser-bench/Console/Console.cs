@@ -2,10 +2,8 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
-using System.Collections.Generic;
+using System.CommandLine;
 using System.Threading.Tasks;
-
-using Mono.Options;
 
 namespace Sample
 {
@@ -14,42 +12,38 @@ namespace Sample
         internal const string AssemblyName = "Wasm.Console.Bench.Sample";
         static string tasksArg;
 
-        static List<string> ProcessArguments(string[] args)
+        private static RootCommand CreateCommand()
         {
-            var help = false;
-            var options = new OptionSet {
-                "Simple WebAssembly benchmark",
-                "",
-                "Copyright 2021 Microsoft Corporation",
-                "",
-                "Options:",
-                { "h|help|?",
-                    "Show this message and exit",
-                    v => help = v != null },
-                { "j|json-results",
-                    "Print full results in JSON format",
-                    v => JsonResults = v != null },
-                { "t|tasks=",
-                    "Filter comma separated tasks and its measurements matching, TASK[:REGEX][,TASK[:REGEX],...]. Example: -t Json:non,Exceptions:Inline",
-                    v => tasksArg = v },
-            };
-
-            var remaining = options.Parse(args);
-
-            if (help || remaining.Count > 0)
+            var jsonResultsOption = new Option<bool>("--json-results", "-j")
             {
-                options.WriteOptionDescriptions(Console.Out);
+                Description = "Print full results in JSON format"
+            };
+            var tasksOption = new Option<string>("--tasks", "-t")
+            {
+                Description = "Filter comma-separated tasks and measurements matching TASK[:REGEX][,TASK[:REGEX],...]."
+            };
+            var command = new RootCommand("Simple WebAssembly benchmark")
+            {
+                TreatUnmatchedTokensAsErrors = false
+            };
+            command.Options.Add(jsonResultsOption);
+            command.Options.Add(tasksOption);
+            command.SetAction(async (result, _) =>
+            {
+                if (result.UnmatchedTokens.Count > 0)
+                    return await command.Parse(["--help"]).InvokeAsync().ConfigureAwait(false);
 
-                Environment.Exit(0);
-            }
-
-            return remaining;
+                JsonResults = result.GetValue(jsonResultsOption);
+                tasksArg = result.GetValue(tasksOption);
+                return await RunAsync().ConfigureAwait(false);
+            });
+            return command;
         }
 
-        public static async Task<int> Main(string[] args)
-        {
-            ProcessArguments(args);
+        public static Task<int> Main(string[] args) => CreateCommand().Parse(args).InvokeAsync();
 
+        private static async Task<int> RunAsync()
+        {
             if (tasksArg != null)
                 SetTasks(tasksArg);
 

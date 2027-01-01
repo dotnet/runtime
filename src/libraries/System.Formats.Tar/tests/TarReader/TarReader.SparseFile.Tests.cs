@@ -39,7 +39,12 @@ namespace System.Formats.Tar.Tests
             // Inject GNU.sparse.realsize into the internal EA dictionary via UnsafeAccessor, bypassing
             // the public ReadOnlyDictionary façade and constructor validation. This allows
             // intentionally-invalid archives (negative realsize) to be constructed for tests.
-            var ea = (Dictionary<string, string>)ReadOnlyDictionaryAccessors<string, string>.GetInnerDictionary((ReadOnlyDictionary<string, string>)entry.ExtendedAttributes);
+            Dictionary<string, string> ea;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ea = (Dictionary<string, string>)ReadOnlyDictionaryAccessors<string, string>.GetInnerDictionary((ReadOnlyDictionary<string, string>)entry.ExtendedAttributes);
+            }
             ea["GNU.sparse.realsize"] = realSize.ToString(CultureInfo.InvariantCulture);
             entry.DataStream = new MemoryStream(rawSparseData);
             writer.WriteEntry(entry);
@@ -798,7 +803,7 @@ namespace System.Formats.Tar.Tests
         private static class ReadOnlyDictionaryAccessors<TKey, TValue> where TKey : notnull
         {
             [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "m_dictionary")]
-            public static extern ref IDictionary<TKey, TValue> GetInnerDictionary(ReadOnlyDictionary<TKey, TValue> d);
+            public static extern unsafe ref IDictionary<TKey, TValue> GetInnerDictionary(ReadOnlyDictionary<TKey, TValue> d);
         }
     }
 

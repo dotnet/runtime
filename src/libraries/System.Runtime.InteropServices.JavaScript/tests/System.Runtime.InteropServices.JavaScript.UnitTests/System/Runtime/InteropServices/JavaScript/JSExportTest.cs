@@ -155,10 +155,15 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         [Theory]
         [MemberData(nameof(MarshalIntPtrCases))]
-        public unsafe void JsExportVoidPtr(IntPtr xvalue)
+        public void JsExportVoidPtr(IntPtr xvalue)
         {
             void* value = (void*)xvalue;
-            void* res = JavaScriptTestHelper.invoke1_VoidPtr(value, nameof(JavaScriptTestHelper.EchoVoidPtr));
+            void* res;
+            // SAFETY: To be audited
+            unsafe
+            {
+                res = JavaScriptTestHelper.invoke1_VoidPtr(value, nameof(JavaScriptTestHelper.EchoVoidPtr));
+            }
             Assert.True(value == res);
         }
 
@@ -535,6 +540,19 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         {
             string result = await JavaScriptTestHelper.InvokeReturnCompletedTask();
             Assert.Equal("resolved", result);
+        }
+
+        // C# never reads the result of a Task without a result, so whatever the promise resolves to must not be marshaled
+        [Theory]
+        [InlineData("undefined")]
+        [InlineData("null")]
+        [InlineData("string")]
+        [InlineData("object")]
+        [InlineData("bigint")]
+        [InlineData("int16array")]
+        public async Task JsExportTaskWithoutResultIgnoresResolvedValue(string kind)
+        {
+            await JavaScriptTestHelper.InvokeExportWithPromiseResolvedWith(nameof(JavaScriptTestHelper.AwaitVoidPromiseParameter), kind);
         }
 
         // a JSException is a JS Error which came to C# and now goes back, so JS should see the very same Error

@@ -275,7 +275,8 @@ namespace System
         [StructLayout(LayoutKind.Sequential, Pack = sizeof(char))]
         private readonly struct DigitPair
         {
-            public readonly uint Value;
+            // SAFETY: Overlaps no other field.
+            public readonly safe uint Value;
 
             public DigitPair(uint value) => Value = value;
         }

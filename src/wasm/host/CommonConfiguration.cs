@@ -1,11 +1,11 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using Mono.Options;
-using System.Linq;
 using System;
+using System.CommandLine;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 
 namespace Microsoft.WebAssembly.AppHost;
@@ -24,7 +24,6 @@ internal sealed class CommonConfiguration
     public bool ApplyCopHeaders { get; private set; }
     public string? RuntimeConfigPath { get; private set; }
 
-    private string? hostArg;
     private static readonly JsonSerializerOptions s_jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web)
     {
         AllowTrailingCommas = true,
@@ -37,18 +36,57 @@ internal sealed class CommonConfiguration
 
     private CommonConfiguration(string[] args)
     {
-        List<string> hostArgsList = new();
-        var options = new OptionSet
+        var hostOption = new Option<string?>("--host", "-h")
         {
-            { "host|h=", "Host config name", v => hostArg = v },
-            { "runtime-config|r=", "runtimeconfig.json path for the app", v => RuntimeConfigPath = v },
-            { "extra-host-arg=", "Extra argument to be passed to the host", hostArgsList.Add },
-            { "no-silent", "Verbose output from WasmAppHost", _ => Silent = false },
-            { "use-staticwebassets", "Use static web assets, needed for projects targeting WebAssembly SDK", _ => UseStaticWebAssets = true },
-            { "apply-cop-headers", "Apply COOP/COEP headers, required for multi-threaded apps", _ => ApplyCopHeaders = true }
+            Description = "Host config name"
         };
+        var runtimeConfigOption = new Option<string?>("--runtime-config", "-r")
+        {
+            Description = "runtimeconfig.json path for the app"
+        };
+        var extraHostArgumentOption = new Option<string[]>("--extra-host-arg")
+        {
+            Description = "Extra argument to be passed to the host",
+            AllowMultipleArgumentsPerToken = false
+        };
+        var noSilentOption = new Option<bool>("--no-silent")
+        {
+            Description = "Verbose output from WasmAppHost"
+        };
+        var useStaticWebAssetsOption = new Option<bool>("--use-staticwebassets")
+        {
+            Description = "Use static web assets, needed for projects targeting WebAssembly SDK"
+        };
+        var applyCopHeadersOption = new Option<bool>("--apply-cop-headers")
+        {
+            Description = "Apply COOP/COEP headers, required for multi-threaded apps"
+        };
+        var command = new Command("wasm-app-host")
+        {
+            TreatUnmatchedTokensAsErrors = false
+        };
+        command.Options.Add(hostOption);
+        command.Options.Add(runtimeConfigOption);
+        command.Options.Add(extraHostArgumentOption);
+        command.Options.Add(noSilentOption);
+        command.Options.Add(useStaticWebAssetsOption);
+        command.Options.Add(applyCopHeadersOption);
 
-        RemainingArgs = options.Parse(args);
+        ParseResult parseResult = command.Parse(args, new ParserConfiguration
+        {
+            ResponseFileTokenReplacer = null
+        });
+        if (parseResult.Errors.Count > 0)
+            throw new CommandLineException(string.Join(Environment.NewLine, parseResult.Errors.Select(error => error.Message)));
+
+        string? hostArg = parseResult.GetValue(hostOption);
+        RuntimeConfigPath = parseResult.GetValue(runtimeConfigOption);
+        string[] hostArgs = parseResult.GetValue(extraHostArgumentOption) ?? Array.Empty<string>();
+        RemainingArgs = parseResult.UnmatchedTokens;
+        Silent = !parseResult.GetValue(noSilentOption);
+        UseStaticWebAssets = parseResult.GetValue(useStaticWebAssetsOption);
+        ApplyCopHeaders = parseResult.GetValue(applyCopHeadersOption);
+
         if (string.IsNullOrEmpty(RuntimeConfigPath))
         {
             string[] configs = Directory.EnumerateFiles(Environment.CurrentDirectory, "*.runtimeconfig.json").ToArray();
@@ -102,8 +140,7 @@ internal sealed class CommonConfiguration
             throw new CommandLineException($"Unknown host {HostConfig.HostString} in config named {HostConfig.Name}");
         Host = wasmHost;
 
-        hostArgsList.AddRange(HostConfig.HostArguments);
-        HostArguments = hostArgsList;
+        HostArguments = hostArgs.Concat(HostConfig.HostArguments);
     }
 
     public static void CheckPathOrInAppPath(string appPath, string? path, string argName)

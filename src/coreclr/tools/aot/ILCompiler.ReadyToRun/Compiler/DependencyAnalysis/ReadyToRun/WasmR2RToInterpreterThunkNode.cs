@@ -28,16 +28,6 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
         private readonly WasmTypeNode _typeNode;
         private readonly Import _helperCell;
 
-        // Helper signature: (I32, I32, I32, I32) -> ()
-        private static readonly CorInfoWasmType[] s_helperTypeParams = new CorInfoWasmType[]
-        {
-            CorInfoWasmType.CORINFO_WASM_TYPE_VOID,
-            CorInfoWasmType.CORINFO_WASM_TYPE_I32,
-            CorInfoWasmType.CORINFO_WASM_TYPE_I32,
-            CorInfoWasmType.CORINFO_WASM_TYPE_I32,
-            CorInfoWasmType.CORINFO_WASM_TYPE_I32,
-        };
-
         public override bool StaticDependenciesAreComputed => true;
         public override bool IsShareable => false;
         public override ObjectNodeSection GetSection(NodeFactory factory) => ObjectNodeSection.TextSection;
@@ -89,18 +79,16 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         protected override void EmitCode(NodeFactory factory, ref Wasm.WasmEmitter instructionEncoder, bool relocsOnly)
         {
-            Debug.Assert(!instructionEncoder.Is64Bit);
-
-            ISymbolNode helperTypeIndex = factory.WasmTypeNode(s_helperTypeParams);
+            WasmTargetPtr ptr = instructionEncoder.Ptr;
+            CorInfoWasmType ptrType = ptr.CorInfoType;
+            ISymbolNode helperTypeIndex = factory.WasmTypeNode([CorInfoWasmType.CORINFO_WASM_TYPE_VOID, ptrType, ptrType, ptrType, ptrType]);
 
             WasmThunkArgLayout layout = new WasmThunkArgLayout(_wasmSignature, _context);
 
             int sizeOfArgumentArray = layout.SizeOfFrameArgumentArray;
             int sizeOfTransitionBlock = layout.TransitionBlock.SizeOfTransitionBlock;
 
-            // The arguments area must be 16-byte aligned. The TransitionBlock (8 bytes on Wasm32)
-            // sits before the arguments, so it is 8-byte aligned but not 16-byte aligned.
-            // Layout from base: [TransitionBlock (8)] [args...]
+            // Pad before the transition block to align the argument area to 16 bytes.
             int argumentsOffset = AlignmentHelper.AlignUp(sizeOfTransitionBlock, 16);
             int transitionBlockOffset = argumentsOffset - sizeOfTransitionBlock;
             int sizeOfStoredLocals = argumentsOffset + AlignmentHelper.AlignUp(sizeOfArgumentArray, 16);
@@ -111,103 +99,32 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             // Allocate a local return buffer. V128 needs 16 bytes and 16-byte alignment;
             // other types need at most 8 bytes. localRetBufOffset is already 16-byte aligned
             // (argumentsOffset is 16-aligned, and args size is rounded up to 16).
-            int retBufSize = (hasWasmReturn && returnWasmType == WasmValueType.V128) ? 16 : 8;
+            int retBufSize = hasWasmReturn ? WasmThunkArgLayout.ReturnBufferSize(returnWasmType) : 8;
             int localRetBufOffset = sizeOfStoredLocals;
             int totalAlloc = AlignmentHelper.AlignUp(sizeOfStoredLocals + retBufSize, 16);
 
             List<WasmExpr> expressions = new List<WasmExpr>();
 
-            // Allocate stack space: sp -= totalAlloc
+            // Allocate stack space.
             expressions.Add(Local.Get(0));
-            I32.SubConst(expressions, totalAlloc);
+            ptr.SubConst(expressions, totalAlloc);
             expressions.Add(Local.Set(0));
 
-            // Initialize TransitionBlock:
-            //   First 4 bytes (m_ReturnAddress) = 0
+            // Initialize the transition block with a zero return address and the original SP.
             expressions.Add(Local.Get(0));
-            expressions.Add(I32.Const(0));
-            expressions.Add(I32.Store((ulong)transitionBlockOffset));
+            expressions.Add(ptr.Const(0));
+            expressions.Add(ptr.Store((ulong)transitionBlockOffset));
 
-            //   Second 4 bytes (m_StackPointer) = original SP (local 0 + totalAlloc)
             expressions.Add(Local.Get(0));
             expressions.Add(Local.Get(0));
-            I32.AddConst(expressions, totalAlloc);
-            expressions.Add(I32.Store((ulong)(transitionBlockOffset + 4)));
+            ptr.AddConst(expressions, totalAlloc);
+            expressions.Add(ptr.Store((ulong)(transitionBlockOffset + ptr.Size)));
 
             // Store all arguments into the transition block area
-            int? retBufParamIndex = null;
-            foreach (WasmThunkArg arg in layout.Args)
-            {
-                if (arg.Kind == WasmThunkArgKind.RetBuf)
-                {
-                    retBufParamIndex = arg.WasmParamIndex;
-                    continue;
-                }
-
-                int currentOffset = arg.Offset + transitionBlockOffset;
-
-                if (arg.IsEmptyStruct)
-                {
-                    expressions.Add(Local.Get(0));
-                    expressions.Add(I32.Const(0));
-                    expressions.Add(I32.Store((ulong)currentOffset));
-                }
-                else if (arg.IsIndirectStruct)
-                {
-                    // Indirect struct — copy the exact contents from the incoming pointer
-                    int structSize = arg.IndirectStructSize;
-
-                    // memory.copy: (dst, src, len) -> ()
-                    // dst: base + currentOffset
-                    expressions.Add(Local.Get(0));
-                    I32.AddConst(expressions, currentOffset);
-                    // src: the byref pointer passed as the wasm local
-                    expressions.Add(Local.Get(arg.WasmParamIndex));
-                    // len: struct size
-                    expressions.Add(I32.Const(structSize));
-                    expressions.Add(Memory.Copy());
-
-                    // Pad remaining bytes to alignment boundary with zeros
-                    int alignment = structSize <= 4 ? 4 : 8;
-                    int padding = AlignmentHelper.AlignUp(structSize, alignment) - structSize;
-                    if (padding > 0)
-                    {
-                        // memory.fill: (dst, val, len) -> ()
-                        expressions.Add(Local.Get(0));
-                        I32.AddConst(expressions, currentOffset + structSize);
-                        expressions.Add(I32.Const(0));
-                        expressions.Add(I32.Const(padding));
-                        expressions.Add(Memory.Fill());
-                    }
-                }
-                else
-                {
-                    // Scalars, hidden arguments, and each slot of a multi-slot value.
-                    int slotSize = arg.IsMultiSlot ? WasmLowering.GetMultiSegmentSlotSize(arg.WasmType) : 0;
-                    for (int slot = 0; slot < arg.WasmParamCount; slot++)
-                    {
-                        expressions.Add(Local.Get(0));
-                        expressions.Add(Local.Get(arg.WasmParamIndex + slot));
-                        expressions.Add(Memory.Store(arg.WasmType, (ulong)(currentOffset + (slot * slotSize))));
-                    }
-                }
-            }
+            int? retBufParamIndex = layout.EmitArgumentSpill(expressions, () => Local.Get(0), transitionBlockOffset);
 
             // Zero the local return buffer
-            if (retBufSize <= 8)
-            {
-                expressions.Add(Local.Get(0));
-                expressions.Add(I64.Const(0));
-                expressions.Add(I64.Store((ulong)localRetBufOffset));
-            }
-            else
-            {
-                expressions.Add(Local.Get(0));
-                I32.AddConst(expressions, localRetBufOffset);
-                expressions.Add(I32.Const(0));
-                expressions.Add(I32.Const(retBufSize));
-                expressions.Add(Memory.Fill());
-            }
+            layout.EmitZeroReturnBuffer(expressions, () => Local.Get(0), localRetBufOffset, retBufSize);
 
             // Prepare helper call arguments:
             //   arg1: portable entrypoint
@@ -215,10 +132,10 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
             //   arg2: pointer to the collected arguments and transition block (base + transitionBlockOffset)
             expressions.Add(Local.Get(0));
-            I32.AddConst(expressions, transitionBlockOffset);
+            ptr.AddConst(expressions, transitionBlockOffset);
 
             //   arg3: size of arguments (excluding transition block)
-            expressions.Add(I32.Const(sizeOfArgumentArray));
+            expressions.Add(ptr.Const(sizeOfArgumentArray));
 
             //   arg4: return buffer pointer
             if (retBufParamIndex is int retBufLocalIndex)
@@ -230,7 +147,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             {
                 // Pass pointer to local 8-byte return buffer
                 expressions.Add(Local.Get(0));
-                I32.AddConst(expressions, localRetBufOffset);
+                ptr.AddConst(expressions, localRetBufOffset);
             }
 
             // Extra local to save/restore the stack pointer global across the helper call
@@ -245,7 +162,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
             // Load the helper function address and call
             expressions.Add(Global.Get(WebCilObjectWriter.ImageBaseGlobalIndex));
-            expressions.Add(I32.LoadWithRVAOffset(_helperCell));
+            expressions.Add(ptr.LoadWithRVAOffset(_helperCell));
             expressions.Add(ControlFlow.CallIndirect(helperTypeIndex, 0));
 
             // The interpreter publishes its async continuation to the global itself
@@ -263,7 +180,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                 expressions.Add(Memory.Load(returnWasmType, (ulong)localRetBufOffset));
             }
 
-            instructionEncoder.FunctionBody = new WasmFunctionBody(_typeNode.Type, new[] { WasmValueType.I32 }, expressions.ToArray());
+            instructionEncoder.FunctionBody = new WasmFunctionBody(_typeNode.Type, new[] { ptr.Type }, expressions.ToArray());
         }
 
         protected override void EmitCode(NodeFactory factory, ref X64.X64Emitter instructionEncoder, bool relocsOnly) { throw new NotSupportedException(); }

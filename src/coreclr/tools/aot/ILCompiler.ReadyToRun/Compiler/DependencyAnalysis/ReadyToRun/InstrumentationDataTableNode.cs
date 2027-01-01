@@ -58,7 +58,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                 _unknownMethodsFound = 0;
             }
 
-            public IReadOnlyList<Import> ReferencedImports => _imports;
+            public List<Import> ReferencedImports => _imports;
             private List<long> _longs = new List<long>();
             private List<Import> _imports = new List<Import>();
             private Dictionary<TypeSystemEntityOrUnknown, int> _typeConversions = new Dictionary<TypeSystemEntityOrUnknown, int>();

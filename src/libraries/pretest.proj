@@ -16,9 +16,18 @@
   <ItemGroup>
     <ExternalsProject Include="externals.csproj" Condition="'$(BuildTargetFramework)' == '$(NetCoreAppCurrent)' or '$(BuildTargetFramework)' == ''" />
     <ProjectReference Include="@(ExternalsProject)" Condition="'$(MSBuildRestoreSessionId)' != ''" />
-    <BrowserHostProject Include="$(SharedNativeRoot)corehost\browserhost\browserhost.proj"
-                        Condition="'$(TargetOS)' == 'browser' and '$(UseNativeAotCoreLib)' != 'true' and ('$(BuildTargetFramework)' == '$(NetCoreAppCurrent)' or '$(BuildTargetFramework)' == '')" />
-    <ProjectReference Include="@(BrowserHostProject)" Condition="'$(MSBuildRestoreSessionId)' != ''" />
+    <BrowserHostProject Include="$(SharedNativeRoot)corehost\browserhost\browserhost.proj;
+                                $(SharedNativeRoot)corehost\browserhost\browserhost.diagnostics.proj"
+                        Condition="'$(TargetOS)' == 'browser' and '$(UseNativeAotCoreLib)' != 'true' and ('$(BuildTargetFramework)' == '$(NetCoreAppCurrent)' or '$(BuildTargetFramework)' == '')"
+                        AdditionalProperties="Configuration=$(HostConfiguration);LibrariesConfiguration=$(LibrariesConfiguration);RuntimeConfiguration=$(RuntimeConfiguration)" />
+    <!-- BuildBrowserHost runs these references before externals populates the testhost. -->
+    <ProjectReference Include="@(BrowserHostProject)"
+                      Build="false"
+                      Pack="false"
+                      Publish="false"
+                      Test="false"
+                      BuildReference="false"
+                      ReferenceOutputAssembly="false" />
     <CoreRunProject Include="$(CoreClrProjectRoot)hosts\corerun\wasm\corerun.proj"
                     Condition="('$(TargetOS)' == 'browser' or '$(TargetOS)' == 'wasi') and '$(UseNativeAotCoreLib)' != 'true' and ('$(BuildTargetFramework)' == '$(NetCoreAppCurrent)' or '$(BuildTargetFramework)' == '')" />
     <ProjectReference Include="@(CoreRunProject)" Condition="'$(MSBuildRestoreSessionId)' != ''" />
@@ -60,7 +69,19 @@
           Condition="'@(BrowserHostProject)' != ''">
     <MSBuild Projects="@(BrowserHostProject)"
              Targets="Build"
-             Properties="$(TraversalGlobalProperties);Configuration=$(HostConfiguration);LibrariesConfiguration=$(LibrariesConfiguration);RuntimeConfiguration=$(RuntimeConfiguration)" />
+             Properties="$(TraversalGlobalProperties)" />
+    <PropertyGroup>
+      <_BrowserHostNativeFlavorDir>$([MSBuild]::NormalizeDirectory('$(MicrosoftNetCoreAppRuntimePackDir)', 'data', 'native-flavors', 'diagnostics'))</_BrowserHostNativeFlavorDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <_BrowserHostNativeFlavorAsset Include="$(LibrariesSharedFrameworkDir)native-flavors\diagnostics\dotnet.native.js;
+                                               $(LibrariesSharedFrameworkDir)native-flavors\diagnostics\dotnet.native.js.symbols;
+                                               $(LibrariesSharedFrameworkDir)native-flavors\diagnostics\dotnet.native.wasm" />
+    </ItemGroup>
+    <MakeDir Directories="$(_BrowserHostNativeFlavorDir)" />
+    <Copy SourceFiles="@(_BrowserHostNativeFlavorAsset)"
+          DestinationFolder="$(_BrowserHostNativeFlavorDir)"
+          SkipUnchangedFiles="true" />
   </Target>
 
   <Target Name="BuildCoreRun"

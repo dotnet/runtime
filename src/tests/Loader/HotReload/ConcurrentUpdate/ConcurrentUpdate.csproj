@@ -2,6 +2,8 @@
   <PropertyGroup>
     <CLRTestPriority>1</CLRTestPriority>
     <RequiresProcessIsolation>true</RequiresProcessIsolation>
+    <!-- The hot reload deltas are generated against the original assembly, so they don't apply to a reassembled one. -->
+    <IlasmRoundTripIncompatible>true</IlasmRoundTripIncompatible>
     <NativeAotIncompatible>true</NativeAotIncompatible>
     <CLRTestTargetUnsupported Condition="'$(TargetsWasmArch)' == 'true' and '$(WasmEnableThreads)' != 'true'">true</CLRTestTargetUnsupported>
     <Optimize>false</Optimize>
