@@ -398,7 +398,7 @@ set( JIT_HEADERS
   namedintrinsiclist.h
   objectalloc.h
   opcode.h
-  optcse.h
+  optimization/cse/optcse.h
   phase.h
   priorityqueue.h
   promotion.h
