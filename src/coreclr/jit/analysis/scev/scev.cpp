@@ -695,17 +695,29 @@ Scev* ScalarEvolutionContext::NewBinop(ScevOper oper, Scev* op1, Scev* op2)
     {
         if (varTypeIsGC(op1->Type))
         {
-            assert(op2->Type == TYP_I_IMPL);
+            // SCEV models a GC address plus a native-sized signed offset.
+            // Do not assert on other integral types (for example ulong): such
+            // expressions are valid IR shapes but are not represented by this
+            // SCEV operation. Reject them conservatively instead.
+            if (op2->Type != TYP_I_IMPL)
+            {
+                return nullptr;
+            }
+
             resultType = TYP_BYREF;
         }
         else if (varTypeIsGC(op2->Type))
         {
-            assert(op1->Type == TYP_I_IMPL);
+            if (op1->Type != TYP_I_IMPL)
+            {
+                return nullptr;
+            }
+
             resultType = TYP_BYREF;
         }
-        else
+        else if (op1->Type != op2->Type)
         {
-            assert(op1->Type == op2->Type);
+            return nullptr;
         }
     }
     else if (oper == ScevOper::Sub)
