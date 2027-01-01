@@ -429,7 +429,7 @@ set( JIT_HEADERS
   utils.h
   analysis/value-numbering/valuenum.h
   analysis/value-numbering/valuenumfuncs.h
-  valuenumtype.h
+  core/ir/valuenumtype.h
   varset.h
   vartype.h
   vartypesdef.h
