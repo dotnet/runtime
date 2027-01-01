@@ -525,9 +525,9 @@ ScalarEvolutionContext::~ScalarEvolutionContext()
 #ifdef DEBUG
     if (m_loop != nullptr)
     {
-        JITDUMP("SCEV stats for loop " FMT_LP ": analysis %u/%u hits, simplify %u/%u hits, "
-                "node interning %u/%u hits, %u nodes (%u interned), %llu payload bytes\\n",
-                m_loop->GetIndex(), m_analysisCacheHits, m_analysisLookups, m_simplifyCacheHits, m_simplifyLookups,
+        JITDUMP("SCEV context totals: analysis %u/%u hits, simplify %u/%u hits, "
+                "node interning %u/%u hits, %u nodes (%u interned), %llu payload bytes\n",
+                m_analysisCacheHits, m_analysisLookups, m_simplifyCacheHits, m_simplifyLookups,
                 m_nodeCacheHits, m_nodeCacheLookups, m_nodeAllocations, m_internedNodeCount,
                 static_cast<unsigned long long>(m_nodePayloadBytes));
     }
