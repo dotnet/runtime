@@ -158,13 +158,13 @@ set( JIT_SOURCES
   jiteh.cpp
   jithashtable.cpp
   jitmetadata.cpp
-  knownbitsanalysis.cpp
+  analysis/known-bits/knownbitsanalysis.cpp
   layout.cpp
   lclmorph.cpp
   lclvars.cpp
   likelyclass.cpp
   lir.cpp
-  liveness.cpp
+  analysis/dataflow/liveness.cpp
   loopcloning.cpp
   lower.cpp
   morph.cpp
@@ -198,7 +198,7 @@ set( JIT_SOURCES
   switchrecognition.cpp
   treelifeupdater.cpp
   utils.cpp
-  valuenum.cpp
+  analysis/value-numbering/valuenum.cpp
 )
 
 set ( JIT_NATIVE_TARGET_SOURCES
