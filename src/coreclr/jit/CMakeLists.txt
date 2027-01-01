@@ -385,8 +385,8 @@ set( JIT_HEADERS
   jitmetadatalist.h
   jitpch.h
   jitstd.h
-  knownbits.h
-  knownbitsanalysis.h
+  analysis/known-bits/knownbits.h
+  analysis/known-bits/knownbitsanalysis.h
   lir.h
   loopcloning.h
   loopcloningopts.h
