@@ -193,6 +193,11 @@ function _jsOwnedObjectFinalized(gcHandle: GCHandle): void {
         // We're shutting down, so don't bother doing anything else.
         return;
     }
+    if (lookupJsOwnedObject(gcHandle)) {
+        // A newer proxy uses this gcHandle, and has a finalizer of its own.
+        // Either C# passed the same object again before this finalizer ran, or the gcHandle was released and reused.
+        return;
+    }
     teardownManagedProxy(null, gcHandle);
 }
 
@@ -227,8 +232,8 @@ export function lookupJsOwnedObject(gcHandle: GCHandle): any {
         return null;
     const wr = jsOwnedObjectTable.get(gcHandle);
     if (wr) {
-        // this could be null even before _jsOwnedObjectFinalized was called
-        // TODO: are there race condition consequences ?
+        // This could be undefined even before _jsOwnedObjectFinalized was called. The caller then creates a new proxy
+        // for the same gcHandle, which is why _jsOwnedObjectFinalized doesn't release a gcHandle with a live proxy.
         return wr.deref();
     }
     return null;
