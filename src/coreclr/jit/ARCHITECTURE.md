@@ -9,12 +9,12 @@ translation units, build registration, and include dependencies can be updated t
 | Module | Responsibility | Current contents |
 | --- | --- | --- |
 | `core/cfg` | Control-flow graph algorithms and graph-level compiler infrastructure | `flowgraph.cpp` |
-| `core/ssa` | SSA construction, SSA numbering, and rename state | `ssabuilder.cpp`, `ssarenamestate.cpp` |
+| `core/ssa` | SSA construction, SSA numbering, and rename state | `ssabuilder.h/.cpp`, `ssarenamestate.h/.cpp` |
 | `analysis/dataflow` | Liveness and data-flow state computation | `liveness.cpp` |
-| `analysis/known-bits` | Known-bit facts used by optimization and lowering | `knownbitsanalysis.cpp` |
+| `analysis/known-bits` | Known-bit primitives and analysis | `knownbits.h`, `knownbitsanalysis.h/.cpp` |
 | `analysis/scev` | Scalar-evolution representation, analysis, simplification, and interning | `scev.h`, `scev.cpp` |
-| `analysis/value-numbering` | Value-number computation and value-numbering support | `valuenum.cpp` |
-| `optimization/cse` | Common-subexpression elimination and its optimization heuristics | `optcse.cpp` |
+| `analysis/value-numbering` | Value-number types, function table, and value-number computation | `valuenum.h`, `valuenumfuncs.h`, `valuenum.cpp` |
+| `optimization/cse` | Common-subexpression elimination and its optimization heuristics | `optcse.h`, `optcse.cpp` |
 | `optimization/loops` | Loop transformations built on CFG, SSA, and analysis results | `inductionvariableopts.cpp` |
 
 The remaining JIT translation units are still in the legacy directory. Their presence there is
@@ -55,8 +55,8 @@ Rules:
 
 ## Incremental migration plan
 
-1. Establish source roots for CFG, SSA, scalar evolution, and loop transformations.
-2. Move remaining data-flow and value-numbering analyses into analysis modules.
+1. Continue reducing the dependency surface of the shared `compiler.h` header; SCEV now uses a forward declaration in that header.
+2. Complete analysis-module moves and identify remaining shared IR metadata that must stay in the core layer.
 3. Separate optimization passes by responsibility and make pass dependencies/invalidation explicit.
 4. Introduce a machine-independent backend boundary, then isolate target-specific lowering, LSRA, and code generation.
 5. Validate each stage with cross-architecture checked/release builds, JIT correctness tests, stress modes, and code-size/throughput comparisons.
