@@ -1668,7 +1668,7 @@ bool StrengthReductionContext::TryStrengthReduce()
 
         if (requiresPerUseScaling)
         {
-            JITDUMP("    Skipping: Replacing uses requires per-use IV scaling\\n");
+            JITDUMP("    Skipping: Replacing uses requires per-use IV scaling\n");
             continue;
         }
 
