@@ -11741,7 +11741,7 @@ const uint8_t ValueNumStore::s_vnfOpAttribs[VNF_COUNT] = {
     0, // VNF_Boundary
 
 #define ValueNumFuncDef(vnf, arity, commute, knownNonNull) GetOpAttribsForFunc(arity, commute, knownNonNull),
-#include "valuenumfuncs.h"
+#include "analysis/value-numbering/valuenumfuncs.h"
 };
 
 static genTreeOps genTreeOpsIllegalAsVNFunc[] = {GT_IND, // When we do heap memory.
@@ -11805,7 +11805,7 @@ void ValueNumStore::ValidateValueNumStoreStatics()
         arr[vnfNum] |= ((arity << VNFOA_ArityShift) & VNFOA_ArityMask);                                                \
     vnfNum++;
 
-#include "valuenumfuncs.h"
+#include "analysis/value-numbering/valuenumfuncs.h"
 
     assert(vnfNum == VNF_COUNT);
 
@@ -11847,7 +11847,7 @@ void ValueNumStore::ValidateValueNumStoreStatics()
 #define ValueNumFuncDef(vnf, arity, commute, knownNonNull) #vnf,
 
 const char* ValueNumStore::VNFuncNameArr[] = {
-#include "valuenumfuncs.h"
+#include "analysis/value-numbering/valuenumfuncs.h"
 };
 
 /* static */ const char* ValueNumStore::VNFuncName(VNFunc vnf)
