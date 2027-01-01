@@ -255,6 +255,18 @@ class ScalarEvolutionContext
     ScalarEvolutionMap m_ephemeralCache;
     bool               m_usingEphemeralCache = false;
 
+#ifdef DEBUG
+    unsigned m_analysisLookups       = 0;
+    unsigned m_analysisCacheHits     = 0;
+    unsigned m_simplifyLookups       = 0;
+    unsigned m_simplifyCacheHits     = 0;
+    unsigned m_nodeCacheLookups      = 0;
+    unsigned m_nodeCacheHits         = 0;
+    unsigned m_nodeAllocations       = 0;
+    unsigned m_internedNodeCount     = 0;
+    size_t   m_nodePayloadBytes      = 0;
+#endif
+
     Scev* FindInterned(Scev* scev);
     Scev* Intern(Scev* scev);
     Scev* Analyze(BasicBlock* block, GenTree* tree, int depth);
