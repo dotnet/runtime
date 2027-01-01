@@ -13,6 +13,9 @@ namespace System.SpanTests
     public class IndexOfAnyExceptTests_Char : IndexOfAnyExceptTests<char> { protected override char Create(int value) => (char)value; }
     public class IndexOfAnyExceptTests_Int32 : IndexOfAnyExceptTests<int> { protected override int Create(int value) => value; }
     public class IndexOfAnyExceptTests_Int64 : IndexOfAnyExceptTests<long> { protected override long Create(int value) => value; }
+    public class IndexOfAnyExceptTests_Int128 : IndexOfAnyExceptTests<Int128> { protected override Int128 Create(int value) => value; }
+    public class IndexOfAnyExceptTests_UInt128 : IndexOfAnyExceptTests<UInt128> { protected override UInt128 Create(int value) => new UInt128((ulong)value, 0); }
+    public class IndexOfAnyExceptTests_Guid : IndexOfAnyExceptTests<Guid> { protected override Guid Create(int value) => new Guid(value, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0); }
     public class IndexOfAnyExceptTests_Record : IndexOfAnyExceptTests<SimpleRecord> { protected override SimpleRecord Create(int value) => new SimpleRecord(value); }
     public class IndexOfAnyExceptTests_String : IndexOfAnyExceptTests<string>
     {
