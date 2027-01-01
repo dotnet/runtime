@@ -69,19 +69,27 @@ namespace System.Runtime.InteropServices.Tests
             public CallbackWrapper(IntPtr wrapper)
             {
                 _wrapper = wrapper;
-                Marshal.AddRef(_wrapper);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.AddRef(_wrapper);
+                }
             }
 
             ~CallbackWrapper()
             {
-                Marshal.Release(_wrapper);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Release(_wrapper);
+                }
             }
 
             public void M() => throw new NotImplementedException();
         }
 
         [UnmanagedCallersOnly]
-        private static unsafe IntPtr WrapCallback(IntPtr p)
+        private static IntPtr WrapCallback(IntPtr p)
         {
             // See CallbackWrapper for why we wrap the input.
             var wrapper = new CallbackWrapper(p);
@@ -94,10 +102,15 @@ namespace System.Runtime.InteropServices.Tests
         // interface is marshalled but fails to indicate it is COM visible and thus IDispatch isn't
         // provided by the runtime. This most often occurs in out-of-proc COM scenarios.
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
-        public unsafe void GetObjectForIUnknown_ComObject_MissingIDispatchOnTarget()
+        public void GetObjectForIUnknown_ComObject_MissingIDispatchOnTarget()
         {
             // Use a delegate to trigger COM interop marshalling.
-            var fptr = Marshal.GetDelegateForFunctionPointer<WrapDelegate>((IntPtr)(delegate* unmanaged<IntPtr, IntPtr>)&WrapCallback);
+            WrapDelegate fptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                fptr = Marshal.GetDelegateForFunctionPointer<WrapDelegate>((IntPtr)(delegate* unmanaged<IntPtr, IntPtr>)&WrapCallback);
+            }
             ICallback icb = fptr(new Callback());
 
             Exception ex = Assert.Throws<TargetException>(() => icb.M());

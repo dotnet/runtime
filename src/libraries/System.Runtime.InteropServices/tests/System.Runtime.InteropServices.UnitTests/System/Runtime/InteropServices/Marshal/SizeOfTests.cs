@@ -32,7 +32,7 @@ namespace System.Runtime.InteropServices.Tests
         }
 
         [Fact]
-        public unsafe void SizeOf_FunctionPointer_ReturnsExpected()
+        public void SizeOf_FunctionPointer_ReturnsExpected()
         {
             Assert.Equal(IntPtr.Size, Marshal.SizeOf(typeof(delegate*<void>)));
         }

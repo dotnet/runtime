@@ -14,16 +14,16 @@ using Xunit;
 
 namespace ComInterfaceGenerator.Tests
 {
-    public unsafe partial class StringMarshallingTests
+    public partial class StringMarshallingTests
     {
         [LibraryImport(NativeExportsNE.NativeExportsNE_Binary, EntryPoint = "new_utf8_marshalling")]
-        public static partial void* NewIUtf8Marshalling();
+        public static unsafe partial void* NewIUtf8Marshalling();
 
         [LibraryImport(NativeExportsNE.NativeExportsNE_Binary, EntryPoint = "new_utf16_marshalling")]
-        public static partial void* NewIUtf16Marshalling();
+        public static unsafe partial void* NewIUtf16Marshalling();
 
         [LibraryImport(NativeExportsNE.NativeExportsNE_Binary, EntryPoint = "new_string_marshalling_override")]
-        public static partial void* NewStringMarshallingOverride();
+        public static unsafe partial void* NewStringMarshallingOverride();
 
         [GeneratedComClass]
         internal partial class Utf8MarshalledClass : IUTF8Marshalling
@@ -56,22 +56,32 @@ namespace ComInterfaceGenerator.Tests
         public void ValidateStringMarshallingRCW()
         {
             var cw = new StrategyBasedComWrappers();
-            var utf8 = NewIUtf8Marshalling();
-            IUTF8Marshalling obj8 = (IUTF8Marshalling)cw.GetOrCreateObjectForComInstance((nint)utf8, CreateObjectFlags.None);
+            IUTF8Marshalling obj8;
+            // SAFETY: To be audited
+            unsafe
+            {
+                var utf8 = NewIUtf8Marshalling();
+                obj8 = (IUTF8Marshalling)cw.GetOrCreateObjectForComInstance((nint)utf8, CreateObjectFlags.None);
+            }
             string value = obj8.GetString();
             Assert.Equal("Hello, World!", value);
             obj8.SetString("TestString");
             value = obj8.GetString();
             Assert.Equal("TestString", value);
 
-            var utf16 = NewIUtf16Marshalling();
-            IUTF16Marshalling obj16 = (IUTF16Marshalling)cw.GetOrCreateObjectForComInstance((nint)utf16, CreateObjectFlags.None);
-            Assert.Equal("Hello, World!", obj16.GetString());
-            obj16.SetString("TestString");
-            Assert.Equal("TestString", obj16.GetString());
+            ICustomStringMarshallingUtf16 objCustom;
+            // SAFETY: To be audited
+            unsafe
+            {
+                var utf16 = NewIUtf16Marshalling();
+                IUTF16Marshalling obj16 = (IUTF16Marshalling)cw.GetOrCreateObjectForComInstance((nint)utf16, CreateObjectFlags.None);
+                Assert.Equal("Hello, World!", obj16.GetString());
+                obj16.SetString("TestString");
+                Assert.Equal("TestString", obj16.GetString());
 
-            var utf16custom = NewIUtf16Marshalling();
-            ICustomStringMarshallingUtf16 objCustom = (ICustomStringMarshallingUtf16)cw.GetOrCreateObjectForComInstance((nint)utf16custom, CreateObjectFlags.None);
+                var utf16custom = NewIUtf16Marshalling();
+                objCustom = (ICustomStringMarshallingUtf16)cw.GetOrCreateObjectForComInstance((nint)utf16custom, CreateObjectFlags.None);
+            }
             Assert.Equal("Hello, World!", objCustom.GetString());
             objCustom.SetString("TestString");
             Assert.Equal("TestString", objCustom.GetString());
@@ -84,7 +94,12 @@ namespace ComInterfaceGenerator.Tests
 
             var utf8 = new Utf8MarshalledClass();
             var utf8ComInstance = cw.GetOrCreateComInterfaceForObject(utf8, CreateComInterfaceFlags.None);
-            var utf8ComObject = (IUTF8Marshalling)cw.GetOrCreateObjectForComInstance(utf8ComInstance, CreateObjectFlags.None);
+            IUTF8Marshalling utf8ComObject;
+            // SAFETY: To be audited
+            unsafe
+            {
+                utf8ComObject = (IUTF8Marshalling)cw.GetOrCreateObjectForComInstance(utf8ComInstance, CreateObjectFlags.None);
+            }
             Assert.Equal(utf8.GetString(), utf8ComObject.GetString());
             utf8.SetString("Set from CLR object");
             Assert.Equal(utf8.GetString(), utf8ComObject.GetString());
@@ -93,7 +108,12 @@ namespace ComInterfaceGenerator.Tests
 
             var utf16 = new Utf16MarshalledClass();
             var utf16ComInstance = cw.GetOrCreateComInterfaceForObject(utf16, CreateComInterfaceFlags.None);
-            var utf16ComObject = (IUTF16Marshalling)cw.GetOrCreateObjectForComInstance(utf16ComInstance, CreateObjectFlags.None);
+            IUTF16Marshalling utf16ComObject;
+            // SAFETY: To be audited
+            unsafe
+            {
+                utf16ComObject = (IUTF16Marshalling)cw.GetOrCreateObjectForComInstance(utf16ComInstance, CreateObjectFlags.None);
+            }
             Assert.Equal(utf16.GetString(), utf16ComObject.GetString());
             utf16.SetString("Set from CLR object");
             Assert.Equal(utf16.GetString(), utf16ComObject.GetString());
@@ -102,7 +122,12 @@ namespace ComInterfaceGenerator.Tests
 
             var customUtf16 = new CustomUtf16MarshalledClass();
             var customUtf16ComInstance = cw.GetOrCreateComInterfaceForObject(customUtf16, CreateComInterfaceFlags.None);
-            var customUtf16ComObject = (ICustomStringMarshallingUtf16)cw.GetOrCreateObjectForComInstance(customUtf16ComInstance, CreateObjectFlags.None);
+            ICustomStringMarshallingUtf16 customUtf16ComObject;
+            // SAFETY: To be audited
+            unsafe
+            {
+                customUtf16ComObject = (ICustomStringMarshallingUtf16)cw.GetOrCreateObjectForComInstance(customUtf16ComInstance, CreateObjectFlags.None);
+            }
             Assert.Equal(customUtf16.GetString(), customUtf16ComObject.GetString());
             customUtf16.SetString("Set from CLR object");
             Assert.Equal(customUtf16.GetString(), customUtf16ComObject.GetString());
@@ -113,9 +138,19 @@ namespace ComInterfaceGenerator.Tests
         [Fact]
         public void MarshalAsAndMarshalUsingOverrideStringMarshalling()
         {
-            var ptr = NewStringMarshallingOverride();
+            void* ptr;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ptr = NewStringMarshallingOverride();
+            }
             var cw = new StrategyBasedComWrappers();
-            var obj = cw.GetOrCreateObjectForComInstance((nint)ptr, CreateObjectFlags.None);
+            object obj;
+            // SAFETY: To be audited
+            unsafe
+            {
+                obj = cw.GetOrCreateObjectForComInstance((nint)ptr, CreateObjectFlags.None);
+            }
             var stringMarshallingOverride = (IStringMarshallingOverride)obj;
             Assert.Equal("Your string: MyUtf8String", stringMarshallingOverride.StringMarshallingUtf8("MyUtf8String"));
             Assert.Equal("Your string: MyLPWStrString", stringMarshallingOverride.MarshalAsLPWString("MyLPWStrString"));

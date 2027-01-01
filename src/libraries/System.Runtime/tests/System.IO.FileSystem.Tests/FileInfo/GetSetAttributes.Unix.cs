@@ -19,15 +19,25 @@ namespace System.IO.Tests
             File.Create(path).Dispose();
 
             // Set UF_NODUMP on the file directly via lchflags.
-            Assert.Equal(0, Interop.Sys.LChflags(path, UF_NODUMP));
-            Assert.Equal(0, Interop.Sys.Stat(path, out Interop.Sys.FileStatus before));
+            Interop.Sys.FileStatus before;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(0, Interop.Sys.LChflags(path, UF_NODUMP));
+                Assert.Equal(0, Interop.Sys.Stat(path, out before));
+            }
             Assert.NotEqual(0u, before.UserFlags & UF_NODUMP);
 
             // Toggle Hidden ON via the public API — this must preserve UF_NODUMP.
             var fi = new FileInfo(path);
             fi.Attributes |= FileAttributes.Hidden;
 
-            Assert.Equal(0, Interop.Sys.Stat(path, out Interop.Sys.FileStatus afterSet));
+            Interop.Sys.FileStatus afterSet;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(0, Interop.Sys.Stat(path, out afterSet));
+            }
             Assert.NotEqual(0u, afterSet.UserFlags & UF_HIDDEN);
             Assert.NotEqual(0u, afterSet.UserFlags & UF_NODUMP);
 
@@ -35,7 +45,12 @@ namespace System.IO.Tests
             fi.Refresh();
             fi.Attributes &= ~FileAttributes.Hidden;
 
-            Assert.Equal(0, Interop.Sys.Stat(path, out Interop.Sys.FileStatus afterClear));
+            Interop.Sys.FileStatus afterClear;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(0, Interop.Sys.Stat(path, out afterClear));
+            }
             Assert.Equal(0u, afterClear.UserFlags & UF_HIDDEN);
             Assert.NotEqual(0u, afterClear.UserFlags & UF_NODUMP);
         }

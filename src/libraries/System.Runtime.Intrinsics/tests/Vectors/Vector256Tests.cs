@@ -36,14 +36,14 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256IsHardwareAcceleratedTest()
+        public void Vector256IsHardwareAcceleratedTest()
         {
             MethodInfo methodInfo = typeof(Vector256).GetMethod("get_IsHardwareAccelerated");
             Assert.Equal(Vector256.IsHardwareAccelerated, methodInfo.Invoke(null, null));
         }
 
         [Fact]
-        public unsafe void Vector256ByteExtractMostSignificantBitsTest()
+        public void Vector256ByteExtractMostSignificantBitsTest()
         {
             Vector256<byte> vector = Vector256.Create(
                 0x01,
@@ -85,7 +85,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256DoubleExtractMostSignificantBitsTest()
+        public void Vector256DoubleExtractMostSignificantBitsTest()
         {
             Vector256<double> vector = Vector256.Create(
                 +1.0,
@@ -99,7 +99,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256Int16ExtractMostSignificantBitsTest()
+        public void Vector256Int16ExtractMostSignificantBitsTest()
         {
             Vector256<short> vector = Vector256.Create(
                 0x0001,
@@ -125,7 +125,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256Int32ExtractMostSignificantBitsTest()
+        public void Vector256Int32ExtractMostSignificantBitsTest()
         {
             Vector256<int> vector = Vector256.Create(
                 0x00000001U,
@@ -143,7 +143,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256Int64ExtractMostSignificantBitsTest()
+        public void Vector256Int64ExtractMostSignificantBitsTest()
         {
             Vector256<long> vector = Vector256.Create(
                 0x0000000000000001UL,
@@ -157,7 +157,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256NIntExtractMostSignificantBitsTest()
+        public void Vector256NIntExtractMostSignificantBitsTest()
         {
             if (Environment.Is64BitProcess)
             {
@@ -190,7 +190,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256NUIntExtractMostSignificantBitsTest()
+        public void Vector256NUIntExtractMostSignificantBitsTest()
         {
             if (Environment.Is64BitProcess)
             {
@@ -223,7 +223,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256SByteExtractMostSignificantBitsTest()
+        public void Vector256SByteExtractMostSignificantBitsTest()
         {
             Vector256<sbyte> vector = Vector256.Create(
                 0x01,
@@ -265,7 +265,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256SingleExtractMostSignificantBitsTest()
+        public void Vector256SingleExtractMostSignificantBitsTest()
         {
             Vector256<float> vector = Vector256.Create(
                 +1.0f,
@@ -283,7 +283,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256UInt16ExtractMostSignificantBitsTest()
+        public void Vector256UInt16ExtractMostSignificantBitsTest()
         {
             Vector256<ushort> vector = Vector256.Create(
                 0x0001,
@@ -309,7 +309,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256UInt32ExtractMostSignificantBitsTest()
+        public void Vector256UInt32ExtractMostSignificantBitsTest()
         {
             Vector256<uint> vector = Vector256.Create(
                 0x00000001U,
@@ -327,7 +327,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256UInt64ExtractMostSignificantBitsTest()
+        public void Vector256UInt64ExtractMostSignificantBitsTest()
         {
             Vector256<ulong> vector = Vector256.Create(
                 0x0000000000000001UL,
@@ -341,7 +341,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256ByteLoadTest()
+        public void Vector256ByteLoadTest()
         {
             byte* value = stackalloc byte[32] {
                 0,
@@ -378,7 +378,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 31,
             };
 
-            Vector256<byte> vector = Vector256.Load(value);
+            Vector256<byte> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector256.Load(value);
+            }
 
             for (int index = 0; index < Vector256<byte>.Count; index++)
             {
@@ -387,7 +392,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256DoubleLoadTest()
+        public void Vector256DoubleLoadTest()
         {
             double* value = stackalloc double[4] {
                 0,
@@ -396,7 +401,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 3,
             };
 
-            Vector256<double> vector = Vector256.Load(value);
+            Vector256<double> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector256.Load(value);
+            }
 
             for (int index = 0; index < Vector256<double>.Count; index++)
             {
@@ -405,7 +415,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256Int16LoadTest()
+        public void Vector256Int16LoadTest()
         {
             short* value = stackalloc short[16] {
                 0,
@@ -426,7 +436,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 15,
             };
 
-            Vector256<short> vector = Vector256.Load(value);
+            Vector256<short> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector256.Load(value);
+            }
 
             for (int index = 0; index < Vector256<short>.Count; index++)
             {
@@ -435,7 +450,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256Int32LoadTest()
+        public void Vector256Int32LoadTest()
         {
             int* value = stackalloc int[8] {
                 0,
@@ -448,7 +463,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 7,
             };
 
-            Vector256<int> vector = Vector256.Load(value);
+            Vector256<int> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector256.Load(value);
+            }
 
             for (int index = 0; index < Vector256<int>.Count; index++)
             {
@@ -457,7 +477,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256Int64LoadTest()
+        public void Vector256Int64LoadTest()
         {
             long* value = stackalloc long[4] {
                 0,
@@ -466,7 +486,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 3,
             };
 
-            Vector256<long> vector = Vector256.Load(value);
+            Vector256<long> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector256.Load(value);
+            }
 
             for (int index = 0; index < Vector256<long>.Count; index++)
             {
@@ -475,7 +500,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256NIntLoadTest()
+        public void Vector256NIntLoadTest()
         {
             if (Environment.Is64BitProcess)
             {
@@ -486,7 +511,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     3,
                 };
 
-                Vector256<nint> vector = Vector256.Load(value);
+                Vector256<nint> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vector = Vector256.Load(value);
+                }
 
                 for (int index = 0; index < Vector256<nint>.Count; index++)
                 {
@@ -506,7 +536,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     7,
                 };
 
-                Vector256<nint> vector = Vector256.Load(value);
+                Vector256<nint> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vector = Vector256.Load(value);
+                }
 
                 for (int index = 0; index < Vector256<nint>.Count; index++)
                 {
@@ -516,7 +551,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256NUIntLoadTest()
+        public void Vector256NUIntLoadTest()
         {
             if (Environment.Is64BitProcess)
             {
@@ -527,7 +562,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     3,
                 };
 
-                Vector256<nuint> vector = Vector256.Load(value);
+                Vector256<nuint> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vector = Vector256.Load(value);
+                }
 
                 for (int index = 0; index < Vector256<nuint>.Count; index++)
                 {
@@ -547,7 +587,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     7,
                 };
 
-                Vector256<nuint> vector = Vector256.Load(value);
+                Vector256<nuint> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vector = Vector256.Load(value);
+                }
 
                 for (int index = 0; index < Vector256<nuint>.Count; index++)
                 {
@@ -557,7 +602,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256SByteLoadTest()
+        public void Vector256SByteLoadTest()
         {
             sbyte* value = stackalloc sbyte[32] {
                 0,
@@ -594,7 +639,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 31,
             };
 
-            Vector256<sbyte> vector = Vector256.Load(value);
+            Vector256<sbyte> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector256.Load(value);
+            }
 
             for (int index = 0; index < Vector256<sbyte>.Count; index++)
             {
@@ -603,7 +653,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256SingleLoadTest()
+        public void Vector256SingleLoadTest()
         {
             float* value = stackalloc float[8] {
                 0,
@@ -616,7 +666,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 7,
             };
 
-            Vector256<float> vector = Vector256.Load(value);
+            Vector256<float> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector256.Load(value);
+            }
 
             for (int index = 0; index < Vector256<float>.Count; index++)
             {
@@ -625,7 +680,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256UInt16LoadTest()
+        public void Vector256UInt16LoadTest()
         {
             ushort* value = stackalloc ushort[16] {
                 0,
@@ -646,7 +701,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 15,
             };
 
-            Vector256<ushort> vector = Vector256.Load(value);
+            Vector256<ushort> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector256.Load(value);
+            }
 
             for (int index = 0; index < Vector256<ushort>.Count; index++)
             {
@@ -655,7 +715,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256UInt32LoadTest()
+        public void Vector256UInt32LoadTest()
         {
             uint* value = stackalloc uint[8] {
                 0,
@@ -668,7 +728,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 7,
             };
 
-            Vector256<uint> vector = Vector256.Load(value);
+            Vector256<uint> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector256.Load(value);
+            }
 
             for (int index = 0; index < Vector256<uint>.Count; index++)
             {
@@ -677,7 +742,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256UInt64LoadTest()
+        public void Vector256UInt64LoadTest()
         {
             ulong* value = stackalloc ulong[4] {
                 0,
@@ -686,7 +751,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 3,
             };
 
-            Vector256<ulong> vector = Vector256.Load(value);
+            Vector256<ulong> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector256.Load(value);
+            }
 
             for (int index = 0; index < Vector256<ulong>.Count; index++)
             {
@@ -695,7 +765,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256ByteLoadAlignedTest()
+        public void Vector256ByteLoadAlignedTest()
         {
             byte* value = null;
 
@@ -703,40 +773,45 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (byte*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
-                value[8] = 8;
-                value[9] = 9;
-                value[10] = 10;
-                value[11] = 11;
-                value[12] = 12;
-                value[13] = 13;
-                value[14] = 14;
-                value[15] = 15;
-                value[16] = 16;
-                value[17] = 17;
-                value[18] = 18;
-                value[19] = 19;
-                value[20] = 20;
-                value[21] = 21;
-                value[22] = 22;
-                value[23] = 23;
-                value[24] = 24;
-                value[25] = 25;
-                value[26] = 26;
-                value[27] = 27;
-                value[28] = 28;
-                value[29] = 29;
-                value[30] = 30;
-                value[31] = 31;
 
-                Vector256<byte> vector = Vector256.LoadAligned(value);
+                Vector256<byte> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
+                    value[8] = 8;
+                    value[9] = 9;
+                    value[10] = 10;
+                    value[11] = 11;
+                    value[12] = 12;
+                    value[13] = 13;
+                    value[14] = 14;
+                    value[15] = 15;
+                    value[16] = 16;
+                    value[17] = 17;
+                    value[18] = 18;
+                    value[19] = 19;
+                    value[20] = 20;
+                    value[21] = 21;
+                    value[22] = 22;
+                    value[23] = 23;
+                    value[24] = 24;
+                    value[25] = 25;
+                    value[26] = 26;
+                    value[27] = 27;
+                    value[28] = 28;
+                    value[29] = 29;
+                    value[30] = 30;
+                    value[31] = 31;
+                    vector = Vector256.LoadAligned(value);
+                }
 
                 for (int index = 0; index < Vector256<byte>.Count; index++)
                 {
@@ -750,7 +825,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256DoubleLoadAlignedTest()
+        public void Vector256DoubleLoadAlignedTest()
         {
             double* value = null;
 
@@ -758,12 +833,17 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (double*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
 
-                Vector256<double> vector = Vector256.LoadAligned(value);
+                Vector256<double> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    vector = Vector256.LoadAligned(value);
+                }
 
                 for (int index = 0; index < Vector256<double>.Count; index++)
                 {
@@ -777,7 +857,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256Int16LoadAlignedTest()
+        public void Vector256Int16LoadAlignedTest()
         {
             short* value = null;
 
@@ -785,24 +865,29 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (short*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
-                value[8] = 8;
-                value[9] = 9;
-                value[10] = 10;
-                value[11] = 11;
-                value[12] = 12;
-                value[13] = 13;
-                value[14] = 14;
-                value[15] = 15;
 
-                Vector256<short> vector = Vector256.LoadAligned(value);
+                Vector256<short> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
+                    value[8] = 8;
+                    value[9] = 9;
+                    value[10] = 10;
+                    value[11] = 11;
+                    value[12] = 12;
+                    value[13] = 13;
+                    value[14] = 14;
+                    value[15] = 15;
+                    vector = Vector256.LoadAligned(value);
+                }
 
                 for (int index = 0; index < Vector256<short>.Count; index++)
                 {
@@ -816,7 +901,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256Int32LoadAlignedTest()
+        public void Vector256Int32LoadAlignedTest()
         {
             int* value = null;
 
@@ -824,16 +909,21 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (int*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
 
-                Vector256<int> vector = Vector256.LoadAligned(value);
+                Vector256<int> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
+                    vector = Vector256.LoadAligned(value);
+                }
 
                 for (int index = 0; index < Vector256<int>.Count; index++)
                 {
@@ -847,7 +937,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256Int64LoadAlignedTest()
+        public void Vector256Int64LoadAlignedTest()
         {
             long* value = null;
 
@@ -855,12 +945,17 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (long*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
 
-                Vector256<long> vector = Vector256.LoadAligned(value);
+                Vector256<long> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    vector = Vector256.LoadAligned(value);
+                }
 
                 for (int index = 0; index < Vector256<long>.Count; index++)
                 {
@@ -874,7 +969,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256NIntLoadAlignedTest()
+        public void Vector256NIntLoadAlignedTest()
         {
             nint* value = null;
 
@@ -884,24 +979,37 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
 
                 if (Environment.Is64BitProcess)
                 {
-                    value[0] = 0;
-                    value[1] = 1;
-                    value[2] = 2;
-                    value[3] = 3;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        value[0] = 0;
+                        value[1] = 1;
+                        value[2] = 2;
+                        value[3] = 3;
+                    }
                 }
                 else
                 {
-                    value[0] = 0;
-                    value[1] = 1;
-                    value[2] = 2;
-                    value[3] = 3;
-                    value[4] = 4;
-                    value[5] = 5;
-                    value[6] = 6;
-                    value[7] = 7;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        value[0] = 0;
+                        value[1] = 1;
+                        value[2] = 2;
+                        value[3] = 3;
+                        value[4] = 4;
+                        value[5] = 5;
+                        value[6] = 6;
+                        value[7] = 7;
+                    }
                 }
 
-                Vector256<nint> vector = Vector256.LoadAligned(value);
+                Vector256<nint> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vector = Vector256.LoadAligned(value);
+                }
 
                 for (int index = 0; index < Vector256<nint>.Count; index++)
                 {
@@ -915,7 +1023,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256NUIntLoadAlignedTest()
+        public void Vector256NUIntLoadAlignedTest()
         {
             nuint* value = null;
 
@@ -925,24 +1033,37 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
 
                 if (Environment.Is64BitProcess)
                 {
-                    value[0] = 0;
-                    value[1] = 1;
-                    value[2] = 2;
-                    value[3] = 3;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        value[0] = 0;
+                        value[1] = 1;
+                        value[2] = 2;
+                        value[3] = 3;
+                    }
                 }
                 else
                 {
-                    value[0] = 0;
-                    value[1] = 1;
-                    value[2] = 2;
-                    value[3] = 3;
-                    value[4] = 4;
-                    value[5] = 5;
-                    value[6] = 6;
-                    value[7] = 7;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        value[0] = 0;
+                        value[1] = 1;
+                        value[2] = 2;
+                        value[3] = 3;
+                        value[4] = 4;
+                        value[5] = 5;
+                        value[6] = 6;
+                        value[7] = 7;
+                    }
                 }
 
-                Vector256<nuint> vector = Vector256.LoadAligned(value);
+                Vector256<nuint> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vector = Vector256.LoadAligned(value);
+                }
 
                 for (int index = 0; index < Vector256<nuint>.Count; index++)
                 {
@@ -956,7 +1077,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256SByteLoadAlignedTest()
+        public void Vector256SByteLoadAlignedTest()
         {
             sbyte* value = null;
 
@@ -964,40 +1085,45 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (sbyte*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
-                value[8] = 8;
-                value[9] = 9;
-                value[10] = 10;
-                value[11] = 11;
-                value[12] = 12;
-                value[13] = 13;
-                value[14] = 14;
-                value[15] = 15;
-                value[16] = 16;
-                value[17] = 17;
-                value[18] = 18;
-                value[19] = 19;
-                value[20] = 20;
-                value[21] = 21;
-                value[22] = 22;
-                value[23] = 23;
-                value[24] = 24;
-                value[25] = 25;
-                value[26] = 26;
-                value[27] = 27;
-                value[28] = 28;
-                value[29] = 29;
-                value[30] = 30;
-                value[31] = 31;
 
-                Vector256<sbyte> vector = Vector256.LoadAligned(value);
+                Vector256<sbyte> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
+                    value[8] = 8;
+                    value[9] = 9;
+                    value[10] = 10;
+                    value[11] = 11;
+                    value[12] = 12;
+                    value[13] = 13;
+                    value[14] = 14;
+                    value[15] = 15;
+                    value[16] = 16;
+                    value[17] = 17;
+                    value[18] = 18;
+                    value[19] = 19;
+                    value[20] = 20;
+                    value[21] = 21;
+                    value[22] = 22;
+                    value[23] = 23;
+                    value[24] = 24;
+                    value[25] = 25;
+                    value[26] = 26;
+                    value[27] = 27;
+                    value[28] = 28;
+                    value[29] = 29;
+                    value[30] = 30;
+                    value[31] = 31;
+                    vector = Vector256.LoadAligned(value);
+                }
 
                 for (int index = 0; index < Vector256<sbyte>.Count; index++)
                 {
@@ -1011,7 +1137,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256SingleLoadAlignedTest()
+        public void Vector256SingleLoadAlignedTest()
         {
             float* value = null;
 
@@ -1019,16 +1145,21 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (float*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
 
-                Vector256<float> vector = Vector256.LoadAligned(value);
+                Vector256<float> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
+                    vector = Vector256.LoadAligned(value);
+                }
 
                 for (int index = 0; index < Vector256<float>.Count; index++)
                 {
@@ -1042,7 +1173,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256UInt16LoadAlignedTest()
+        public void Vector256UInt16LoadAlignedTest()
         {
             ushort* value = null;
 
@@ -1050,24 +1181,29 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (ushort*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
-                value[8] = 8;
-                value[9] = 9;
-                value[10] = 10;
-                value[11] = 11;
-                value[12] = 12;
-                value[13] = 13;
-                value[14] = 14;
-                value[15] = 15;
 
-                Vector256<ushort> vector = Vector256.LoadAligned(value);
+                Vector256<ushort> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
+                    value[8] = 8;
+                    value[9] = 9;
+                    value[10] = 10;
+                    value[11] = 11;
+                    value[12] = 12;
+                    value[13] = 13;
+                    value[14] = 14;
+                    value[15] = 15;
+                    vector = Vector256.LoadAligned(value);
+                }
 
                 for (int index = 0; index < Vector256<ushort>.Count; index++)
                 {
@@ -1081,7 +1217,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256UInt32LoadAlignedTest()
+        public void Vector256UInt32LoadAlignedTest()
         {
             uint* value = null;
 
@@ -1089,16 +1225,21 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (uint*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
 
-                Vector256<uint> vector = Vector256.LoadAligned(value);
+                Vector256<uint> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
+                    vector = Vector256.LoadAligned(value);
+                }
 
                 for (int index = 0; index < Vector256<uint>.Count; index++)
                 {
@@ -1112,7 +1253,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256UInt64LoadAlignedTest()
+        public void Vector256UInt64LoadAlignedTest()
         {
             ulong* value = null;
 
@@ -1120,12 +1261,17 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (ulong*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
 
-                Vector256<ulong> vector = Vector256.LoadAligned(value);
+                Vector256<ulong> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    vector = Vector256.LoadAligned(value);
+                }
 
                 for (int index = 0; index < Vector256<ulong>.Count; index++)
                 {
@@ -1139,7 +1285,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256ByteLoadAlignedNonTemporalTest()
+        public void Vector256ByteLoadAlignedNonTemporalTest()
         {
             byte* value = null;
 
@@ -1147,40 +1293,45 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (byte*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
-                value[8] = 8;
-                value[9] = 9;
-                value[10] = 10;
-                value[11] = 11;
-                value[12] = 12;
-                value[13] = 13;
-                value[14] = 14;
-                value[15] = 15;
-                value[16] = 16;
-                value[17] = 17;
-                value[18] = 18;
-                value[19] = 19;
-                value[20] = 20;
-                value[21] = 21;
-                value[22] = 22;
-                value[23] = 23;
-                value[24] = 24;
-                value[25] = 25;
-                value[26] = 26;
-                value[27] = 27;
-                value[28] = 28;
-                value[29] = 29;
-                value[30] = 30;
-                value[31] = 31;
 
-                Vector256<byte> vector = Vector256.LoadAlignedNonTemporal(value);
+                Vector256<byte> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
+                    value[8] = 8;
+                    value[9] = 9;
+                    value[10] = 10;
+                    value[11] = 11;
+                    value[12] = 12;
+                    value[13] = 13;
+                    value[14] = 14;
+                    value[15] = 15;
+                    value[16] = 16;
+                    value[17] = 17;
+                    value[18] = 18;
+                    value[19] = 19;
+                    value[20] = 20;
+                    value[21] = 21;
+                    value[22] = 22;
+                    value[23] = 23;
+                    value[24] = 24;
+                    value[25] = 25;
+                    value[26] = 26;
+                    value[27] = 27;
+                    value[28] = 28;
+                    value[29] = 29;
+                    value[30] = 30;
+                    value[31] = 31;
+                    vector = Vector256.LoadAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector256<byte>.Count; index++)
                 {
@@ -1194,7 +1345,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256DoubleLoadAlignedNonTemporalTest()
+        public void Vector256DoubleLoadAlignedNonTemporalTest()
         {
             double* value = null;
 
@@ -1202,12 +1353,17 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (double*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
 
-                Vector256<double> vector = Vector256.LoadAlignedNonTemporal(value);
+                Vector256<double> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    vector = Vector256.LoadAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector256<double>.Count; index++)
                 {
@@ -1221,7 +1377,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256Int16LoadAlignedNonTemporalTest()
+        public void Vector256Int16LoadAlignedNonTemporalTest()
         {
             short* value = null;
 
@@ -1229,24 +1385,29 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (short*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
-                value[8] = 8;
-                value[9] = 9;
-                value[10] = 10;
-                value[11] = 11;
-                value[12] = 12;
-                value[13] = 13;
-                value[14] = 14;
-                value[15] = 15;
 
-                Vector256<short> vector = Vector256.LoadAlignedNonTemporal(value);
+                Vector256<short> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
+                    value[8] = 8;
+                    value[9] = 9;
+                    value[10] = 10;
+                    value[11] = 11;
+                    value[12] = 12;
+                    value[13] = 13;
+                    value[14] = 14;
+                    value[15] = 15;
+                    vector = Vector256.LoadAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector256<short>.Count; index++)
                 {
@@ -1260,7 +1421,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256Int32LoadAlignedNonTemporalTest()
+        public void Vector256Int32LoadAlignedNonTemporalTest()
         {
             int* value = null;
 
@@ -1268,16 +1429,21 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (int*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
 
-                Vector256<int> vector = Vector256.LoadAlignedNonTemporal(value);
+                Vector256<int> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
+                    vector = Vector256.LoadAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector256<int>.Count; index++)
                 {
@@ -1291,7 +1457,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256Int64LoadAlignedNonTemporalTest()
+        public void Vector256Int64LoadAlignedNonTemporalTest()
         {
             long* value = null;
 
@@ -1299,12 +1465,17 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (long*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
 
-                Vector256<long> vector = Vector256.LoadAlignedNonTemporal(value);
+                Vector256<long> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    vector = Vector256.LoadAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector256<long>.Count; index++)
                 {
@@ -1318,7 +1489,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256NIntLoadAlignedNonTemporalTest()
+        public void Vector256NIntLoadAlignedNonTemporalTest()
         {
             nint* value = null;
 
@@ -1328,24 +1499,37 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
 
                 if (Environment.Is64BitProcess)
                 {
-                    value[0] = 0;
-                    value[1] = 1;
-                    value[2] = 2;
-                    value[3] = 3;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        value[0] = 0;
+                        value[1] = 1;
+                        value[2] = 2;
+                        value[3] = 3;
+                    }
                 }
                 else
                 {
-                    value[0] = 0;
-                    value[1] = 1;
-                    value[2] = 2;
-                    value[3] = 3;
-                    value[4] = 4;
-                    value[5] = 5;
-                    value[6] = 6;
-                    value[7] = 7;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        value[0] = 0;
+                        value[1] = 1;
+                        value[2] = 2;
+                        value[3] = 3;
+                        value[4] = 4;
+                        value[5] = 5;
+                        value[6] = 6;
+                        value[7] = 7;
+                    }
                 }
 
-                Vector256<nint> vector = Vector256.LoadAlignedNonTemporal(value);
+                Vector256<nint> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vector = Vector256.LoadAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector256<nint>.Count; index++)
                 {
@@ -1359,7 +1543,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256NUIntLoadAlignedNonTemporalTest()
+        public void Vector256NUIntLoadAlignedNonTemporalTest()
         {
             nuint* value = null;
 
@@ -1369,24 +1553,37 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
 
                 if (Environment.Is64BitProcess)
                 {
-                    value[0] = 0;
-                    value[1] = 1;
-                    value[2] = 2;
-                    value[3] = 3;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        value[0] = 0;
+                        value[1] = 1;
+                        value[2] = 2;
+                        value[3] = 3;
+                    }
                 }
                 else
                 {
-                    value[0] = 0;
-                    value[1] = 1;
-                    value[2] = 2;
-                    value[3] = 3;
-                    value[4] = 4;
-                    value[5] = 5;
-                    value[6] = 6;
-                    value[7] = 7;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        value[0] = 0;
+                        value[1] = 1;
+                        value[2] = 2;
+                        value[3] = 3;
+                        value[4] = 4;
+                        value[5] = 5;
+                        value[6] = 6;
+                        value[7] = 7;
+                    }
                 }
 
-                Vector256<nuint> vector = Vector256.LoadAlignedNonTemporal(value);
+                Vector256<nuint> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vector = Vector256.LoadAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector256<nuint>.Count; index++)
                 {
@@ -1400,7 +1597,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256SByteLoadAlignedNonTemporalTest()
+        public void Vector256SByteLoadAlignedNonTemporalTest()
         {
             sbyte* value = null;
 
@@ -1408,40 +1605,45 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (sbyte*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
-                value[8] = 8;
-                value[9] = 9;
-                value[10] = 10;
-                value[11] = 11;
-                value[12] = 12;
-                value[13] = 13;
-                value[14] = 14;
-                value[15] = 15;
-                value[16] = 16;
-                value[17] = 17;
-                value[18] = 18;
-                value[19] = 19;
-                value[20] = 20;
-                value[21] = 21;
-                value[22] = 22;
-                value[23] = 23;
-                value[24] = 24;
-                value[25] = 25;
-                value[26] = 26;
-                value[27] = 27;
-                value[28] = 28;
-                value[29] = 29;
-                value[30] = 30;
-                value[31] = 31;
 
-                Vector256<sbyte> vector = Vector256.LoadAlignedNonTemporal(value);
+                Vector256<sbyte> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
+                    value[8] = 8;
+                    value[9] = 9;
+                    value[10] = 10;
+                    value[11] = 11;
+                    value[12] = 12;
+                    value[13] = 13;
+                    value[14] = 14;
+                    value[15] = 15;
+                    value[16] = 16;
+                    value[17] = 17;
+                    value[18] = 18;
+                    value[19] = 19;
+                    value[20] = 20;
+                    value[21] = 21;
+                    value[22] = 22;
+                    value[23] = 23;
+                    value[24] = 24;
+                    value[25] = 25;
+                    value[26] = 26;
+                    value[27] = 27;
+                    value[28] = 28;
+                    value[29] = 29;
+                    value[30] = 30;
+                    value[31] = 31;
+                    vector = Vector256.LoadAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector256<sbyte>.Count; index++)
                 {
@@ -1455,7 +1657,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256SingleLoadAlignedNonTemporalTest()
+        public void Vector256SingleLoadAlignedNonTemporalTest()
         {
             float* value = null;
 
@@ -1463,16 +1665,21 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (float*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
 
-                Vector256<float> vector = Vector256.LoadAlignedNonTemporal(value);
+                Vector256<float> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
+                    vector = Vector256.LoadAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector256<float>.Count; index++)
                 {
@@ -1486,7 +1693,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256UInt16LoadAlignedNonTemporalTest()
+        public void Vector256UInt16LoadAlignedNonTemporalTest()
         {
             ushort* value = null;
 
@@ -1494,24 +1701,29 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (ushort*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
-                value[8] = 8;
-                value[9] = 9;
-                value[10] = 10;
-                value[11] = 11;
-                value[12] = 12;
-                value[13] = 13;
-                value[14] = 14;
-                value[15] = 15;
 
-                Vector256<ushort> vector = Vector256.LoadAlignedNonTemporal(value);
+                Vector256<ushort> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
+                    value[8] = 8;
+                    value[9] = 9;
+                    value[10] = 10;
+                    value[11] = 11;
+                    value[12] = 12;
+                    value[13] = 13;
+                    value[14] = 14;
+                    value[15] = 15;
+                    vector = Vector256.LoadAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector256<ushort>.Count; index++)
                 {
@@ -1525,7 +1737,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256UInt32LoadAlignedNonTemporalTest()
+        public void Vector256UInt32LoadAlignedNonTemporalTest()
         {
             uint* value = null;
 
@@ -1533,16 +1745,21 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (uint*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
 
-                Vector256<uint> vector = Vector256.LoadAlignedNonTemporal(value);
+                Vector256<uint> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
+                    vector = Vector256.LoadAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector256<uint>.Count; index++)
                 {
@@ -1556,7 +1773,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256UInt64LoadAlignedNonTemporalTest()
+        public void Vector256UInt64LoadAlignedNonTemporalTest()
         {
             ulong* value = null;
 
@@ -1564,12 +1781,17 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (ulong*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
 
-                Vector256<ulong> vector = Vector256.LoadAlignedNonTemporal(value);
+                Vector256<ulong> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    vector = Vector256.LoadAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector256<ulong>.Count; index++)
                 {
@@ -1583,7 +1805,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256ByteLoadUnsafeTest()
+        public void Vector256ByteLoadUnsafeTest()
         {
             byte* value = stackalloc byte[32] {
                 0,
@@ -1620,7 +1842,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 31,
             };
 
-            Vector256<byte> vector = Vector256.LoadUnsafe(ref value[0]);
+            Vector256<byte> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector256.LoadUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector256<byte>.Count; index++)
             {
@@ -1629,7 +1856,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256DoubleLoadUnsafeTest()
+        public void Vector256DoubleLoadUnsafeTest()
         {
             double* value = stackalloc double[4] {
                 0,
@@ -1638,7 +1865,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 3,
             };
 
-            Vector256<double> vector = Vector256.LoadUnsafe(ref value[0]);
+            Vector256<double> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector256.LoadUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector256<double>.Count; index++)
             {
@@ -1647,7 +1879,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256Int16LoadUnsafeTest()
+        public void Vector256Int16LoadUnsafeTest()
         {
             short* value = stackalloc short[16] {
                 0,
@@ -1668,7 +1900,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 15,
             };
 
-            Vector256<short> vector = Vector256.LoadUnsafe(ref value[0]);
+            Vector256<short> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector256.LoadUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector256<short>.Count; index++)
             {
@@ -1677,7 +1914,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256Int32LoadUnsafeTest()
+        public void Vector256Int32LoadUnsafeTest()
         {
             int* value = stackalloc int[8] {
                 0,
@@ -1690,7 +1927,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 7,
             };
 
-            Vector256<int> vector = Vector256.LoadUnsafe(ref value[0]);
+            Vector256<int> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector256.LoadUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector256<int>.Count; index++)
             {
@@ -1699,7 +1941,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256Int64LoadUnsafeTest()
+        public void Vector256Int64LoadUnsafeTest()
         {
             long* value = stackalloc long[4] {
                 0,
@@ -1708,7 +1950,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 3,
             };
 
-            Vector256<long> vector = Vector256.LoadUnsafe(ref value[0]);
+            Vector256<long> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector256.LoadUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector256<long>.Count; index++)
             {
@@ -1717,7 +1964,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256NIntLoadUnsafeTest()
+        public void Vector256NIntLoadUnsafeTest()
         {
             if (Environment.Is64BitProcess)
             {
@@ -1728,7 +1975,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     3,
                 };
 
-                Vector256<nint> vector = Vector256.LoadUnsafe(ref value[0]);
+                Vector256<nint> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vector = Vector256.LoadUnsafe(ref value[0]);
+                }
 
                 for (int index = 0; index < Vector256<nint>.Count; index++)
                 {
@@ -1748,7 +2000,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     7,
                 };
 
-                Vector256<nint> vector = Vector256.LoadUnsafe(ref value[0]);
+                Vector256<nint> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vector = Vector256.LoadUnsafe(ref value[0]);
+                }
 
                 for (int index = 0; index < Vector256<nint>.Count; index++)
                 {
@@ -1758,7 +2015,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256NUIntLoadUnsafeTest()
+        public void Vector256NUIntLoadUnsafeTest()
         {
             if (Environment.Is64BitProcess)
             {
@@ -1769,7 +2026,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     3,
                 };
 
-                Vector256<nuint> vector = Vector256.LoadUnsafe(ref value[0]);
+                Vector256<nuint> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vector = Vector256.LoadUnsafe(ref value[0]);
+                }
 
                 for (int index = 0; index < Vector256<nuint>.Count; index++)
                 {
@@ -1789,7 +2051,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     7,
                 };
 
-                Vector256<nuint> vector = Vector256.LoadUnsafe(ref value[0]);
+                Vector256<nuint> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vector = Vector256.LoadUnsafe(ref value[0]);
+                }
 
                 for (int index = 0; index < Vector256<nuint>.Count; index++)
                 {
@@ -1799,7 +2066,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256SByteLoadUnsafeTest()
+        public void Vector256SByteLoadUnsafeTest()
         {
             sbyte* value = stackalloc sbyte[32] {
                 0,
@@ -1836,7 +2103,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 31,
             };
 
-            Vector256<sbyte> vector = Vector256.LoadUnsafe(ref value[0]);
+            Vector256<sbyte> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector256.LoadUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector256<sbyte>.Count; index++)
             {
@@ -1845,7 +2117,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256SingleLoadUnsafeTest()
+        public void Vector256SingleLoadUnsafeTest()
         {
             float* value = stackalloc float[8] {
                 0,
@@ -1858,7 +2130,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 7,
             };
 
-            Vector256<float> vector = Vector256.LoadUnsafe(ref value[0]);
+            Vector256<float> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector256.LoadUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector256<float>.Count; index++)
             {
@@ -1867,7 +2144,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256UInt16LoadUnsafeTest()
+        public void Vector256UInt16LoadUnsafeTest()
         {
             ushort* value = stackalloc ushort[16] {
                 0,
@@ -1888,7 +2165,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 15,
             };
 
-            Vector256<ushort> vector = Vector256.LoadUnsafe(ref value[0]);
+            Vector256<ushort> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector256.LoadUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector256<ushort>.Count; index++)
             {
@@ -1897,7 +2179,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256UInt32LoadUnsafeTest()
+        public void Vector256UInt32LoadUnsafeTest()
         {
             uint* value = stackalloc uint[8] {
                 0,
@@ -1910,7 +2192,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 7,
             };
 
-            Vector256<uint> vector = Vector256.LoadUnsafe(ref value[0]);
+            Vector256<uint> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector256.LoadUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector256<uint>.Count; index++)
             {
@@ -1919,7 +2206,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256UInt64LoadUnsafeTest()
+        public void Vector256UInt64LoadUnsafeTest()
         {
             ulong* value = stackalloc ulong[4] {
                 0,
@@ -1928,7 +2215,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 3,
             };
 
-            Vector256<ulong> vector = Vector256.LoadUnsafe(ref value[0]);
+            Vector256<ulong> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector256.LoadUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector256<ulong>.Count; index++)
             {
@@ -1937,7 +2229,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256ByteLoadUnsafeIndexTest()
+        public void Vector256ByteLoadUnsafeIndexTest()
         {
             byte* value = stackalloc byte[32 + 1] {
                 0,
@@ -1975,7 +2267,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 32,
             };
 
-            Vector256<byte> vector = Vector256.LoadUnsafe(ref value[0], 1);
+            Vector256<byte> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector256.LoadUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector256<byte>.Count; index++)
             {
@@ -1984,7 +2281,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256DoubleLoadUnsafeIndexTest()
+        public void Vector256DoubleLoadUnsafeIndexTest()
         {
             double* value = stackalloc double[4 + 1] {
                 0,
@@ -1994,7 +2291,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 4,
             };
 
-            Vector256<double> vector = Vector256.LoadUnsafe(ref value[0], 1);
+            Vector256<double> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector256.LoadUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector256<double>.Count; index++)
             {
@@ -2003,7 +2305,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256Int16LoadUnsafeIndexTest()
+        public void Vector256Int16LoadUnsafeIndexTest()
         {
             short* value = stackalloc short[16 + 1] {
                 0,
@@ -2025,7 +2327,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 16,
             };
 
-            Vector256<short> vector = Vector256.LoadUnsafe(ref value[0], 1);
+            Vector256<short> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector256.LoadUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector256<short>.Count; index++)
             {
@@ -2034,7 +2341,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256Int32LoadUnsafeIndexTest()
+        public void Vector256Int32LoadUnsafeIndexTest()
         {
             int* value = stackalloc int[8 + 1] {
                 0,
@@ -2048,7 +2355,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 8,
             };
 
-            Vector256<int> vector = Vector256.LoadUnsafe(ref value[0], 1);
+            Vector256<int> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector256.LoadUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector256<int>.Count; index++)
             {
@@ -2057,7 +2369,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256Int64LoadUnsafeIndexTest()
+        public void Vector256Int64LoadUnsafeIndexTest()
         {
             long* value = stackalloc long[4 + 1] {
                 0,
@@ -2067,7 +2379,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 4,
             };
 
-            Vector256<long> vector = Vector256.LoadUnsafe(ref value[0], 1);
+            Vector256<long> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector256.LoadUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector256<long>.Count; index++)
             {
@@ -2076,7 +2393,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256NIntLoadUnsafeIndexTest()
+        public void Vector256NIntLoadUnsafeIndexTest()
         {
             if (Environment.Is64BitProcess)
             {
@@ -2088,7 +2405,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     4,
                 };
 
-                Vector256<nint> vector = Vector256.LoadUnsafe(ref value[0], 1);
+                Vector256<nint> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vector = Vector256.LoadUnsafe(ref value[0], 1);
+                }
 
                 for (int index = 0; index < Vector256<nint>.Count; index++)
                 {
@@ -2109,7 +2431,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     8,
                 };
 
-                Vector256<nint> vector = Vector256.LoadUnsafe(ref value[0], 1);
+                Vector256<nint> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vector = Vector256.LoadUnsafe(ref value[0], 1);
+                }
 
                 for (int index = 0; index < Vector256<nint>.Count; index++)
                 {
@@ -2119,7 +2446,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256NUIntLoadUnsafeIndexTest()
+        public void Vector256NUIntLoadUnsafeIndexTest()
         {
             if (Environment.Is64BitProcess)
             {
@@ -2131,7 +2458,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     4,
                 };
 
-                Vector256<nuint> vector = Vector256.LoadUnsafe(ref value[0], 1);
+                Vector256<nuint> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vector = Vector256.LoadUnsafe(ref value[0], 1);
+                }
 
                 for (int index = 0; index < Vector256<nuint>.Count; index++)
                 {
@@ -2152,7 +2484,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     8,
                 };
 
-                Vector256<nuint> vector = Vector256.LoadUnsafe(ref value[0], 1);
+                Vector256<nuint> vector;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    vector = Vector256.LoadUnsafe(ref value[0], 1);
+                }
 
                 for (int index = 0; index < Vector256<nuint>.Count; index++)
                 {
@@ -2162,7 +2499,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256SByteLoadUnsafeIndexTest()
+        public void Vector256SByteLoadUnsafeIndexTest()
         {
             sbyte* value = stackalloc sbyte[32 + 1] {
                 0,
@@ -2200,7 +2537,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 32,
             };
 
-            Vector256<sbyte> vector = Vector256.LoadUnsafe(ref value[0], 1);
+            Vector256<sbyte> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector256.LoadUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector256<sbyte>.Count; index++)
             {
@@ -2209,7 +2551,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256SingleLoadUnsafeIndexTest()
+        public void Vector256SingleLoadUnsafeIndexTest()
         {
             float* value = stackalloc float[8 + 1] {
                 0,
@@ -2223,7 +2565,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 8,
             };
 
-            Vector256<float> vector = Vector256.LoadUnsafe(ref value[0], 1);
+            Vector256<float> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector256.LoadUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector256<float>.Count; index++)
             {
@@ -2232,7 +2579,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256UInt16LoadUnsafeIndexTest()
+        public void Vector256UInt16LoadUnsafeIndexTest()
         {
             ushort* value = stackalloc ushort[16 + 1] {
                 0,
@@ -2254,7 +2601,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 16,
             };
 
-            Vector256<ushort> vector = Vector256.LoadUnsafe(ref value[0], 1);
+            Vector256<ushort> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector256.LoadUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector256<ushort>.Count; index++)
             {
@@ -2263,7 +2615,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256UInt32LoadUnsafeIndexTest()
+        public void Vector256UInt32LoadUnsafeIndexTest()
         {
             uint* value = stackalloc uint[8 + 1] {
                 0,
@@ -2277,7 +2629,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 8,
             };
 
-            Vector256<uint> vector = Vector256.LoadUnsafe(ref value[0], 1);
+            Vector256<uint> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector256.LoadUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector256<uint>.Count; index++)
             {
@@ -2286,7 +2643,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256UInt64LoadUnsafeIndexTest()
+        public void Vector256UInt64LoadUnsafeIndexTest()
         {
             ulong* value = stackalloc ulong[4 + 1] {
                 0,
@@ -2296,7 +2653,12 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 4,
             };
 
-            Vector256<ulong> vector = Vector256.LoadUnsafe(ref value[0], 1);
+            Vector256<ulong> vector;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vector = Vector256.LoadUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector256<ulong>.Count; index++)
             {
@@ -4044,7 +4406,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256ByteStoreTest()
+        public void Vector256ByteStoreTest()
         {
             byte* value = stackalloc byte[32] {
                 0,
@@ -4081,16 +4443,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 31,
             };
 
-            Vector256.Create((byte)0x1).Store(value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector256.Create((byte)0x1).Store(value);
+            }
 
             for (int index = 0; index < Vector256<byte>.Count; index++)
             {
-                Assert.Equal((byte)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((byte)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector256DoubleStoreTest()
+        public void Vector256DoubleStoreTest()
         {
             double* value = stackalloc double[4] {
                 0,
@@ -4099,16 +4469,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 3,
             };
 
-            Vector256.Create((double)0x1).Store(value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector256.Create((double)0x1).Store(value);
+            }
 
             for (int index = 0; index < Vector256<double>.Count; index++)
             {
-                Assert.Equal((double)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((double)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector256Int16StoreTest()
+        public void Vector256Int16StoreTest()
         {
             short* value = stackalloc short[16] {
                 0,
@@ -4129,16 +4507,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 15,
             };
 
-            Vector256.Create((short)0x1).Store(value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector256.Create((short)0x1).Store(value);
+            }
 
             for (int index = 0; index < Vector256<short>.Count; index++)
             {
-                Assert.Equal((short)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((short)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector256Int32StoreTest()
+        public void Vector256Int32StoreTest()
         {
             int* value = stackalloc int[8] {
                 0,
@@ -4151,16 +4537,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 7,
             };
 
-            Vector256.Create((int)0x1).Store(value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector256.Create((int)0x1).Store(value);
+            }
 
             for (int index = 0; index < Vector256<int>.Count; index++)
             {
-                Assert.Equal((int)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((int)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector256Int64StoreTest()
+        public void Vector256Int64StoreTest()
         {
             long* value = stackalloc long[4] {
                 0,
@@ -4169,16 +4563,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 3,
             };
 
-            Vector256.Create((long)0x1).Store(value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector256.Create((long)0x1).Store(value);
+            }
 
             for (int index = 0; index < Vector256<long>.Count; index++)
             {
-                Assert.Equal((long)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((long)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector256NIntStoreTest()
+        public void Vector256NIntStoreTest()
         {
             if (Environment.Is64BitProcess)
             {
@@ -4189,11 +4591,19 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     3,
                 };
 
-                Vector256.Create((nint)0x1).Store(value);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Vector256.Create((nint)0x1).Store(value);
+                }
 
                 for (int index = 0; index < Vector256<nint>.Count; index++)
                 {
-                    Assert.Equal((nint)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((nint)0x1, value[index]);
+                    }
                 }
             }
             else
@@ -4209,17 +4619,25 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     7,
                 };
 
-                Vector256.Create((nint)0x1).Store(value);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Vector256.Create((nint)0x1).Store(value);
+                }
 
                 for (int index = 0; index < Vector256<nint>.Count; index++)
                 {
-                    Assert.Equal((nint)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((nint)0x1, value[index]);
+                    }
                 }
             }
         }
 
         [Fact]
-        public unsafe void Vector256NUIntStoreTest()
+        public void Vector256NUIntStoreTest()
         {
             if (Environment.Is64BitProcess)
             {
@@ -4230,11 +4648,19 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     3,
                 };
 
-                Vector256.Create((nuint)0x1).Store(value);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Vector256.Create((nuint)0x1).Store(value);
+                }
 
                 for (int index = 0; index < Vector256<nuint>.Count; index++)
                 {
-                    Assert.Equal((nuint)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((nuint)0x1, value[index]);
+                    }
                 }
             }
             else
@@ -4250,17 +4676,25 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     7,
                 };
 
-                Vector256.Create((nuint)0x1).Store(value);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Vector256.Create((nuint)0x1).Store(value);
+                }
 
                 for (int index = 0; index < Vector256<nuint>.Count; index++)
                 {
-                    Assert.Equal((nuint)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((nuint)0x1, value[index]);
+                    }
                 }
             }
         }
 
         [Fact]
-        public unsafe void Vector256SByteStoreTest()
+        public void Vector256SByteStoreTest()
         {
             sbyte* value = stackalloc sbyte[32] {
                 0,
@@ -4297,16 +4731,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 31,
             };
 
-            Vector256.Create((sbyte)0x1).Store(value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector256.Create((sbyte)0x1).Store(value);
+            }
 
             for (int index = 0; index < Vector256<sbyte>.Count; index++)
             {
-                Assert.Equal((sbyte)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((sbyte)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector256SingleStoreTest()
+        public void Vector256SingleStoreTest()
         {
             float* value = stackalloc float[8] {
                 0,
@@ -4319,16 +4761,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 7,
             };
 
-            Vector256.Create((float)0x1).Store(value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector256.Create((float)0x1).Store(value);
+            }
 
             for (int index = 0; index < Vector256<float>.Count; index++)
             {
-                Assert.Equal((float)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((float)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector256UInt16StoreTest()
+        public void Vector256UInt16StoreTest()
         {
             ushort* value = stackalloc ushort[16] {
                 0,
@@ -4349,16 +4799,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 15,
             };
 
-            Vector256.Create((ushort)0x1).Store(value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector256.Create((ushort)0x1).Store(value);
+            }
 
             for (int index = 0; index < Vector256<ushort>.Count; index++)
             {
-                Assert.Equal((ushort)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((ushort)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector256UInt32StoreTest()
+        public void Vector256UInt32StoreTest()
         {
             uint* value = stackalloc uint[8] {
                 0,
@@ -4371,16 +4829,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 7,
             };
 
-            Vector256.Create((uint)0x1).Store(value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector256.Create((uint)0x1).Store(value);
+            }
 
             for (int index = 0; index < Vector256<uint>.Count; index++)
             {
-                Assert.Equal((uint)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((uint)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector256UInt64StoreTest()
+        public void Vector256UInt64StoreTest()
         {
             ulong* value = stackalloc ulong[4] {
                 0,
@@ -4389,16 +4855,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 3,
             };
 
-            Vector256.Create((ulong)0x1).Store(value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector256.Create((ulong)0x1).Store(value);
+            }
 
             for (int index = 0; index < Vector256<ulong>.Count; index++)
             {
-                Assert.Equal((ulong)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((ulong)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector256ByteStoreAlignedTest()
+        public void Vector256ByteStoreAlignedTest()
         {
             byte* value = null;
 
@@ -4406,44 +4880,52 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (byte*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
-                value[8] = 8;
-                value[9] = 9;
-                value[10] = 10;
-                value[11] = 11;
-                value[12] = 12;
-                value[13] = 13;
-                value[14] = 14;
-                value[15] = 15;
-                value[16] = 16;
-                value[17] = 17;
-                value[18] = 18;
-                value[19] = 19;
-                value[20] = 20;
-                value[21] = 21;
-                value[22] = 22;
-                value[23] = 23;
-                value[24] = 24;
-                value[25] = 25;
-                value[26] = 26;
-                value[27] = 27;
-                value[28] = 28;
-                value[29] = 29;
-                value[30] = 30;
-                value[31] = 31;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
+                    value[8] = 8;
+                    value[9] = 9;
+                    value[10] = 10;
+                    value[11] = 11;
+                    value[12] = 12;
+                    value[13] = 13;
+                    value[14] = 14;
+                    value[15] = 15;
+                    value[16] = 16;
+                    value[17] = 17;
+                    value[18] = 18;
+                    value[19] = 19;
+                    value[20] = 20;
+                    value[21] = 21;
+                    value[22] = 22;
+                    value[23] = 23;
+                    value[24] = 24;
+                    value[25] = 25;
+                    value[26] = 26;
+                    value[27] = 27;
+                    value[28] = 28;
+                    value[29] = 29;
+                    value[30] = 30;
+                    value[31] = 31;
 
-                Vector256.Create((byte)0x1).StoreAligned(value);
+                    Vector256.Create((byte)0x1).StoreAligned(value);
+                }
 
                 for (int index = 0; index < Vector256<byte>.Count; index++)
                 {
-                    Assert.Equal((byte)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((byte)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -4453,7 +4935,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256DoubleStoreAlignedTest()
+        public void Vector256DoubleStoreAlignedTest()
         {
             double* value = null;
 
@@ -4461,16 +4943,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (double*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
 
-                Vector256.Create((double)0x1).StoreAligned(value);
+                    Vector256.Create((double)0x1).StoreAligned(value);
+                }
 
                 for (int index = 0; index < Vector256<double>.Count; index++)
                 {
-                    Assert.Equal((double)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((double)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -4480,7 +4970,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256Int16StoreAlignedTest()
+        public void Vector256Int16StoreAlignedTest()
         {
             short* value = null;
 
@@ -4488,28 +4978,36 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (short*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
-                value[8] = 8;
-                value[9] = 9;
-                value[10] = 10;
-                value[11] = 11;
-                value[12] = 12;
-                value[13] = 13;
-                value[14] = 14;
-                value[15] = 15;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
+                    value[8] = 8;
+                    value[9] = 9;
+                    value[10] = 10;
+                    value[11] = 11;
+                    value[12] = 12;
+                    value[13] = 13;
+                    value[14] = 14;
+                    value[15] = 15;
 
-                Vector256.Create((short)0x1).StoreAligned(value);
+                    Vector256.Create((short)0x1).StoreAligned(value);
+                }
 
                 for (int index = 0; index < Vector256<short>.Count; index++)
                 {
-                    Assert.Equal((short)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((short)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -4519,7 +5017,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256Int32StoreAlignedTest()
+        public void Vector256Int32StoreAlignedTest()
         {
             int* value = null;
 
@@ -4527,20 +5025,28 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (int*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
 
-                Vector256.Create((int)0x1).StoreAligned(value);
+                    Vector256.Create((int)0x1).StoreAligned(value);
+                }
 
                 for (int index = 0; index < Vector256<int>.Count; index++)
                 {
-                    Assert.Equal((int)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((int)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -4550,7 +5056,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256Int64StoreAlignedTest()
+        public void Vector256Int64StoreAlignedTest()
         {
             long* value = null;
 
@@ -4558,16 +5064,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (long*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
 
-                Vector256.Create((long)0x1).StoreAligned(value);
+                    Vector256.Create((long)0x1).StoreAligned(value);
+                }
 
                 for (int index = 0; index < Vector256<long>.Count; index++)
                 {
-                    Assert.Equal((long)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((long)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -4577,7 +5091,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256NIntStoreAlignedTest()
+        public void Vector256NIntStoreAlignedTest()
         {
             nint* value = null;
 
@@ -4587,28 +5101,44 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
 
                 if (Environment.Is64BitProcess)
                 {
-                    value[0] = 0;
-                    value[1] = 1;
-                    value[2] = 2;
-                    value[3] = 3;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        value[0] = 0;
+                        value[1] = 1;
+                        value[2] = 2;
+                        value[3] = 3;
+                    }
                 }
                 else
                 {
-                    value[0] = 0;
-                    value[1] = 1;
-                    value[2] = 2;
-                    value[3] = 3;
-                    value[4] = 4;
-                    value[5] = 5;
-                    value[6] = 6;
-                    value[7] = 7;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        value[0] = 0;
+                        value[1] = 1;
+                        value[2] = 2;
+                        value[3] = 3;
+                        value[4] = 4;
+                        value[5] = 5;
+                        value[6] = 6;
+                        value[7] = 7;
+                    }
                 }
 
-                Vector256.Create((nint)0x1).StoreAligned(value);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Vector256.Create((nint)0x1).StoreAligned(value);
+                }
 
                 for (int index = 0; index < Vector256<nint>.Count; index++)
                 {
-                    Assert.Equal((nint)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((nint)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -4618,7 +5148,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256NUIntStoreAlignedTest()
+        public void Vector256NUIntStoreAlignedTest()
         {
             nuint* value = null;
 
@@ -4628,12 +5158,63 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
 
                 if (Environment.Is64BitProcess)
                 {
-                    value[0] = 0;
-                    value[1] = 1;
-                    value[2] = 2;
-                    value[3] = 3;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        value[0] = 0;
+                        value[1] = 1;
+                        value[2] = 2;
+                        value[3] = 3;
+                    }
                 }
                 else
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        value[0] = 0;
+                        value[1] = 1;
+                        value[2] = 2;
+                        value[3] = 3;
+                        value[4] = 4;
+                        value[5] = 5;
+                        value[6] = 6;
+                        value[7] = 7;
+                    }
+                }
+
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Vector256.Create((nuint)0x1).StoreAligned(value);
+                }
+
+                for (int index = 0; index < Vector256<nuint>.Count; index++)
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((nuint)0x1, value[index]);
+                    }
+                }
+            }
+            finally
+            {
+                NativeMemory.AlignedFree(value);
+            }
+        }
+
+        [Fact]
+        public void Vector256SByteStoreAlignedTest()
+        {
+            sbyte* value = null;
+
+            try
+            {
+                value = (sbyte*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
+
+                // SAFETY: To be audited
+                unsafe
                 {
                     value[0] = 0;
                     value[1] = 1;
@@ -4643,68 +5224,41 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     value[5] = 5;
                     value[6] = 6;
                     value[7] = 7;
+                    value[8] = 8;
+                    value[9] = 9;
+                    value[10] = 10;
+                    value[11] = 11;
+                    value[12] = 12;
+                    value[13] = 13;
+                    value[14] = 14;
+                    value[15] = 15;
+                    value[16] = 16;
+                    value[17] = 17;
+                    value[18] = 18;
+                    value[19] = 19;
+                    value[20] = 20;
+                    value[21] = 21;
+                    value[22] = 22;
+                    value[23] = 23;
+                    value[24] = 24;
+                    value[25] = 25;
+                    value[26] = 26;
+                    value[27] = 27;
+                    value[28] = 28;
+                    value[29] = 29;
+                    value[30] = 30;
+                    value[31] = 31;
+
+                    Vector256.Create((sbyte)0x1).StoreAligned(value);
                 }
-
-                Vector256.Create((nuint)0x1).StoreAligned(value);
-
-                for (int index = 0; index < Vector256<nuint>.Count; index++)
-                {
-                    Assert.Equal((nuint)0x1, value[index]);
-                }
-            }
-            finally
-            {
-                NativeMemory.AlignedFree(value);
-            }
-        }
-
-        [Fact]
-        public unsafe void Vector256SByteStoreAlignedTest()
-        {
-            sbyte* value = null;
-
-            try
-            {
-                value = (sbyte*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
-
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
-                value[8] = 8;
-                value[9] = 9;
-                value[10] = 10;
-                value[11] = 11;
-                value[12] = 12;
-                value[13] = 13;
-                value[14] = 14;
-                value[15] = 15;
-                value[16] = 16;
-                value[17] = 17;
-                value[18] = 18;
-                value[19] = 19;
-                value[20] = 20;
-                value[21] = 21;
-                value[22] = 22;
-                value[23] = 23;
-                value[24] = 24;
-                value[25] = 25;
-                value[26] = 26;
-                value[27] = 27;
-                value[28] = 28;
-                value[29] = 29;
-                value[30] = 30;
-                value[31] = 31;
-
-                Vector256.Create((sbyte)0x1).StoreAligned(value);
 
                 for (int index = 0; index < Vector256<sbyte>.Count; index++)
                 {
-                    Assert.Equal((sbyte)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((sbyte)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -4714,7 +5268,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256SingleStoreAlignedTest()
+        public void Vector256SingleStoreAlignedTest()
         {
             float* value = null;
 
@@ -4722,20 +5276,28 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (float*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
 
-                Vector256.Create((float)0x1).StoreAligned(value);
+                    Vector256.Create((float)0x1).StoreAligned(value);
+                }
 
                 for (int index = 0; index < Vector256<float>.Count; index++)
                 {
-                    Assert.Equal((float)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((float)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -4745,7 +5307,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256UInt16StoreAlignedTest()
+        public void Vector256UInt16StoreAlignedTest()
         {
             ushort* value = null;
 
@@ -4753,28 +5315,36 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (ushort*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
-                value[8] = 8;
-                value[9] = 9;
-                value[10] = 10;
-                value[11] = 11;
-                value[12] = 12;
-                value[13] = 13;
-                value[14] = 14;
-                value[15] = 15;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
+                    value[8] = 8;
+                    value[9] = 9;
+                    value[10] = 10;
+                    value[11] = 11;
+                    value[12] = 12;
+                    value[13] = 13;
+                    value[14] = 14;
+                    value[15] = 15;
 
-                Vector256.Create((ushort)0x1).StoreAligned(value);
+                    Vector256.Create((ushort)0x1).StoreAligned(value);
+                }
 
                 for (int index = 0; index < Vector256<ushort>.Count; index++)
                 {
-                    Assert.Equal((ushort)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((ushort)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -4784,7 +5354,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256UInt32StoreAlignedTest()
+        public void Vector256UInt32StoreAlignedTest()
         {
             uint* value = null;
 
@@ -4792,20 +5362,28 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (uint*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
 
-                Vector256.Create((uint)0x1).StoreAligned(value);
+                    Vector256.Create((uint)0x1).StoreAligned(value);
+                }
 
                 for (int index = 0; index < Vector256<uint>.Count; index++)
                 {
-                    Assert.Equal((uint)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((uint)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -4815,7 +5393,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256UInt64StoreAlignedTest()
+        public void Vector256UInt64StoreAlignedTest()
         {
             ulong* value = null;
 
@@ -4823,16 +5401,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (ulong*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
 
-                Vector256.Create((ulong)0x1).StoreAligned(value);
+                    Vector256.Create((ulong)0x1).StoreAligned(value);
+                }
 
                 for (int index = 0; index < Vector256<ulong>.Count; index++)
                 {
-                    Assert.Equal((ulong)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((ulong)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -4842,7 +5428,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256ByteStoreAlignedNonTemporalTest()
+        public void Vector256ByteStoreAlignedNonTemporalTest()
         {
             byte* value = null;
 
@@ -4850,44 +5436,52 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (byte*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
-                value[8] = 8;
-                value[9] = 9;
-                value[10] = 10;
-                value[11] = 11;
-                value[12] = 12;
-                value[13] = 13;
-                value[14] = 14;
-                value[15] = 15;
-                value[16] = 16;
-                value[17] = 17;
-                value[18] = 18;
-                value[19] = 19;
-                value[20] = 20;
-                value[21] = 21;
-                value[22] = 22;
-                value[23] = 23;
-                value[24] = 24;
-                value[25] = 25;
-                value[26] = 26;
-                value[27] = 27;
-                value[28] = 28;
-                value[29] = 29;
-                value[30] = 30;
-                value[31] = 31;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
+                    value[8] = 8;
+                    value[9] = 9;
+                    value[10] = 10;
+                    value[11] = 11;
+                    value[12] = 12;
+                    value[13] = 13;
+                    value[14] = 14;
+                    value[15] = 15;
+                    value[16] = 16;
+                    value[17] = 17;
+                    value[18] = 18;
+                    value[19] = 19;
+                    value[20] = 20;
+                    value[21] = 21;
+                    value[22] = 22;
+                    value[23] = 23;
+                    value[24] = 24;
+                    value[25] = 25;
+                    value[26] = 26;
+                    value[27] = 27;
+                    value[28] = 28;
+                    value[29] = 29;
+                    value[30] = 30;
+                    value[31] = 31;
 
-                Vector256.Create((byte)0x1).StoreAlignedNonTemporal(value);
+                    Vector256.Create((byte)0x1).StoreAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector256<byte>.Count; index++)
                 {
-                    Assert.Equal((byte)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((byte)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -4897,7 +5491,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256DoubleStoreAlignedNonTemporalTest()
+        public void Vector256DoubleStoreAlignedNonTemporalTest()
         {
             double* value = null;
 
@@ -4905,16 +5499,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (double*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
 
-                Vector256.Create((double)0x1).StoreAlignedNonTemporal(value);
+                    Vector256.Create((double)0x1).StoreAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector256<double>.Count; index++)
                 {
-                    Assert.Equal((double)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((double)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -4924,7 +5526,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256Int16StoreAlignedNonTemporalTest()
+        public void Vector256Int16StoreAlignedNonTemporalTest()
         {
             short* value = null;
 
@@ -4932,28 +5534,36 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (short*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
-                value[8] = 8;
-                value[9] = 9;
-                value[10] = 10;
-                value[11] = 11;
-                value[12] = 12;
-                value[13] = 13;
-                value[14] = 14;
-                value[15] = 15;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
+                    value[8] = 8;
+                    value[9] = 9;
+                    value[10] = 10;
+                    value[11] = 11;
+                    value[12] = 12;
+                    value[13] = 13;
+                    value[14] = 14;
+                    value[15] = 15;
 
-                Vector256.Create((short)0x1).StoreAlignedNonTemporal(value);
+                    Vector256.Create((short)0x1).StoreAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector256<short>.Count; index++)
                 {
-                    Assert.Equal((short)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((short)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -4963,7 +5573,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256Int32StoreAlignedNonTemporalTest()
+        public void Vector256Int32StoreAlignedNonTemporalTest()
         {
             int* value = null;
 
@@ -4971,20 +5581,28 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (int*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
 
-                Vector256.Create((int)0x1).StoreAlignedNonTemporal(value);
+                    Vector256.Create((int)0x1).StoreAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector256<int>.Count; index++)
                 {
-                    Assert.Equal((int)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((int)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -4994,7 +5612,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256Int64StoreAlignedNonTemporalTest()
+        public void Vector256Int64StoreAlignedNonTemporalTest()
         {
             long* value = null;
 
@@ -5002,16 +5620,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (long*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
 
-                Vector256.Create((long)0x1).StoreAlignedNonTemporal(value);
+                    Vector256.Create((long)0x1).StoreAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector256<long>.Count; index++)
                 {
-                    Assert.Equal((long)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((long)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -5021,7 +5647,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256NIntStoreAlignedNonTemporalTest()
+        public void Vector256NIntStoreAlignedNonTemporalTest()
         {
             nint* value = null;
 
@@ -5031,28 +5657,44 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
 
                 if (Environment.Is64BitProcess)
                 {
-                    value[0] = 0;
-                    value[1] = 1;
-                    value[2] = 2;
-                    value[3] = 3;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        value[0] = 0;
+                        value[1] = 1;
+                        value[2] = 2;
+                        value[3] = 3;
+                    }
                 }
                 else
                 {
-                    value[0] = 0;
-                    value[1] = 1;
-                    value[2] = 2;
-                    value[3] = 3;
-                    value[4] = 4;
-                    value[5] = 5;
-                    value[6] = 6;
-                    value[7] = 7;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        value[0] = 0;
+                        value[1] = 1;
+                        value[2] = 2;
+                        value[3] = 3;
+                        value[4] = 4;
+                        value[5] = 5;
+                        value[6] = 6;
+                        value[7] = 7;
+                    }
                 }
 
-                Vector256.Create((nint)0x1).StoreAlignedNonTemporal(value);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Vector256.Create((nint)0x1).StoreAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector256<nint>.Count; index++)
                 {
-                    Assert.Equal((nint)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((nint)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -5062,7 +5704,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256NUIntStoreAlignedNonTemporalTest()
+        public void Vector256NUIntStoreAlignedNonTemporalTest()
         {
             nuint* value = null;
 
@@ -5072,12 +5714,63 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
 
                 if (Environment.Is64BitProcess)
                 {
-                    value[0] = 0;
-                    value[1] = 1;
-                    value[2] = 2;
-                    value[3] = 3;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        value[0] = 0;
+                        value[1] = 1;
+                        value[2] = 2;
+                        value[3] = 3;
+                    }
                 }
                 else
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        value[0] = 0;
+                        value[1] = 1;
+                        value[2] = 2;
+                        value[3] = 3;
+                        value[4] = 4;
+                        value[5] = 5;
+                        value[6] = 6;
+                        value[7] = 7;
+                    }
+                }
+
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Vector256.Create((nuint)0x1).StoreAlignedNonTemporal(value);
+                }
+
+                for (int index = 0; index < Vector256<nuint>.Count; index++)
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((nuint)0x1, value[index]);
+                    }
+                }
+            }
+            finally
+            {
+                NativeMemory.AlignedFree(value);
+            }
+        }
+
+        [Fact]
+        public void Vector256SByteStoreAlignedNonTemporalTest()
+        {
+            sbyte* value = null;
+
+            try
+            {
+                value = (sbyte*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
+
+                // SAFETY: To be audited
+                unsafe
                 {
                     value[0] = 0;
                     value[1] = 1;
@@ -5087,68 +5780,41 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     value[5] = 5;
                     value[6] = 6;
                     value[7] = 7;
+                    value[8] = 8;
+                    value[9] = 9;
+                    value[10] = 10;
+                    value[11] = 11;
+                    value[12] = 12;
+                    value[13] = 13;
+                    value[14] = 14;
+                    value[15] = 15;
+                    value[16] = 16;
+                    value[17] = 17;
+                    value[18] = 18;
+                    value[19] = 19;
+                    value[20] = 20;
+                    value[21] = 21;
+                    value[22] = 22;
+                    value[23] = 23;
+                    value[24] = 24;
+                    value[25] = 25;
+                    value[26] = 26;
+                    value[27] = 27;
+                    value[28] = 28;
+                    value[29] = 29;
+                    value[30] = 30;
+                    value[31] = 31;
+
+                    Vector256.Create((sbyte)0x1).StoreAlignedNonTemporal(value);
                 }
-
-                Vector256.Create((nuint)0x1).StoreAlignedNonTemporal(value);
-
-                for (int index = 0; index < Vector256<nuint>.Count; index++)
-                {
-                    Assert.Equal((nuint)0x1, value[index]);
-                }
-            }
-            finally
-            {
-                NativeMemory.AlignedFree(value);
-            }
-        }
-
-        [Fact]
-        public unsafe void Vector256SByteStoreAlignedNonTemporalTest()
-        {
-            sbyte* value = null;
-
-            try
-            {
-                value = (sbyte*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
-
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
-                value[8] = 8;
-                value[9] = 9;
-                value[10] = 10;
-                value[11] = 11;
-                value[12] = 12;
-                value[13] = 13;
-                value[14] = 14;
-                value[15] = 15;
-                value[16] = 16;
-                value[17] = 17;
-                value[18] = 18;
-                value[19] = 19;
-                value[20] = 20;
-                value[21] = 21;
-                value[22] = 22;
-                value[23] = 23;
-                value[24] = 24;
-                value[25] = 25;
-                value[26] = 26;
-                value[27] = 27;
-                value[28] = 28;
-                value[29] = 29;
-                value[30] = 30;
-                value[31] = 31;
-
-                Vector256.Create((sbyte)0x1).StoreAlignedNonTemporal(value);
 
                 for (int index = 0; index < Vector256<sbyte>.Count; index++)
                 {
-                    Assert.Equal((sbyte)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((sbyte)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -5158,7 +5824,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256SingleStoreAlignedNonTemporalTest()
+        public void Vector256SingleStoreAlignedNonTemporalTest()
         {
             float* value = null;
 
@@ -5166,20 +5832,28 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (float*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
 
-                Vector256.Create((float)0x1).StoreAlignedNonTemporal(value);
+                    Vector256.Create((float)0x1).StoreAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector256<float>.Count; index++)
                 {
-                    Assert.Equal((float)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((float)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -5189,7 +5863,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256UInt16StoreAlignedNonTemporalTest()
+        public void Vector256UInt16StoreAlignedNonTemporalTest()
         {
             ushort* value = null;
 
@@ -5197,28 +5871,36 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (ushort*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
-                value[8] = 8;
-                value[9] = 9;
-                value[10] = 10;
-                value[11] = 11;
-                value[12] = 12;
-                value[13] = 13;
-                value[14] = 14;
-                value[15] = 15;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
+                    value[8] = 8;
+                    value[9] = 9;
+                    value[10] = 10;
+                    value[11] = 11;
+                    value[12] = 12;
+                    value[13] = 13;
+                    value[14] = 14;
+                    value[15] = 15;
 
-                Vector256.Create((ushort)0x1).StoreAlignedNonTemporal(value);
+                    Vector256.Create((ushort)0x1).StoreAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector256<ushort>.Count; index++)
                 {
-                    Assert.Equal((ushort)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((ushort)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -5228,7 +5910,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256UInt32StoreAlignedNonTemporalTest()
+        public void Vector256UInt32StoreAlignedNonTemporalTest()
         {
             uint* value = null;
 
@@ -5236,20 +5918,28 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (uint*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
-                value[4] = 4;
-                value[5] = 5;
-                value[6] = 6;
-                value[7] = 7;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
+                    value[4] = 4;
+                    value[5] = 5;
+                    value[6] = 6;
+                    value[7] = 7;
 
-                Vector256.Create((uint)0x1).StoreAlignedNonTemporal(value);
+                    Vector256.Create((uint)0x1).StoreAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector256<uint>.Count; index++)
                 {
-                    Assert.Equal((uint)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((uint)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -5259,7 +5949,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256UInt64StoreAlignedNonTemporalTest()
+        public void Vector256UInt64StoreAlignedNonTemporalTest()
         {
             ulong* value = null;
 
@@ -5267,16 +5957,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
             {
                 value = (ulong*)NativeMemory.AlignedAlloc(byteCount: 32, alignment: 32);
 
-                value[0] = 0;
-                value[1] = 1;
-                value[2] = 2;
-                value[3] = 3;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value[0] = 0;
+                    value[1] = 1;
+                    value[2] = 2;
+                    value[3] = 3;
 
-                Vector256.Create((ulong)0x1).StoreAlignedNonTemporal(value);
+                    Vector256.Create((ulong)0x1).StoreAlignedNonTemporal(value);
+                }
 
                 for (int index = 0; index < Vector256<ulong>.Count; index++)
                 {
-                    Assert.Equal((ulong)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((ulong)0x1, value[index]);
+                    }
                 }
             }
             finally
@@ -5286,7 +5984,7 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
         }
 
         [Fact]
-        public unsafe void Vector256ByteStoreUnsafeTest()
+        public void Vector256ByteStoreUnsafeTest()
         {
             byte* value = stackalloc byte[32] {
                 0,
@@ -5323,16 +6021,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 31,
             };
 
-            Vector256.Create((byte)0x1).StoreUnsafe(ref value[0]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector256.Create((byte)0x1).StoreUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector256<byte>.Count; index++)
             {
-                Assert.Equal((byte)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((byte)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector256DoubleStoreUnsafeTest()
+        public void Vector256DoubleStoreUnsafeTest()
         {
             double* value = stackalloc double[4] {
                 0,
@@ -5341,16 +6047,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 3,
             };
 
-            Vector256.Create((double)0x1).StoreUnsafe(ref value[0]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector256.Create((double)0x1).StoreUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector256<double>.Count; index++)
             {
-                Assert.Equal((double)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((double)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector256Int16StoreUnsafeTest()
+        public void Vector256Int16StoreUnsafeTest()
         {
             short* value = stackalloc short[16] {
                 0,
@@ -5371,16 +6085,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 15,
             };
 
-            Vector256.Create((short)0x1).StoreUnsafe(ref value[0]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector256.Create((short)0x1).StoreUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector256<short>.Count; index++)
             {
-                Assert.Equal((short)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((short)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector256Int32StoreUnsafeTest()
+        public void Vector256Int32StoreUnsafeTest()
         {
             int* value = stackalloc int[8] {
                 0,
@@ -5393,16 +6115,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 7,
             };
 
-            Vector256.Create((int)0x1).StoreUnsafe(ref value[0]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector256.Create((int)0x1).StoreUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector256<int>.Count; index++)
             {
-                Assert.Equal((int)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((int)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector256Int64StoreUnsafeTest()
+        public void Vector256Int64StoreUnsafeTest()
         {
             long* value = stackalloc long[4] {
                 0,
@@ -5411,16 +6141,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 3,
             };
 
-            Vector256.Create((long)0x1).StoreUnsafe(ref value[0]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector256.Create((long)0x1).StoreUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector256<long>.Count; index++)
             {
-                Assert.Equal((long)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((long)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector256NIntStoreUnsafeTest()
+        public void Vector256NIntStoreUnsafeTest()
         {
             if (Environment.Is64BitProcess)
             {
@@ -5431,11 +6169,19 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     3,
                 };
 
-                Vector256.Create((nint)0x1).StoreUnsafe(ref value[0]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Vector256.Create((nint)0x1).StoreUnsafe(ref value[0]);
+                }
 
                 for (int index = 0; index < Vector256<nint>.Count; index++)
                 {
-                    Assert.Equal((nint)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((nint)0x1, value[index]);
+                    }
                 }
             }
             else
@@ -5451,17 +6197,25 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     7,
                 };
 
-                Vector256.Create((nint)0x1).StoreUnsafe(ref value[0]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Vector256.Create((nint)0x1).StoreUnsafe(ref value[0]);
+                }
 
                 for (int index = 0; index < Vector256<nint>.Count; index++)
                 {
-                    Assert.Equal((nint)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((nint)0x1, value[index]);
+                    }
                 }
             }
         }
 
         [Fact]
-        public unsafe void Vector256NUIntStoreUnsafeTest()
+        public void Vector256NUIntStoreUnsafeTest()
         {
             if (Environment.Is64BitProcess)
             {
@@ -5472,11 +6226,19 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     3,
                 };
 
-                Vector256.Create((nuint)0x1).StoreUnsafe(ref value[0]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Vector256.Create((nuint)0x1).StoreUnsafe(ref value[0]);
+                }
 
                 for (int index = 0; index < Vector256<nuint>.Count; index++)
                 {
-                    Assert.Equal((nuint)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((nuint)0x1, value[index]);
+                    }
                 }
             }
             else
@@ -5492,17 +6254,25 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     7,
                 };
 
-                Vector256.Create((nuint)0x1).StoreUnsafe(ref value[0]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Vector256.Create((nuint)0x1).StoreUnsafe(ref value[0]);
+                }
 
                 for (int index = 0; index < Vector256<nuint>.Count; index++)
                 {
-                    Assert.Equal((nuint)0x1, value[index]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((nuint)0x1, value[index]);
+                    }
                 }
             }
         }
 
         [Fact]
-        public unsafe void Vector256SByteStoreUnsafeTest()
+        public void Vector256SByteStoreUnsafeTest()
         {
             sbyte* value = stackalloc sbyte[32] {
                 0,
@@ -5539,16 +6309,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 31,
             };
 
-            Vector256.Create((sbyte)0x1).StoreUnsafe(ref value[0]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector256.Create((sbyte)0x1).StoreUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector256<sbyte>.Count; index++)
             {
-                Assert.Equal((sbyte)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((sbyte)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector256SingleStoreUnsafeTest()
+        public void Vector256SingleStoreUnsafeTest()
         {
             float* value = stackalloc float[8] {
                 0,
@@ -5561,16 +6339,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 7,
             };
 
-            Vector256.Create((float)0x1).StoreUnsafe(ref value[0]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector256.Create((float)0x1).StoreUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector256<float>.Count; index++)
             {
-                Assert.Equal((float)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((float)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector256UInt16StoreUnsafeTest()
+        public void Vector256UInt16StoreUnsafeTest()
         {
             ushort* value = stackalloc ushort[16] {
                 0,
@@ -5591,16 +6377,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 15,
             };
 
-            Vector256.Create((ushort)0x1).StoreUnsafe(ref value[0]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector256.Create((ushort)0x1).StoreUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector256<ushort>.Count; index++)
             {
-                Assert.Equal((ushort)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((ushort)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector256UInt32StoreUnsafeTest()
+        public void Vector256UInt32StoreUnsafeTest()
         {
             uint* value = stackalloc uint[8] {
                 0,
@@ -5613,16 +6407,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 7,
             };
 
-            Vector256.Create((uint)0x1).StoreUnsafe(ref value[0]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector256.Create((uint)0x1).StoreUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector256<uint>.Count; index++)
             {
-                Assert.Equal((uint)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((uint)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector256UInt64StoreUnsafeTest()
+        public void Vector256UInt64StoreUnsafeTest()
         {
             ulong* value = stackalloc ulong[4] {
                 0,
@@ -5631,16 +6433,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 3,
             };
 
-            Vector256.Create((ulong)0x1).StoreUnsafe(ref value[0]);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector256.Create((ulong)0x1).StoreUnsafe(ref value[0]);
+            }
 
             for (int index = 0; index < Vector256<ulong>.Count; index++)
             {
-                Assert.Equal((ulong)0x1, value[index]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((ulong)0x1, value[index]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector256ByteStoreUnsafeIndexTest()
+        public void Vector256ByteStoreUnsafeIndexTest()
         {
             byte* value = stackalloc byte[32 + 1] {
                 0,
@@ -5678,16 +6488,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 32,
             };
 
-            Vector256.Create((byte)0x1).StoreUnsafe(ref value[0], 1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector256.Create((byte)0x1).StoreUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector256<byte>.Count; index++)
             {
-                Assert.Equal((byte)0x1, value[index + 1]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((byte)0x1, value[index + 1]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector256DoubleStoreUnsafeIndexTest()
+        public void Vector256DoubleStoreUnsafeIndexTest()
         {
             double* value = stackalloc double[4 + 1] {
                 0,
@@ -5697,16 +6515,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 4,
             };
 
-            Vector256.Create((double)0x1).StoreUnsafe(ref value[0], 1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector256.Create((double)0x1).StoreUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector256<double>.Count; index++)
             {
-                Assert.Equal((double)0x1, value[index + 1]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((double)0x1, value[index + 1]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector256Int16StoreUnsafeIndexTest()
+        public void Vector256Int16StoreUnsafeIndexTest()
         {
             short* value = stackalloc short[16 + 1] {
                 0,
@@ -5728,16 +6554,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 16,
             };
 
-            Vector256.Create((short)0x1).StoreUnsafe(ref value[0], 1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector256.Create((short)0x1).StoreUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector256<short>.Count; index++)
             {
-                Assert.Equal((short)0x1, value[index + 1]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((short)0x1, value[index + 1]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector256Int32StoreUnsafeIndexTest()
+        public void Vector256Int32StoreUnsafeIndexTest()
         {
             int* value = stackalloc int[8 + 1] {
                 0,
@@ -5751,16 +6585,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 8,
             };
 
-            Vector256.Create((int)0x1).StoreUnsafe(ref value[0], 1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector256.Create((int)0x1).StoreUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector256<int>.Count; index++)
             {
-                Assert.Equal((int)0x1, value[index + 1]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((int)0x1, value[index + 1]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector256Int64StoreUnsafeIndexTest()
+        public void Vector256Int64StoreUnsafeIndexTest()
         {
             long* value = stackalloc long[4 + 1] {
                 0,
@@ -5770,16 +6612,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 4,
             };
 
-            Vector256.Create((long)0x1).StoreUnsafe(ref value[0], 1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector256.Create((long)0x1).StoreUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector256<long>.Count; index++)
             {
-                Assert.Equal((long)0x1, value[index + 1]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((long)0x1, value[index + 1]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector256NIntStoreUnsafeIndexTest()
+        public void Vector256NIntStoreUnsafeIndexTest()
         {
             if (Environment.Is64BitProcess)
             {
@@ -5791,11 +6641,19 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     4,
                 };
 
-                Vector256.Create((nint)0x1).StoreUnsafe(ref value[0], 1);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Vector256.Create((nint)0x1).StoreUnsafe(ref value[0], 1);
+                }
 
                 for (int index = 0; index < Vector256<nint>.Count; index++)
                 {
-                    Assert.Equal((nint)0x1, value[index + 1]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((nint)0x1, value[index + 1]);
+                    }
                 }
             }
             else
@@ -5812,17 +6670,25 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     8,
                 };
 
-                Vector256.Create((nint)0x1).StoreUnsafe(ref value[0], 1);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Vector256.Create((nint)0x1).StoreUnsafe(ref value[0], 1);
+                }
 
                 for (int index = 0; index < Vector256<nint>.Count; index++)
                 {
-                    Assert.Equal((nint)0x1, value[index + 1]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((nint)0x1, value[index + 1]);
+                    }
                 }
             }
         }
 
         [Fact]
-        public unsafe void Vector256NUIntStoreUnsafeIndexTest()
+        public void Vector256NUIntStoreUnsafeIndexTest()
         {
             if (Environment.Is64BitProcess)
             {
@@ -5834,11 +6700,19 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     4,
                 };
 
-                Vector256.Create((nuint)0x1).StoreUnsafe(ref value[0], 1);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Vector256.Create((nuint)0x1).StoreUnsafe(ref value[0], 1);
+                }
 
                 for (int index = 0; index < Vector256<nuint>.Count; index++)
                 {
-                    Assert.Equal((nuint)0x1, value[index + 1]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((nuint)0x1, value[index + 1]);
+                    }
                 }
             }
             else
@@ -5855,17 +6729,25 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                     8,
                 };
 
-                Vector256.Create((nuint)0x1).StoreUnsafe(ref value[0], 1);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Vector256.Create((nuint)0x1).StoreUnsafe(ref value[0], 1);
+                }
 
                 for (int index = 0; index < Vector256<nuint>.Count; index++)
                 {
-                    Assert.Equal((nuint)0x1, value[index + 1]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((nuint)0x1, value[index + 1]);
+                    }
                 }
             }
         }
 
         [Fact]
-        public unsafe void Vector256SByteStoreUnsafeIndexTest()
+        public void Vector256SByteStoreUnsafeIndexTest()
         {
             sbyte* value = stackalloc sbyte[32 + 1] {
                 0,
@@ -5903,16 +6785,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 32,
             };
 
-            Vector256.Create((sbyte)0x1).StoreUnsafe(ref value[0], 1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector256.Create((sbyte)0x1).StoreUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector256<sbyte>.Count; index++)
             {
-                Assert.Equal((sbyte)0x1, value[index + 1]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((sbyte)0x1, value[index + 1]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector256SingleStoreUnsafeIndexTest()
+        public void Vector256SingleStoreUnsafeIndexTest()
         {
             float* value = stackalloc float[8 + 1] {
                 0,
@@ -5926,16 +6816,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 8,
             };
 
-            Vector256.Create((float)0x1).StoreUnsafe(ref value[0], 1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector256.Create((float)0x1).StoreUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector256<float>.Count; index++)
             {
-                Assert.Equal((float)0x1, value[index + 1]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((float)0x1, value[index + 1]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector256UInt16StoreUnsafeIndexTest()
+        public void Vector256UInt16StoreUnsafeIndexTest()
         {
             ushort* value = stackalloc ushort[16 + 1] {
                 0,
@@ -5957,16 +6855,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 16,
             };
 
-            Vector256.Create((ushort)0x1).StoreUnsafe(ref value[0], 1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector256.Create((ushort)0x1).StoreUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector256<ushort>.Count; index++)
             {
-                Assert.Equal((ushort)0x1, value[index + 1]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((ushort)0x1, value[index + 1]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector256UInt32StoreUnsafeIndexTest()
+        public void Vector256UInt32StoreUnsafeIndexTest()
         {
             uint* value = stackalloc uint[8 + 1] {
                 0,
@@ -5980,16 +6886,24 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 8,
             };
 
-            Vector256.Create((uint)0x1).StoreUnsafe(ref value[0], 1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector256.Create((uint)0x1).StoreUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector256<uint>.Count; index++)
             {
-                Assert.Equal((uint)0x1, value[index + 1]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((uint)0x1, value[index + 1]);
+                }
             }
         }
 
         [Fact]
-        public unsafe void Vector256UInt64StoreUnsafeIndexTest()
+        public void Vector256UInt64StoreUnsafeIndexTest()
         {
             ulong* value = stackalloc ulong[4 + 1] {
                 0,
@@ -5999,11 +6913,19 @@ namespace System.Runtime.Intrinsics.Tests.Vectors
                 4,
             };
 
-            Vector256.Create((ulong)0x1).StoreUnsafe(ref value[0], 1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Vector256.Create((ulong)0x1).StoreUnsafe(ref value[0], 1);
+            }
 
             for (int index = 0; index < Vector256<ulong>.Count; index++)
             {
-                Assert.Equal((ulong)0x1, value[index + 1]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((ulong)0x1, value[index + 1]);
+                }
             }
         }
 

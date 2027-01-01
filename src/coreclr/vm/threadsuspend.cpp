@@ -2413,6 +2413,7 @@ void ThreadStore::UnsetThreadTrapForSuspension()
     _ASSERTE(ThreadStore::HoldingThreadStore());
 
     _ASSERTE(IsTrappingThreadsForSuspension());
+    _ASSERTE(GCHeapUtilities::IsGCInProgress());
     InterlockedDecrement((LONG *)&g_TrapReturningThreads);
     GCHeapUtilities::GetGCHeap()->SetSuspensionPending(false);
 }
@@ -3988,7 +3989,11 @@ bool Thread::SysStartSuspendForDebug(AppDomain *pAppDomain)
 #endif // !DISABLE_THREADSUSPEND
         }
 
-        if (thread->m_fPreemptiveGCDisabled && str == STR_Success)
+        // Use one GC mode snapshot for both branches. The target thread can change modes
+        // between reads, which could otherwise leave it without either debug-suspension state.
+        const bool isPreemptiveGCDisabled = thread->m_fPreemptiveGCDisabled;
+
+        if (isPreemptiveGCDisabled && str == STR_Success)
         {
 #if !defined(DISABLE_THREADSUSPEND) && defined(FEATURE_HIJACK) && !defined(TARGET_UNIX)
             if (UseContextBasedThreadRedirection())
@@ -4049,7 +4054,7 @@ bool Thread::SysStartSuspendForDebug(AppDomain *pAppDomain)
                  "[0x%x] SUSPEND: gc disabled - will sync.\n",
                  thread->GetThreadId()));
         }
-        else if (!thread->m_fPreemptiveGCDisabled)
+        else if (!isPreemptiveGCDisabled)
         {
             // Mark threads that are outside the Runtime so that if
             // they attempt to re-enter they will trip.
@@ -5425,9 +5430,12 @@ void ThreadSuspend::RestartEE(BOOL SuspendSucceeded)
     // Revert to being a normal thread
     //
     ClrFlsClearThreadType (ThreadType_DynamicSuspendEE);
-    GCHeapUtilities::GetGCHeap()->SetGCInProgress(false);
 
     ResumeAllThreads(SuspendSucceeded);
+
+    // Keep GcInProgress set until the suspension trap is lowered and the GC event
+    // is signaled so trapped threads can block in WaitUntilGCComplete.
+    GCHeapUtilities::GetGCHeap()->SetGCInProgress(false);
 
     //
     // Notify everyone who cares, that this suspension is over, and this thread is going to go do other things.
@@ -5496,18 +5504,17 @@ void ThreadSuspend::RestartEE(BOOL SuspendSucceeded)
 //
 //  SuspendEE:
 //      LockThreadStore
-//      SetGCInProgress
+//      SetGCInProgress(true)
 //      SuspendAllThreads
 //
 //      ... perform the GC ...
 //
 // RestartEE:
-//      SetGCDone
 //      ResumeAllThreads
-//         calls UnlockThreadStore
+//      SetGCInProgress(false)
+//      UnlockThreadStore
 //
-// Note that this is intentionally *not* symmetrical.  The EE will assert that the
-// GC does most of this stuff in the correct sequence.
+// GcInProgress stays set for the entire time the suspension trap is raised.
 
 //
 // This is the only way to call ThreadSuspend::SuspendRuntime, and that method is

@@ -10,13 +10,24 @@ namespace System.Runtime.InteropServices.Tests
         [Fact]
         public void PtrToStringAuto_ZeroPtrNoLength_ReturnsNull()
         {
-            Assert.Null(Marshal.PtrToStringAuto(IntPtr.Zero));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Null(Marshal.PtrToStringAuto(IntPtr.Zero));
+            }
         }
 
         [Fact]
         public void PtrToStringAuto_ZeroPtrWithLength_ThrowsArgumentNullException()
         {
-            AssertExtensions.Throws<ArgumentNullException>("ptr", () => Marshal.PtrToStringAuto(IntPtr.Zero, 0));
+            AssertExtensions.Throws<ArgumentNullException>("ptr", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.PtrToStringAuto(IntPtr.Zero, 0);
+                }
+            });
         }
 
         [Fact]
@@ -26,11 +37,22 @@ namespace System.Runtime.InteropServices.Tests
             IntPtr ptr = Marshal.StringToCoTaskMemAuto(s);
             try
             {
-                AssertExtensions.Throws<ArgumentOutOfRangeException, ArgumentException>(() => Marshal.PtrToStringAuto(ptr, -1));
+                AssertExtensions.Throws<ArgumentOutOfRangeException, ArgumentException>(() =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.PtrToStringAuto(ptr, -1);
+                    }
+                });
             }
             finally
             {
-                Marshal.FreeCoTaskMem(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeCoTaskMem(ptr);
+                }
             }
         }
     }

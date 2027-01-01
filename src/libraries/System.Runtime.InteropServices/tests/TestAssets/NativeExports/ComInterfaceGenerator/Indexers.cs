@@ -12,10 +12,10 @@ using static System.Runtime.InteropServices.ComWrappers;
 
 namespace NativeExports.ComInterfaceGenerator
 {
-    public static unsafe class IndexersExports
+    public static class IndexersExports
     {
         [UnmanagedCallersOnly(EntryPoint = "new_indexers")]
-        public static void* CreateComObject()
+        public static unsafe void* CreateComObject()
         {
             MyComWrapper cw = new();
             var myObject = new IndexersImplementation();
@@ -26,14 +26,18 @@ namespace NativeExports.ComInterfaceGenerator
 
         private sealed class MyComWrapper : ComWrappers
         {
-            private static void* _vtable;
-            private static void* Vtable
+            private static unsafe void* _vtable;
+            private static unsafe void* Vtable
             {
                 get
                 {
-                    if (_vtable is not null)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        return _vtable;
+                        if (_vtable is not null)
+                        {
+                            return _vtable;
+                        }
                     }
 
                     // 3 IUnknown slots + 8 indexer-accessor slots, matching the source-declaration
@@ -48,29 +52,37 @@ namespace NativeExports.ComInterfaceGenerator
                     //  10: set_Item(string)
                     void** vtable = (void**)RuntimeHelpers.AllocateTypeAssociatedMemory(typeof(IndexersExports), sizeof(void*) * 11);
                     GetIUnknownImpl(out var fpQueryInterface, out var fpAddReference, out var fpRelease);
-                    vtable[0] = (void*)fpQueryInterface;
-                    vtable[1] = (void*)fpAddReference;
-                    vtable[2] = (void*)fpRelease;
-                    vtable[3] = (delegate* unmanaged<void*, int, int*, int>)&IndexersImplementation.ABI.GetItemInt;
-                    vtable[4] = (delegate* unmanaged<void*, int, int, int>)&IndexersImplementation.ABI.SetItemInt;
-                    vtable[5] = (delegate* unmanaged<void*, int, int, int*, int>)&IndexersImplementation.ABI.GetItemIntInt;
-                    vtable[6] = (delegate* unmanaged<void*, int, int, int, int>)&IndexersImplementation.ABI.SetItemIntInt;
-                    vtable[7] = (delegate* unmanaged<void*, long, int*, int>)&IndexersImplementation.ABI.GetItemLong;
-                    vtable[8] = (delegate* unmanaged<void*, short, int, int>)&IndexersImplementation.ABI.SetItemShort;
-                    vtable[9] = (delegate* unmanaged<void*, ushort*, ushort**, int>)&IndexersImplementation.ABI.GetItemString;
-                    vtable[10] = (delegate* unmanaged<void*, ushort*, ushort*, int>)&IndexersImplementation.ABI.SetItemString;
-                    _vtable = vtable;
-                    return _vtable;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        vtable[0] = (void*)fpQueryInterface;
+                        vtable[1] = (void*)fpAddReference;
+                        vtable[2] = (void*)fpRelease;
+                        vtable[3] = (delegate* unmanaged<void*, int, int*, int>)&IndexersImplementation.ABI.GetItemInt;
+                        vtable[4] = (delegate* unmanaged<void*, int, int, int>)&IndexersImplementation.ABI.SetItemInt;
+                        vtable[5] = (delegate* unmanaged<void*, int, int, int*, int>)&IndexersImplementation.ABI.GetItemIntInt;
+                        vtable[6] = (delegate* unmanaged<void*, int, int, int, int>)&IndexersImplementation.ABI.SetItemIntInt;
+                        vtable[7] = (delegate* unmanaged<void*, long, int*, int>)&IndexersImplementation.ABI.GetItemLong;
+                        vtable[8] = (delegate* unmanaged<void*, short, int, int>)&IndexersImplementation.ABI.SetItemShort;
+                        vtable[9] = (delegate* unmanaged<void*, ushort*, ushort**, int>)&IndexersImplementation.ABI.GetItemString;
+                        vtable[10] = (delegate* unmanaged<void*, ushort*, ushort*, int>)&IndexersImplementation.ABI.SetItemString;
+                        _vtable = vtable;
+                        return _vtable;
+                    }
                 }
             }
 
-            protected override ComInterfaceEntry* ComputeVtables(object obj, CreateComInterfaceFlags flags, out int count)
+            protected override unsafe ComInterfaceEntry* ComputeVtables(object obj, CreateComInterfaceFlags flags, out int count)
             {
                 if (obj is IndexersImplementation)
                 {
                     ComInterfaceEntry* comInterfaceEntry = (ComInterfaceEntry*)RuntimeHelpers.AllocateTypeAssociatedMemory(typeof(IndexersImplementation), sizeof(ComInterfaceEntry));
-                    comInterfaceEntry->IID = new Guid(IIndexers.IID);
-                    comInterfaceEntry->Vtable = (nint)Vtable;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        comInterfaceEntry->IID = new Guid(IIndexers.IID);
+                        comInterfaceEntry->Vtable = (nint)Vtable;
+                    }
                     count = 1;
                     return comInterfaceEntry;
                 }
@@ -122,12 +134,16 @@ namespace NativeExports.ComInterfaceGenerator
             public static class ABI
             {
                 [UnmanagedCallersOnly]
-                public static int GetItemInt(void* @this, int i, int* value)
+                public static unsafe int GetItemInt(void* @this, int i, int* value)
                 {
                     try
                     {
                         IIndexers impl = ComInterfaceDispatch.GetInstance<IIndexers>((ComInterfaceDispatch*)@this);
-                        *value = impl[i];
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *value = impl[i];
+                        }
                         return 0;
                     }
                     catch (Exception e)
@@ -137,7 +153,7 @@ namespace NativeExports.ComInterfaceGenerator
                 }
 
                 [UnmanagedCallersOnly]
-                public static int SetItemInt(void* @this, int i, int newValue)
+                public static unsafe int SetItemInt(void* @this, int i, int newValue)
                 {
                     try
                     {
@@ -152,12 +168,16 @@ namespace NativeExports.ComInterfaceGenerator
                 }
 
                 [UnmanagedCallersOnly]
-                public static int GetItemIntInt(void* @this, int i, int j, int* value)
+                public static unsafe int GetItemIntInt(void* @this, int i, int j, int* value)
                 {
                     try
                     {
                         IIndexers impl = ComInterfaceDispatch.GetInstance<IIndexers>((ComInterfaceDispatch*)@this);
-                        *value = impl[i, j];
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *value = impl[i, j];
+                        }
                         return 0;
                     }
                     catch (Exception e)
@@ -167,7 +187,7 @@ namespace NativeExports.ComInterfaceGenerator
                 }
 
                 [UnmanagedCallersOnly]
-                public static int SetItemIntInt(void* @this, int i, int j, int newValue)
+                public static unsafe int SetItemIntInt(void* @this, int i, int j, int newValue)
                 {
                     try
                     {
@@ -182,12 +202,16 @@ namespace NativeExports.ComInterfaceGenerator
                 }
 
                 [UnmanagedCallersOnly]
-                public static int GetItemLong(void* @this, long l, int* value)
+                public static unsafe int GetItemLong(void* @this, long l, int* value)
                 {
                     try
                     {
                         IIndexers impl = ComInterfaceDispatch.GetInstance<IIndexers>((ComInterfaceDispatch*)@this);
-                        *value = impl[l];
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *value = impl[l];
+                        }
                         return 0;
                     }
                     catch (Exception e)
@@ -197,7 +221,7 @@ namespace NativeExports.ComInterfaceGenerator
                 }
 
                 [UnmanagedCallersOnly]
-                public static int SetItemShort(void* @this, short s, int newValue)
+                public static unsafe int SetItemShort(void* @this, short s, int newValue)
                 {
                     try
                     {
@@ -212,7 +236,7 @@ namespace NativeExports.ComInterfaceGenerator
                 }
 
                 [UnmanagedCallersOnly]
-                public static int GetItemString(void* @this, ushort* key, ushort** value)
+                public static unsafe int GetItemString(void* @this, ushort* key, ushort** value)
                 {
                     try
                     {
@@ -221,7 +245,11 @@ namespace NativeExports.ComInterfaceGenerator
                         string result = impl[managedKey];
                         // Ownership of the returned buffer transfers to the caller; the
                         // generated RCW frees it via Utf16StringMarshaller.Free.
-                        *value = Utf16StringMarshaller.ConvertToUnmanaged(result);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *value = Utf16StringMarshaller.ConvertToUnmanaged(result);
+                        }
                         return 0;
                     }
                     catch (Exception e)
@@ -231,7 +259,7 @@ namespace NativeExports.ComInterfaceGenerator
                 }
 
                 [UnmanagedCallersOnly]
-                public static int SetItemString(void* @this, ushort* key, ushort* newValue)
+                public static unsafe int SetItemString(void* @this, ushort* key, ushort* newValue)
                 {
                     try
                     {

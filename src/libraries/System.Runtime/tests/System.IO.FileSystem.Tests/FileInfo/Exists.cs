@@ -93,7 +93,11 @@ namespace System.IO.Tests
         public void TrueForNonRegularFile()
         {
             string fileName = GetTestFilePath();
-            Assert.Equal(0, mkfifo(fileName, 0));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(0, mkfifo(fileName, 0));
+            }
             FileInfo fi = new FileInfo(fileName);
             Assert.True(fi.Exists);
         }

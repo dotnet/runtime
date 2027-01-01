@@ -4,7 +4,7 @@
 using System.Reflection.Metadata;
 using System.Text;
 
-namespace ILDisassembler;
+namespace Microsoft.DotNet.ILDisassembler;
 
 /// <summary>
 /// Shows the value blob of a custom attribute.

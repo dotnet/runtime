@@ -8,7 +8,7 @@ using Xunit;
 
 namespace ComInterfaceGenerator.Tests
 {
-    public unsafe partial class ExceptionToUnmanagedMarshallerTests
+    public partial class ExceptionToUnmanagedMarshallerTests
     {
         [CustomMarshaller(typeof(Exception), MarshalMode.UnmanagedToManagedOut, typeof(CustomExceptionAsHResultMarshaller))]
         public static class CustomExceptionAsHResultMarshaller
@@ -41,8 +41,13 @@ namespace ComInterfaceGenerator.Tests
             StrategyBasedComWrappers wrappers = new();
             nint nativeUnknown = wrappers.GetOrCreateComInterfaceForObject(comObject, CreateComInterfaceFlags.None);
 
-            ICustomExceptionMarshallerComInterface rcw = (ICustomExceptionMarshallerComInterface)wrappers.GetOrCreateObjectForComInstance(nativeUnknown, CreateObjectFlags.None);
-            Marshal.Release(nativeUnknown);
+            ICustomExceptionMarshallerComInterface rcw;
+            // SAFETY: To be audited
+            unsafe
+            {
+                rcw = (ICustomExceptionMarshallerComInterface)wrappers.GetOrCreateObjectForComInstance(nativeUnknown, CreateObjectFlags.None);
+                Marshal.Release(nativeUnknown);
+            }
 
             const int E_NOTIMPL = unchecked((int)0x80004001);
             Assert.Throws<NotImplementedException>(rcw.ThrowException);

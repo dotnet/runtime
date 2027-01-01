@@ -7,7 +7,7 @@ using System.Runtime.Intrinsics;
 
 namespace System.Numerics.Tensors
 {
-    public static unsafe partial class TensorPrimitives
+    public static partial class TensorPrimitives
     {
         internal interface IIndexOfMinMaxOperator<T>
         {

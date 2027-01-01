@@ -9,44 +9,65 @@ public partial class ThreadPoolBoundHandleTests
 {
     [Fact]
     [PlatformSpecific(TestPlatforms.Windows)] // ThreadPoolBoundHandle.BindHandle is not supported on Unix
-    public unsafe void FreeNativeOverlapped_NullAsNativeOverlapped_ThrowsArgumentNullException()
+    public void FreeNativeOverlapped_NullAsNativeOverlapped_ThrowsArgumentNullException()
     {
         using(ThreadPoolBoundHandle handle = CreateThreadPoolBoundHandle())
         {
             AssertExtensions.Throws<ArgumentNullException>("overlapped", () =>
             {
-                handle.FreeNativeOverlapped((NativeOverlapped*)null);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    handle.FreeNativeOverlapped((NativeOverlapped*)null);
+                }
             });
         }
     }
 
     [Fact]
     [PlatformSpecific(TestPlatforms.Windows)] // ThreadPoolBoundHandle.BindHandle is not supported on Unix
-    public unsafe void FreeNativeOverlapped_WhenDisposed_DoesNotThrow()
+    public void FreeNativeOverlapped_WhenDisposed_DoesNotThrow()
     {
         ThreadPoolBoundHandle boundHandle = CreateThreadPoolBoundHandle();
-        NativeOverlapped* overlapped = boundHandle.AllocateNativeOverlapped((_, __, ___) => { }, new object(), new byte[256]);
-        boundHandle.Dispose();
-        boundHandle.FreeNativeOverlapped(overlapped);
+        // SAFETY: To be audited
+        unsafe
+        {
+            NativeOverlapped* overlapped = boundHandle.AllocateNativeOverlapped((_, __, ___) => { }, new object(), new byte[256]);
+            boundHandle.Dispose();
+            boundHandle.FreeNativeOverlapped(overlapped);
+        }
     }
 
     [Fact]
     [PlatformSpecific(TestPlatforms.Windows)] // ThreadPoolBoundHandle.BindHandle is not supported on Unix
-    public unsafe void FreeNativeOverlapped_WithWrongHandle_ThrowsArgumentException()
+    public void FreeNativeOverlapped_WithWrongHandle_ThrowsArgumentException()
     {
         using(ThreadPoolBoundHandle handle = CreateThreadPoolBoundHandle())
         {
-            NativeOverlapped* overlapped = handle.AllocateNativeOverlapped((_, __, ___) => { }, (object)null, (byte[])null);
+            NativeOverlapped* overlapped;
+            // SAFETY: To be audited
+            unsafe
+            {
+                overlapped = handle.AllocateNativeOverlapped((_, __, ___) => { }, (object)null, (byte[])null);
+            }
 
             using (ThreadPoolBoundHandle handle2 = CreateThreadPoolBoundHandle())
             {
                 AssertExtensions.Throws<ArgumentException>("overlapped", () =>
                 {
-                    handle2.FreeNativeOverlapped(overlapped);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        handle2.FreeNativeOverlapped(overlapped);
+                    }
                 });
             }
 
-            handle.FreeNativeOverlapped(overlapped);
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle.FreeNativeOverlapped(overlapped);
+            }
         }
     }
 }
