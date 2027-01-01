@@ -40,6 +40,9 @@ if(CLR_CMAKE_HOST_UNIX)
       unix/processdescriptor.cpp
     )
 
+    # Strict POSIX mode hides BSD file-locking and process-query APIs.
+    set_property(SOURCE unix/twowaypipe.cpp unix/processdescriptor.cpp APPEND PROPERTY COMPILE_OPTIONS -U_POSIX_C_SOURCE)
+
     if (NOT CLR_CMAKE_TARGET_ARCH_WASMARCH)
         list(APPEND DEBUG_PAL_SOURCES unix/wait.cpp)
         # Strict POSIX mode hides pipe2 on BSD even when the platform supports it.

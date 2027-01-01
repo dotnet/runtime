@@ -26,7 +26,7 @@ namespace System.Numerics.Tensors
         private readonly struct SignOperator<T> : IUnaryOperator<T, int>
             where T : INumber<T>
         {
-            public static unsafe bool Vectorizable =>
+            public static bool Vectorizable =>
                 // TODO: Extend vectorization to handle primitives whose size is not the same as int and thus
                 // that have a different number of elements in the input vector from the output vector.
                 sizeof(T) == sizeof(int);

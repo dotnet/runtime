@@ -129,7 +129,7 @@ namespace System.SpanTests
         [OuterLoop]
         [PlatformSpecific(TestPlatforms.Windows | TestPlatforms.OSX)]
         [InlineData(4L * 1024L * 1024L * 1024L)]
-        public static unsafe void CopyToLargeSizeTest(long bufferSize)
+        public static void CopyToLargeSizeTest(long bufferSize)
         {
             // If this test is run in a 32-bit process, the large allocation will fail.
             if (sizeof(IntPtr) != sizeof(long))
@@ -147,23 +147,27 @@ namespace System.SpanTests
 
             try
             {
-                var buffer = new Span<Guid>((void*)memBlock, guidCount + Gap);
-                Span<Guid> source = buffer.Slice(0, guidCount);
-                Span<Guid> destination = buffer.Slice(Gap, guidCount);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    var buffer = new Span<Guid>((void*)memBlock, guidCount + Gap);
+                    Span<Guid> source = buffer.Slice(0, guidCount);
+                    Span<Guid> destination = buffer.Slice(Gap, guidCount);
 
-                Guid fill = Guid.Parse("900DBAD9-00DB-AD90-00DB-AD900DBADBAD");
-                Guid tail = Guid.Parse("2B2B2B2B-2B2B-2B2B-2B2B-2B2B2B2B2B2B");
+                    Guid fill = Guid.Parse("900DBAD9-00DB-AD90-00DB-AD900DBADBAD");
+                    Guid tail = Guid.Parse("2B2B2B2B-2B2B-2B2B-2B2B-2B2B2B2B2B2B");
 
-                // Only the boundaries are initialized and checked. Filling all 4GB would add a full
-                // extra memory pass on top of the copy for no additional coverage.
-                source[0] = fill;
-                source[guidCount - 1] = tail;
-                destination[guidCount - 1] = fill; // A truncated copy leaves this as 'fill' rather than 'tail'.
+                    // Only the boundaries are initialized and checked. Filling all 4GB would add a full
+                    // extra memory pass on top of the copy for no additional coverage.
+                    source[0] = fill;
+                    source[guidCount - 1] = tail;
+                    destination[guidCount - 1] = fill; // A truncated copy leaves this as 'fill' rather than 'tail'.
 
-                ((ReadOnlySpan<Guid>)source).CopyTo(destination);
+                    ((ReadOnlySpan<Guid>)source).CopyTo(destination);
 
-                Assert.Equal(fill, destination[0]);
-                Assert.Equal(tail, destination[guidCount - 1]);
+                    Assert.Equal(fill, destination[0]);
+                    Assert.Equal(tail, destination[guidCount - 1]);
+                }
             }
             finally
             {

@@ -115,23 +115,30 @@ public class WebcilInWasmSizesTests
     }
 
     [Theory]
-    [InlineData(0, 0, 1, new[] { "getWebcilPayload", "getWebcilSize" })]
-    [InlineData(1, 2, 0, new[] { "getWebcilSize" })]
+    [InlineData(0, false, false, 0, 1, new[] { "getWebcilPayload", "getWebcilSize" })]
+    [InlineData(1, false, false, 2, 0, new[] { "getWebcilSize" })]
+    [InlineData(1, false, true, 2, 0, new[] { "getWebcilSize" })]
+    [InlineData(1, true, false, 2, 0, new[] { "getWebcilSize" })]
     public void WebcilConverter_WrapsPayloadForRuntime(
         int payloadVersion,
+        bool memory64,
+        bool sharedMemory,
         int expectedWrapperVersion,
         byte expectedPayloadSegmentMode,
         string[] expectedFunctionExports)
     {
         using var directory = new TempDirectory();
         string wasmPath = Path.Combine(directory.Path, "System.Private.CoreLib.wasm");
-        WebcilConverter.FromPortableExecutable(typeof(object).Assembly.Location, wasmPath, payloadVersion).ConvertToWebcil();
+        WebcilConverter.FromPortableExecutable(typeof(object).Assembly.Location, wasmPath, payloadVersion, memory64, sharedMemory).ConvertToWebcil();
         byte[] wasm = File.ReadAllBytes(wasmPath);
 
         WrapperShape shape = ReadWrapperShape(wasm);
         Assert.Equal(expectedWrapperVersion, shape.WrapperVersion);
         Assert.Equal(expectedPayloadSegmentMode, shape.PayloadSegmentMode);
         Assert.Equal(expectedFunctionExports, shape.FunctionExports);
+        Assert.Equal<(byte Flags, uint Minimum, uint? Maximum)?>(
+            sharedMemory ? (3, 1, 65536) : (memory64 ? (byte)4 : (byte)0, 1, null), shape.MemoryImport);
+        Assert.Equal(0, shape.PayloadFileOffset % 4);
         if (expectedPayloadSegmentMode == 0)
         {
             // global.get of the imported __memory_base, the only imported global.
@@ -161,15 +168,32 @@ public class WebcilInWasmSizesTests
     }
 
     [Theory]
-    [InlineData(115)]
-    [InlineData(116)]
-    [InlineData(16370)]
-    [InlineData(16371)]
-    public void SelfInstallingWrapper_AlignsPayloadAcrossSectionLengthBoundaries(int payloadLength)
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    public void WebcilConverter_RejectsUnsupportedSharedMemoryOptions(int payloadVersion, bool memory64)
+    {
+        Assert.Throws<ArgumentException>("sharedMemory", () =>
+            WebcilConverter.FromPortableExecutable("input.dll", "output.wasm", payloadVersion, memory64, sharedMemory: true));
+        Assert.Throws<ArgumentException>("sharedMemory", () =>
+            new WebcilWasmWrapper(Stream.Null, selfInstalling: payloadVersion == 1, memory64, sharedMemory: true));
+    }
+
+    [Theory]
+    [InlineData(115, false)]
+    [InlineData(116, false)]
+    [InlineData(16370, false)]
+    [InlineData(16371, false)]
+    [InlineData(114, true)]
+    [InlineData(115, true)]
+    [InlineData(116, true)]
+    [InlineData(16369, true)]
+    [InlineData(16370, true)]
+    [InlineData(16371, true)]
+    public void SelfInstallingWrapper_AlignsPayloadAcrossSectionLengthBoundaries(int payloadLength, bool sharedMemory)
     {
         using var payload = new MemoryStream(new byte[payloadLength]);
         using var output = new MemoryStream();
-        new WebcilWasmWrapper(payload, selfInstalling: true).WriteWasmWrappedWebcil(output);
+        new WebcilWasmWrapper(payload, selfInstalling: true, memory64: false, sharedMemory).WriteWasmWrappedWebcil(output);
 
         WrapperShape shape = ReadWrapperShape(output.ToArray());
         Assert.Equal(payloadLength, shape.PayloadLength);
@@ -1246,7 +1270,8 @@ public class WebcilInWasmSizesTests
         int PayloadLength,
         int PayloadFileOffset,
         string[] FunctionExports,
-        string[] GlobalImports);
+        string[] GlobalImports,
+        (byte Flags, uint Minimum, uint? Maximum)? MemoryImport);
 
     // Reads the parts of a converter-produced wrapper that distinguish the passive and self-installing forms.
     private static WrapperShape ReadWrapperShape(byte[] wasm)
@@ -1258,6 +1283,7 @@ public class WebcilInWasmSizesTests
         int payloadFileOffset = -1;
         var functionExports = new List<string>();
         var globalImports = new List<string>();
+        (byte Flags, uint Minimum, uint? Maximum)? memoryImport = null;
         var exportedGlobals = new Dictionary<uint, string>();
         var definedGlobalValues = new List<int>();
 
@@ -1277,9 +1303,10 @@ public class WebcilInWasmSizesTests
                         if (kind == 2) // memory: flags, min
                         {
                             byte flags = wasm[offset++];
-                            ReadULEB(wasm, ref offset);
-                            if ((flags & 1) != 0)
-                                ReadULEB(wasm, ref offset);
+                            uint minimum = ReadULEB(wasm, ref offset);
+                            uint? maximum = (flags & 1) != 0 ? ReadULEB(wasm, ref offset) : null;
+                            Assert.Null(memoryImport);
+                            memoryImport = (flags, minimum, maximum);
                         }
                         else
                         {
@@ -1339,7 +1366,7 @@ public class WebcilInWasmSizesTests
         }
 
         functionExports.Sort(StringComparer.Ordinal);
-        return new WrapperShape(wrapperVersion, payloadSegmentMode, payloadOffsetExpr, payloadLength, payloadFileOffset, functionExports.ToArray(), globalImports.ToArray());
+        return new WrapperShape(wrapperVersion, payloadSegmentMode, payloadOffsetExpr, payloadLength, payloadFileOffset, functionExports.ToArray(), globalImports.ToArray(), memoryImport);
     }
 
     private static string ReadName(byte[] wasm, ref int offset)

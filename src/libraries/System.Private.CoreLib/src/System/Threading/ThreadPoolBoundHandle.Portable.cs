@@ -1,10 +1,6 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
-using System.Runtime.InteropServices;
-
 namespace System.Threading
 {
     //
@@ -17,14 +13,16 @@ namespace System.Threading
     /// </summary>
     public sealed partial class ThreadPoolBoundHandle : IDisposable
     {
-        private unsafe NativeOverlapped* AllocateNativeOverlappedPortableCore(IOCompletionCallback callback, object? state, object? pinData, bool flowExecutionContext)
+        private bool _isDisposed;
+
+        private unsafe NativeOverlapped* AllocateNativeOverlappedPortableCore(object callback, object? state, object? pinData)
         {
             ArgumentNullException.ThrowIfNull(callback);
             ObjectDisposedException.ThrowIf(_isDisposed, this);
 
-            ThreadPoolBoundHandleOverlapped overlapped = new ThreadPoolBoundHandleOverlapped(callback, state, pinData, preAllocated: null, flowExecutionContext);
+            ThreadPoolBoundHandleOverlapped overlapped = new ThreadPoolBoundHandleOverlapped(callback, state, pinData, preAllocated: null);
             overlapped._boundHandle = this;
-            return overlapped._nativeOverlapped;
+            return overlapped.NativeOverlapped;
         }
 
         private unsafe NativeOverlapped* AllocateNativeOverlappedPortableCore(PreAllocatedOverlapped preAllocated)
@@ -35,14 +33,14 @@ namespace System.Threading
             preAllocated.AddRef();
             try
             {
-                ThreadPoolBoundHandleOverlapped overlapped = preAllocated._overlappedPortableCore!;
+                ThreadPoolBoundHandleOverlapped overlapped = preAllocated._overlapped!;
 
                 if (overlapped._boundHandle != null)
                     throw new ArgumentException(SR.Argument_PreAllocatedAlreadyAllocated, nameof(preAllocated));
 
                 overlapped._boundHandle = this;
 
-                return overlapped._nativeOverlapped;
+                return overlapped.NativeOverlapped;
             }
             catch
             {
@@ -65,39 +63,14 @@ namespace System.Threading
             if (wrapper._preAllocated != null)
                 wrapper._preAllocated.Release();
             else
-                Overlapped.Free(overlapped);
-        }
-
-        private static unsafe object? GetNativeOverlappedStatePortableCore(NativeOverlapped* overlapped)
-        {
-            ArgumentNullException.ThrowIfNull(overlapped);
-
-            ThreadPoolBoundHandleOverlapped wrapper = GetOverlappedWrapper(overlapped);
-            Debug.Assert(wrapper._boundHandle != null);
-            return wrapper._userState;
-        }
-
-        private static unsafe ThreadPoolBoundHandleOverlapped GetOverlappedWrapper(NativeOverlapped* overlapped)
-        {
-            ThreadPoolBoundHandleOverlapped wrapper;
-            try
-            {
-                wrapper = (ThreadPoolBoundHandleOverlapped)Overlapped.Unpack(overlapped);
-            }
-            catch (NullReferenceException ex)
-            {
-                throw new ArgumentException(SR.Argument_NativeOverlappedAlreadyFree, nameof(overlapped), ex);
-            }
-
-            return wrapper;
+                wrapper.Free();
         }
 
         private void DisposePortableCore()
         {
-            // .NET Native's version of ThreadPoolBoundHandle that wraps the Win32 ThreadPool holds onto
-            // native resources so it needs to be disposable. To match the contract, we are also disposable.
-            // We also implement a disposable state to mimic behavior between this implementation and
-            // .NET Native's version (code written against us, will also work against .NET Native's version).
+            // The Win32 ThreadPool implementation of ThreadPoolBoundHandle holds onto native resources so it
+            // needs to be disposable. To match the contract, we are also disposable, and implement a disposable
+            // state to match behavior between the two implementations.
             _isDisposed = true;
         }
     }

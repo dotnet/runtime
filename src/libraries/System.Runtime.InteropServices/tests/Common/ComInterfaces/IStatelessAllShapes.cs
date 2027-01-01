@@ -50,14 +50,14 @@ namespace SharedTypes.ComInterfaces
     }
 
     [CustomMarshaller(typeof(StatelessAllShapesType), MarshalMode.Default, typeof(AllStatelessMarshallerShapes))]
-    internal unsafe static class AllStatelessMarshallerShapes
+    internal static class AllStatelessMarshallerShapes
     {
         public static ref nint GetPinnableReference(StatelessAllShapesType managed) => throw new NotImplementedException();
         public static int BufferSize => 32;
-        public static StatelessAllShapesNative* ConvertToUnmanaged(StatelessAllShapesType managed, Span<byte> buffer) => throw new NotImplementedException();
-        public static StatelessAllShapesNative* ConvertToUnmanaged(StatelessAllShapesType managed) => throw new NotImplementedException();
-        public static StatelessAllShapesType ConvertToManaged(StatelessAllShapesNative* unmanaged) => throw new NotImplementedException();
-        public static StatelessAllShapesType ConvertToManagedFinally(StatelessAllShapesNative* unmanaged) => throw new NotImplementedException();
-        public static void Free(StatelessAllShapesNative* unmanaged) { }
+        public static unsafe StatelessAllShapesNative* ConvertToUnmanaged(StatelessAllShapesType managed, Span<byte> buffer) => throw new NotImplementedException();
+        public static unsafe StatelessAllShapesNative* ConvertToUnmanaged(StatelessAllShapesType managed) => throw new NotImplementedException();
+        public static unsafe StatelessAllShapesType ConvertToManaged(StatelessAllShapesNative* unmanaged) => throw new NotImplementedException();
+        public static unsafe StatelessAllShapesType ConvertToManagedFinally(StatelessAllShapesNative* unmanaged) => throw new NotImplementedException();
+        public static unsafe void Free(StatelessAllShapesNative* unmanaged) { }
     }
 }

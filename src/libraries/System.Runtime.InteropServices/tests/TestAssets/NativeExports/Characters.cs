@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 
 namespace NativeExports
 {
-    public static unsafe class Characters
+    public static class Characters
     {
         [UnmanagedCallersOnly(EntryPoint = "ushort_return_as_uint")]
         public static uint ReturnUnicodeAsUInt(ushort input)
@@ -21,16 +21,24 @@ namespace NativeExports
         }
 
         [UnmanagedCallersOnly(EntryPoint = "char_return_as_refushort")]
-        public static void ReturnUIntAsRefUInt(uint input, ushort* res)
+        public static unsafe void ReturnUIntAsRefUInt(uint input, ushort* res)
         {
-            *res = (ushort)input;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *res = (ushort)input;
+            }
         }
 
         [UnmanagedCallersOnly(EntryPoint = "char_reverse_buffer_ref")]
-        public static void ReverseBuffer(ushort *buffer, int len)
+        public static unsafe void ReverseBuffer(ushort *buffer, int len)
         {
-            var span = new Span<ushort>(buffer, len);
-            span.Reverse();
+            // SAFETY: To be audited
+            unsafe
+            {
+                var span = new Span<ushort>(buffer, len);
+                span.Reverse();
+            }
         }
     }
 }

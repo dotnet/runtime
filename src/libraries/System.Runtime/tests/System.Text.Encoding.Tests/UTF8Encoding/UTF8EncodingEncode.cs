@@ -169,7 +169,7 @@ namespace System.Text.Tests
         }
 
         [Fact]
-        public static unsafe void GetBytes_ValidASCIIUnicode()
+        public static void GetBytes_ValidASCIIUnicode()
         {
             Encoding encoding = Encoding.UTF8;
             // Bytes has enough capacity to accommodate result
@@ -189,15 +189,19 @@ namespace System.Text.Tests
             fixed (char* pChar = c)
             fixed (byte* pByte = b)
             {
-                Assert.Equal(4, encoding.GetBytes(pChar, 2, pByte, 4));
-                Assert.Equal(5, encoding.GetBytes(pChar, 3, pByte, 5));
-                Assert.Equal(6, encoding.GetBytes(pChar, 4, pByte, 6));
-                Assert.Equal(7, encoding.GetBytes(pChar, 5, pByte, 7));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(4, encoding.GetBytes(pChar, 2, pByte, 4));
+                    Assert.Equal(5, encoding.GetBytes(pChar, 3, pByte, 5));
+                    Assert.Equal(6, encoding.GetBytes(pChar, 4, pByte, 6));
+                    Assert.Equal(7, encoding.GetBytes(pChar, 5, pByte, 7));
+                }
             }
         }
 
         [Fact]
-        public static unsafe void GetBytes_InvalidASCIIUnicode()
+        public static void GetBytes_InvalidASCIIUnicode()
         {
             Encoding encoding = Encoding.UTF8;
             // Bytes does not have enough capacity to accommodate result
@@ -220,13 +224,17 @@ namespace System.Text.Tests
             AssertExtensions.Throws<ArgumentException>("bytes", () => FixedEncodingHelper(c, 5, b, 6));
         }
 
-        private static unsafe void FixedEncodingHelper(char[] c, int charCount, byte[] b, int byteCount)
+        private static void FixedEncodingHelper(char[] c, int charCount, byte[] b, int byteCount)
         {
             Encoding encoding = Encoding.UTF8;
             fixed (char* pChar = c)
             fixed (byte* pByte = b)
             {
-                Assert.Equal(byteCount, encoding.GetBytes(pChar, charCount, pByte, byteCount));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(byteCount, encoding.GetBytes(pChar, charCount, pByte, byteCount));
+                }
             }
         }
 

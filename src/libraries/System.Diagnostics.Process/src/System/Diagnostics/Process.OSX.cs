@@ -144,10 +144,15 @@ namespace System.Diagnostics
             return new TimeSpan(Convert.ToInt64(sysTime / NanosecondsTo100NanosecondsFactor * numer / denom));
         }
 
-        private static unsafe Interop.libSystem.mach_timebase_info_data_t GetTimeBase()
+        private static Interop.libSystem.mach_timebase_info_data_t GetTimeBase()
         {
             Interop.libSystem.mach_timebase_info_data_t timeBase = default;
-            var returnCode = Interop.libSystem.mach_timebase_info(&timeBase);
+            int returnCode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                returnCode = Interop.libSystem.mach_timebase_info(&timeBase);
+            }
             Debug.Assert(returnCode == 0, $"Non-zero exit code from mach_timebase_info: {returnCode}");
             if (returnCode != 0)
             {

@@ -83,13 +83,27 @@ namespace System.Numerics.Tensors
         /// <inheritdoc cref="TensorSpan{T}.this[ReadOnlySpan{nint}]" />
         public ref T this[params scoped ReadOnlySpan<nint> indexes]
         {
-            get => ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_values), _start + _shape.GetLinearOffset<TensorShape.GetOffsetAndLengthForNInt, nint>(indexes));
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_values), _start + _shape.GetLinearOffset<TensorShape.GetOffsetAndLengthForNInt, nint>(indexes));
+                }
+            }
         }
 
         /// <inheritdoc cref="TensorSpan{T}.this[ReadOnlySpan{NIndex}]" />
         public ref T this[params scoped ReadOnlySpan<NIndex> indexes]
         {
-            get => ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_values), _start + _shape.GetLinearOffset<TensorShape.GetOffsetAndLengthForNIndex, NIndex>(indexes));
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_values), _start + _shape.GetLinearOffset<TensorShape.GetOffsetAndLengthForNIndex, NIndex>(indexes));
+                }
+            }
         }
 
         /// <inheritdoc cref="TensorSpan{T}.this[ReadOnlySpan{NRange}]" />
@@ -137,7 +151,14 @@ namespace System.Numerics.Tensors
         public static implicit operator ReadOnlyTensorSpan<T>(Tensor<T> tensor) => tensor.AsReadOnlyTensorSpan();
 
         /// <inheritdoc cref="IReadOnlyTensor{TSelf, T}.AsReadOnlyTensorSpan()" />
-        public ReadOnlyTensorSpan<T> AsReadOnlyTensorSpan() => new ReadOnlyTensorSpan<T>(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_values), _start), in _shape);
+        public ReadOnlyTensorSpan<T> AsReadOnlyTensorSpan()
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new ReadOnlyTensorSpan<T>(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_values), _start), in _shape);
+            }
+        }
 
         /// <inheritdoc cref="IReadOnlyTensor{TSelf, T}.AsReadOnlyTensorSpan(ReadOnlySpan{nint})" />
         public ReadOnlyTensorSpan<T> AsReadOnlyTensorSpan(params scoped ReadOnlySpan<nint> startIndexes) => AsReadOnlyTensorSpan().Slice(startIndexes);
@@ -149,7 +170,14 @@ namespace System.Numerics.Tensors
         public ReadOnlyTensorSpan<T> AsReadOnlyTensorSpan(params scoped ReadOnlySpan<NRange> ranges) => AsReadOnlyTensorSpan().Slice(ranges);
 
         /// <inheritdoc cref="ITensor{TSelf, T}.AsTensorSpan()" />
-        public TensorSpan<T> AsTensorSpan() => new TensorSpan<T>(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_values), _start), in _shape);
+        public TensorSpan<T> AsTensorSpan()
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new TensorSpan<T>(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_values), _start), in _shape);
+            }
+        }
 
         /// <inheritdoc cref="ITensor{TSelf, T}.AsTensorSpan(ReadOnlySpan{nint})" />
         public TensorSpan<T> AsTensorSpan(params scoped ReadOnlySpan<nint> startIndexes) => AsTensorSpan().Slice(startIndexes);
@@ -161,7 +189,7 @@ namespace System.Numerics.Tensors
         public TensorSpan<T> AsTensorSpan(params scoped ReadOnlySpan<NRange> ranges) => AsTensorSpan().Slice(ranges);
 
         /// <inheritdoc cref="ITensor.Clear()" />
-        public unsafe void Clear() => AsTensorSpan().Clear();
+        public void Clear() => AsTensorSpan().Clear();
 
         /// <inheritdoc cref="IReadOnlyTensor{TSelf, T}.CopyTo(in TensorSpan{T})" />
         public void CopyTo(scoped in TensorSpan<T> destination)
@@ -198,7 +226,11 @@ namespace System.Numerics.Tensors
             ref T ret = ref Unsafe.NullRef<T>();
             if (_shape.FlattenedLength != 0)
             {
-                ret = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_values), _start);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ret = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_values), _start);
+                }
             }
             return ref ret;
         }
@@ -211,10 +243,14 @@ namespace System.Numerics.Tensors
 
         /// <summary>Pins and gets a <see cref="MemoryHandle"/> to the backing memory.</summary>
         /// <returns><see cref="MemoryHandle"/></returns>
-        public unsafe MemoryHandle GetPinnedHandle()
+        public MemoryHandle GetPinnedHandle()
         {
             GCHandle handle = GCHandle.Alloc(_values, GCHandleType.Pinned);
-            return new MemoryHandle(Unsafe.AsPointer(ref GetPinnableReference()), handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new MemoryHandle(Unsafe.AsPointer(ref GetPinnableReference()), handle);
+            }
         }
 
         /// <inheritdoc cref="IReadOnlyTensor{TSelf, T}.Slice(ReadOnlySpan{nint})" />
@@ -401,7 +437,11 @@ namespace System.Numerics.Tensors
                     {
                         ThrowHelper.ThrowInvalidOperation_EnumerationNotPositioned();
                     }
-                    return ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_tensor._values), _linearOffset);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_tensor._values), _linearOffset);
+                    }
                 }
             }
 

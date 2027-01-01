@@ -24,7 +24,7 @@ namespace System.SpanTests
         }
 
         [Fact]
-        public static unsafe void ToStringChar()
+        public static void ToStringChar()
         {
             char[] a = { 'a', 'b', 'c' };
             var span = new Span<char>(a);
@@ -33,10 +33,14 @@ namespace System.SpanTests
             string testString = "abcdefg";
             ReadOnlySpan<char> readOnlySpan = testString.AsSpan();
 
-            fixed (void* ptr = &MemoryMarshal.GetReference(readOnlySpan))
+            // SAFETY: To be audited
+            unsafe
             {
-                var temp = new Span<char>(ptr, readOnlySpan.Length);
-                Assert.Equal(testString, temp.ToString());
+                fixed (void* ptr = &MemoryMarshal.GetReference(readOnlySpan))
+                {
+                    var temp = new Span<char>(ptr, readOnlySpan.Length);
+                    Assert.Equal(testString, temp.ToString());
+                }
             }
         }
 
@@ -61,7 +65,12 @@ namespace System.SpanTests
             string original = TestHelpers.BuildString(10, 42);
 
             ReadOnlyMemory<char> readOnlyMemory = original.AsMemory();
-            Memory<char> memory = MemoryMarshal.AsMemory(readOnlyMemory);
+            Memory<char> memory;
+            // SAFETY: To be audited
+            unsafe
+            {
+                memory = MemoryMarshal.AsMemory(readOnlyMemory);
+            }
 
             Span<char> span = memory.Span;
 

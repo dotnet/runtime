@@ -22,7 +22,11 @@ namespace System.Runtime.InteropServices.JavaScript
                 value = default;
                 return;
             }
-            value = slot.Value.IntPtrValue;
+            // SAFETY: To be audited
+            unsafe
+            {
+                value = slot.Value.IntPtrValue;
+            }
         }
 
         /// <summary>
@@ -36,7 +40,11 @@ namespace System.Runtime.InteropServices.JavaScript
         public void ToJS(IntPtr value)
         {
             slot.Kind = MarshalerKind.IntPtr;
-            slot.Value.IntPtrValue = value;
+            // SAFETY: To be audited
+            unsafe
+            {
+                slot.Value.IntPtrValue = value;
+            }
         }
 
         /// <summary>
@@ -54,7 +62,11 @@ namespace System.Runtime.InteropServices.JavaScript
                 value = null;
                 return;
             }
-            value = slot.Value.IntPtrValue;
+            // SAFETY: To be audited
+            unsafe
+            {
+                value = slot.Value.IntPtrValue;
+            }
         }
 
         /// <summary>
@@ -70,7 +82,11 @@ namespace System.Runtime.InteropServices.JavaScript
             if (value.HasValue)
             {
                 slot.Kind = MarshalerKind.IntPtr;
-                slot.Value.IntPtrValue = value.Value;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    slot.Value.IntPtrValue = value.Value;
+                }
             }
             else
             {
@@ -93,7 +109,11 @@ namespace System.Runtime.InteropServices.JavaScript
                 value = default;
                 return;
             }
-            value = (byte*)slot.Value.IntPtrValue;
+            // SAFETY: To be audited
+            unsafe
+            {
+                value = (byte*)slot.Value.IntPtrValue;
+            }
         }
 
         /// <summary>
@@ -107,7 +127,11 @@ namespace System.Runtime.InteropServices.JavaScript
         public unsafe void ToJS(void* value)
         {
             slot.Kind = MarshalerKind.IntPtr;
-            slot.Value.IntPtrValue = (IntPtr)value;
+            // SAFETY: To be audited
+            unsafe
+            {
+                slot.Value.IntPtrValue = (IntPtr)value;
+            }
         }
     }
 }

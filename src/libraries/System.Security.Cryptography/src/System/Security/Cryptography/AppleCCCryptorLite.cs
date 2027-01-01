@@ -24,7 +24,7 @@ namespace System.Security.Cryptography
         public int BlockSizeInBytes { get; }
         public int PaddingSizeInBytes { get; }
 
-        public unsafe AppleCCCryptorLite(
+        public AppleCCCryptorLite(
             PAL_SymmetricAlgorithm algorithm,
             CipherMode cipherMode,
             int blockSizeInBytes,
@@ -40,19 +40,23 @@ namespace System.Security.Cryptography
             fixed (byte* pbKey = key)
             fixed (byte* pbIv = iv)
             {
-                ret = Interop.AppleCrypto.CryptorCreate(
-                    encrypting
-                        ? Interop.AppleCrypto.PAL_SymmetricOperation.Encrypt
-                        : Interop.AppleCrypto.PAL_SymmetricOperation.Decrypt,
-                    algorithm,
-                    GetPalChainMode(cipherMode, feedbackSizeInBytes),
-                    Interop.AppleCrypto.PAL_PaddingMode.None,
-                    pbKey,
-                    key.Length,
-                    pbIv,
-                    Interop.AppleCrypto.PAL_SymmetricOptions.None,
-                    out _cryptor,
-                    out ccStatus);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ret = Interop.AppleCrypto.CryptorCreate(
+                        encrypting
+                            ? Interop.AppleCrypto.PAL_SymmetricOperation.Encrypt
+                            : Interop.AppleCrypto.PAL_SymmetricOperation.Decrypt,
+                        algorithm,
+                        GetPalChainMode(cipherMode, feedbackSizeInBytes),
+                        Interop.AppleCrypto.PAL_PaddingMode.None,
+                        pbKey,
+                        key.Length,
+                        pbIv,
+                        Interop.AppleCrypto.PAL_SymmetricOptions.None,
+                        out _cryptor,
+                        out ccStatus);
+                }
             }
 
             ProcessInteropError(ret, ccStatus);
@@ -137,7 +141,7 @@ namespace System.Security.Cryptography
             _cryptor.Dispose();
         }
 
-        public unsafe void Reset(ReadOnlySpan<byte> iv)
+        public void Reset(ReadOnlySpan<byte> iv)
         {
             if (!_canReset)
             {
@@ -147,7 +151,13 @@ namespace System.Security.Cryptography
 
             fixed (byte* pbIv = iv)
             {
-                int ret = Interop.AppleCrypto.CryptorReset(_cryptor, pbIv, out int ccStatus);
+                int ccStatus;
+                int ret;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ret = Interop.AppleCrypto.CryptorReset(_cryptor, pbIv, out ccStatus);
+                }
                 ProcessInteropError(ret, ccStatus);
             }
 
@@ -156,7 +166,7 @@ namespace System.Security.Cryptography
 #endif
         }
 
-        private unsafe int CipherUpdate(ReadOnlySpan<byte> input, Span<byte> output)
+        private int CipherUpdate(ReadOnlySpan<byte> input, Span<byte> output)
         {
             int ret;
             int ccStatus;
@@ -170,14 +180,18 @@ namespace System.Security.Cryptography
             fixed (byte* pInput = input)
             fixed (byte* pOutput = output)
             {
-                ret = Interop.AppleCrypto.CryptorUpdate(
-                    _cryptor,
-                    pInput,
-                    input.Length,
-                    pOutput,
-                    output.Length,
-                    out bytesWritten,
-                    out ccStatus);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ret = Interop.AppleCrypto.CryptorUpdate(
+                        _cryptor,
+                        pInput,
+                        input.Length,
+                        pOutput,
+                        output.Length,
+                        out bytesWritten,
+                        out ccStatus);
+                }
             }
 
             ProcessInteropError(ret, ccStatus);

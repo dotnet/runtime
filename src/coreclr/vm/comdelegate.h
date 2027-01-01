@@ -153,7 +153,6 @@ struct ShuffleEntry
     enum {
         REGMASK      = 0x8000, // Register offset bit
         FPREGMASK    = 0x4000, // Floating point register bit
-        FPSINGLEMASK = 0x2000, // Single precising floating point register
         OFSMASK      = 0x7fff, // Mask to get stack offset
         OFSREGMASK   = 0x1fff, // Mask to get register index
         SENTINEL     = 0xffff, // Indicates end of shuffle array

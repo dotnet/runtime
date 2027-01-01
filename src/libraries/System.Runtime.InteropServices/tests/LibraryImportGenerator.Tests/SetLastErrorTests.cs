@@ -30,15 +30,15 @@ namespace LibraryImportGenerator.IntegrationTests
         public partial class SetLastError
         {
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "set_error", SetLastError = true)]
-            public static partial int SetError(int error, byte shouldSetError);
+            public static unsafe partial int SetError(int error, byte shouldSetError);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "set_error", SetLastError = true)]
             [return: MarshalUsing(typeof(SetLastErrorMarshaller))]
-            public static partial int SetError_CustomMarshallingSetsError(int error, byte shouldSetError);
+            public static unsafe partial int SetError_CustomMarshallingSetsError(int error, byte shouldSetError);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "set_error_return_string", SetLastError = true)]
             [return: MarshalAs(UnmanagedType.LPWStr)]
-            public static partial string SetError_NonBlittableSignature(int error, [MarshalAs(UnmanagedType.U1)] bool shouldSetError, [MarshalAs(UnmanagedType.LPWStr)] string errorString);
+            public static unsafe partial string SetError_NonBlittableSignature(int error, [MarshalAs(UnmanagedType.U1)] bool shouldSetError, [MarshalAs(UnmanagedType.LPWStr)] string errorString);
         }
     }
 
@@ -51,21 +51,30 @@ namespace LibraryImportGenerator.IntegrationTests
         public void LastWin32Error_HasExpectedValue(int error)
         {
             string errorString = error.ToString();
-            string ret = NativeExportsNE.SetLastError.SetError_NonBlittableSignature(error, shouldSetError: true, errorString);
+            string ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = NativeExportsNE.SetLastError.SetError_NonBlittableSignature(error, shouldSetError: true, errorString);
+            }
             Assert.Equal(error, Marshal.GetLastPInvokeError());
             Assert.Equal(errorString, ret);
 
             // Clear the last error
             Marshal.SetLastPInvokeError(0);
 
-            NativeExportsNE.SetLastError.SetError(error, shouldSetError: 1);
-            Assert.Equal(error, Marshal.GetLastPInvokeError());
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeExportsNE.SetLastError.SetError(error, shouldSetError: 1);
+                Assert.Equal(error, Marshal.GetLastPInvokeError());
 
-            Marshal.SetLastPInvokeError(0);
+                Marshal.SetLastPInvokeError(0);
 
-            // Custom marshalling sets the last error on unmarshalling.
-            // Last error should reflect error from native call, not unmarshalling.
-            NativeExportsNE.SetLastError.SetError_CustomMarshallingSetsError(error, shouldSetError: 1);
+                // Custom marshalling sets the last error on unmarshalling.
+                // Last error should reflect error from native call, not unmarshalling.
+                NativeExportsNE.SetLastError.SetError_CustomMarshallingSetsError(error, shouldSetError: 1);
+            }
             Assert.Equal(error, Marshal.GetLastPInvokeError());
         }
 
@@ -77,19 +86,28 @@ namespace LibraryImportGenerator.IntegrationTests
 
             // Don't actually set the error in the native call. SetLastError=true should clear any existing error.
             string errorString = error.ToString();
-            string ret = NativeExportsNE.SetLastError.SetError_NonBlittableSignature(error, shouldSetError: false, errorString);
+            string ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = NativeExportsNE.SetLastError.SetError_NonBlittableSignature(error, shouldSetError: false, errorString);
+            }
             Assert.Equal(0, Marshal.GetLastPInvokeError());
             Assert.Equal(errorString, ret);
 
             Marshal.SetLastPInvokeError(error);
 
             // Don't actually set the error in the native call. SetLastError=true should clear any existing error.
-            NativeExportsNE.SetLastError.SetError(error, shouldSetError: 0);
-            Assert.Equal(0, Marshal.GetLastPInvokeError());
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeExportsNE.SetLastError.SetError(error, shouldSetError: 0);
+                Assert.Equal(0, Marshal.GetLastPInvokeError());
 
-            // Don't actually set the error in the native call. Custom marshalling still sets the last error.
-            // SetLastError=true should clear any existing error and ignore error set by custom marshalling.
-            NativeExportsNE.SetLastError.SetError_CustomMarshallingSetsError(error, shouldSetError: 0);
+                // Don't actually set the error in the native call. Custom marshalling still sets the last error.
+                // SetLastError=true should clear any existing error and ignore error set by custom marshalling.
+                NativeExportsNE.SetLastError.SetError_CustomMarshallingSetsError(error, shouldSetError: 0);
+            }
             Assert.Equal(0, Marshal.GetLastPInvokeError());
         }
     }

@@ -11,10 +11,10 @@ using static System.Runtime.InteropServices.ComWrappers;
 
 namespace NativeExports.ComInterfaceGenerator
 {
-    public unsafe partial class StringMarshallingOverride
+    public partial class StringMarshallingOverride
     {
         [UnmanagedCallersOnly(EntryPoint = "new_string_marshalling_override")]
-        public static void* CreateStringMarshallingOverrideObject()
+        public static unsafe void* CreateStringMarshallingOverrideObject()
         {
             MyComWrapper cw = new();
             var myObject = new Implementation();
@@ -24,66 +24,90 @@ namespace NativeExports.ComInterfaceGenerator
 
         class MyComWrapper : ComWrappers
         {
-            static void* _s_comInterfaceVTable = null;
-            static void* S_VTable
+            static unsafe void* _s_comInterfaceVTable = null;
+            static unsafe void* S_VTable
             {
                 get
                 {
-                    if (_s_comInterfaceVTable != null)
-                        return _s_comInterfaceVTable;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (_s_comInterfaceVTable != null)
+                            return _s_comInterfaceVTable;
+                    }
                     void** vtable = (void**)RuntimeHelpers.AllocateTypeAssociatedMemory(typeof(GetAndSetInt), sizeof(void*) * 6);
                     GetIUnknownImpl(out var fpQueryInterface, out var fpAddReference, out var fpRelease);
-                    vtable[0] = (void*)fpQueryInterface;
-                    vtable[1] = (void*)fpAddReference;
-                    vtable[2] = (void*)fpRelease;
-                    vtable[3] = (delegate* unmanaged<void*, byte*, byte**, int>)&Implementation.ABI.StringMarshallingUtf8;
-                    vtable[4] = (delegate* unmanaged<void*, ushort*, ushort**, int>)&Implementation.ABI.MarshalAsLPWStr;
-                    vtable[5] = (delegate* unmanaged<void*, ushort*, ushort**, int>)&Implementation.ABI.MarshalUsingUtf16;
-                    _s_comInterfaceVTable = vtable;
-                    return _s_comInterfaceVTable;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        vtable[0] = (void*)fpQueryInterface;
+                        vtable[1] = (void*)fpAddReference;
+                        vtable[2] = (void*)fpRelease;
+                        vtable[3] = (delegate* unmanaged<void*, byte*, byte**, int>)&Implementation.ABI.StringMarshallingUtf8;
+                        vtable[4] = (delegate* unmanaged<void*, ushort*, ushort**, int>)&Implementation.ABI.MarshalAsLPWStr;
+                        vtable[5] = (delegate* unmanaged<void*, ushort*, ushort**, int>)&Implementation.ABI.MarshalUsingUtf16;
+                        _s_comInterfaceVTable = vtable;
+                        return _s_comInterfaceVTable;
+                    }
                 }
             }
 
-            static void* _s_derivedVTable = null;
-            static void* S_DerivedVTable
+            static unsafe void* _s_derivedVTable = null;
+            static unsafe void* S_DerivedVTable
             {
                 get
                 {
-                    if (_s_comInterfaceVTable != null)
-                        return _s_comInterfaceVTable;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (_s_comInterfaceVTable != null)
+                            return _s_comInterfaceVTable;
+                    }
                     void** vtable = (void**)RuntimeHelpers.AllocateTypeAssociatedMemory(typeof(GetAndSetInt), sizeof(void*) * 9);
                     GetIUnknownImpl(out var fpQueryInterface, out var fpAddReference, out var fpRelease);
-                    vtable[0] = (void*)fpQueryInterface;
-                    vtable[1] = (void*)fpAddReference;
-                    vtable[2] = (void*)fpRelease;
-                    vtable[3] = (delegate* unmanaged<void*, byte*, byte**, int>)&Implementation.ABI.StringMarshallingUtf8;
-                    vtable[4] = (delegate* unmanaged<void*, ushort*, ushort**, int>)&Implementation.ABI.MarshalAsLPWStr;
-                    vtable[5] = (delegate* unmanaged<void*, ushort*, ushort**, int>)&Implementation.ABI.MarshalUsingUtf16;
-                    vtable[6] = (delegate* unmanaged<void*, byte*, byte**, int>)&Implementation.ABI.StringMarshallingUtf8_2;
-                    vtable[7] = (delegate* unmanaged<void*, ushort*, ushort**, int>)&Implementation.ABI.MarshalAsLPWStr_2;
-                    vtable[8] = (delegate* unmanaged<void*, ushort*, ushort**, int>)&Implementation.ABI.MarshalUsingUtf16_2;
-                    _s_comInterfaceVTable = vtable;
-                    return _s_comInterfaceVTable;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        vtable[0] = (void*)fpQueryInterface;
+                        vtable[1] = (void*)fpAddReference;
+                        vtable[2] = (void*)fpRelease;
+                        vtable[3] = (delegate* unmanaged<void*, byte*, byte**, int>)&Implementation.ABI.StringMarshallingUtf8;
+                        vtable[4] = (delegate* unmanaged<void*, ushort*, ushort**, int>)&Implementation.ABI.MarshalAsLPWStr;
+                        vtable[5] = (delegate* unmanaged<void*, ushort*, ushort**, int>)&Implementation.ABI.MarshalUsingUtf16;
+                        vtable[6] = (delegate* unmanaged<void*, byte*, byte**, int>)&Implementation.ABI.StringMarshallingUtf8_2;
+                        vtable[7] = (delegate* unmanaged<void*, ushort*, ushort**, int>)&Implementation.ABI.MarshalAsLPWStr_2;
+                        vtable[8] = (delegate* unmanaged<void*, ushort*, ushort**, int>)&Implementation.ABI.MarshalUsingUtf16_2;
+                        _s_comInterfaceVTable = vtable;
+                        return _s_comInterfaceVTable;
+                    }
                 }
             }
 
-            protected override ComInterfaceEntry* ComputeVtables(object obj, CreateComInterfaceFlags flags, out int count)
+            protected override unsafe ComInterfaceEntry* ComputeVtables(object obj, CreateComInterfaceFlags flags, out int count)
             {
                 if (obj is IStringMarshallingOverrideDerived)
                 {
                     ComInterfaceEntry* comInterfaceEntry = (ComInterfaceEntry*)RuntimeHelpers.AllocateTypeAssociatedMemory(typeof(Implementation), sizeof(ComInterfaceEntry) * 2);
-                    comInterfaceEntry[0].IID = new Guid(IStringMarshallingOverrideDerived.IID);
-                    comInterfaceEntry[0].Vtable = (nint)S_DerivedVTable;
-                    comInterfaceEntry[1].IID = new Guid(IStringMarshallingOverride.IID);
-                    comInterfaceEntry[1].Vtable = (nint)S_VTable;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        comInterfaceEntry[0].IID = new Guid(IStringMarshallingOverrideDerived.IID);
+                        comInterfaceEntry[0].Vtable = (nint)S_DerivedVTable;
+                        comInterfaceEntry[1].IID = new Guid(IStringMarshallingOverride.IID);
+                        comInterfaceEntry[1].Vtable = (nint)S_VTable;
+                    }
                     count = 2;
                     return comInterfaceEntry;
                 }
                 if (obj is IStringMarshallingOverride)
                 {
                     ComInterfaceEntry* comInterfaceEntry = (ComInterfaceEntry*)RuntimeHelpers.AllocateTypeAssociatedMemory(typeof(Implementation), sizeof(ComInterfaceEntry));
-                    comInterfaceEntry->IID = new Guid(IStringMarshallingOverride.IID);
-                    comInterfaceEntry->Vtable = (nint)S_VTable;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        comInterfaceEntry->IID = new Guid(IStringMarshallingOverride.IID);
+                        comInterfaceEntry->Vtable = (nint)S_VTable;
+                    }
                     count = 1;
                     return comInterfaceEntry;
                 }
@@ -111,13 +135,17 @@ namespace NativeExports.ComInterfaceGenerator
             public static class ABI
             {
                 [UnmanagedCallersOnly]
-                public static int StringMarshallingUtf8(void* @this, byte* input, byte** output)
+                public static unsafe int StringMarshallingUtf8(void* @this, byte* input, byte** output)
                 {
                     try
                     {
                         string inputStr = Utf8StringMarshaller.ConvertToManaged(input);
                         string currValue = ComInterfaceDispatch.GetInstance<IStringMarshallingOverride>((ComInterfaceDispatch*)@this).StringMarshallingUtf8(inputStr);
-                        *output = Utf8StringMarshaller.ConvertToUnmanaged(currValue);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *output = Utf8StringMarshaller.ConvertToUnmanaged(currValue);
+                        }
                         return 0;
                     }
                     catch (Exception e)
@@ -127,13 +155,17 @@ namespace NativeExports.ComInterfaceGenerator
                 }
 
                 [UnmanagedCallersOnly]
-                public static int MarshalAsLPWStr(void* @this, ushort* input, ushort** output)
+                public static unsafe int MarshalAsLPWStr(void* @this, ushort* input, ushort** output)
                 {
                     try
                     {
                         string inputStr = Utf16StringMarshaller.ConvertToManaged(input);
                         string currValue = ComInterfaceDispatch.GetInstance<IStringMarshallingOverride>((ComInterfaceDispatch*)@this).MarshalAsLPWString(inputStr);
-                        *output = Utf16StringMarshaller.ConvertToUnmanaged(currValue);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *output = Utf16StringMarshaller.ConvertToUnmanaged(currValue);
+                        }
                         return 0;
                     }
                     catch (Exception e)
@@ -143,13 +175,17 @@ namespace NativeExports.ComInterfaceGenerator
                 }
 
                 [UnmanagedCallersOnly]
-                public static int MarshalUsingUtf16(void* @this, ushort* input, ushort** output)
+                public static unsafe int MarshalUsingUtf16(void* @this, ushort* input, ushort** output)
                 {
                     try
                     {
                         string inputStr = Utf16StringMarshaller.ConvertToManaged(input);
                         string currValue = ComInterfaceDispatch.GetInstance<IStringMarshallingOverride>((ComInterfaceDispatch*)@this).MarshalUsingUtf16(inputStr);
-                        *output = Utf16StringMarshaller.ConvertToUnmanaged(currValue);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *output = Utf16StringMarshaller.ConvertToUnmanaged(currValue);
+                        }
                         return 0;
                     }
                     catch (Exception e)
@@ -159,13 +195,17 @@ namespace NativeExports.ComInterfaceGenerator
                 }
 
                 [UnmanagedCallersOnly]
-                public static int StringMarshallingUtf8_2(void* @this, byte* input, byte** output)
+                public static unsafe int StringMarshallingUtf8_2(void* @this, byte* input, byte** output)
                 {
                     try
                     {
                         string inputStr = Utf8StringMarshaller.ConvertToManaged(input);
                         string currValue = ComInterfaceDispatch.GetInstance<IStringMarshallingOverrideDerived>((ComInterfaceDispatch*)@this).StringMarshallingUtf8_2(inputStr);
-                        *output = Utf8StringMarshaller.ConvertToUnmanaged(currValue);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *output = Utf8StringMarshaller.ConvertToUnmanaged(currValue);
+                        }
                         return 0;
                     }
                     catch (Exception e)
@@ -175,13 +215,17 @@ namespace NativeExports.ComInterfaceGenerator
                 }
 
                 [UnmanagedCallersOnly]
-                public static int MarshalAsLPWStr_2(void* @this, ushort* input, ushort** output)
+                public static unsafe int MarshalAsLPWStr_2(void* @this, ushort* input, ushort** output)
                 {
                     try
                     {
                         string inputStr = Utf16StringMarshaller.ConvertToManaged(input);
                         string currValue = ComInterfaceDispatch.GetInstance<IStringMarshallingOverrideDerived>((ComInterfaceDispatch*)@this).MarshalAsLPWString_2(inputStr);
-                        *output = Utf16StringMarshaller.ConvertToUnmanaged(currValue);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *output = Utf16StringMarshaller.ConvertToUnmanaged(currValue);
+                        }
                         return 0;
                     }
                     catch (Exception e)
@@ -191,13 +235,17 @@ namespace NativeExports.ComInterfaceGenerator
                 }
 
                 [UnmanagedCallersOnly]
-                public static int MarshalUsingUtf16_2(void* @this, ushort* input, ushort** output)
+                public static unsafe int MarshalUsingUtf16_2(void* @this, ushort* input, ushort** output)
                 {
                     try
                     {
                         string inputStr = Utf16StringMarshaller.ConvertToManaged(input);
                         string currValue = ComInterfaceDispatch.GetInstance<IStringMarshallingOverrideDerived>((ComInterfaceDispatch*)@this).MarshalUsingUtf16_2(inputStr);
-                        *output = Utf16StringMarshaller.ConvertToUnmanaged(currValue);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *output = Utf16StringMarshaller.ConvertToUnmanaged(currValue);
+                        }
                         return 0;
                     }
                     catch (Exception e)

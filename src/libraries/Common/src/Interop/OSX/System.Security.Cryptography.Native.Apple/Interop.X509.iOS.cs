@@ -24,17 +24,21 @@ internal static partial class Interop
             out SafeSecCertificateHandle pCertOut,
             out SafeSecIdentityHandle pPrivateKeyOut)
         {
-            return AppleCryptoNative_X509ImportCertificate(
-                ref MemoryMarshal.GetReference(keyBlob),
-                keyBlob.Length,
-                contentType,
-                cfPfxPassphrase,
-                out pCertOut,
-                out pPrivateKeyOut);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return AppleCryptoNative_X509ImportCertificate(
+                    ref MemoryMarshal.GetReference(keyBlob),
+                    keyBlob.Length,
+                    contentType,
+                    cfPfxPassphrase,
+                    out pCertOut,
+                    out pPrivateKeyOut);
+            }
         }
 
         [LibraryImport(Libraries.AppleCryptoNative)]
-        private static partial int AppleCryptoNative_X509ImportCertificate(
+        private static unsafe partial int AppleCryptoNative_X509ImportCertificate(
             ref byte pbKeyBlob,
             int cbKeyBlob,
             X509ContentType contentType,
@@ -43,7 +47,7 @@ internal static partial class Interop
             out SafeSecIdentityHandle pPrivateKeyOut);
 
         [LibraryImport(Libraries.AppleCryptoNative)]
-        private static partial int AppleCryptoNative_X509ImportCollection(
+        private static unsafe partial int AppleCryptoNative_X509ImportCollection(
             ref byte pbKeyBlob,
             int cbKeyBlob,
             X509ContentType contentType,
@@ -134,12 +138,16 @@ internal static partial class Interop
                     }
                 }
 
-                osStatus = AppleCryptoNative_X509ImportCollection(
-                    ref MemoryMarshal.GetReference(bytes),
-                    bytes.Length,
-                    contentType,
-                    cfPassphrase,
-                    out collectionHandle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    osStatus = AppleCryptoNative_X509ImportCollection(
+                        ref MemoryMarshal.GetReference(bytes),
+                        bytes.Length,
+                        contentType,
+                        cfPassphrase,
+                        out collectionHandle);
+                }
 
                 if (osStatus == 0)
                 {
@@ -166,7 +174,12 @@ internal static partial class Interop
         internal static SafeSecCertificateHandle X509GetCertFromIdentity(SafeSecIdentityHandle identity)
         {
             SafeSecCertificateHandle cert;
-            int osStatus = AppleCryptoNative_X509CopyCertFromIdentity(identity, out cert);
+            int osStatus;
+            // SAFETY: To be audited
+            unsafe
+            {
+                osStatus = AppleCryptoNative_X509CopyCertFromIdentity(identity, out cert);
+            }
 
             if (osStatus != 0)
             {
@@ -188,7 +201,12 @@ internal static partial class Interop
             out SafeSecCertificateHandle certHandle,
             out SafeSecIdentityHandle identityHandle)
         {
-            int result = AppleCryptoNative_X509DemuxAndRetainHandle(handle, out certHandle, out identityHandle);
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = AppleCryptoNative_X509DemuxAndRetainHandle(handle, out certHandle, out identityHandle);
+            }
 
             switch (result)
             {
@@ -215,7 +233,11 @@ namespace System.Security.Cryptography.X509Certificates
 
         protected override bool ReleaseHandle()
         {
-            Interop.CoreFoundation.CFRelease(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.CoreFoundation.CFRelease(handle);
+            }
             SetHandle(IntPtr.Zero);
             return true;
         }
@@ -232,7 +254,11 @@ namespace System.Security.Cryptography.X509Certificates
 
         protected override bool ReleaseHandle()
         {
-            Interop.CoreFoundation.CFRelease(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.CoreFoundation.CFRelease(handle);
+            }
             SetHandle(IntPtr.Zero);
             return true;
         }

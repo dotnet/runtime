@@ -11,6 +11,14 @@ std::vector<char> tostr(const pal::char_t* value)
     return vect;
 }
 
+// Printed from the library's static initializer, so it appears as soon as the AOT library is
+// loaded - before dotnet_execute is ever called. Tests assert its absence to prove the library
+// was not loaded at all, rather than only that its entry point was not invoked.
+const int g_aot_sdk_loaded = [] {
+    std::cout << "mock AOT SDK loaded" << std::endl;
+    return 0;
+}();
+
 SHARED_API int __stdcall dotnet_execute(
     const pal::char_t* host_path,
     const pal::char_t* dotnet_root,

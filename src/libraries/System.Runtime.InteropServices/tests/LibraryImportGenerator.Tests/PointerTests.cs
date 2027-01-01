@@ -24,26 +24,34 @@ namespace LibraryImportGenerator.IntegrationTests
     public class PointerTests
     {
         [Fact]
-        public unsafe void BlittablePrimitive()
+        public void BlittablePrimitive()
         {
             {
                 int a = int.MaxValue;
                 int b = 10;
                 int expected = a - b;
-                NativeExportsNE.Subtract_Int_Ptr(a, &b);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeExportsNE.Subtract_Int_Ptr(a, &b);
+                }
                 Assert.Equal(expected, b);
             }
             {
                 byte a = byte.MaxValue;
                 byte b = 10;
                 byte expected = (byte)(a - b);
-                NativeExportsNE.Subtract_Byte_Ptr(a, &b);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeExportsNE.Subtract_Byte_Ptr(a, &b);
+                }
                 Assert.Equal(expected, b);
             }
         }
 
         [Fact]
-        public unsafe void BlittableStruct()
+        public void BlittableStruct()
         {
             const int A = 24, B = 37, C = 59;
             var initial = new IntFields()
@@ -61,7 +69,11 @@ namespace LibraryImportGenerator.IntegrationTests
 
             var input = initial;
             {
-                NativeExportsNE.DoubleIntFields_Ptr(&input);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeExportsNE.DoubleIntFields_Ptr(&input);
+                }
                 Assert.Equal(expected, input);
             }
         }

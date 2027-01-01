@@ -35,15 +35,15 @@ namespace SharedTypes.ComInterfaces
 
     [ContiguousCollectionMarshaller]
     [CustomMarshaller(typeof(StatefulCollection<>), MarshalMode.Default, typeof(StatefulCollectionMarshaller<,>.Default))]
-    static unsafe class StatefulCollectionMarshaller<T, TUnmanagedElement> where TUnmanagedElement : unmanaged
+    static class StatefulCollectionMarshaller<T, TUnmanagedElement> where TUnmanagedElement : unmanaged
     {
         public ref struct Default
         {
-            public byte* ToUnmanaged() => throw null;
+            public unsafe byte* ToUnmanaged() => throw null;
             public System.ReadOnlySpan<T> GetManagedValuesSource() => throw null;
             public System.Span<TUnmanagedElement> GetUnmanagedValuesDestination() => throw null;
 
-            public void FromUnmanaged(byte* value) => throw null;
+            public unsafe void FromUnmanaged(byte* value) => throw null;
             public System.Span<T> GetManagedValuesDestination(int numElements) => throw null;
             public System.ReadOnlySpan<TUnmanagedElement> GetUnmanagedValuesSource(int numElements) => throw null;
 

@@ -37,12 +37,26 @@
 
 }
 
+.class private auto ansi beforefieldinit NotInlinedCtor
+       extends [mscorlib]System.Object
+{
+  .method public hidebysig specialname rtspecialname
+          instance void  .ctor() cil managed noinlining
+  {
+    .maxstack  8
+    ldarg.0
+    call       instance void [mscorlib]System.Object::.ctor()
+    ret
+  }
+}
+
 .class public auto ansi beforefieldinit Class1
        extends [mscorlib]System.Object
        implements IFace1
 {
   .field private static int32 MaxDepth
   .field private static int32 Expected
+  .field private static int32 ReachedAfterNewObj
   .field private int32 'value'
   .method public hidebysig instance int32
           Recurse1(int32 depth) cil managed
@@ -252,6 +266,41 @@
     IL_0079:  ret
   }
 
+  .method private hidebysig static int32 TailCallOnNull(class Class1 c) cil managed noinlining
+  {
+    .maxstack  2
+    ldarg.0
+    ldc.i4.0
+    tail. callvirt   instance int32 Class1::Recurse3(int32)
+    ret
+  }
+
+  // The tail call above throws before it replaces the frame. Execution that resumes after the
+  // catch must not treat the next call (here the constructor call of newobj) as a tail call.
+  .method private hidebysig static int32 NewObjAfterCaughtTailCall() cil managed noinlining
+  {
+    .maxstack  2
+    .try
+    {
+      ldnull
+      call       int32 Class1::TailCallOnNull(class Class1)
+      pop
+      leave.s    AFTER_CATCH
+    }
+    catch [mscorlib]System.NullReferenceException
+    {
+      pop
+      leave.s    AFTER_CATCH
+    }
+  AFTER_CATCH:
+    newobj     instance void NotInlinedCtor::.ctor()
+    pop
+    ldc.i4.1
+    stsfld     int32 Class1::ReachedAfterNewObj
+    ldc.i4.s   100
+    ret
+  }
+
   .method public hidebysig static int32  Main() cil managed
   {
     .custom instance void [xunit.core]Xunit.FactAttribute::.ctor() = (
@@ -304,10 +353,24 @@
     IL_006c:  ldc.i4.0
     IL_006d:  ret
 
-    IL_006e:  ldstr      "Test SUCCESS"
-    IL_0073:  call       void [System.Console]System.Console::WriteLine(string)
-    IL_0078:  ldc.i4.s   100
-    IL_007a:  ret
+    IL_006e:  call       int32 Class1::NewObjAfterCaughtTailCall()
+              ldc.i4.s   100
+              bne.un.s   RESUME_FAILED
+              ldsfld     int32 Class1::ReachedAfterNewObj
+              brfalse.s  RESUME_FAILED
+
+              ldstr      "Test SUCCESS"
+              call       void [System.Console]System.Console::WriteLine(string)
+              ldc.i4.s   100
+              ret
+
+    RESUME_FAILED:
+              ldstr      "A call after a caught exception from a tail call was performed as a tail call"
+              call       void [System.Console]System.Console::WriteLine(string)
+              ldstr      "Test Failed"
+              call       void [System.Console]System.Console::WriteLine(string)
+              ldc.i4.0
+              ret
   }
 
   .method private hidebysig specialname rtspecialname static

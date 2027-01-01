@@ -2621,7 +2621,6 @@ PhaseStatus Compiler::fgWasmFindGCRefCandidates()
             fgAddHandlerLiveVars(block, ehLive, memoryLive);
         }
 
-        compCurLifeTree = nullptr;
         VarSetOps::Assign(this, compCurLife, block->bbLiveIn);
         for (GenTree* tree : LIR::AsRange(block))
         {

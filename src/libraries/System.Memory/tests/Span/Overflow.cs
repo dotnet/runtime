@@ -27,6 +27,7 @@ namespace System.SpanTests
                 // Although Span constrains indexes to 0..2Gb, it does not similarly constrain index * sizeof(T).
                 // Make sure that internal offset calculations handle the >2Gb case properly.
                 //
+                // SAFETY: To be audited
                 unsafe
                 {
                     if (!AllocationHelper.TryAllocNative(unchecked((nint)ThreeGiB), out IntPtr memBlock))
@@ -76,6 +77,7 @@ namespace System.SpanTests
             // If this test is run in a 32-bit process, the 3GB allocation will fail.
             if (sizeof(IntPtr) == sizeof(long))
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     if (!AllocationHelper.TryAllocNative(unchecked((nint)ThreeGiB), out IntPtr memory))
@@ -120,6 +122,7 @@ namespace System.SpanTests
             // If this test is run in a 32-bit process, the 3GB allocation will fail.
             if (sizeof(IntPtr) == sizeof(long))
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     if (!AllocationHelper.TryAllocNative(unchecked((nint)ThreeGiB), out IntPtr memory))

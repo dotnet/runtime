@@ -3,7 +3,7 @@
 
 using System.CommandLine;
 
-namespace ILDisassembler;
+namespace Microsoft.DotNet.ILDisassembler;
 
 internal sealed class IldasmRootCommand : RootCommand
 {

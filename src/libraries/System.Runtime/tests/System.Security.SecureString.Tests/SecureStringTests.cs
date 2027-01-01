@@ -27,10 +27,25 @@ namespace System.Security.Tests
         }
 
         [Fact]
-        public static unsafe void Ctor_CharInt_Invalid()
+        public static void Ctor_CharInt_Invalid()
         {
-            AssertExtensions.Throws<ArgumentNullException>("value", () => new SecureString(null, 0));
-            AssertExtensions.Throws<ArgumentOutOfRangeException>("length", () => { fixed (char* chars = "test") new SecureString(chars, -1); });
+            AssertExtensions.Throws<ArgumentNullException>("value", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new SecureString(null, 0);
+                }
+            });
+            AssertExtensions.Throws<ArgumentOutOfRangeException>("length", () => { fixed (char* chars = "test")
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    new SecureString(chars, -1);
+                }
+            }
+});
             AssertExtensions.Throws<ArgumentOutOfRangeException>("length", () => CreateSecureString(CreateString(ushort.MaxValue + 2 /*65537: Max allowed length is 65536*/)));
         }
 
@@ -334,8 +349,13 @@ namespace System.Security.Tests
                 .ToArray());
 
             IntPtr marshaledString = Marshal.StringToHGlobalAnsi(input);
-            string expectedAnsi = Marshal.PtrToStringAnsi(marshaledString);
-            Marshal.FreeHGlobal(marshaledString);
+            string expectedAnsi;
+            // SAFETY: To be audited
+            unsafe
+            {
+                expectedAnsi = Marshal.PtrToStringAnsi(marshaledString);
+                Marshal.FreeHGlobal(marshaledString);
+            }
 
             using (SecureString ss = CreateSecureString(input))
             {
@@ -343,15 +363,28 @@ namespace System.Security.Tests
                     SecureStringMarshal.SecureStringToGlobalAllocAnsi(ss) :
                     SecureStringMarshal.SecureStringToCoTaskMemAnsi(ss);
 
-                string actualAnsi = Marshal.PtrToStringAnsi(marshaledSecureString);
+                string actualAnsi;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    actualAnsi = Marshal.PtrToStringAnsi(marshaledSecureString);
+                }
 
                 if (allocHGlobal)
                 {
-                    Marshal.FreeHGlobal(marshaledSecureString);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(marshaledSecureString);
+                    }
                 }
                 else
                 {
-                    Marshal.FreeCoTaskMem(marshaledSecureString);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeCoTaskMem(marshaledSecureString);
+                    }
                 }
 
                 Assert.Equal(expectedAnsi, actualAnsi);
@@ -375,8 +408,13 @@ namespace System.Security.Tests
                 .ToArray());
 
             IntPtr marshaledString = Marshal.StringToHGlobalUni(input);
-            string expectedAnsi = Marshal.PtrToStringUni(marshaledString);
-            Marshal.FreeHGlobal(marshaledString);
+            string expectedAnsi;
+            // SAFETY: To be audited
+            unsafe
+            {
+                expectedAnsi = Marshal.PtrToStringUni(marshaledString);
+                Marshal.FreeHGlobal(marshaledString);
+            }
 
             using (SecureString ss = CreateSecureString(input))
             {
@@ -384,15 +422,28 @@ namespace System.Security.Tests
                     SecureStringMarshal.SecureStringToGlobalAllocUnicode(ss) :
                     SecureStringMarshal.SecureStringToCoTaskMemUnicode(ss);
 
-                string actualAnsi = Marshal.PtrToStringUni(marshaledSecureString);
+                string actualAnsi;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    actualAnsi = Marshal.PtrToStringUni(marshaledSecureString);
+                }
 
                 if (allocHGlobal)
                 {
-                    Marshal.FreeHGlobal(marshaledSecureString);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeHGlobal(marshaledSecureString);
+                    }
                 }
                 else
                 {
-                    Marshal.FreeCoTaskMem(marshaledSecureString);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeCoTaskMem(marshaledSecureString);
+                    }
                 }
 
                 Assert.Equal(expectedAnsi, actualAnsi);
@@ -486,16 +537,32 @@ namespace System.Security.Tests
                                 Assert.False(ss.IsReadOnly());
                                 break;
                             case 8:
-                                Marshal.ZeroFreeCoTaskMemAnsi(SecureStringMarshal.SecureStringToCoTaskMemAnsi(ss));
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    Marshal.ZeroFreeCoTaskMemAnsi(SecureStringMarshal.SecureStringToCoTaskMemAnsi(ss));
+                                }
                                 break;
                             case 9:
-                                Marshal.ZeroFreeCoTaskMemUnicode(SecureStringMarshal.SecureStringToCoTaskMemUnicode(ss));
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    Marshal.ZeroFreeCoTaskMemUnicode(SecureStringMarshal.SecureStringToCoTaskMemUnicode(ss));
+                                }
                                 break;
                             case 10:
-                                Marshal.ZeroFreeGlobalAllocAnsi(SecureStringMarshal.SecureStringToGlobalAllocAnsi(ss));
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    Marshal.ZeroFreeGlobalAllocAnsi(SecureStringMarshal.SecureStringToGlobalAllocAnsi(ss));
+                                }
                                 break;
                             case 11:
-                                Marshal.ZeroFreeGlobalAllocUnicode(SecureStringMarshal.SecureStringToGlobalAllocUnicode(ss));
+                                // SAFETY: To be audited
+                                unsafe
+                                {
+                                    Marshal.ZeroFreeGlobalAllocUnicode(SecureStringMarshal.SecureStringToGlobalAllocUnicode(ss));
+                                }
                                 break;
                         }
                     }
@@ -503,7 +570,7 @@ namespace System.Security.Tests
             }
         }
 
-        private static unsafe void AssertEquals(string expected, SecureString actual)
+        private static void AssertEquals(string expected, SecureString actual)
         {
             Assert.Equal(expected, CreateString(actual));
         }
@@ -524,7 +591,7 @@ namespace System.Security.Tests
         // a SecureString to a string diminishes that value. These conversion functions are for testing that
         // SecureString works, and does not represent a pattern to follow in any non-test situation.
 
-        private static unsafe SecureString CreateSecureString(string value)
+        private static SecureString CreateSecureString(string value)
         {
             if (string.IsNullOrEmpty(value))
             {
@@ -533,7 +600,11 @@ namespace System.Security.Tests
 
             fixed (char* mychars = value.ToCharArray())
             {
-                return new SecureString(mychars, value.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return new SecureString(mychars, value.Length);
+                }
             }
         }
 
@@ -542,11 +613,19 @@ namespace System.Security.Tests
             IntPtr ptr = SecureStringMarshal.SecureStringToGlobalAllocUnicode(value);
             try
             {
-                return Marshal.PtrToStringUni(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.PtrToStringUni(ptr);
+                }
             }
             finally
             {
-                Marshal.ZeroFreeGlobalAllocUnicode(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.ZeroFreeGlobalAllocUnicode(ptr);
+                }
             }
         }
     }

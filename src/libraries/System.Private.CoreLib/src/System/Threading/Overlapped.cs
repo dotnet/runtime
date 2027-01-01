@@ -11,8 +11,8 @@ namespace System.Threading
     public unsafe class Overlapped
     {
         private IAsyncResult? _asyncResult;
-        internal object? _callback; // IOCompletionCallback or IOCompletionCallbackHelper
-        private NativeOverlapped* _pNativeOverlapped;
+        private object? _callback; // IOCompletionCallback or IOCompletionCallbackHelper
+        private protected NativeOverlapped* _pNativeOverlapped;
         private IntPtr _eventHandle;
         private int _offsetLow;
         private int _offsetHigh;
@@ -66,44 +66,40 @@ namespace System.Threading
             set => ((_pNativeOverlapped != null) ? ref _pNativeOverlapped->EventHandle : ref _eventHandle) = value;
         }
 
+        [return: NotNullIfNotNull(nameof(callback))]
+        internal static object? GetCallbackWithExecutionContext(IOCompletionCallback? callback)
+        {
+            return callback is not null && ExecutionContext.Capture() is { IsDefault: false } ec
+                ? new IOCompletionCallbackHelper(callback, ec)
+                : callback;
+        }
+
         [Obsolete("This overload is not safe and has been deprecated. Use Pack(IOCompletionCallback?, object?) instead.")]
         [CLSCompliant(false)]
         public NativeOverlapped* Pack(IOCompletionCallback? iocb)
-            => Pack(iocb, null);
+            => PackCore(GetCallbackWithExecutionContext(iocb), null);
 
         [CLSCompliant(false)]
         public NativeOverlapped* Pack(IOCompletionCallback? iocb, object? userData)
-        {
-            if (_pNativeOverlapped != null)
-            {
-                throw new InvalidOperationException(SR.InvalidOperation_Overlapped_Pack);
-            }
-
-            if (iocb != null)
-            {
-                ExecutionContext? ec = ExecutionContext.Capture();
-                _callback = (ec != null && !ec.IsDefault) ? new IOCompletionCallbackHelper(iocb, ec) : (object)iocb;
-            }
-            else
-            {
-                _callback = null;
-            }
-            return AllocateNativeOverlapped(userData);
-        }
+            => PackCore(GetCallbackWithExecutionContext(iocb), userData);
 
         [Obsolete("This overload is not safe and has been deprecated. Use UnsafePack(IOCompletionCallback?, object?) instead.")]
         [CLSCompliant(false)]
         public NativeOverlapped* UnsafePack(IOCompletionCallback? iocb)
-            => UnsafePack(iocb, null);
+            => PackCore(iocb, null);
 
         [CLSCompliant(false)]
         public NativeOverlapped* UnsafePack(IOCompletionCallback? iocb, object? userData)
+            => PackCore(iocb, userData);
+
+        internal NativeOverlapped* PackCore(object? callback, object? userData)
         {
+            Debug.Assert(callback is null or IOCompletionCallback or IOCompletionCallbackHelper);
             if (_pNativeOverlapped != null)
             {
                 throw new InvalidOperationException(SR.InvalidOperation_Overlapped_Pack);
             }
-            _callback = iocb;
+            _callback = callback;
             return AllocateNativeOverlapped(userData);
         }
 
@@ -119,13 +115,21 @@ namespace System.Threading
             return GetOverlappedFromNative(nativeOverlappedPtr);
         }
 
+        internal void Free()
+        {
+            NativeOverlapped* nativeOverlappedPtr = _pNativeOverlapped;
+            Debug.Assert(nativeOverlappedPtr is not null);
+
+            _pNativeOverlapped = null;
+            FreeNativeOverlapped(nativeOverlappedPtr);
+        }
+
         [CLSCompliant(false)]
         public static void Free(NativeOverlapped* nativeOverlappedPtr)
         {
             ArgumentNullException.ThrowIfNull(nativeOverlappedPtr);
 
-            GetOverlappedFromNative(nativeOverlappedPtr)._pNativeOverlapped = null;
-            FreeNativeOverlapped(nativeOverlappedPtr);
+            GetOverlappedFromNative(nativeOverlappedPtr).Free();
         }
 
         private NativeOverlapped* AllocateNativeOverlapped(object? userData)
@@ -203,6 +207,50 @@ namespace System.Threading
             }
         }
 
+        /// <summary>
+        /// Runs the I/O completion callback associated with this <see cref="Overlapped"/>.
+        /// </summary>
+        /// <remarks>
+        /// Calling this method has the same caveats as calling <see cref="PerformSingleIOCompletionCallbackUnsafe"/>.
+        /// </remarks>
+        internal virtual void PerformCallbackUnsafe(uint errorCode, uint numBytes)
+        {
+            object? callback = _callback;
+            if (callback == null)
+            {
+                // A callback was not provided
+                return;
+            }
+
+            if (callback is IOCompletionCallback iocb)
+            {
+                // We got here because of UnsafePack (or) Pack with EC flow suppressed
+                iocb(errorCode, numBytes, _pNativeOverlapped);
+                return;
+            }
+
+            // We got here because of Pack
+            Debug.Assert(callback is IOCompletionCallbackHelper);
+            var helper = (IOCompletionCallbackHelper)callback;
+            ExecutionContext.RestoreForThreadPoolUnsafe(helper.ExecutionContext);
+            helper.IOCompletionCallback(errorCode, numBytes, _pNativeOverlapped);
+        }
+
+        /// <summary>
+        /// Runs the I/O completion callback associated with the given <see cref="NativeOverlapped"/> pointer.
+        /// </summary>
+        /// <remarks>
+        /// This method may change the execution context of the current thread.
+        /// When calling it from a place other than the end of a thread pool work item, you must call
+        /// <see cref="ExecutionContext.ResetThreadPoolThread"/> afterwards.
+        /// </remarks>
+        internal static void PerformSingleIOCompletionCallbackUnsafe(uint errorCode, uint numBytes, NativeOverlapped* pNativeOverlapped)
+        {
+            Debug.Assert(pNativeOverlapped is not null);
+            Overlapped overlapped = GetOverlappedFromNative(pNativeOverlapped);
+            overlapped.PerformCallbackUnsafe(errorCode, numBytes);
+        }
+
         internal static void FreeNativeOverlapped(NativeOverlapped* pNativeOverlapped)
         {
             nuint handleCount = GCHandleCountRef(pNativeOverlapped);
@@ -231,6 +279,12 @@ namespace System.Threading
             Debug.Assert(overlapped._pNativeOverlapped == pNativeOverlapped);
 
             return overlapped;
+        }
+
+        private sealed class IOCompletionCallbackHelper(IOCompletionCallback ioCompletionCallback, ExecutionContext executionContext)
+        {
+            public readonly IOCompletionCallback IOCompletionCallback = ioCompletionCallback;
+            public readonly ExecutionContext ExecutionContext = executionContext;
         }
     }
 }
