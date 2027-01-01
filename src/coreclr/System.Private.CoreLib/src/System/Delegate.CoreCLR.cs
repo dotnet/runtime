@@ -473,6 +473,7 @@ namespace System
             public IntPtr methodPtrAux;
             public IntPtr extraData;
             public GCHandle loaderAllocatorGCHandle; // The loader allocator needed if the delegate needs to keep it alive
+            public int isDynamicMethodTarget; // Whether the method is a DynamicMethod, which the delegate needs to keep alive. Only set by Delegate_Construct.
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
@@ -560,6 +561,13 @@ namespace System
                 _target = this;
             else
                 _target = target;
+
+            // ldftn of a DynamicMethod. Keep the DynamicMethod alive the way CreateDelegateForDynamicMethod does:
+            // Method returns it and caches it in _helperObject.
+            if (bindToMethodDetails.isDynamicMethodTarget != 0)
+            {
+                GetMethodImplUncached();
+            }
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]

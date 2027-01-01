@@ -32,6 +32,7 @@ struct BindToMethodDetails
     PCODE methodPtrAux;
     INT_PTR extraData;
     OBJECTHANDLE loaderAllocatorGCHandle; // The loader allocator needed if the delegate needs to keep it alive
+    BOOL isDynamicMethodTarget; // Whether the method is a DynamicMethod, which the delegate needs to keep alive. Only set by Delegate_Construct.
 };
 
 // This class represents the native methods for the Delegate class

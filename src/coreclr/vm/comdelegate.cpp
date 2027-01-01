@@ -1671,6 +1671,9 @@ extern "C" void QCALLTYPE Delegate_Construct(MethodTable* pDelegateMT, MethodTab
     // If the loader allocator is not collectible, this will be NULL
     pBindToMethodDetails->loaderAllocatorGCHandle = pMeth->GetLoaderAllocator()->GetLoaderAllocatorObjectHandle();
 
+    // A DynamicMethod can be collected on its own, whatever its loader allocator, so the delegate has to keep it alive.
+    pBindToMethodDetails->isDynamicMethodTarget = pMeth->IsLCGMethod();
+
     // Open delegates.
     if (invokeArgCount == methodArgCount)
     {
@@ -2574,6 +2577,11 @@ MethodDesc* COMDelegate::GetDelegateCtor(TypeHandle delegateType, MethodDesc *pT
     // If this might be collectible and is static, then we will go down the slow path. Implementing
     // yet another fast path would require a methoddesc parameter, but hopefully isn't necessary.
     if (fMaybeCollectibleAndStatic)
+        return NULL;
+
+    // A DynamicMethod (ldftn of one in another DynamicMethod) can be collected while the delegate is
+    // still reachable. The fast constructors have nothing to keep it alive, the slow path does.
+    if (pTargetMethod->IsLCGMethod())
         return NULL;
 
     // An instance delegate's target object keeps the target method's type alive, but not the
