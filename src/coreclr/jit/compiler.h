@@ -122,7 +122,7 @@ void* operator new[](size_t n, Compiler* context, CompMemKind cmk);
 
 // Requires the definitions of "operator new" so including "LoopCloning.h" after the definitions.
 #include "loopcloning.h"
-#include "rangecheckcloning.h"
+#include "optimization/range-checking/rangecheckcloning.h"
 
 /*****************************************************************************/
 
