@@ -21,28 +21,28 @@ namespace System.Runtime.InteropServices.Tests
         [StructLayout(LayoutKind.Explicit)]
         public struct UnionTypes
         {
-            [FieldOffset(0)] internal sbyte _i1;
-            [FieldOffset(0)] internal short _i2;
-            [FieldOffset(0)] internal int _i4;
-            [FieldOffset(0)] internal long _i8;
-            [FieldOffset(0)] internal byte _ui1;
-            [FieldOffset(0)] internal ushort _ui2;
-            [FieldOffset(0)] internal uint _ui4;
-            [FieldOffset(0)] internal ulong _ui8;
-            [FieldOffset(0)] internal int _int;
-            [FieldOffset(0)] internal uint _uint;
-            [FieldOffset(0)] internal float _r4;
-            [FieldOffset(0)] internal double _r8;
-            [FieldOffset(0)] internal long _cy;
-            [FieldOffset(0)] internal double _date;
-            [FieldOffset(0)] internal IntPtr _bstr;
-            [FieldOffset(0)] internal IntPtr _unknown;
-            [FieldOffset(0)] internal IntPtr _dispatch;
-            [FieldOffset(0)] internal int _error;
-            [FieldOffset(0)] internal IntPtr _pvarVal;
-            [FieldOffset(0)] internal IntPtr _byref;
-            [FieldOffset(0)] internal Record _record;
-            [FieldOffset(0)] internal IntPtr _parray;
+            [FieldOffset(0)] internal unsafe sbyte _i1;
+            [FieldOffset(0)] internal unsafe short _i2;
+            [FieldOffset(0)] internal unsafe int _i4;
+            [FieldOffset(0)] internal unsafe long _i8;
+            [FieldOffset(0)] internal unsafe byte _ui1;
+            [FieldOffset(0)] internal unsafe ushort _ui2;
+            [FieldOffset(0)] internal unsafe uint _ui4;
+            [FieldOffset(0)] internal unsafe ulong _ui8;
+            [FieldOffset(0)] internal unsafe int _int;
+            [FieldOffset(0)] internal unsafe uint _uint;
+            [FieldOffset(0)] internal unsafe float _r4;
+            [FieldOffset(0)] internal unsafe double _r8;
+            [FieldOffset(0)] internal unsafe long _cy;
+            [FieldOffset(0)] internal unsafe double _date;
+            [FieldOffset(0)] internal unsafe IntPtr _bstr;
+            [FieldOffset(0)] internal unsafe IntPtr _unknown;
+            [FieldOffset(0)] internal unsafe IntPtr _dispatch;
+            [FieldOffset(0)] internal unsafe int _error;
+            [FieldOffset(0)] internal unsafe IntPtr _pvarVal;
+            [FieldOffset(0)] internal unsafe IntPtr _byref;
+            [FieldOffset(0)] internal unsafe Record _record;
+            [FieldOffset(0)] internal unsafe IntPtr _parray;
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -58,10 +58,17 @@ namespace System.Runtime.InteropServices.Tests
         [StructLayout(LayoutKind.Explicit)]
         public struct Variant
         {
-            [FieldOffset(0)] public TypeUnion m_Variant;
-            [FieldOffset(0)] public decimal m_decimal;
+            [FieldOffset(0)] public unsafe TypeUnion m_Variant;
+            [FieldOffset(0)] public unsafe decimal m_decimal;
 
-            public override string ToString() => $"0x{m_Variant.vt:X}";
+            public override string ToString()
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return $"0x{m_Variant.vt:X}";
+                }
+            }
         }
 
         // Taken from wtypes.h
@@ -132,17 +139,27 @@ namespace System.Runtime.InteropServices.Tests
         [MemberData(nameof(GetObjectForNativeVariant_Decimal_TestData))]
         public void GetObjectForNativeVariant_Decimal_ReturnsExpected(decimal d)
         {
-            var variant = new Variant { m_decimal = d };
-            variant.m_Variant.vt = VT_DECIMAL;
+            Variant variant;
+            // SAFETY: To be audited
+            unsafe
+            {
+                variant = new Variant { m_decimal = d };
+                variant.m_Variant.vt = VT_DECIMAL;
+            }
             Assert.Equal(d, GetObjectForNativeVariant(variant));
         }
 
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
         [MemberData(nameof(GetObjectForNativeVariant_Decimal_TestData))]
-        public unsafe void GetObjectForNativeVariant_DecimalByRef_Success(decimal d)
+        public void GetObjectForNativeVariant_DecimalByRef_Success(decimal d)
         {
             IntPtr ptr = new IntPtr(&d);
-            Variant variant = CreateVariant(VT_DECIMAL | VT_BYREF, new UnionTypes { _pvarVal = ptr });
+            Variant variant;
+            // SAFETY: To be audited
+            unsafe
+            {
+                variant = CreateVariant(VT_DECIMAL | VT_BYREF, new UnionTypes { _pvarVal = ptr });
+            }
             Assert.Equal(d, GetObjectForNativeVariant(variant));
         }
 
@@ -150,7 +167,7 @@ namespace System.Runtime.InteropServices.Tests
         {
             yield return new object[]
             {
-                CreateVariant(VT_ARRAY, new UnionTypes { _parray = IntPtr.Zero }),
+                CreateVariant(VT_ARRAY, /* SAFETY: To be audited */ unsafe(new UnionTypes { _parray = IntPtr.Zero })),
                 null
             };
         }
@@ -166,15 +183,43 @@ namespace System.Runtime.InteropServices.Tests
         [PlatformSpecific(TestPlatforms.AnyUnix)]
         public void GetObjectForNativeVariant_Unix_ThrowsPlatformNotSupportedException()
         {
-            Assert.Throws<PlatformNotSupportedException>(() => Marshal.GetObjectForNativeVariant(IntPtr.Zero));
-            Assert.Throws<PlatformNotSupportedException>(() => Marshal.GetObjectForNativeVariant<int>(IntPtr.Zero));
+            Assert.Throws<PlatformNotSupportedException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.GetObjectForNativeVariant(IntPtr.Zero);
+                }
+            });
+            Assert.Throws<PlatformNotSupportedException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.GetObjectForNativeVariant<int>(IntPtr.Zero);
+                }
+            });
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
         public void GetObjectForNativeVariant_ZeroPointer_ThrowsArgumentNullException()
         {
-            AssertExtensions.Throws<ArgumentNullException>("pSrcNativeVariant", () => Marshal.GetObjectForNativeVariant(IntPtr.Zero));
-            AssertExtensions.Throws<ArgumentNullException>("pSrcNativeVariant", () => Marshal.GetObjectForNativeVariant<int>(IntPtr.Zero));
+            AssertExtensions.Throws<ArgumentNullException>("pSrcNativeVariant", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.GetObjectForNativeVariant(IntPtr.Zero);
+                }
+            });
+            AssertExtensions.Throws<ArgumentNullException>("pSrcNativeVariant", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.GetObjectForNativeVariant<int>(IntPtr.Zero);
+                }
+            });
         }
 
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
@@ -227,8 +272,12 @@ namespace System.Runtime.InteropServices.Tests
         public void GetObjectForNativeVariant_ZeroByRefTypeNotEmptyOrNull_ThrowsArgumentException(ushort vt)
         {
             var variant = new Variant();
-            variant.m_Variant.vt = vt;
-            variant.m_Variant._unionTypes._byref = IntPtr.Zero;
+            // SAFETY: To be audited
+            unsafe
+            {
+                variant.m_Variant.vt = vt;
+                variant.m_Variant._unionTypes._byref = IntPtr.Zero;
+            }
 
             AssertExtensions.Throws<ArgumentException>(null, () => GetObjectForNativeVariant(variant));
         }
@@ -241,14 +290,24 @@ namespace System.Runtime.InteropServices.Tests
         [InlineData(double.NaN)]
         public void GetObjectForNativeVariant_InvalidDate_ThrowsArgumentException(double value)
         {
-            Variant variant = CreateVariant(VT_DATE, new UnionTypes { _date = value });
+            Variant variant;
+            // SAFETY: To be audited
+            unsafe
+            {
+                variant = CreateVariant(VT_DATE, new UnionTypes { _date = value });
+            }
             AssertExtensions.Throws<ArgumentException>(null, () => GetObjectForNativeVariant(variant));
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
         public void GetObjectForNativeVariant_NoRecordInfo_ThrowsArgumentException()
         {
-            Variant variant = CreateVariant(VT_RECORD, new UnionTypes { _record = new Record { _recordInfo = IntPtr.Zero } });
+            Variant variant;
+            // SAFETY: To be audited
+            unsafe
+            {
+                variant = CreateVariant(VT_RECORD, new UnionTypes { _record = new Record { _recordInfo = IntPtr.Zero } });
+            }
             AssertExtensions.Throws<ArgumentException>(null, () => GetObjectForNativeVariant(variant));
         }
 
@@ -259,19 +318,28 @@ namespace System.Runtime.InteropServices.Tests
             IntPtr pRecordInfo = Marshal.GetComInterfaceForObject<RecordInfo, IRecordInfo>(recordInfo);
             try
             {
-                Variant variant = CreateVariant(VT_RECORD, new UnionTypes
+                Variant variant;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    _record = new Record
+                    variant = CreateVariant(VT_RECORD, new UnionTypes
                     {
-                        _record = IntPtr.Zero,
-                        _recordInfo = pRecordInfo
-                    }
-                });
+                        _record = new Record
+                        {
+                            _record = IntPtr.Zero,
+                            _recordInfo = pRecordInfo
+                        }
+                    });
+                }
                 Assert.Null(GetObjectForNativeVariant(variant));
             }
             finally
             {
-                Marshal.Release(pRecordInfo);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Release(pRecordInfo);
+                }
             }
         }
 
@@ -292,23 +360,31 @@ namespace System.Runtime.InteropServices.Tests
             IntPtr pRecordInfo = Marshal.GetComInterfaceForObject<RecordInfo, IRecordInfo>(recordInfo);
             try
             {
-                Marshal.StructureToPtr(record, pRecord, fDeleteOld: false);
-
-                Variant variant = CreateVariant(VT_RECORD, new UnionTypes
+                Variant variant;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    _record = new Record
+                    Marshal.StructureToPtr(record, pRecord, fDeleteOld: false);
+                    variant = CreateVariant(VT_RECORD, new UnionTypes
                     {
-                        _record = pRecord,
-                        _recordInfo = pRecordInfo
-                    }
-                });
+                        _record = new Record
+                        {
+                            _record = pRecord,
+                            _recordInfo = pRecordInfo
+                        }
+                    });
+                }
                 AssertExtensions.Throws<ArgumentException>(null, () => GetObjectForNativeVariant(variant));
             }
             finally
             {
-                Marshal.DestroyStructure<int>(pRecord);
-                Marshal.FreeHGlobal(pRecord);
-                Marshal.Release(pRecordInfo);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.DestroyStructure<int>(pRecord);
+                    Marshal.FreeHGlobal(pRecord);
+                    Marshal.Release(pRecordInfo);
+                }
             }
         }
 
@@ -356,7 +432,11 @@ namespace System.Runtime.InteropServices.Tests
         [MemberData(nameof(GetObjectForNativeVariant_CantMap_ThrowsArgumentException_Data))]
         public void GetObjectForNativeVariant_CantMapByRef_ThrowsArgumentException(Variant variant)
         {
-            variant.m_Variant.vt |= VT_BYREF;
+            // SAFETY: To be audited
+            unsafe
+            {
+                variant.m_Variant.vt |= VT_BYREF;
+            }
             AssertExtensions.Throws<ArgumentException>(null, () => GetObjectForNativeVariant(variant));
         }
 
@@ -380,7 +460,12 @@ namespace System.Runtime.InteropServices.Tests
         [MemberData(nameof(GetObjectForNativeVariant_InvalidVarType_TestData))]
         public void GetObjectForNativeVariant_InvalidVarType_InvalidOleVariantTypeException(ushort vt)
         {
-            Variant variant = CreateVariant(vt, new UnionTypes { _byref = (IntPtr)10 });
+            Variant variant;
+            // SAFETY: To be audited
+            unsafe
+            {
+                variant = CreateVariant(vt, new UnionTypes { _byref = (IntPtr)10 });
+            }
             Assert.Throws<InvalidOleVariantTypeException>(() => GetObjectForNativeVariant(variant));
         }
 
@@ -388,7 +473,12 @@ namespace System.Runtime.InteropServices.Tests
         [MemberData(nameof(GetObjectForNativeVariant_InvalidVarType_TestData))]
         public void GetObjectForNativeVariant_InvalidVarTypeByRef_InvalidOleVariantTypeException(ushort vt)
         {
-            Variant variant = CreateVariant((ushort)(vt | VT_BYREF), new UnionTypes { _byref = (IntPtr)10 });
+            Variant variant;
+            // SAFETY: To be audited
+            unsafe
+            {
+                variant = CreateVariant((ushort)(vt | VT_BYREF), new UnionTypes { _byref = (IntPtr)10 });
+            }
             Assert.Throws<InvalidOleVariantTypeException>(() => GetObjectForNativeVariant(variant));
         }
 
@@ -396,31 +486,52 @@ namespace System.Runtime.InteropServices.Tests
         public void GetObjectForNativeVariant_ByRefNestedVariant_InvalidOleVariantTypeException()
         {
             var source = new Variant();
-            source.m_Variant.vt = VT_INT | VT_BYREF;
-            source.m_Variant._unionTypes._byref = (IntPtr)10;
+            // SAFETY: To be audited
+            unsafe
+            {
+                source.m_Variant.vt = VT_INT | VT_BYREF;
+                source.m_Variant._unionTypes._byref = (IntPtr)10;
+            }
 
             IntPtr ptr = Marshal.AllocHGlobal(Marshal.SizeOf<Variant>());
             try
             {
-                Marshal.StructureToPtr(source, ptr, fDeleteOld: false);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.StructureToPtr(source, ptr, fDeleteOld: false);
+                }
 
                 var variant = new Variant();
-                variant.m_Variant.vt = VT_VARIANT | VT_BYREF;
-                variant.m_Variant._unionTypes._pvarVal = ptr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    variant.m_Variant.vt = VT_VARIANT | VT_BYREF;
+                    variant.m_Variant._unionTypes._pvarVal = ptr;
+                }
 
                 Assert.Throws<InvalidOleVariantTypeException>(() => GetObjectForNativeVariant(variant));
             }
             finally
             {
-                Marshal.DestroyStructure<Variant>(ptr);
-                Marshal.FreeHGlobal(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.DestroyStructure<Variant>(ptr);
+                    Marshal.FreeHGlobal(ptr);
+                }
             }
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
         public void GetObjectForNativeVariant_ArrayOfEmpty_ThrowsInvalidOleVariantTypeException()
         {
-            Variant variant = CreateVariant(VT_ARRAY, new UnionTypes { _parray = (IntPtr)10 });
+            Variant variant;
+            // SAFETY: To be audited
+            unsafe
+            {
+                variant = CreateVariant(VT_ARRAY, new UnionTypes { _parray = (IntPtr)10 });
+            }
             Assert.Throws<InvalidOleVariantTypeException>(() => GetObjectForNativeVariant(variant));
         }
 
@@ -429,37 +540,53 @@ namespace System.Runtime.InteropServices.Tests
             IntPtr ptr = Marshal.AllocHGlobal(Marshal.SizeOf<Variant>());
             try
             {
-                Marshal.StructureToPtr(variant, ptr, fDeleteOld: false);
-                return Marshal.GetObjectForNativeVariant(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.StructureToPtr(variant, ptr, fDeleteOld: false);
+                    return Marshal.GetObjectForNativeVariant(ptr);
+                }
             }
             finally
             {
-                Marshal.DestroyStructure<Variant>(ptr);
-                Marshal.FreeHGlobal(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.DestroyStructure<Variant>(ptr);
+                    Marshal.FreeHGlobal(ptr);
+                }
             }
         }
 
         private static Variant CreateVariant(ushort vt, UnionTypes union)
         {
             var variant = new Variant();
-            variant.m_Variant.vt = vt;
-            variant.m_Variant._unionTypes = union;
+            // SAFETY: To be audited
+            unsafe
+            {
+                variant.m_Variant.vt = vt;
+                variant.m_Variant._unionTypes = union;
+            }
             return variant;
         }
 
         private static void DeleteVariant(Variant variant)
         {
-            if (variant.m_Variant.vt == VT_BSTR)
+            // SAFETY: To be audited
+            unsafe
             {
-                Marshal.FreeBSTR(variant.m_Variant._unionTypes._bstr);
-            }
-            else if (variant.m_Variant.vt == VT_UNKNOWN && variant.m_Variant._unionTypes._unknown != IntPtr.Zero)
-            {
-                Marshal.Release(variant.m_Variant._unionTypes._unknown);
-            }
-            else if (variant.m_Variant.vt == VT_DISPATCH && variant.m_Variant._unionTypes._dispatch != IntPtr.Zero)
-            {
-                Marshal.Release(variant.m_Variant._unionTypes._dispatch);
+                if (variant.m_Variant.vt == VT_BSTR)
+                {
+                    Marshal.FreeBSTR(variant.m_Variant._unionTypes._bstr);
+                }
+                else if (variant.m_Variant.vt == VT_UNKNOWN && variant.m_Variant._unionTypes._unknown != IntPtr.Zero)
+                {
+                    Marshal.Release(variant.m_Variant._unionTypes._unknown);
+                }
+                else if (variant.m_Variant.vt == VT_DISPATCH && variant.m_Variant._unionTypes._dispatch != IntPtr.Zero)
+                {
+                    Marshal.Release(variant.m_Variant._unionTypes._dispatch);
+                }
             }
         }
 

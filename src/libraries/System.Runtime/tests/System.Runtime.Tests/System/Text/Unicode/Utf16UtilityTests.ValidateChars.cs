@@ -13,7 +13,7 @@ namespace System.Text.Unicode.Tests
 {
     public class Utf16UtilityTests
     {
-        private unsafe delegate char* GetPointerToFirstInvalidCharDel(char* pInputBuffer, int inputLength, out long utf8CodeUnitCountAdjustment, out int scalarCountAdjustment);
+        private delegate char* GetPointerToFirstInvalidCharDel(char* pInputBuffer, int inputLength, out long utf8CodeUnitCountAdjustment, out int scalarCountAdjustment);
         private static readonly Lazy<GetPointerToFirstInvalidCharDel> _getPointerToFirstInvalidCharFn = CreateGetPointerToFirstInvalidCharFn();
 
         [Theory]
@@ -204,7 +204,7 @@ namespace System.Text.Unicode.Tests
             GetIndexOfFirstInvalidUtf16Sequence_Test_Core(processedInput, expectedIdxOfFirstInvalidChar, expectedRuneCount, expectedUtf8ByteCount);
         }
 
-        private static unsafe void GetIndexOfFirstInvalidUtf16Sequence_Test_Core(char[] input, int expectedRetVal, int expectedRuneCount, long expectedUtf8ByteCount)
+        private static void GetIndexOfFirstInvalidUtf16Sequence_Test_Core(char[] input, int expectedRetVal, int expectedRuneCount, long expectedUtf8ByteCount)
         {
             // Arrange
 
@@ -217,24 +217,28 @@ namespace System.Text.Unicode.Tests
             long actualUtf8CodeUnitCount;
             int actualRuneCount;
 
-            fixed (char* pInputBuffer = &MemoryMarshal.GetReference(boundedMemory.Span))
+            // SAFETY: To be audited
+            unsafe
             {
-                char* pFirstInvalidChar = _getPointerToFirstInvalidCharFn.Value(pInputBuffer, input.Length, out long utf8CodeUnitCountAdjustment, out int scalarCountAdjustment);
+                fixed (char* pInputBuffer = &MemoryMarshal.GetReference(boundedMemory.Span))
+                {
+                    char* pFirstInvalidChar = _getPointerToFirstInvalidCharFn.Value(pInputBuffer, input.Length, out long utf8CodeUnitCountAdjustment, out int scalarCountAdjustment);
 
-                long ptrDiff = pFirstInvalidChar - pInputBuffer;
-                Assert.True((ulong)ptrDiff <= (uint)input.Length, "ptrDiff was outside expected range.");
+                    long ptrDiff = pFirstInvalidChar - pInputBuffer;
+                    Assert.True((ulong)ptrDiff <= (uint)input.Length, "ptrDiff was outside expected range.");
 
-                Assert.True(utf8CodeUnitCountAdjustment >= 0, "UTF-16 code unit count adjustment must be non-negative.");
-                Assert.True(scalarCountAdjustment <= 0, "Scalar count adjustment must be 0 or negative.");
+                    Assert.True(utf8CodeUnitCountAdjustment >= 0, "UTF-16 code unit count adjustment must be non-negative.");
+                    Assert.True(scalarCountAdjustment <= 0, "Scalar count adjustment must be 0 or negative.");
 
-                actualRetVal = (ptrDiff == input.Length) ? -1 : (int)ptrDiff;
+                    actualRetVal = (ptrDiff == input.Length) ? -1 : (int)ptrDiff;
 
-                // The last two 'out' parameters are:
-                // a) The number to be added to the "chars processed" return value to come up with the total UTF-8 code unit count, and
-                // b) The number to be added to the "total UTF-16 code unit count" value to come up with the total scalar count.
+                    // The last two 'out' parameters are:
+                    // a) The number to be added to the "chars processed" return value to come up with the total UTF-8 code unit count, and
+                    // b) The number to be added to the "total UTF-16 code unit count" value to come up with the total scalar count.
 
-                actualUtf8CodeUnitCount = ptrDiff + utf8CodeUnitCountAdjustment;
-                actualRuneCount = (int)ptrDiff + scalarCountAdjustment;
+                    actualUtf8CodeUnitCount = ptrDiff + utf8CodeUnitCountAdjustment;
+                    actualRuneCount = (int)ptrDiff + scalarCountAdjustment;
+                }
             }
 
             int actualIndexOfInvalidSubsequence = Utf16.IndexOfInvalidSubsequence(boundedMemory.Span);

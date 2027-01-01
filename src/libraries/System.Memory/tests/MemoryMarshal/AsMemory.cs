@@ -50,7 +50,12 @@ namespace System.MemoryTests
         {
             AsMemory_Roundtrips_Core(readOnlyMemory, true);
 
-            Memory<char> memory = MemoryMarshal.AsMemory(readOnlyMemory);
+            Memory<char> memory;
+            // SAFETY: To be audited
+            unsafe
+            {
+                memory = MemoryMarshal.AsMemory(readOnlyMemory);
+            }
             ReadOnlyMemory<char> readOnlyClone = memory;
 
             // TryGetString
@@ -61,13 +66,22 @@ namespace System.MemoryTests
             Assert.Equal(length1, length2);
             if (gotString1)
             {
-                Assert.False(MemoryMarshal.TryGetArray(memory, out ArraySegment<char> array));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.False(MemoryMarshal.TryGetArray(memory, out ArraySegment<char> array));
+                }
             }
         }
 
-        private static unsafe void AsMemory_Roundtrips_Core<T>(ReadOnlyMemory<T> readOnlyMemory, bool canBePinned)
+        private static void AsMemory_Roundtrips_Core<T>(ReadOnlyMemory<T> readOnlyMemory, bool canBePinned)
         {
-            Memory<T> memory = MemoryMarshal.AsMemory(readOnlyMemory);
+            Memory<T> memory;
+            // SAFETY: To be audited
+            unsafe
+            {
+                memory = MemoryMarshal.AsMemory(readOnlyMemory);
+            }
             ReadOnlyMemory<T> readOnlyClone = memory;
 
             // Equals
@@ -80,8 +94,14 @@ namespace System.MemoryTests
             Assert.True(readOnlyMemory.Span == memory.Span);
 
             // TryGetArray
-            Assert.True(MemoryMarshal.TryGetArray(readOnlyMemory, out ArraySegment<T> array1)
-                            == MemoryMarshal.TryGetArray(memory, out ArraySegment<T> array2));
+            ArraySegment<T> array1;
+            ArraySegment<T> array2;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(MemoryMarshal.TryGetArray(readOnlyMemory, out array1)
+                                == MemoryMarshal.TryGetArray(memory, out array2));
+            }
             Assert.Same(array1.Array, array2.Array);
             Assert.Equal(array1.Offset, array2.Offset);
             Assert.Equal(array1.Count, array2.Count);
@@ -93,8 +113,12 @@ namespace System.MemoryTests
                 using (MemoryHandle readOnlyCloneHandle = readOnlyMemory.Pin())
                 using (MemoryHandle memoryHandle = readOnlyMemory.Pin())
                 {
-                    Assert.Equal((IntPtr)readOnlyMemoryHandle.Pointer, (IntPtr)readOnlyCloneHandle.Pointer);
-                    Assert.Equal((IntPtr)readOnlyMemoryHandle.Pointer, (IntPtr)memoryHandle.Pointer);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal((IntPtr)readOnlyMemoryHandle.Pointer, (IntPtr)readOnlyCloneHandle.Pointer);
+                        Assert.Equal((IntPtr)readOnlyMemoryHandle.Pointer, (IntPtr)memoryHandle.Pointer);
+                    }
                 }
             }
         }

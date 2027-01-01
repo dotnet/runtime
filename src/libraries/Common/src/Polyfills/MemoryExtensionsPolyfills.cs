@@ -11,6 +11,17 @@ namespace System
         public static bool Contains<T>(this ReadOnlySpan<T> span, T value) where T : IEquatable<T> =>
             span.IndexOf(value) >= 0;
 
+        public static ReadOnlySpan<T> TrimEnd<T>(this ReadOnlySpan<T> span, T trimElement) where T : IEquatable<T>?
+        {
+            int end = span.Length;
+            while (end > 0 && EqualityComparer<T>.Default.Equals(span[end - 1], trimElement))
+            {
+                end--;
+            }
+
+            return span.Slice(0, end);
+        }
+
         public static bool ContainsAnyExcept<T>(this ReadOnlySpan<T> span, T value) where T : IEquatable<T>?
         {
             for (int i = 0; i < span.Length; i++)

@@ -25,7 +25,7 @@ namespace System.Numerics.Tensors
             InvokeSpanIntoSpan<T, TrailingZeroCountOperator<T>>(x, destination);
 
         /// <summary>T.TrailingZeroCount(x)</summary>
-        private readonly unsafe struct TrailingZeroCountOperator<T> : IUnaryOperator<T, T> where T : IBinaryInteger<T>
+        private readonly struct TrailingZeroCountOperator<T> : IUnaryOperator<T, T> where T : IBinaryInteger<T>
         {
             public static bool Vectorizable =>
                 (AdvSimd.Arm64.IsSupported && sizeof(T) == 1) ||

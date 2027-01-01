@@ -27,6 +27,16 @@ namespace System.Runtime.InteropServices.Marshalling
         public Type Implementation => typeof(TImpl);
 
         /// <inheritdoc />
-        public unsafe void** ManagedVirtualMethodTable => T.ManagedVirtualMethodTable;
+        public unsafe void** ManagedVirtualMethodTable
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return T.ManagedVirtualMethodTable;
+                }
+            }
+        }
     }
 }

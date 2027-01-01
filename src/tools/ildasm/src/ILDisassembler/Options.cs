@@ -5,7 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 
-namespace ILDisassembler;
+namespace Microsoft.DotNet.ILDisassembler;
 
 /// <summary>
 /// Options for controlling IL disassembly output.
@@ -104,9 +104,11 @@ public sealed class Options
     internal IPermissionSetDisassembler PermissionSetDisassembler { get; set; } = VerbalCustomAttributeDisassembler.Instance;
 
     /// <summary>
-    /// Operations over the whole image, such as the headers or statistics, that add to the disassembly.
+    /// Operations over the whole image that add to the disassembly, such as <see cref="HeadersDisassembler"/>,
+    /// <see cref="StatisticsDisassembler"/> and <see cref="ClassListDisassembler"/>; in that order, they show what the
+    /// command line's /ALL shows. Those whose output goes at the same place run in the order of the list.
     /// </summary>
-    internal IReadOnlyList<IMetadataDisassembler> MetadataDisassemblers { get; set; } = [];
+    public IReadOnlyList<MetadataDisassembler> MetadataDisassemblers { get; set; } = [];
 }
 
 /// <summary>The accessibilities of the items to disassemble (/VISIBILITY, /PUBONLY).</summary>

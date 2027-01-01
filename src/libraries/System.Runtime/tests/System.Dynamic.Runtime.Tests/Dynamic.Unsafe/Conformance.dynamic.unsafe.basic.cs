@@ -5,7 +5,7 @@ using Xunit;
 
 namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.anonytype01.anonytype01
 {
-    unsafe // <Area> dynamic in unsafe code </Area>
+    // <Area> dynamic in unsafe code </Area>
            // <Title> unsafe type </Title>
            // <Description>
            // anonymous type
@@ -15,7 +15,7 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.anonytype01
            //<Expects Status=warning>\(12,17\).*CS0649</Expects>
 public class UC
     {
-        public int* p;
+        public unsafe int* p;
     }
 
     public class Test
@@ -44,7 +44,7 @@ public class UC
 
 namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.array01.array01
 {
-    unsafe // <Area> dynamic in unsafe code </Area>
+    // <Area> dynamic in unsafe code </Area>
            // <Title> unsafe type </Title>
            // <Description>
            // array initializer : unsafe array initializer with dynamic
@@ -54,7 +54,7 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.array01.arr
            //<Expects Status=warning>\(12,17\).*CS0649</Expects>
 public class US
     {
-        public int* p;
+        public unsafe int* p;
     }
 
     public class Test
@@ -84,7 +84,7 @@ public class US
 
 namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.array02.array02
 {
-    unsafe // <Area> dynamic in unsafe code </Area>
+    // <Area> dynamic in unsafe code </Area>
            // <Title> unsafe type </Title>
            // <Description>
            // array initializer : dynamic array initializer with unsafe
@@ -94,7 +94,7 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.array02.arr
            //<Expects Status=warning>\(12,17\).*CS0649</Expects>
 public class US
     {
-        public int* p;
+        public unsafe int* p;
     }
 
     public class Test
@@ -138,9 +138,9 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.attribute01
     }
 
     [MyAttr]
-    public unsafe class US
+    public class US
     {
-        public int* p;
+        public unsafe int* p;
     }
 
     public class Test
@@ -175,9 +175,9 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.collection0
     //<Expects Status=warning>\(14,17\).*CS0649</Expects>
     using System.Collections.Generic;
 
-    public unsafe class US
+    public class US
     {
-        public int* p;
+        public unsafe int* p;
     }
 
     public class Test
@@ -215,9 +215,9 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.collection0
     //<Expects Status=warning>\(14,17\).*CS0649</Expects>
     using System.Collections.Generic;
 
-    public unsafe class US
+    public class US
     {
-        public int* p;
+        public unsafe int* p;
     }
 
     public class Test
@@ -259,9 +259,9 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.collection0
     using System.Collections.Generic;
     using Microsoft.CSharp.RuntimeBinder;
 
-    public unsafe class US
+    public class US
     {
-        public int* p;
+        public unsafe int* p;
     }
 
     public class Test
@@ -309,16 +309,20 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.ctor01.ctor
     // </Description>
     //<Expects Status=success></Expects>
     // <Code>
-    public unsafe class C
+    public class C
     {
-        public int* p;
-        public C(int* q)
+        public unsafe int* p;
+        public unsafe C(int* q)
         {
-            p = q;
+            // SAFETY: To be audited
+            unsafe
+            {
+                p = q;
+            }
         }
     }
 
-    public unsafe class Test
+    public class Test
     {
         [Fact]
         public static void DynamicCSharpRunTest()
@@ -347,7 +351,7 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.ctor02.ctor
     // </Description>
     //<Expects Status=success></Expects>
     // <Code>
-    public unsafe class C
+    public class C
     {
         public dynamic p;
         public C(dynamic q)
@@ -356,7 +360,7 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.ctor02.ctor
         }
     }
 
-    public unsafe class Test
+    public class Test
     {
         [Fact]
         public static void DynamicCSharpRunTest()
@@ -384,18 +388,22 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.ctor03.ctor
     // </Description>
     //<Expects Status=success></Expects>
     // <Code>
-    public unsafe class C
+    public class C
     {
         public dynamic d;
-        public int* p;
-        public C(dynamic x, int* y)
+        public unsafe int* p;
+        public unsafe C(dynamic x, int* y)
         {
             d = x;
-            p = y;
+            // SAFETY: To be audited
+            unsafe
+            {
+                p = y;
+            }
         }
     }
 
-    public unsafe class Test
+    public class Test
     {
         [Fact]
         public static void DynamicCSharpRunTest()
@@ -407,7 +415,11 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.ctor03.ctor
         {
             int num = 5;
             int* p = &num;
-            dynamic d = new C(num, p);
+            // SAFETY: To be audited
+            unsafe
+            {
+                dynamic d = new C(num, p);
+            }
             return 0;
         }
     }
@@ -424,8 +436,8 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.dlgate01.dl
     // </Description>
     //<Expects Status=success></Expects>
     // <Code>
-    internal unsafe delegate void Foo(int* p);
-    public unsafe class Test
+    internal delegate void Foo(int* p);
+    public class Test
     {
         [Fact]
         public static void DynamicCSharpRunTest()
@@ -435,11 +447,15 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.dlgate01.dl
 
         public static int MainMethod(string[] args)
         {
-            dynamic d = (Foo)Test.Bar;
+            // SAFETY: To be audited
+            unsafe
+            {
+                dynamic d = (Foo)Test.Bar;
+            }
             return 0;
         }
 
-        public static void Bar(int* q)
+        public static unsafe void Bar(int* q)
         {
         }
     }
@@ -459,14 +475,14 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.dtor01.dtor
     // <Code>
     public class C
     {
-        unsafe ~C()
+        ~C()
         {
             int num = 5;
             int* ptr = &num;
         }
     }
 
-    public unsafe class Test
+    public class Test
     {
         [Fact]
         public static void DynamicCSharpRunTest()
@@ -493,8 +509,8 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.evnt01.evnt
     // </Description>
     //<Expects Status=success></Expects>
     // <Code>
-    internal unsafe delegate void Foo(int* p);
-    public unsafe class Test
+    internal delegate void Foo(int* p);
+    public class Test
     {
         [Fact]
         public static void DynamicCSharpRunTest()
@@ -504,11 +520,15 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.evnt01.evnt
 
         public static int MainMethod(string[] args)
         {
-            dynamic d = (Foo)Test.Bar;
+            // SAFETY: To be audited
+            unsafe
+            {
+                dynamic d = (Foo)Test.Bar;
+            }
             return 0;
         }
 
-        public static void Bar(int* q)
+        public static unsafe void Bar(int* q)
         {
         }
     }
@@ -519,7 +539,7 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.evnt01.evnt
 
 namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.explicit01.explicit01
 {
-    unsafe // <Area> dynamic in unsafe code </Area>
+    // <Area> dynamic in unsafe code </Area>
            // <Title> unsafe type </Title>
            // <Description>
            // explicit conversion
@@ -529,7 +549,7 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.explicit01.
            //<Expects Status=warning>\(12,17\).*CS0649</Expects>
 public class US
     {
-        public int* p;
+        public unsafe int* p;
         public static explicit operator int (US u)
         {
             return 1;
@@ -541,7 +561,7 @@ public class US
         }
     }
 
-    public unsafe class Test
+    public class Test
     {
         [Fact]
         public static void DynamicCSharpRunTest()
@@ -578,12 +598,12 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.expressiont
     using System;
     using System.Linq.Expressions;
 
-    public unsafe struct UC
+    public struct UC
     {
-        public int* p;
+        public unsafe int* p;
     }
 
-    public unsafe class Test
+    public class Test
     {
         [Fact]
         public static void DynamicCSharpRunTest()
@@ -619,7 +639,7 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.field01.fie
         public static unsafe char* q;
     }
 
-    public unsafe class Test
+    public class Test
     {
         [Fact]
         public static void DynamicCSharpRunTest()
@@ -639,7 +659,7 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.field01.fie
 
 namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.fieldinit01.fieldinit01
 {
-    unsafe // <Area> dynamic in unsafe code </Area>
+    // <Area> dynamic in unsafe code </Area>
            // <Title>unsafe context</Title>
            // <Description>
            // dynamic in field initializer
@@ -673,7 +693,7 @@ public class C
 
 namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.implicit01.implicit01
 {
-    unsafe // <Area> dynamic in unsafe code </Area>
+    // <Area> dynamic in unsafe code </Area>
            // <Title> unsafe type </Title>
            // <Description>
            // implicit conversion
@@ -683,7 +703,7 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.implicit01.
            //<Expects Status=warning>\(12,17\).*CS0649</Expects>
 public class US
     {
-        public int* p;
+        public unsafe int* p;
         public static implicit operator int (US u)
         {
             return 1;
@@ -695,7 +715,7 @@ public class US
         }
     }
 
-    public unsafe class Test
+    public class Test
     {
         [Fact]
         public static void DynamicCSharpRunTest()
@@ -747,7 +767,7 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.indexer02.i
         public static int field = 1;
     }
 
-    public unsafe class Test
+    public class Test
     {
         [Fact]
         public static void DynamicCSharpRunTest()
@@ -764,7 +784,11 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.indexer02.i
             }
 
             ;
-            int* x = ((C)d)[array];
+            // SAFETY: To be audited
+            unsafe
+            {
+                int* x = ((C)d)[array];
+            }
             return 0;
         }
     }
@@ -798,7 +822,7 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.indexer04.i
         }
     }
 
-    public unsafe class Test
+    public class Test
     {
         [Fact]
         public static void DynamicCSharpRunTest()
@@ -838,19 +862,19 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.integereger
     // </Description>
     //<Expects Status=success></Expects>
     // <Code>
-    public unsafe interface IF
+    public interface IF
     {
         void Foo(dynamic p);
     }
 
-    public unsafe class C : IF
+    public class C : IF
     {
         public void Foo(dynamic p)
         {
         }
     }
 
-    public unsafe class Test
+    public class Test
     {
         [Fact]
         public static void DynamicCSharpRunTest()
@@ -883,12 +907,12 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.lambda01.la
     //<Expects Status=warning>\(14,17\).*CS0649</Expects>
     using System;
 
-    public unsafe class UC
+    public class UC
     {
-        public int* p;
+        public unsafe int* p;
     }
 
-    public unsafe class Test
+    public class Test
     {
         [Fact]
         public static void DynamicCSharpRunTest()
@@ -922,12 +946,12 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.lambda02.la
     //<Expects Status=warning>\(14,17\).*CS0649</Expects>
     using System;
 
-    public unsafe class UC
+    public class UC
     {
-        public int* p;
+        public unsafe int* p;
     }
 
-    public unsafe class Test
+    public class Test
     {
         [Fact]
         public static void DynamicCSharpRunTest()
@@ -940,7 +964,11 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.lambda02.la
             Func<int, int> f = x =>
             {
                 int* p = &x;
-                return *p;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return *p;
+                }
             }
 
             ;
@@ -967,18 +995,18 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.method02.me
     // <Code>
     public class C
     {
-        public unsafe int Foo(dynamic p)
+        public int Foo(dynamic p)
         {
             return 1;
         }
 
-        public static unsafe int Bar(dynamic p)
+        public static int Bar(dynamic p)
         {
             return 2;
         }
     }
 
-    public unsafe class Test
+    public class Test
     {
         [Fact]
         public static void DynamicCSharpRunTest()
@@ -1012,18 +1040,18 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.method05.me
     public class C
     {
         public static int field = 10;
-        public unsafe dynamic Foo()
+        public dynamic Foo()
         {
             return 1;
         }
 
-        public static unsafe dynamic Bar()
+        public static dynamic Bar()
         {
             return 2;
         }
     }
 
-    public unsafe class Test
+    public class Test
     {
         [Fact]
         public static void DynamicCSharpRunTest()
@@ -1045,7 +1073,7 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.method05.me
 
 namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.method07.method07
 {
-    unsafe // <Area> dynamic in unsafe code </Area>
+    // <Area> dynamic in unsafe code </Area>
            // <Title> unsafe type </Title>
            // <Description>
            // method  - unsafe type as arg : extension method
@@ -1055,7 +1083,7 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.method07.me
            //<Expects Status=warning>\(12,17\).*CS0649</Expects>
 public class US
     {
-        public int* ptr;
+        public unsafe int* ptr;
     }
 
     public static class Ext
@@ -1097,9 +1125,9 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.method08.me
     // <Code>
     using Microsoft.CSharp.RuntimeBinder;
 
-    public unsafe class Test
+    public class Test
     {
-        public void Foo(void* ptr = null)
+        public unsafe void Foo(void* ptr = null)
         {
         }
 
@@ -1142,12 +1170,12 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.objinit01.o
     //<Expects Status=success></Expects>
     // <Code>
 
-    public unsafe class US
+    public class US
     {
-        public int* p;
+        public unsafe int* p;
     }
 
-    public unsafe class Test
+    public class Test
     {
         [Fact]
         public static void DynamicCSharpRunTest()
@@ -1158,12 +1186,16 @@ namespace ManagedTests.DynamicCSharp.Conformance.dynamic.unsfe.basic.objinit01.o
         public static int MainMethod(string[] args)
         {
             int num = 10;
-            dynamic u = new US
+            // SAFETY: To be audited
+            unsafe
             {
-                p = &num
-            }
+                dynamic u = new US
+                {
+                    p = &num
+                }
 
-            ;
+                ;
+            }
             return 0;
         }
     }

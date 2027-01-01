@@ -1,6 +1,9 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+// Managed tests in a Worker do not share the test runner's global.
+globalThis.runtime0 ??= globalThis.getDotnetRuntime(0);
+
 class JSData {
     constructor(name) {
         this.name = name;
@@ -449,7 +452,7 @@ export function dropArg(arg1) {
 
 export async function tryGetAssemblyExports(assemblyName) {
     try {
-        await App.runtime.getAssemblyExports(assemblyName);
+        await runtime0.getAssemblyExports(assemblyName);
         return "resolved";
     } catch (ex) {
         return "" + ex;
@@ -693,7 +696,7 @@ export function describeExportResult(name) {
 }
 
 export async function callJavaScriptLibrary(a, b) {
-    const exports = await App.runtime.getAssemblyExports("JavaScriptLibrary.dll");
+    const exports = await runtime0.getAssemblyExports("JavaScriptLibrary.dll");
     return exports.JavaScriptLibrary.JavaScriptInterop.ExportedMethod(a, b);
 }
 
@@ -704,7 +707,29 @@ export function getInteropMeasureCount() {
 }
 
 export function isDevToolsInstrumentationEnabled() {
-    return App.runtime.getConfig().devToolsInstrumentation === true;
+    return runtime0.getConfig().devToolsInstrumentation === true;
+}
+
+export function invokeJS(code) {
+    const { Module, INTERNAL } = runtime0;
+    const closedEval = function (Module, INTERNAL, code) {
+        return eval(code);
+    };
+    const result = closedEval(Module, INTERNAL, code);
+    return (result === undefined || result === null || typeof result === "string")
+        ? null
+        : result.toString();
+}
+
+export function createFunction(...parameters) {
+    const body = parameters.pop();
+    const parameterCount = parameters.length;
+    const { INTERNAL } = runtime0;
+    const userFunction = new Function(...parameters, "INTERNAL", body);
+    return (...args) => {
+        args[parameterCount] = INTERNAL;
+        return userFunction(...args);
+    };
 }
 
 export const instance = {}
@@ -720,7 +745,7 @@ globalThis.rebound = {
 }
 
 export async function setup() {
-    dllExports = await App.runtime.getAssemblyExports("System.Runtime.InteropServices.JavaScript.Tests.dll");
+    dllExports = await runtime0.getAssemblyExports("System.Runtime.InteropServices.JavaScript.Tests.dll");
 }
 
 // console.log('JavaScriptTestHelper:' Object.keys(globalThis.JavaScriptTestHelper));
@@ -809,6 +834,12 @@ export function createErrorFrame() {
 
 export function removeErrorFrame(frame) {
     frame.remove();
+}
+
+export function createErrorWithCustomPrototype() {
+    const error = new TypeError("branded error");
+    // Keep the native Error brand without inheriting from this realm's Error.
+    return Object.setPrototypeOf(error, { name: "TypeError", toString: Error.prototype.toString });
 }
 
 export function throwError(error) {

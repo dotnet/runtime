@@ -31,8 +31,11 @@ public class WebcilConverter
     }
 
     public static WebcilConverter FromPortableExecutable(string inputPath, string outputPath, LogAdapter logger, int webcilVersion = 0, bool memory64 = false)
+        => FromPortableExecutable(inputPath, outputPath, logger, webcilVersion, memory64, sharedMemory: false);
+
+    internal static WebcilConverter FromPortableExecutable(string inputPath, string outputPath, LogAdapter logger, int webcilVersion, bool memory64, bool sharedMemory)
     {
-        var converter = NET.WebAssembly.Webcil.WebcilConverter.FromPortableExecutable(inputPath, outputPath, webcilVersion, memory64);
+        var converter = NET.WebAssembly.Webcil.WebcilConverter.FromPortableExecutable(inputPath, outputPath, webcilVersion, memory64, sharedMemory);
         return new WebcilConverter(converter, inputPath, outputPath, logger);
     }
 

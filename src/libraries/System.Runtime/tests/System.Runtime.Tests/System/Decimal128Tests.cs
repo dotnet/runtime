@@ -222,9 +222,13 @@ namespace System.Tests
                 _ => throw new InvalidOperationException($"Unexpected operation '{operation}'."),
             };
 
-            DecimalIeee754IntelTestData.AssertResultWithinUlp(
-                Unsafe.BitCast<Decimal128, UInt128>(actual),
-                Unsafe.BitCast<Decimal128, UInt128>(expected), recordedUlp: 0, limit: 1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                DecimalIeee754IntelTestData.AssertResultWithinUlp(
+                    Unsafe.BitCast<Decimal128, UInt128>(actual),
+                    Unsafe.BitCast<Decimal128, UInt128>(expected), recordedUlp: 0, limit: 1);
+            }
 
             if (operation == nameof(Decimal128.SinPi))
             {
@@ -274,9 +278,13 @@ namespace System.Tests
             Decimal128 actual = Decimal128.Pow(Decimal128.Parse(input, CultureInfo.InvariantCulture),
                 Decimal128.Parse(exponent, CultureInfo.InvariantCulture));
             Decimal128 expected = Decimal128.Parse(oracle, CultureInfo.InvariantCulture);
-            DecimalIeee754IntelTestData.AssertResultWithinUlp(
-                Unsafe.BitCast<Decimal128, UInt128>(actual),
-                Unsafe.BitCast<Decimal128, UInt128>(expected), recordedUlp: 0, limit: 1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                DecimalIeee754IntelTestData.AssertResultWithinUlp(
+                    Unsafe.BitCast<Decimal128, UInt128>(actual),
+                    Unsafe.BitCast<Decimal128, UInt128>(expected), recordedUlp: 0, limit: 1);
+            }
         }
 
         [Theory]
@@ -289,9 +297,13 @@ namespace System.Tests
             Decimal128 x = Decimal128.Parse(input, CultureInfo.InvariantCulture);
             Decimal128 expected = Decimal128.Parse(oracle, CultureInfo.InvariantCulture);
             Decimal128 actual = Decimal128.RootN(x, n);
-            DecimalIeee754IntelTestData.AssertResultWithinUlp(
-                Unsafe.BitCast<Decimal128, UInt128>(actual),
-                Unsafe.BitCast<Decimal128, UInt128>(expected), recordedUlp: 0, limit: 1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                DecimalIeee754IntelTestData.AssertResultWithinUlp(
+                    Unsafe.BitCast<Decimal128, UInt128>(actual),
+                    Unsafe.BitCast<Decimal128, UInt128>(expected), recordedUlp: 0, limit: 1);
+            }
             Assert.Equal(-actual, Decimal128.RootN(-x, n));
         }
 
@@ -850,7 +862,12 @@ namespace System.Tests
         [MemberData(nameof(NaN_NonCanonicalEncodings128_TestData))]
         public static void NaN_Infinity_NonCanonicalEncodings128_Compare(Decimal128 d, UInt128 encoding)
         {
-            Decimal128 d2 = Unsafe.BitCast<UInt128, Decimal128>(encoding);
+            Decimal128 d2;
+            // SAFETY: To be audited
+            unsafe
+            {
+                d2 = Unsafe.BitCast<UInt128, Decimal128>(encoding);
+            }
             Assert.Equal(0, d.CompareTo(d2));
             Assert.Equal(d.GetHashCode(), d2.GetHashCode());
         }
@@ -908,9 +925,16 @@ namespace System.Tests
         [MemberData(nameof(Zero_NonCanonicalEncodings_TestData))]
         public static void Finite_NonCanonicalEncodings_BehaveAsZero(UInt128 canonicalZero, UInt128 encoding)
         {
-            Decimal128 zero = Unsafe.BitCast<UInt128, Decimal128>(canonicalZero);
-            Decimal128 nc = Unsafe.BitCast<UInt128, Decimal128>(encoding);
-            Decimal128 one = Unsafe.BitCast<UInt128, Decimal128>(new UInt128(0x3040_0000_0000_0000, 1));
+            Decimal128 zero;
+            Decimal128 nc;
+            Decimal128 one;
+            // SAFETY: To be audited
+            unsafe
+            {
+                zero = Unsafe.BitCast<UInt128, Decimal128>(canonicalZero);
+                nc = Unsafe.BitCast<UInt128, Decimal128>(encoding);
+                one = Unsafe.BitCast<UInt128, Decimal128>(new UInt128(0x3040_0000_0000_0000, 1));
+            }
             Decimal128 inf = Decimal128.PositiveInfinity;
 
             // A non-canonical finite encoding compares, hashes, and equals as zero.
@@ -931,7 +955,14 @@ namespace System.Tests
             Assert.Equal(Bits(zero / zero), Bits(nc / nc)); // 0 / 0 -> NaN
             Assert.Equal(Bits(inf * zero), Bits(inf * nc)); // Infinity * 0 -> NaN
 
-            static UInt128 Bits(Decimal128 value) => Unsafe.BitCast<Decimal128, UInt128>(value);
+            static UInt128 Bits(Decimal128 value)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Unsafe.BitCast<Decimal128, UInt128>(value);
+                }
+            }
         }
 
         public static IEnumerable<object[]> UnaryNegation_TestData()
@@ -948,8 +979,12 @@ namespace System.Tests
         [MemberData(nameof(UnaryNegation_TestData))]
         public static void op_UnaryNegation(UInt128 value, UInt128 expected)
         {
-            Decimal128 result = -Unsafe.BitCast<UInt128, Decimal128>(value);
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = -Unsafe.BitCast<UInt128, Decimal128>(value);
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -964,19 +999,27 @@ namespace System.Tests
             Decimal128 d = Decimal128.Parse(value, CultureInfo.InvariantCulture);
             Decimal128 negated = -d;
 
-            UInt128 dBits = Unsafe.BitCast<Decimal128, UInt128>(d);
-            UInt128 negatedBits = Unsafe.BitCast<Decimal128, UInt128>(negated);
+            // SAFETY: To be audited
+            unsafe
+            {
+                UInt128 dBits = Unsafe.BitCast<Decimal128, UInt128>(d);
+                UInt128 negatedBits = Unsafe.BitCast<Decimal128, UInt128>(negated);
 
-            Assert.Equal(dBits ^ new UInt128(0x8000_0000_0000_0000, 0), negatedBits); // only the sign bit differs
-            Assert.Equal(dBits, Unsafe.BitCast<Decimal128, UInt128>(-negated)); // double negation is identity
+                Assert.Equal(dBits ^ new UInt128(0x8000_0000_0000_0000, 0), negatedBits); // only the sign bit differs
+                Assert.Equal(dBits, Unsafe.BitCast<Decimal128, UInt128>(-negated)); // double negation is identity
+            }
         }
 
         [Theory]
         [MemberData(nameof(UnaryNegation_TestData))]
         public static void op_UnaryPlus(UInt128 value, UInt128 _)
         {
-            Decimal128 d = Unsafe.BitCast<UInt128, Decimal128>(value);
-            Assert.Equal(value, Unsafe.BitCast<Decimal128, UInt128>(+d));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 d = Unsafe.BitCast<UInt128, Decimal128>(value);
+                Assert.Equal(value, Unsafe.BitCast<Decimal128, UInt128>(+d));
+            }
         }
         public static IEnumerable<object[]> op_Addition_TestData()
         {
@@ -1076,8 +1119,12 @@ namespace System.Tests
         [MemberData(nameof(op_Addition_TestData))]
         public static void op_Addition(UInt128 left, UInt128 right, UInt128 expected)
         {
-            Decimal128 result = Unsafe.BitCast<UInt128, Decimal128>(left) + Unsafe.BitCast<UInt128, Decimal128>(right);
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Unsafe.BitCast<UInt128, Decimal128>(left) + Unsafe.BitCast<UInt128, Decimal128>(right);
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         public static IEnumerable<object[]> op_Subtraction_TestData()
@@ -1178,8 +1225,12 @@ namespace System.Tests
         [MemberData(nameof(op_Subtraction_TestData))]
         public static void op_Subtraction(UInt128 left, UInt128 right, UInt128 expected)
         {
-            Decimal128 result = Unsafe.BitCast<UInt128, Decimal128>(left) - Unsafe.BitCast<UInt128, Decimal128>(right);
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Unsafe.BitCast<UInt128, Decimal128>(left) - Unsafe.BitCast<UInt128, Decimal128>(right);
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         public static IEnumerable<object[]> op_Equality_TestData()
@@ -1279,8 +1330,14 @@ namespace System.Tests
         [MemberData(nameof(op_Equality_TestData))]
         public static void op_Equality(UInt128 left, UInt128 right, bool expected)
         {
-            Decimal128 l = Unsafe.BitCast<UInt128, Decimal128>(left);
-            Decimal128 r = Unsafe.BitCast<UInt128, Decimal128>(right);
+            Decimal128 l;
+            Decimal128 r;
+            // SAFETY: To be audited
+            unsafe
+            {
+                l = Unsafe.BitCast<UInt128, Decimal128>(left);
+                r = Unsafe.BitCast<UInt128, Decimal128>(right);
+            }
             Assert.Equal(expected, l == r);
             Assert.Equal(!expected, l != r);
         }
@@ -1384,8 +1441,14 @@ namespace System.Tests
         [MemberData(nameof(op_Comparison_TestData))]
         public static void op_Comparison(UInt128 left, UInt128 right, bool lessThan, bool greaterThan, bool lessThanOrEqual, bool greaterThanOrEqual)
         {
-            Decimal128 l = Unsafe.BitCast<UInt128, Decimal128>(left);
-            Decimal128 r = Unsafe.BitCast<UInt128, Decimal128>(right);
+            Decimal128 l;
+            Decimal128 r;
+            // SAFETY: To be audited
+            unsafe
+            {
+                l = Unsafe.BitCast<UInt128, Decimal128>(left);
+                r = Unsafe.BitCast<UInt128, Decimal128>(right);
+            }
             Assert.Equal(lessThan, l < r);
             Assert.Equal(greaterThan, l > r);
             Assert.Equal(lessThanOrEqual, l <= r);
@@ -1504,8 +1567,12 @@ namespace System.Tests
         [MemberData(nameof(op_Multiply_TestData))]
         public static void op_Multiply(UInt128 left, UInt128 right, UInt128 expected)
         {
-            Decimal128 result = Unsafe.BitCast<UInt128, Decimal128>(left) * Unsafe.BitCast<UInt128, Decimal128>(right);
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Unsafe.BitCast<UInt128, Decimal128>(left) * Unsafe.BitCast<UInt128, Decimal128>(right);
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         public static IEnumerable<object[]> op_Division_TestData()
@@ -1634,8 +1701,12 @@ namespace System.Tests
         [MemberData(nameof(op_Division_TestData))]
         public static void op_Division(UInt128 left, UInt128 right, UInt128 expected)
         {
-            Decimal128 result = Unsafe.BitCast<UInt128, Decimal128>(left) / Unsafe.BitCast<UInt128, Decimal128>(right);
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Unsafe.BitCast<UInt128, Decimal128>(left) / Unsafe.BitCast<UInt128, Decimal128>(right);
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         public static IEnumerable<object[]> op_Increment_TestData()
@@ -1737,9 +1808,13 @@ namespace System.Tests
         [MemberData(nameof(op_Increment_TestData))]
         public static void op_Increment(UInt128 value, UInt128 expected)
         {
-            Decimal128 result = Unsafe.BitCast<UInt128, Decimal128>(value);
-            result++;
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Unsafe.BitCast<UInt128, Decimal128>(value);
+                result++;
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         public static IEnumerable<object[]> op_Decrement_TestData()
@@ -1841,9 +1916,13 @@ namespace System.Tests
         [MemberData(nameof(op_Decrement_TestData))]
         public static void op_Decrement(UInt128 value, UInt128 expected)
         {
-            Decimal128 result = Unsafe.BitCast<UInt128, Decimal128>(value);
-            result--;
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Unsafe.BitCast<UInt128, Decimal128>(value);
+                result--;
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         public static IEnumerable<object[]> TryParsePartial_TestData()
@@ -1934,8 +2013,12 @@ namespace System.Tests
         [InlineData(0x7C003FFFFFFFFFFFUL, 0xFFFFFFFFFFFFFFFFUL, 0x7C00000000000000UL, 0x0000000000000000UL)] // out-of-range NaN payload canonicalized
         public static void BitIncrementTest(ulong upper, ulong lower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.BitIncrement(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(upper, lower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.BitIncrement(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(upper, lower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -1955,8 +2038,12 @@ namespace System.Tests
         [InlineData(0x7C003FFFFFFFFFFFUL, 0xFFFFFFFFFFFFFFFFUL, 0x7C00000000000000UL, 0x0000000000000000UL)] // out-of-range NaN payload canonicalized
         public static void BitDecrementTest(ulong upper, ulong lower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.BitDecrement(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(upper, lower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.BitDecrement(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(upper, lower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -1974,7 +2061,11 @@ namespace System.Tests
         [InlineData(0xF800000000000000UL, 0x0000000000000000UL, int.MaxValue)] // -Infinity
         public static void ILogBTest(ulong upper, ulong lower, int expected)
         {
-            Assert.Equal(expected, Decimal128.ILogB(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(upper, lower))));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(expected, Decimal128.ILogB(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(upper, lower))));
+            }
         }
 
         [Theory]
@@ -1998,8 +2089,12 @@ namespace System.Tests
         [InlineData(0x7C003FFFFFFFFFFFUL, 0xFFFFFFFFFFFFFFFFUL, 5, 0x7C00000000000000UL, 0x0000000000000000UL)] // out-of-range NaN payload canonicalized
         public static void ScaleBTest(ulong upper, ulong lower, int n, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.ScaleB(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(upper, lower)), n);
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.ScaleB(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(upper, lower)), n);
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -2057,8 +2152,12 @@ namespace System.Tests
         [InlineData(0x1BBA000000000000UL, 0x0000000000000386UL, 0x2E5A04231F197D99UL, 0x6F56D55DDDA3AD76UL, 0x1BBA000000000000UL, 0x0000000000000386UL)]
         public static void Ieee754RemainderTest(ulong leftUpper, ulong leftLower, ulong rightUpper, ulong rightLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.Ieee754Remainder(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(leftUpper, leftLower)), Unsafe.BitCast<UInt128, Decimal128>(new UInt128(rightUpper, rightLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.Ieee754Remainder(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(leftUpper, leftLower)), Unsafe.BitCast<UInt128, Decimal128>(new UInt128(rightUpper, rightLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -2080,8 +2179,12 @@ namespace System.Tests
         [InlineData(0xFC00400000000000UL, 0x0000000000000000UL, 0xFC00000000000000UL, 0x0000000000000000UL)] // out-of-range NaN payload cleared
         public static void SqrtTest(ulong valueUpper, ulong valueLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.Sqrt(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.Sqrt(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -2094,8 +2197,12 @@ namespace System.Tests
         [InlineData(0xFC00400000000000UL, 0x0000000000000000UL, 0xFC00000000000000UL, 0x0000000000000000UL)] // out-of-range NaN payload cleared
         public static void ExpTest(ulong valueUpper, ulong valueLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.Exp(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.Exp(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -2125,8 +2232,12 @@ namespace System.Tests
         [InlineData(0xFC00400000000000UL, 0x0000000000000000UL, 0xFC00000000000000UL, 0x0000000000000000UL)] // out-of-range NaN payload cleared
         public static void Exp10Test(ulong valueUpper, ulong valueLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.Exp10(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.Exp10(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -2151,8 +2262,12 @@ namespace System.Tests
         [InlineData(0xFC00400000000000UL, 0x0000000000000000UL, 0xFC00000000000000UL, 0x0000000000000000UL)] // out-of-range NaN payload cleared
         public static void Exp2Test(ulong valueUpper, ulong valueLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.Exp2(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.Exp2(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -2177,8 +2292,12 @@ namespace System.Tests
         [InlineData(0xFC00400000000000UL, 0x0000000000000000UL, 0xFC00000000000000UL, 0x0000000000000000UL)] // out-of-range NaN payload cleared
         public static void ExpM1Test(ulong valueUpper, ulong valueLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.ExpM1(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.ExpM1(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -2203,8 +2322,12 @@ namespace System.Tests
         [InlineData(0xFC00400000000000UL, 0x0000000000000000UL, 0xFC00000000000000UL, 0x0000000000000000UL)] // out-of-range NaN payload cleared
         public static void Exp2M1Test(ulong valueUpper, ulong valueLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.Exp2M1(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.Exp2M1(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -2229,8 +2352,12 @@ namespace System.Tests
         [InlineData(0xFC00400000000000UL, 0x0000000000000000UL, 0xFC00000000000000UL, 0x0000000000000000UL)] // out-of-range NaN payload cleared
         public static void Exp10M1Test(ulong valueUpper, ulong valueLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.Exp10M1(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.Exp10M1(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -2258,8 +2385,12 @@ namespace System.Tests
         [InlineData(0xFC00400000000000UL, 0x0000000000000000UL, 0xFC00000000000000UL, 0x0000000000000000UL)] // out-of-range NaN payload cleared
         public static void LogTest(ulong valueUpper, ulong valueLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.Log(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.Log(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -2285,8 +2416,12 @@ namespace System.Tests
         [InlineData(0x303A000000000000UL, 0x00000000000003E8UL, 0x303E000000000000UL, 0x0000000000000005UL, 0xB040000000000000UL, 0x0000000000000000UL)] // log(1.000, 0.5) = -0
         public static void LogNewBaseTest(ulong valueUpper, ulong valueLower, ulong baseUpper, ulong baseLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.Log(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)), Unsafe.BitCast<UInt128, Decimal128>(new UInt128(baseUpper, baseLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.Log(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)), Unsafe.BitCast<UInt128, Decimal128>(new UInt128(baseUpper, baseLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -2299,9 +2434,13 @@ namespace System.Tests
             Decimal128 actual = Decimal128.Log(Decimal128.Parse(input, CultureInfo.InvariantCulture),
                 Decimal128.Parse(newBase, CultureInfo.InvariantCulture));
             Decimal128 expected = Decimal128.Parse(oracle, CultureInfo.InvariantCulture);
-            DecimalIeee754IntelTestData.AssertResultWithinUlp(
-                Unsafe.BitCast<Decimal128, UInt128>(actual),
-                Unsafe.BitCast<Decimal128, UInt128>(expected), recordedUlp: 0, limit: 1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                DecimalIeee754IntelTestData.AssertResultWithinUlp(
+                    Unsafe.BitCast<Decimal128, UInt128>(actual),
+                    Unsafe.BitCast<Decimal128, UInt128>(expected), recordedUlp: 0, limit: 1);
+            }
         }
 
         [Theory]
@@ -2315,8 +2454,12 @@ namespace System.Tests
         [InlineData(0xFC00400000000000UL, 0x0000000000000000UL, 0xFC00000000000000UL, 0x0000000000000000UL)] // out-of-range NaN payload cleared
         public static void Log2Test(ulong valueUpper, ulong valueLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.Log2(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.Log2(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -2343,8 +2486,12 @@ namespace System.Tests
         [InlineData(0xFC00400000000000UL, 0x0000000000000000UL, 0xFC00000000000000UL, 0x0000000000000000UL)] // out-of-range NaN payload cleared
         public static void Log10Test(ulong valueUpper, ulong valueLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.Log10(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.Log10(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -2371,8 +2518,12 @@ namespace System.Tests
         [InlineData(0xFC00400000000000UL, 0x0000000000000000UL, 0xFC00000000000000UL, 0x0000000000000000UL)] // out-of-range NaN payload cleared
         public static void LogP1Test(ulong valueUpper, ulong valueLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.LogP1(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.LogP1(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -2397,8 +2548,12 @@ namespace System.Tests
         [InlineData(0xFC00000000000000UL, 0x0000000000000000UL, 0xFC00000000000000UL, 0x0000000000000000UL)] // log2P1(NaN) = NaN
         public static void Log2P1Test(ulong valueUpper, ulong valueLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.Log2P1(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.Log2P1(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -2423,8 +2578,12 @@ namespace System.Tests
         [InlineData(0xFC00000000000000UL, 0x0000000000000000UL, 0xFC00000000000000UL, 0x0000000000000000UL)] // log10P1(NaN) = NaN
         public static void Log10P1Test(ulong valueUpper, ulong valueLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.Log10P1(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.Log10P1(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -2450,8 +2609,12 @@ namespace System.Tests
         [InlineData(0xB040000000000000UL, 0x0000000000000000UL, 0xB040000000000000UL, 0x0000000000000000UL)] // cbrt(-0) = -0
         public static void CbrtTest(ulong valueUpper, ulong valueLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.Cbrt(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.Cbrt(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -2507,8 +2670,12 @@ namespace System.Tests
         [InlineData(0x0003DE206260908CUL, 0xB9D37D7B51482D18UL, 0x00005372E5A95383UL, 0xD6DDF26199DFAF09UL)] // near tie 9697557538016412804158549270211864 subnormal
         public static void DegreesToRadiansTest(ulong upper, ulong lower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.DegreesToRadians(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(upper, lower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.DegreesToRadians(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(upper, lower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         // The near-tie inputs are the significands whose exact product sits closest to a rounding
@@ -2544,8 +2711,12 @@ namespace System.Tests
         [InlineData(0x0003DE206260908CUL, 0xB9D37D7B51482D18UL, 0x000711F2411A0B3FUL, 0x1FA1FE686BA01684UL)] // near tie 9697557538016412804158549270211864 subnormal
         public static void RadiansToDegreesTest(ulong upper, ulong lower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.RadiansToDegrees(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(upper, lower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.RadiansToDegrees(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(upper, lower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -2561,8 +2732,12 @@ namespace System.Tests
         [InlineData(0x3040000000000000UL, 0x0000000000000000UL, 0xB040000000000000UL, 0x0000000000000004UL, 0x3040000000000000UL, 0x0000000000000004UL)] // hypot(+0, -4) = 4
         public static void HypotTest(ulong xUpper, ulong xLower, ulong yUpper, ulong yLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.Hypot(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(xUpper, xLower)), Unsafe.BitCast<UInt128, Decimal128>(new UInt128(yUpper, yLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.Hypot(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(xUpper, xLower)), Unsafe.BitCast<UInt128, Decimal128>(new UInt128(yUpper, yLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -2603,8 +2778,12 @@ namespace System.Tests
         [InlineData(0x0040000000000000UL, 0x0000000000000001UL, 1, 0x000004EE2D6D415BUL, 0x85ACEF8100000000UL)] // subnormal padding stops at the minimum quantum
         public static void RootNTest(ulong valueUpper, ulong valueLower, int n, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.RootN(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)), n);
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.RootN(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)), n);
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -2653,10 +2832,14 @@ namespace System.Tests
         [InlineData(0xB040000000000000UL, 0x0000000000000000UL, 0xB040000000000000UL, 0x0000000000000003UL, 0xF800000000000000UL, 0x0000000000000000UL)] // pow(-0, -3) = -Infinity (odd, y < 0)
         public static void PowTest(ulong valueUpper, ulong valueLower, ulong exponentUpper, ulong exponentLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.Pow(
-                Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)),
-                Unsafe.BitCast<UInt128, Decimal128>(new UInt128(exponentUpper, exponentLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.Pow(
+                    Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)),
+                    Unsafe.BitCast<UInt128, Decimal128>(new UInt128(exponentUpper, exponentLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -2692,8 +2875,14 @@ namespace System.Tests
         [InlineData("-1", "1")]
         public static void AssertResultWithinUlpRejectsInvalidResults(string actualText, string expectedText)
         {
-            UInt128 actual = Unsafe.BitCast<Decimal128, UInt128>(Decimal128.Parse(actualText, CultureInfo.InvariantCulture));
-            UInt128 expected = Unsafe.BitCast<Decimal128, UInt128>(Decimal128.Parse(expectedText, CultureInfo.InvariantCulture));
+            UInt128 actual;
+            UInt128 expected;
+            // SAFETY: To be audited
+            unsafe
+            {
+                actual = Unsafe.BitCast<Decimal128, UInt128>(Decimal128.Parse(actualText, CultureInfo.InvariantCulture));
+                expected = Unsafe.BitCast<Decimal128, UInt128>(Decimal128.Parse(expectedText, CultureInfo.InvariantCulture));
+            }
 
             Assert.ThrowsAny<Xunit.Sdk.XunitException>(() =>
                 DecimalIeee754IntelTestData.AssertResultWithinUlp(actual, expected, recordedUlp: 0, limit: 2));
@@ -2704,8 +2893,14 @@ namespace System.Tests
         [InlineData("1E-100", "1")]     // same sign, within one expected ULP
         public static void AssertResultWithinUlpAcceptsValidResults(string actualText, string expectedText)
         {
-            UInt128 actual = Unsafe.BitCast<Decimal128, UInt128>(Decimal128.Parse(actualText, CultureInfo.InvariantCulture));
-            UInt128 expected = Unsafe.BitCast<Decimal128, UInt128>(Decimal128.Parse(expectedText, CultureInfo.InvariantCulture));
+            UInt128 actual;
+            UInt128 expected;
+            // SAFETY: To be audited
+            unsafe
+            {
+                actual = Unsafe.BitCast<Decimal128, UInt128>(Decimal128.Parse(actualText, CultureInfo.InvariantCulture));
+                expected = Unsafe.BitCast<Decimal128, UInt128>(Decimal128.Parse(expectedText, CultureInfo.InvariantCulture));
+            }
 
             DecimalIeee754IntelTestData.AssertResultWithinUlp(actual, expected, recordedUlp: 0, limit: 2);
         }
@@ -2720,8 +2915,12 @@ namespace System.Tests
         [InlineData(0xFC00400000000000UL, 0x0000000000000000UL, 0xFC00000000000000UL, 0x0000000000000000UL)] // out-of-range NaN payload cleared
         public static void SinTest(ulong valueUpper, ulong valueLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.Sin(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.Sin(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -2773,8 +2972,12 @@ namespace System.Tests
         [InlineData(0xFC00400000000000UL, 0x0000000000000000UL, 0xFC00000000000000UL, 0x0000000000000000UL)] // out-of-range NaN payload cleared
         public static void CosTest(ulong valueUpper, ulong valueLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.Cos(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.Cos(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -2806,8 +3009,12 @@ namespace System.Tests
         [InlineData(0xFC00400000000000UL, 0x0000000000000000UL, 0xFC00000000000000UL, 0x0000000000000000UL)] // out-of-range NaN payload cleared
         public static void TanTest(ulong valueUpper, ulong valueLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.Tan(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.Tan(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -2835,9 +3042,13 @@ namespace System.Tests
         [InlineData(0xFC00000000000000UL, 0x0000000000000000UL, 0xFC00000000000000UL, 0x0000000000000000UL, 0xFC00000000000000UL, 0x0000000000000000UL)] // sincos(NaN) = (NaN, NaN)
         public static void SinCosTest(ulong valueUpper, ulong valueLower, ulong expectedSinUpper, ulong expectedSinLower, ulong expectedCosUpper, ulong expectedCosLower)
         {
-            (Decimal128 sin, Decimal128 cos) = Decimal128.SinCos(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
-            Assert.Equal(new UInt128(expectedSinUpper, expectedSinLower), Unsafe.BitCast<Decimal128, UInt128>(sin));
-            Assert.Equal(new UInt128(expectedCosUpper, expectedCosLower), Unsafe.BitCast<Decimal128, UInt128>(cos));
+            // SAFETY: To be audited
+            unsafe
+            {
+                (Decimal128 sin, Decimal128 cos) = Decimal128.SinCos(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
+                Assert.Equal(new UInt128(expectedSinUpper, expectedSinLower), Unsafe.BitCast<Decimal128, UInt128>(sin));
+                Assert.Equal(new UInt128(expectedCosUpper, expectedCosLower), Unsafe.BitCast<Decimal128, UInt128>(cos));
+            }
         }
 
         [Theory]
@@ -2861,8 +3072,12 @@ namespace System.Tests
         [InlineData(0xFC00400000000000UL, 0x0000000000000000UL, 0xFC00000000000000UL, 0x0000000000000000UL)] // out-of-range NaN payload cleared
         public static void AtanTest(ulong valueUpper, ulong valueLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.Atan(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.Atan(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -2896,8 +3111,12 @@ namespace System.Tests
         [InlineData(0xFC00400000000000UL, 0x0000000000000000UL, 0xFC00000000000000UL, 0x0000000000000000UL)] // out-of-range NaN payload cleared
         public static void AsinTest(ulong valueUpper, ulong valueLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.Asin(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.Asin(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -2925,8 +3144,12 @@ namespace System.Tests
         [InlineData(0xFC00400000000000UL, 0x0000000000000000UL, 0xFC00000000000000UL, 0x0000000000000000UL)] // out-of-range NaN payload cleared
         public static void AcosTest(ulong valueUpper, ulong valueLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.Acos(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.Acos(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -2953,8 +3176,12 @@ namespace System.Tests
         [InlineData(0xFC00000000000000UL, 0x0000000000001234UL, 0x3040000000000000UL, 0x0000000000000001UL, 0xFC00000000000000UL, 0x0000000000001234UL)] // NaN payload preserved
         public static void Atan2Test(ulong yUpper, ulong yLower, ulong xUpper, ulong xLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.Atan2(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(yUpper, yLower)), Unsafe.BitCast<UInt128, Decimal128>(new UInt128(xUpper, xLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.Atan2(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(yUpper, yLower)), Unsafe.BitCast<UInt128, Decimal128>(new UInt128(xUpper, xLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -2987,8 +3214,12 @@ namespace System.Tests
         [InlineData(0xFC00400000000000UL, 0x0000000000000000UL, 0xFC00000000000000UL, 0x0000000000000000UL)] // out-of-range NaN payload cleared
         public static void SinPiTest(ulong valueUpper, ulong valueLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.SinPi(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.SinPi(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -3009,10 +3240,14 @@ namespace System.Tests
             // in decimal ULPs. Exact identities use a 0 ULP limit.
             Decimal128 actual = Decimal128.SinPi(Decimal128.Parse(input, CultureInfo.InvariantCulture));
             Decimal128 expected = Decimal128.Parse(oracle, CultureInfo.InvariantCulture);
-            DecimalIeee754IntelTestData.AssertResultWithinUlp(
-                Unsafe.BitCast<Decimal128, UInt128>(actual),
-                Unsafe.BitCast<Decimal128, UInt128>(expected),
-                recordedUlp: 0.0, limit: ulpLimit);
+            // SAFETY: To be audited
+            unsafe
+            {
+                DecimalIeee754IntelTestData.AssertResultWithinUlp(
+                    Unsafe.BitCast<Decimal128, UInt128>(actual),
+                    Unsafe.BitCast<Decimal128, UInt128>(expected),
+                    recordedUlp: 0.0, limit: ulpLimit);
+            }
         }
 
         [Theory]
@@ -3025,8 +3260,12 @@ namespace System.Tests
         [InlineData(0xFC00400000000000UL, 0x0000000000000000UL, 0xFC00000000000000UL, 0x0000000000000000UL)] // out-of-range NaN payload cleared
         public static void CosPiTest(ulong valueUpper, ulong valueLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.CosPi(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.CosPi(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -3039,11 +3278,15 @@ namespace System.Tests
             // cosPi at a half-integer is +0; comparing through double hides the sign, so check the raw sign bit.
             Decimal128 cosPi = Decimal128.CosPi((Decimal128)input);
             Assert.Equal(0.0, (double)cosPi);
-            Assert.Equal(UInt128.Zero, Unsafe.BitCast<Decimal128, UInt128>(cosPi) >> 127);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(UInt128.Zero, Unsafe.BitCast<Decimal128, UInt128>(cosPi) >> 127);
 
-            (Decimal128 _, Decimal128 cos) = Decimal128.SinCosPi((Decimal128)input);
-            Assert.Equal(0.0, (double)cos);
-            Assert.Equal(UInt128.Zero, Unsafe.BitCast<Decimal128, UInt128>(cos) >> 127);
+                (Decimal128 _, Decimal128 cos) = Decimal128.SinCosPi((Decimal128)input);
+                Assert.Equal(0.0, (double)cos);
+                Assert.Equal(UInt128.Zero, Unsafe.BitCast<Decimal128, UInt128>(cos) >> 127);
+            }
         }
 
         [Theory]
@@ -3061,10 +3304,14 @@ namespace System.Tests
         {
             Decimal128 actual = Decimal128.CosPi(Decimal128.Parse(input, CultureInfo.InvariantCulture));
             Decimal128 expected = Decimal128.Parse(oracle, CultureInfo.InvariantCulture);
-            DecimalIeee754IntelTestData.AssertResultWithinUlp(
-                Unsafe.BitCast<Decimal128, UInt128>(actual),
-                Unsafe.BitCast<Decimal128, UInt128>(expected),
-                recordedUlp: 0.0, limit: ulpLimit);
+            // SAFETY: To be audited
+            unsafe
+            {
+                DecimalIeee754IntelTestData.AssertResultWithinUlp(
+                    Unsafe.BitCast<Decimal128, UInt128>(actual),
+                    Unsafe.BitCast<Decimal128, UInt128>(expected),
+                    recordedUlp: 0.0, limit: ulpLimit);
+            }
         }
 
         [Theory]
@@ -3077,16 +3324,24 @@ namespace System.Tests
         [InlineData(0xFC00400000000000UL, 0x0000000000000000UL, 0xFC00000000000000UL, 0x0000000000000000UL)] // out-of-range NaN payload cleared
         public static void TanPiTest(ulong valueUpper, ulong valueLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.TanPi(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.TanPi(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Fact]
         public static void TanPiPoleTest()
         {
             // Half-integer arguments are poles; tanPi returns a signed infinity matching sinPi's sign.
-            Assert.Equal(new UInt128(0x7800000000000000UL, 0x0000000000000000UL), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.TanPi((Decimal128)0.5)));
-            Assert.Equal(new UInt128(0xF800000000000000UL, 0x0000000000000000UL), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.TanPi((Decimal128)1.5)));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(new UInt128(0x7800000000000000UL, 0x0000000000000000UL), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.TanPi((Decimal128)0.5)));
+                Assert.Equal(new UInt128(0xF800000000000000UL, 0x0000000000000000UL), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.TanPi((Decimal128)1.5)));
+            }
         }
 
         [Theory]
@@ -3101,10 +3356,14 @@ namespace System.Tests
         {
             Decimal128 actual = Decimal128.TanPi(Decimal128.Parse(input, CultureInfo.InvariantCulture));
             Decimal128 expected = Decimal128.Parse(oracle, CultureInfo.InvariantCulture);
-            DecimalIeee754IntelTestData.AssertResultWithinUlp(
-                Unsafe.BitCast<Decimal128, UInt128>(actual),
-                Unsafe.BitCast<Decimal128, UInt128>(expected),
-                recordedUlp: 0.0, limit: ulpLimit);
+            // SAFETY: To be audited
+            unsafe
+            {
+                DecimalIeee754IntelTestData.AssertResultWithinUlp(
+                    Unsafe.BitCast<Decimal128, UInt128>(actual),
+                    Unsafe.BitCast<Decimal128, UInt128>(expected),
+                    recordedUlp: 0.0, limit: ulpLimit);
+            }
         }
 
         [Theory]
@@ -3114,9 +3373,13 @@ namespace System.Tests
         [InlineData(0xFC00000000000000UL, 0x0000000000000000UL, 0xFC00000000000000UL, 0x0000000000000000UL, 0xFC00000000000000UL, 0x0000000000000000UL)] // sinCosPi(NaN) = (NaN, NaN)
         public static void SinCosPiTest(ulong valueUpper, ulong valueLower, ulong expectedSinUpper, ulong expectedSinLower, ulong expectedCosUpper, ulong expectedCosLower)
         {
-            (Decimal128 sin, Decimal128 cos) = Decimal128.SinCosPi(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
-            Assert.Equal(new UInt128(expectedSinUpper, expectedSinLower), Unsafe.BitCast<Decimal128, UInt128>(sin));
-            Assert.Equal(new UInt128(expectedCosUpper, expectedCosLower), Unsafe.BitCast<Decimal128, UInt128>(cos));
+            // SAFETY: To be audited
+            unsafe
+            {
+                (Decimal128 sin, Decimal128 cos) = Decimal128.SinCosPi(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
+                Assert.Equal(new UInt128(expectedSinUpper, expectedSinLower), Unsafe.BitCast<Decimal128, UInt128>(sin));
+                Assert.Equal(new UInt128(expectedCosUpper, expectedCosLower), Unsafe.BitCast<Decimal128, UInt128>(cos));
+            }
         }
 
         [Theory]
@@ -3128,14 +3391,18 @@ namespace System.Tests
         public static void SinCosPiAccuracyTest(string input, string sinOracle, string cosOracle, double ulpLimit)
         {
             (Decimal128 sin, Decimal128 cos) = Decimal128.SinCosPi(Decimal128.Parse(input, CultureInfo.InvariantCulture));
-            DecimalIeee754IntelTestData.AssertResultWithinUlp(
-                Unsafe.BitCast<Decimal128, UInt128>(sin),
-                Unsafe.BitCast<Decimal128, UInt128>(Decimal128.Parse(sinOracle, CultureInfo.InvariantCulture)),
-                recordedUlp: 0.0, limit: ulpLimit);
-            DecimalIeee754IntelTestData.AssertResultWithinUlp(
-                Unsafe.BitCast<Decimal128, UInt128>(cos),
-                Unsafe.BitCast<Decimal128, UInt128>(Decimal128.Parse(cosOracle, CultureInfo.InvariantCulture)),
-                recordedUlp: 0.0, limit: ulpLimit);
+            // SAFETY: To be audited
+            unsafe
+            {
+                DecimalIeee754IntelTestData.AssertResultWithinUlp(
+                    Unsafe.BitCast<Decimal128, UInt128>(sin),
+                    Unsafe.BitCast<Decimal128, UInt128>(Decimal128.Parse(sinOracle, CultureInfo.InvariantCulture)),
+                    recordedUlp: 0.0, limit: ulpLimit);
+                DecimalIeee754IntelTestData.AssertResultWithinUlp(
+                    Unsafe.BitCast<Decimal128, UInt128>(cos),
+                    Unsafe.BitCast<Decimal128, UInt128>(Decimal128.Parse(cosOracle, CultureInfo.InvariantCulture)),
+                    recordedUlp: 0.0, limit: ulpLimit);
+            }
         }
 
         [Theory]
@@ -3146,8 +3413,12 @@ namespace System.Tests
         [InlineData(0xFC00400000000000UL, 0x0000000000000000UL, 0xFC00000000000000UL, 0x0000000000000000UL)] // out-of-range NaN payload cleared
         public static void AtanPiTest(ulong valueUpper, ulong valueLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.AtanPi(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.AtanPi(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -3169,10 +3440,14 @@ namespace System.Tests
         {
             Decimal128 actual = Decimal128.AtanPi(Decimal128.Parse(input, CultureInfo.InvariantCulture));
             Decimal128 expected = Decimal128.Parse(oracle, CultureInfo.InvariantCulture);
-            DecimalIeee754IntelTestData.AssertResultWithinUlp(
-                Unsafe.BitCast<Decimal128, UInt128>(actual),
-                Unsafe.BitCast<Decimal128, UInt128>(expected),
-                recordedUlp: 0.0, limit: ulpLimit);
+            // SAFETY: To be audited
+            unsafe
+            {
+                DecimalIeee754IntelTestData.AssertResultWithinUlp(
+                    Unsafe.BitCast<Decimal128, UInt128>(actual),
+                    Unsafe.BitCast<Decimal128, UInt128>(expected),
+                    recordedUlp: 0.0, limit: ulpLimit);
+            }
         }
 
         [Theory]
@@ -3187,8 +3462,12 @@ namespace System.Tests
         [InlineData(0xFC00400000000000UL, 0x0000000000000000UL, 0xFC00000000000000UL, 0x0000000000000000UL)] // out-of-range NaN payload cleared
         public static void AsinPiTest(ulong valueUpper, ulong valueLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.AsinPi(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.AsinPi(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -3204,10 +3483,14 @@ namespace System.Tests
         {
             Decimal128 actual = Decimal128.AsinPi(Decimal128.Parse(input, CultureInfo.InvariantCulture));
             Decimal128 expected = Decimal128.Parse(oracle, CultureInfo.InvariantCulture);
-            DecimalIeee754IntelTestData.AssertResultWithinUlp(
-                Unsafe.BitCast<Decimal128, UInt128>(actual),
-                Unsafe.BitCast<Decimal128, UInt128>(expected),
-                recordedUlp: 0.0, limit: ulpLimit);
+            // SAFETY: To be audited
+            unsafe
+            {
+                DecimalIeee754IntelTestData.AssertResultWithinUlp(
+                    Unsafe.BitCast<Decimal128, UInt128>(actual),
+                    Unsafe.BitCast<Decimal128, UInt128>(expected),
+                    recordedUlp: 0.0, limit: ulpLimit);
+            }
         }
 
         [Theory]
@@ -3219,8 +3502,12 @@ namespace System.Tests
         [InlineData(0xFC00400000000000UL, 0x0000000000000000UL, 0xFC00000000000000UL, 0x0000000000000000UL)] // out-of-range NaN payload cleared
         public static void AcosPiTest(ulong valueUpper, ulong valueLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.AcosPi(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.AcosPi(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Fact]
@@ -3244,10 +3531,14 @@ namespace System.Tests
         {
             Decimal128 actual = Decimal128.AcosPi(Decimal128.Parse(input, CultureInfo.InvariantCulture));
             Decimal128 expected = Decimal128.Parse(oracle, CultureInfo.InvariantCulture);
-            DecimalIeee754IntelTestData.AssertResultWithinUlp(
-                Unsafe.BitCast<Decimal128, UInt128>(actual),
-                Unsafe.BitCast<Decimal128, UInt128>(expected),
-                recordedUlp: 0.0, limit: ulpLimit);
+            // SAFETY: To be audited
+            unsafe
+            {
+                DecimalIeee754IntelTestData.AssertResultWithinUlp(
+                    Unsafe.BitCast<Decimal128, UInt128>(actual),
+                    Unsafe.BitCast<Decimal128, UInt128>(expected),
+                    recordedUlp: 0.0, limit: ulpLimit);
+            }
         }
 
         [Theory]
@@ -3258,8 +3549,12 @@ namespace System.Tests
         [InlineData(0xFC00000000000000UL, 0x0000000000001234UL, 0x3040000000000000UL, 0x0000000000000001UL, 0xFC00000000000000UL, 0x0000000000001234UL)] // NaN payload preserved
         public static void Atan2PiTest(ulong yUpper, ulong yLower, ulong xUpper, ulong xLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.Atan2Pi(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(yUpper, yLower)), Unsafe.BitCast<UInt128, Decimal128>(new UInt128(xUpper, xLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.Atan2Pi(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(yUpper, yLower)), Unsafe.BitCast<UInt128, Decimal128>(new UInt128(xUpper, xLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -3284,10 +3579,14 @@ namespace System.Tests
         {
             Decimal128 actual = Decimal128.Atan2Pi(Decimal128.Parse(y, CultureInfo.InvariantCulture), Decimal128.Parse(x, CultureInfo.InvariantCulture));
             Decimal128 expected = Decimal128.Parse(oracle, CultureInfo.InvariantCulture);
-            DecimalIeee754IntelTestData.AssertResultWithinUlp(
-                Unsafe.BitCast<Decimal128, UInt128>(actual),
-                Unsafe.BitCast<Decimal128, UInt128>(expected),
-                recordedUlp: 0.0, limit: ulpLimit);
+            // SAFETY: To be audited
+            unsafe
+            {
+                DecimalIeee754IntelTestData.AssertResultWithinUlp(
+                    Unsafe.BitCast<Decimal128, UInt128>(actual),
+                    Unsafe.BitCast<Decimal128, UInt128>(expected),
+                    recordedUlp: 0.0, limit: ulpLimit);
+            }
         }
 
         [Theory]
@@ -3300,8 +3599,12 @@ namespace System.Tests
         [InlineData(0xFC00400000000000UL, 0x0000000000000000UL, 0xFC00000000000000UL, 0x0000000000000000UL)] // out-of-range NaN payload cleared
         public static void SinhTest(ulong valueUpper, ulong valueLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.Sinh(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.Sinh(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -3337,8 +3640,12 @@ namespace System.Tests
         [InlineData(0xFC00400000000000UL, 0x0000000000000000UL, 0xFC00000000000000UL, 0x0000000000000000UL)] // out-of-range NaN payload cleared
         public static void CoshTest(ulong valueUpper, ulong valueLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.Cosh(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.Cosh(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -3365,8 +3672,12 @@ namespace System.Tests
         [InlineData(0xFC00400000000000UL, 0x0000000000000000UL, 0xFC00000000000000UL, 0x0000000000000000UL)] // out-of-range NaN payload cleared
         public static void TanhTest(ulong valueUpper, ulong valueLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.Tanh(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.Tanh(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -3393,8 +3704,12 @@ namespace System.Tests
         [InlineData(0xFC00400000000000UL, 0x0000000000000000UL, 0xFC00000000000000UL, 0x0000000000000000UL)] // out-of-range NaN payload cleared
         public static void AsinhTest(ulong valueUpper, ulong valueLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.Asinh(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.Asinh(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -3422,8 +3737,12 @@ namespace System.Tests
         [InlineData(0xFC00400000000000UL, 0x0000000000000000UL, 0xFC00000000000000UL, 0x0000000000000000UL)] // out-of-range NaN payload cleared
         public static void AcoshTest(ulong valueUpper, ulong valueLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.Acosh(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.Acosh(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -3452,8 +3771,12 @@ namespace System.Tests
         [InlineData(0xFC00400000000000UL, 0x0000000000000000UL, 0xFC00000000000000UL, 0x0000000000000000UL)] // out-of-range NaN payload cleared
         public static void AtanhTest(ulong valueUpper, ulong valueLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.Atanh(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.Atanh(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -3496,8 +3819,12 @@ namespace System.Tests
         [InlineData(0x3040000000000000UL, 0x0000000000000001UL, 0x7C00000000000000UL, 0x0000000000002222UL, 0x7C00000000000000UL, 0x0000000000002222UL)] // quantize(finite, qNaN) = qNaN (payload preserved)
         public static void QuantizeTest(ulong valueUpper, ulong valueLower, ulong quantumUpper, ulong quantumLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.Quantize(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)), Unsafe.BitCast<UInt128, Decimal128>(new UInt128(quantumUpper, quantumLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.Quantize(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)), Unsafe.BitCast<UInt128, Decimal128>(new UInt128(quantumUpper, quantumLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -3510,8 +3837,12 @@ namespace System.Tests
         [InlineData(0xFC00000000000000UL, 0x0000000000000000UL, 0xFC00000000000000UL, 0x0000000000000000UL)] // quantum(-NaN) = -NaN (propagated)
         public static void QuantumTest(ulong valueUpper, ulong valueLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 result = Decimal128.GetQuantum(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.GetQuantum(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(valueUpper, valueLower)));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -3524,8 +3855,14 @@ namespace System.Tests
         [InlineData(0x7800000000000000UL, 0x0000000000000000UL, 0x3040000000000000UL, 0x0000000000000001UL, false)] // Infinity vs finite
         public static void SameQuantumTest(ulong xUpper, ulong xLower, ulong yUpper, ulong yLower, bool expected)
         {
-            Decimal128 x = Unsafe.BitCast<UInt128, Decimal128>(new UInt128(xUpper, xLower));
-            Decimal128 y = Unsafe.BitCast<UInt128, Decimal128>(new UInt128(yUpper, yLower));
+            Decimal128 x;
+            Decimal128 y;
+            // SAFETY: To be audited
+            unsafe
+            {
+                x = Unsafe.BitCast<UInt128, Decimal128>(new UInt128(xUpper, xLower));
+                y = Unsafe.BitCast<UInt128, Decimal128>(new UInt128(yUpper, yLower));
+            }
             Assert.Equal(expected, Decimal128.HaveSameQuantum(x, y));
         }
 
@@ -3542,7 +3879,11 @@ namespace System.Tests
             UInt128 bits = new UInt128(upper, lower);
             Decimal128 value = Decimal128.DecodeBinary(bits);
             Assert.Equal(bits, Decimal128.EncodeBinary(value));
-            Assert.Equal(bits, Unsafe.BitCast<Decimal128, UInt128>(value));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(bits, Unsafe.BitCast<Decimal128, UInt128>(value));
+            }
         }
 
         [Theory]
@@ -3569,7 +3910,11 @@ namespace System.Tests
         {
             UInt128 bits = new UInt128(upper, lower);
             Decimal128 value = Decimal128.DecodeBinary(bits);
-            Assert.Equal(bits, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.DecodeDecimal(Decimal128.EncodeDecimal(value))));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(bits, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.DecodeDecimal(Decimal128.EncodeDecimal(value))));
+            }
         }
 
         [Fact]
@@ -3611,53 +3956,82 @@ namespace System.Tests
         [InlineData(0x3040000000000000UL, 0x0000000000000002UL, 0x7800000000000000UL, 0x0000000000000000UL, 0xF800000000000000UL, 0x0000000000000000UL, 0x7C00000000000000UL, 0x0000000000000000UL)] // 2 * +Inf + (-Inf) -> qNaN
         public static void FusedMultiplyAddTest(ulong xUpper, ulong xLower, ulong yUpper, ulong yLower, ulong zUpper, ulong zLower, ulong expectedUpper, ulong expectedLower)
         {
-            Decimal128 x = Unsafe.BitCast<UInt128, Decimal128>(new UInt128(xUpper, xLower));
-            Decimal128 y = Unsafe.BitCast<UInt128, Decimal128>(new UInt128(yUpper, yLower));
-            Decimal128 z = Unsafe.BitCast<UInt128, Decimal128>(new UInt128(zUpper, zLower));
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.FusedMultiplyAdd(x, y, z)));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 x = Unsafe.BitCast<UInt128, Decimal128>(new UInt128(xUpper, xLower));
+                Decimal128 y = Unsafe.BitCast<UInt128, Decimal128>(new UInt128(yUpper, yLower));
+                Decimal128 z = Unsafe.BitCast<UInt128, Decimal128>(new UInt128(zUpper, zLower));
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.FusedMultiplyAdd(x, y, z)));
+            }
         }
 
         [ConditionalTheory(typeof(DecimalIeee754IntelTestData), nameof(DecimalIeee754IntelTestData.IsAvailable))]
         [MemberData(nameof(DecimalIeee754IntelTestData.Decimal128BitDecrement), MemberType = typeof(DecimalIeee754IntelTestData))]
         public static void BitDecrement_IntelReferenceVectors(UInt128 value, UInt128 expected)
         {
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.BitDecrement(Unsafe.BitCast<UInt128, Decimal128>(value))));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.BitDecrement(Unsafe.BitCast<UInt128, Decimal128>(value))));
+            }
         }
 
         [ConditionalTheory(typeof(DecimalIeee754IntelTestData), nameof(DecimalIeee754IntelTestData.IsAvailable))]
         [MemberData(nameof(DecimalIeee754IntelTestData.Decimal128BitIncrement), MemberType = typeof(DecimalIeee754IntelTestData))]
         public static void BitIncrement_IntelReferenceVectors(UInt128 value, UInt128 expected)
         {
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.BitIncrement(Unsafe.BitCast<UInt128, Decimal128>(value))));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.BitIncrement(Unsafe.BitCast<UInt128, Decimal128>(value))));
+            }
         }
 
         [ConditionalTheory(typeof(DecimalIeee754IntelTestData), nameof(DecimalIeee754IntelTestData.IsAvailable))]
         [MemberData(nameof(DecimalIeee754IntelTestData.Decimal128ILogB), MemberType = typeof(DecimalIeee754IntelTestData))]
         public static void ILogB_IntelReferenceVectors(UInt128 value, int expected)
         {
-            Assert.Equal(expected, Decimal128.ILogB(Unsafe.BitCast<UInt128, Decimal128>(value)));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(expected, Decimal128.ILogB(Unsafe.BitCast<UInt128, Decimal128>(value)));
+            }
         }
 
         [ConditionalTheory(typeof(DecimalIeee754IntelTestData), nameof(DecimalIeee754IntelTestData.IsAvailable))]
         [MemberData(nameof(DecimalIeee754IntelTestData.Decimal128ScaleB), MemberType = typeof(DecimalIeee754IntelTestData))]
         public static void ScaleB_IntelReferenceVectors(UInt128 value, int n, UInt128 expected)
         {
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.ScaleB(Unsafe.BitCast<UInt128, Decimal128>(value), n)));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.ScaleB(Unsafe.BitCast<UInt128, Decimal128>(value), n)));
+            }
         }
 
         [ConditionalTheory(typeof(DecimalIeee754IntelTestData), nameof(DecimalIeee754IntelTestData.IsAvailable))]
         [MemberData(nameof(DecimalIeee754IntelTestData.Decimal128FusedMultiplyAdd), MemberType = typeof(DecimalIeee754IntelTestData))]
         public static void FusedMultiplyAdd_IntelReferenceVectors(UInt128 x, UInt128 y, UInt128 z, UInt128 expected)
         {
-            Decimal128 result = Decimal128.FusedMultiplyAdd(Unsafe.BitCast<UInt128, Decimal128>(x), Unsafe.BitCast<UInt128, Decimal128>(y), Unsafe.BitCast<UInt128, Decimal128>(z));
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.FusedMultiplyAdd(Unsafe.BitCast<UInt128, Decimal128>(x), Unsafe.BitCast<UInt128, Decimal128>(y), Unsafe.BitCast<UInt128, Decimal128>(z));
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [ConditionalTheory(typeof(DecimalIeee754IntelTestData), nameof(DecimalIeee754IntelTestData.IsAvailable))]
         [MemberData(nameof(DecimalIeee754IntelTestData.Decimal128TranscendentalUnary), MemberType = typeof(DecimalIeee754IntelTestData))]
         public static void TranscendentalUnary_IntelReferenceVectors(string operation, UInt128 value, UInt128 expected, double recordedUlp)
         {
-            Decimal128 x = Unsafe.BitCast<UInt128, Decimal128>(value);
+            Decimal128 x;
+            // SAFETY: To be audited
+            unsafe
+            {
+                x = Unsafe.BitCast<UInt128, Decimal128>(value);
+            }
 
             Decimal128 result = operation switch
             {
@@ -3685,15 +4059,25 @@ namespace System.Tests
                 _ => throw new InvalidOperationException($"Unexpected operation '{operation}'."),
             };
 
-            DecimalIeee754IntelTestData.AssertResultWithinUlp(Unsafe.BitCast<Decimal128, UInt128>(result), expected, recordedUlp);
+            // SAFETY: To be audited
+            unsafe
+            {
+                DecimalIeee754IntelTestData.AssertResultWithinUlp(Unsafe.BitCast<Decimal128, UInt128>(result), expected, recordedUlp);
+            }
         }
 
         [ConditionalTheory(typeof(DecimalIeee754IntelTestData), nameof(DecimalIeee754IntelTestData.IsAvailable))]
         [MemberData(nameof(DecimalIeee754IntelTestData.Decimal128TranscendentalBinary), MemberType = typeof(DecimalIeee754IntelTestData))]
         public static void TranscendentalBinary_IntelReferenceVectors(string operation, UInt128 left, UInt128 right, UInt128 expected, double recordedUlp)
         {
-            Decimal128 x = Unsafe.BitCast<UInt128, Decimal128>(left);
-            Decimal128 y = Unsafe.BitCast<UInt128, Decimal128>(right);
+            Decimal128 x;
+            Decimal128 y;
+            // SAFETY: To be audited
+            unsafe
+            {
+                x = Unsafe.BitCast<UInt128, Decimal128>(left);
+                y = Unsafe.BitCast<UInt128, Decimal128>(right);
+            }
 
             Decimal128 result = operation switch
             {
@@ -3703,15 +4087,25 @@ namespace System.Tests
                 _ => throw new InvalidOperationException($"Unexpected operation '{operation}'."),
             };
 
-            DecimalIeee754IntelTestData.AssertResultWithinUlp(Unsafe.BitCast<Decimal128, UInt128>(result), expected, recordedUlp);
+            // SAFETY: To be audited
+            unsafe
+            {
+                DecimalIeee754IntelTestData.AssertResultWithinUlp(Unsafe.BitCast<Decimal128, UInt128>(result), expected, recordedUlp);
+            }
         }
 
         [ConditionalTheory(typeof(DecimalIeee754IntelTestData), nameof(DecimalIeee754IntelTestData.IsAvailable))]
         [MemberData(nameof(DecimalIeee754IntelTestData.Decimal128Arithmetic), MemberType = typeof(DecimalIeee754IntelTestData))]
         public static void op_Arithmetic_IntelReferenceVectors(string operation, UInt128 left, UInt128 right, UInt128 expected)
         {
-            Decimal128 l = Unsafe.BitCast<UInt128, Decimal128>(left);
-            Decimal128 r = Unsafe.BitCast<UInt128, Decimal128>(right);
+            Decimal128 l;
+            Decimal128 r;
+            // SAFETY: To be audited
+            unsafe
+            {
+                l = Unsafe.BitCast<UInt128, Decimal128>(left);
+                r = Unsafe.BitCast<UInt128, Decimal128>(right);
+            }
 
             Decimal128 result = operation switch
             {
@@ -3722,57 +4116,87 @@ namespace System.Tests
                 _ => throw new InvalidOperationException($"Unexpected operation '{operation}'."),
             };
 
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [ConditionalTheory(typeof(DecimalIeee754IntelTestData), nameof(DecimalIeee754IntelTestData.IsAvailable))]
         [MemberData(nameof(DecimalIeee754IntelTestData.Decimal128Modulus), MemberType = typeof(DecimalIeee754IntelTestData))]
         public static void op_Modulus_IntelReferenceVectors(UInt128 left, UInt128 right, UInt128 expected)
         {
-            Decimal128 l = Unsafe.BitCast<UInt128, Decimal128>(left);
-            Decimal128 r = Unsafe.BitCast<UInt128, Decimal128>(right);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 l = Unsafe.BitCast<UInt128, Decimal128>(left);
+                Decimal128 r = Unsafe.BitCast<UInt128, Decimal128>(right);
 
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(l % r));
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(l % r));
+            }
         }
 
         [ConditionalTheory(typeof(DecimalIeee754IntelTestData), nameof(DecimalIeee754IntelTestData.IsAvailable))]
         [MemberData(nameof(DecimalIeee754IntelTestData.Decimal128Remainder), MemberType = typeof(DecimalIeee754IntelTestData))]
         public static void Ieee754Remainder_IntelReferenceVectors(UInt128 left, UInt128 right, UInt128 expected)
         {
-            Decimal128 l = Unsafe.BitCast<UInt128, Decimal128>(left);
-            Decimal128 r = Unsafe.BitCast<UInt128, Decimal128>(right);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 l = Unsafe.BitCast<UInt128, Decimal128>(left);
+                Decimal128 r = Unsafe.BitCast<UInt128, Decimal128>(right);
 
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.Ieee754Remainder(l, r)));
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.Ieee754Remainder(l, r)));
+            }
         }
 
         [ConditionalTheory(typeof(DecimalIeee754IntelTestData), nameof(DecimalIeee754IntelTestData.IsAvailable))]
         [MemberData(nameof(DecimalIeee754IntelTestData.Decimal128Sqrt), MemberType = typeof(DecimalIeee754IntelTestData))]
         public static void Sqrt_IntelReferenceVectors(UInt128 value, UInt128 expected)
         {
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.Sqrt(Unsafe.BitCast<UInt128, Decimal128>(value))));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.Sqrt(Unsafe.BitCast<UInt128, Decimal128>(value))));
+            }
         }
 
         [ConditionalTheory(typeof(DecimalIeee754IntelTestData), nameof(DecimalIeee754IntelTestData.IsAvailable))]
         [MemberData(nameof(DecimalIeee754IntelTestData.Decimal128Quantize), MemberType = typeof(DecimalIeee754IntelTestData))]
         public static void Quantize_IntelReferenceVectors(UInt128 value, UInt128 quantum, UInt128 expected)
         {
-            Decimal128 result = Decimal128.Quantize(Unsafe.BitCast<UInt128, Decimal128>(value), Unsafe.BitCast<UInt128, Decimal128>(quantum));
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.Quantize(Unsafe.BitCast<UInt128, Decimal128>(value), Unsafe.BitCast<UInt128, Decimal128>(quantum));
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [ConditionalTheory(typeof(DecimalIeee754IntelTestData), nameof(DecimalIeee754IntelTestData.IsAvailable))]
         [MemberData(nameof(DecimalIeee754IntelTestData.Decimal128Quantum), MemberType = typeof(DecimalIeee754IntelTestData))]
         public static void Quantum_IntelReferenceVectors(UInt128 value, UInt128 expected)
         {
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.GetQuantum(Unsafe.BitCast<UInt128, Decimal128>(value))));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.GetQuantum(Unsafe.BitCast<UInt128, Decimal128>(value))));
+            }
         }
 
         [ConditionalTheory(typeof(DecimalIeee754IntelTestData), nameof(DecimalIeee754IntelTestData.IsAvailable))]
         [MemberData(nameof(DecimalIeee754IntelTestData.Decimal128Comparison), MemberType = typeof(DecimalIeee754IntelTestData))]
         public static void op_Comparison_IntelReferenceVectors(string operation, UInt128 left, UInt128 right, bool expected)
         {
-            Decimal128 l = Unsafe.BitCast<UInt128, Decimal128>(left);
-            Decimal128 r = Unsafe.BitCast<UInt128, Decimal128>(right);
+            Decimal128 l;
+            Decimal128 r;
+            // SAFETY: To be audited
+            unsafe
+            {
+                l = Unsafe.BitCast<UInt128, Decimal128>(left);
+                r = Unsafe.BitCast<UInt128, Decimal128>(right);
+            }
 
             bool result = operation switch
             {
@@ -3792,7 +4216,12 @@ namespace System.Tests
         [MemberData(nameof(DecimalIeee754IntelTestData.Decimal128Unary), MemberType = typeof(DecimalIeee754IntelTestData))]
         public static void UnaryOperation_IntelReferenceVectors(string operation, UInt128 value, UInt128 expected)
         {
-            Decimal128 v = Unsafe.BitCast<UInt128, Decimal128>(value);
+            Decimal128 v;
+            // SAFETY: To be audited
+            unsafe
+            {
+                v = Unsafe.BitCast<UInt128, Decimal128>(value);
+            }
 
             Decimal128 result = operation switch
             {
@@ -3801,14 +4230,23 @@ namespace System.Tests
                 _ => throw new InvalidOperationException($"Unexpected operation '{operation}'."),
             };
 
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [ConditionalTheory(typeof(DecimalIeee754IntelTestData), nameof(DecimalIeee754IntelTestData.IsAvailable))]
         [MemberData(nameof(DecimalIeee754IntelTestData.Decimal128RoundIntegral), MemberType = typeof(DecimalIeee754IntelTestData))]
         public static void RoundIntegral_IntelReferenceVectors(string operation, UInt128 value, UInt128 expected)
         {
-            Decimal128 v = Unsafe.BitCast<UInt128, Decimal128>(value);
+            Decimal128 v;
+            // SAFETY: To be audited
+            unsafe
+            {
+                v = Unsafe.BitCast<UInt128, Decimal128>(value);
+            }
 
             Decimal128 result = operation switch
             {
@@ -3821,15 +4259,25 @@ namespace System.Tests
                 _ => throw new InvalidOperationException($"Unexpected operation '{operation}'."),
             };
 
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [ConditionalTheory(typeof(DecimalIeee754IntelTestData), nameof(DecimalIeee754IntelTestData.IsAvailable))]
         [MemberData(nameof(DecimalIeee754IntelTestData.Decimal128BinaryValue), MemberType = typeof(DecimalIeee754IntelTestData))]
         public static void BinaryValueOperation_IntelReferenceVectors(string operation, UInt128 left, UInt128 right, UInt128 expected)
         {
-            Decimal128 l = Unsafe.BitCast<UInt128, Decimal128>(left);
-            Decimal128 r = Unsafe.BitCast<UInt128, Decimal128>(right);
+            Decimal128 l;
+            Decimal128 r;
+            // SAFETY: To be audited
+            unsafe
+            {
+                l = Unsafe.BitCast<UInt128, Decimal128>(left);
+                r = Unsafe.BitCast<UInt128, Decimal128>(right);
+            }
 
             Decimal128 result = operation switch
             {
@@ -3837,14 +4285,23 @@ namespace System.Tests
                 _ => throw new InvalidOperationException($"Unexpected operation '{operation}'."),
             };
 
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [ConditionalTheory(typeof(DecimalIeee754IntelTestData), nameof(DecimalIeee754IntelTestData.IsAvailable))]
         [MemberData(nameof(DecimalIeee754IntelTestData.Decimal128Predicate), MemberType = typeof(DecimalIeee754IntelTestData))]
         public static void Predicate_IntelReferenceVectors(string operation, UInt128 value, bool expected)
         {
-            Decimal128 v = Unsafe.BitCast<UInt128, Decimal128>(value);
+            Decimal128 v;
+            // SAFETY: To be audited
+            unsafe
+            {
+                v = Unsafe.BitCast<UInt128, Decimal128>(value);
+            }
 
             bool result = operation switch
             {
@@ -3873,14 +4330,23 @@ namespace System.Tests
                 _ => throw new InvalidOperationException($"Unexpected integer type '{integerType}'."),
             };
 
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [ConditionalTheory(typeof(DecimalIeee754IntelTestData), nameof(DecimalIeee754IntelTestData.IsAvailable))]
         [MemberData(nameof(DecimalIeee754IntelTestData.Decimal128ToInteger), MemberType = typeof(DecimalIeee754IntelTestData))]
         public static void ConvertToInteger_IntelReferenceVectors(string integerType, UInt128 value, string expected)
         {
-            Decimal128 v = Unsafe.BitCast<UInt128, Decimal128>(value);
+            Decimal128 v;
+            // SAFETY: To be audited
+            unsafe
+            {
+                v = Unsafe.BitCast<UInt128, Decimal128>(value);
+            }
 
             switch (integerType)
             {
@@ -3931,7 +4397,12 @@ namespace System.Tests
         [MemberData(nameof(DecimalIeee754IntelTestData.Decimal128ToBinary), MemberType = typeof(DecimalIeee754IntelTestData))]
         public static void ConvertToBinary_IntelReferenceVectors(string binaryType, UInt128 value, ulong expected)
         {
-            Decimal128 v = Unsafe.BitCast<UInt128, Decimal128>(value);
+            Decimal128 v;
+            // SAFETY: To be audited
+            unsafe
+            {
+                v = Unsafe.BitCast<UInt128, Decimal128>(value);
+            }
 
             switch (binaryType)
             {
@@ -3952,21 +4423,29 @@ namespace System.Tests
                 _ => throw new InvalidOperationException($"Unexpected binary type '{binaryType}'."),
             };
 
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [ConditionalTheory(typeof(DecimalIeee754IntelTestData), nameof(DecimalIeee754IntelTestData.IsAvailable))]
         [MemberData(nameof(DecimalIeee754IntelTestData.Decimal128Cross), MemberType = typeof(DecimalIeee754IntelTestData))]
         public static void ConvertFromDecimal_IntelReferenceVectors(string decimalType, UInt128 value, UInt128 expected)
         {
-            Decimal128 result = decimalType switch
+            // SAFETY: To be audited
+            unsafe
             {
-                "bid32" => (Decimal128)Unsafe.BitCast<uint, Decimal32>((uint)value),
-                "bid64" => (Decimal128)Unsafe.BitCast<ulong, Decimal64>((ulong)value),
-                _ => throw new InvalidOperationException($"Unexpected decimal type '{decimalType}'."),
-            };
+                Decimal128 result = decimalType switch
+                {
+                    "bid32" => (Decimal128)Unsafe.BitCast<uint, Decimal32>((uint)value),
+                    "bid64" => (Decimal128)Unsafe.BitCast<ulong, Decimal64>((ulong)value),
+                    _ => throw new InvalidOperationException($"Unexpected decimal type '{decimalType}'."),
+                };
 
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(result));
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Theory]
@@ -3994,7 +4473,11 @@ namespace System.Tests
         public static void ConvertFromSystemDecimalTest(string value, ulong expectedUpper, ulong expectedLower)
         {
             decimal d = decimal.Parse(value, CultureInfo.InvariantCulture);
-            Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>((Decimal128)d));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(new UInt128(expectedUpper, expectedLower), Unsafe.BitCast<Decimal128, UInt128>((Decimal128)d));
+            }
         }
 
         [Theory]
@@ -4022,7 +4505,12 @@ namespace System.Tests
         public static void ConvertToSystemDecimalTest(ulong upper, ulong lower, uint lo, uint mid, uint hi, byte scale, bool isNegative)
         {
             decimal expected = new decimal((int)lo, (int)mid, (int)hi, isNegative, scale);
-            decimal actual = (decimal)Unsafe.BitCast<UInt128, Decimal128>(new UInt128(upper, lower));
+            decimal actual;
+            // SAFETY: To be audited
+            unsafe
+            {
+                actual = (decimal)Unsafe.BitCast<UInt128, Decimal128>(new UInt128(upper, lower));
+            }
 
             Assert.Equal(expected, actual);
             Assert.Equal(decimal.GetBits(expected), decimal.GetBits(actual));
@@ -4041,31 +4529,51 @@ namespace System.Tests
         [Fact]
         public static void OneTest()
         {
-            Assert.Equal(new UInt128(0x3040000000000000, 0x0000000000000001), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.One));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(new UInt128(0x3040000000000000, 0x0000000000000001), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.One));
+            }
         }
 
         [Fact]
         public static void NegativeOneTest()
         {
-            Assert.Equal(new UInt128(0xB040000000000000, 0x0000000000000001), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.NegativeOne));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(new UInt128(0xB040000000000000, 0x0000000000000001), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.NegativeOne));
+            }
         }
 
         [Fact]
         public static void ETest()
         {
-            Assert.Equal(new UInt128(0x2FFE86058A4BF4DE, 0x4E906ACCB26ABB56), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.E)); // +2.718281828459045235360287471352662
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(new UInt128(0x2FFE86058A4BF4DE, 0x4E906ACCB26ABB56), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.E)); // +2.718281828459045235360287471352662
+            }
         }
 
         [Fact]
         public static void PiTest()
         {
-            Assert.Equal(new UInt128(0x2FFE9AE4795796A7, 0xBABE5564E6F39F8F), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.Pi)); // +3.141592653589793238462643383279503
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(new UInt128(0x2FFE9AE4795796A7, 0xBABE5564E6F39F8F), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.Pi)); // +3.141592653589793238462643383279503
+            }
         }
 
         [Fact]
         public static void TauTest()
         {
-            Assert.Equal(new UInt128(0x2FFF35C8F2AF2D4F, 0x757CAAC9CDE73F1E), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.Tau)); // +6.283185307179586476925286766559006
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(new UInt128(0x2FFF35C8F2AF2D4F, 0x757CAAC9CDE73F1E), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.Tau)); // +6.283185307179586476925286766559006
+            }
         }
 
         public static IEnumerable<object[]> Abs_TestData()
@@ -4112,7 +4620,11 @@ namespace System.Tests
         [MemberData(nameof(Abs_TestData))]
         public static void AbsTest(UInt128 value, UInt128 expected)
         {
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.Abs(Unsafe.BitCast<UInt128, Decimal128>(value))));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.Abs(Unsafe.BitCast<UInt128, Decimal128>(value))));
+            }
         }
 
         public static IEnumerable<object[]> Classification_TestData()
@@ -4159,7 +4671,12 @@ namespace System.Tests
         [MemberData(nameof(Classification_TestData))]
         public static void ClassificationTest(UInt128 value, bool isFinite, bool isInfinity, bool isNaN, bool isNegative, bool isPositive, bool isNegativeInfinity, bool isPositiveInfinity, bool isRealNumber)
         {
-            Decimal128 d = Unsafe.BitCast<UInt128, Decimal128>(value);
+            Decimal128 d;
+            // SAFETY: To be audited
+            unsafe
+            {
+                d = Unsafe.BitCast<UInt128, Decimal128>(value);
+            }
             Assert.Equal(isFinite, Decimal128.IsFinite(d));
             Assert.Equal(isInfinity, Decimal128.IsInfinity(d));
             Assert.Equal(isNaN, Decimal128.IsNaN(d));
@@ -4214,7 +4731,12 @@ namespace System.Tests
         [MemberData(nameof(IsNormalIsSubnormal_TestData))]
         public static void IsNormalIsSubnormalTest(UInt128 value, bool isNormal, bool isSubnormal)
         {
-            Decimal128 d = Unsafe.BitCast<UInt128, Decimal128>(value);
+            Decimal128 d;
+            // SAFETY: To be audited
+            unsafe
+            {
+                d = Unsafe.BitCast<UInt128, Decimal128>(value);
+            }
             Assert.Equal(isNormal, Decimal128.IsNormal(d));
             Assert.Equal(isSubnormal, Decimal128.IsSubnormal(d));
         }
@@ -4263,7 +4785,12 @@ namespace System.Tests
         [MemberData(nameof(IsInteger_TestData))]
         public static void IsIntegerTest(UInt128 value, bool isInteger, bool isEvenInteger, bool isOddInteger)
         {
-            Decimal128 d = Unsafe.BitCast<UInt128, Decimal128>(value);
+            Decimal128 d;
+            // SAFETY: To be audited
+            unsafe
+            {
+                d = Unsafe.BitCast<UInt128, Decimal128>(value);
+            }
             Assert.Equal(isInteger, Decimal128.IsInteger(d));
             Assert.Equal(isEvenInteger, Decimal128.IsEvenInteger(d));
             Assert.Equal(isOddInteger, Decimal128.IsOddInteger(d));
@@ -4293,7 +4820,11 @@ namespace System.Tests
         [MemberData(nameof(MaxMagnitude_TestData))]
         public static void MaxMagnitudeTest(UInt128 x, UInt128 y, UInt128 expected)
         {
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.MaxMagnitude(Unsafe.BitCast<UInt128, Decimal128>(x), Unsafe.BitCast<UInt128, Decimal128>(y))));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.MaxMagnitude(Unsafe.BitCast<UInt128, Decimal128>(x), Unsafe.BitCast<UInt128, Decimal128>(y))));
+            }
         }
 
         public static IEnumerable<object[]> MinMagnitude_TestData()
@@ -4320,7 +4851,11 @@ namespace System.Tests
         [MemberData(nameof(MinMagnitude_TestData))]
         public static void MinMagnitudeTest(UInt128 x, UInt128 y, UInt128 expected)
         {
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.MinMagnitude(Unsafe.BitCast<UInt128, Decimal128>(x), Unsafe.BitCast<UInt128, Decimal128>(y))));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.MinMagnitude(Unsafe.BitCast<UInt128, Decimal128>(x), Unsafe.BitCast<UInt128, Decimal128>(y))));
+            }
         }
 
         public static IEnumerable<object[]> MaxMagnitudeNumber_TestData()
@@ -4347,7 +4882,11 @@ namespace System.Tests
         [MemberData(nameof(MaxMagnitudeNumber_TestData))]
         public static void MaxMagnitudeNumberTest(UInt128 x, UInt128 y, UInt128 expected)
         {
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.MaxMagnitudeNumber(Unsafe.BitCast<UInt128, Decimal128>(x), Unsafe.BitCast<UInt128, Decimal128>(y))));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.MaxMagnitudeNumber(Unsafe.BitCast<UInt128, Decimal128>(x), Unsafe.BitCast<UInt128, Decimal128>(y))));
+            }
         }
 
         public static IEnumerable<object[]> MinMagnitudeNumber_TestData()
@@ -4374,7 +4913,11 @@ namespace System.Tests
         [MemberData(nameof(MinMagnitudeNumber_TestData))]
         public static void MinMagnitudeNumberTest(UInt128 x, UInt128 y, UInt128 expected)
         {
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.MinMagnitudeNumber(Unsafe.BitCast<UInt128, Decimal128>(x), Unsafe.BitCast<UInt128, Decimal128>(y))));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.MinMagnitudeNumber(Unsafe.BitCast<UInt128, Decimal128>(x), Unsafe.BitCast<UInt128, Decimal128>(y))));
+            }
         }
 
         public static IEnumerable<object[]> MultiplyAddEstimate_TestData()
@@ -4393,7 +4936,11 @@ namespace System.Tests
         [MemberData(nameof(MultiplyAddEstimate_TestData))]
         public static void MultiplyAddEstimateTest(UInt128 left, UInt128 right, UInt128 addend, UInt128 expected)
         {
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.MultiplyAddEstimate(Unsafe.BitCast<UInt128, Decimal128>(left), Unsafe.BitCast<UInt128, Decimal128>(right), Unsafe.BitCast<UInt128, Decimal128>(addend))));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.MultiplyAddEstimate(Unsafe.BitCast<UInt128, Decimal128>(left), Unsafe.BitCast<UInt128, Decimal128>(right), Unsafe.BitCast<UInt128, Decimal128>(addend))));
+            }
         }
 
         public static IEnumerable<object[]> Max_TestData()
@@ -4430,7 +4977,11 @@ namespace System.Tests
         [MemberData(nameof(Max_TestData))]
         public static void MaxTest(UInt128 x, UInt128 y, UInt128 expected)
         {
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.Max(Unsafe.BitCast<UInt128, Decimal128>(x), Unsafe.BitCast<UInt128, Decimal128>(y))));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.Max(Unsafe.BitCast<UInt128, Decimal128>(x), Unsafe.BitCast<UInt128, Decimal128>(y))));
+            }
         }
 
         public static IEnumerable<object[]> Min_TestData()
@@ -4467,7 +5018,11 @@ namespace System.Tests
         [MemberData(nameof(Min_TestData))]
         public static void MinTest(UInt128 x, UInt128 y, UInt128 expected)
         {
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.Min(Unsafe.BitCast<UInt128, Decimal128>(x), Unsafe.BitCast<UInt128, Decimal128>(y))));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.Min(Unsafe.BitCast<UInt128, Decimal128>(x), Unsafe.BitCast<UInt128, Decimal128>(y))));
+            }
         }
 
         public static IEnumerable<object[]> MaxNative_TestData()
@@ -4504,7 +5059,11 @@ namespace System.Tests
         [MemberData(nameof(MaxNative_TestData))]
         public static void MaxNativeTest(UInt128 x, UInt128 y, UInt128 expected)
         {
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.MaxNative(Unsafe.BitCast<UInt128, Decimal128>(x), Unsafe.BitCast<UInt128, Decimal128>(y))));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.MaxNative(Unsafe.BitCast<UInt128, Decimal128>(x), Unsafe.BitCast<UInt128, Decimal128>(y))));
+            }
         }
 
         public static IEnumerable<object[]> MinNative_TestData()
@@ -4541,7 +5100,11 @@ namespace System.Tests
         [MemberData(nameof(MinNative_TestData))]
         public static void MinNativeTest(UInt128 x, UInt128 y, UInt128 expected)
         {
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.MinNative(Unsafe.BitCast<UInt128, Decimal128>(x), Unsafe.BitCast<UInt128, Decimal128>(y))));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.MinNative(Unsafe.BitCast<UInt128, Decimal128>(x), Unsafe.BitCast<UInt128, Decimal128>(y))));
+            }
         }
 
         public static IEnumerable<object[]> MaxNumber_TestData()
@@ -4578,7 +5141,11 @@ namespace System.Tests
         [MemberData(nameof(MaxNumber_TestData))]
         public static void MaxNumberTest(UInt128 x, UInt128 y, UInt128 expected)
         {
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.MaxNumber(Unsafe.BitCast<UInt128, Decimal128>(x), Unsafe.BitCast<UInt128, Decimal128>(y))));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.MaxNumber(Unsafe.BitCast<UInt128, Decimal128>(x), Unsafe.BitCast<UInt128, Decimal128>(y))));
+            }
         }
 
         public static IEnumerable<object[]> MinNumber_TestData()
@@ -4615,7 +5182,11 @@ namespace System.Tests
         [MemberData(nameof(MinNumber_TestData))]
         public static void MinNumberTest(UInt128 x, UInt128 y, UInt128 expected)
         {
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.MinNumber(Unsafe.BitCast<UInt128, Decimal128>(x), Unsafe.BitCast<UInt128, Decimal128>(y))));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.MinNumber(Unsafe.BitCast<UInt128, Decimal128>(x), Unsafe.BitCast<UInt128, Decimal128>(y))));
+            }
         }
 
         public static IEnumerable<object[]> CopySign_TestData()
@@ -4650,7 +5221,11 @@ namespace System.Tests
         [MemberData(nameof(CopySign_TestData))]
         public static void CopySignTest(UInt128 value, UInt128 sign, UInt128 expected)
         {
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.CopySign(Unsafe.BitCast<UInt128, Decimal128>(value), Unsafe.BitCast<UInt128, Decimal128>(sign))));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.CopySign(Unsafe.BitCast<UInt128, Decimal128>(value), Unsafe.BitCast<UInt128, Decimal128>(sign))));
+            }
         }
 
         public static IEnumerable<object[]> Sign_TestData()
@@ -4674,7 +5249,11 @@ namespace System.Tests
         [MemberData(nameof(Sign_TestData))]
         public static void SignTest(UInt128 value, int expected)
         {
-            Assert.Equal(expected, Decimal128.Sign(Unsafe.BitCast<UInt128, Decimal128>(value)));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(expected, Decimal128.Sign(Unsafe.BitCast<UInt128, Decimal128>(value)));
+            }
         }
 
         [Fact]
@@ -4704,13 +5283,24 @@ namespace System.Tests
         [MemberData(nameof(Clamp_TestData))]
         public static void ClampTest(UInt128 value, UInt128 min, UInt128 max, UInt128 expected)
         {
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.Clamp(Unsafe.BitCast<UInt128, Decimal128>(value), Unsafe.BitCast<UInt128, Decimal128>(min), Unsafe.BitCast<UInt128, Decimal128>(max))));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.Clamp(Unsafe.BitCast<UInt128, Decimal128>(value), Unsafe.BitCast<UInt128, Decimal128>(min), Unsafe.BitCast<UInt128, Decimal128>(max))));
+            }
         }
 
         [Fact]
         public static void ClampMinGreaterThanMaxTest()
         {
-            Assert.Throws<ArgumentException>(() => Decimal128.Clamp(Decimal128.One, Unsafe.BitCast<UInt128, Decimal128>(new UInt128(0x3040000000000000, 0x000000000000000A)), Unsafe.BitCast<UInt128, Decimal128>(new UInt128(0x3040000000000000, 0x0000000000000001))));
+            Assert.Throws<ArgumentException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Decimal128.Clamp(Decimal128.One, Unsafe.BitCast<UInt128, Decimal128>(new UInt128(0x3040000000000000, 0x000000000000000A)), Unsafe.BitCast<UInt128, Decimal128>(new UInt128(0x3040000000000000, 0x0000000000000001)));
+                }
+            });
         }
 
         public static IEnumerable<object[]> ClampNative_TestData()
@@ -4733,13 +5323,24 @@ namespace System.Tests
         [MemberData(nameof(ClampNative_TestData))]
         public static void ClampNativeTest(UInt128 value, UInt128 min, UInt128 max, UInt128 expected)
         {
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.ClampNative(Unsafe.BitCast<UInt128, Decimal128>(value), Unsafe.BitCast<UInt128, Decimal128>(min), Unsafe.BitCast<UInt128, Decimal128>(max))));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(Decimal128.ClampNative(Unsafe.BitCast<UInt128, Decimal128>(value), Unsafe.BitCast<UInt128, Decimal128>(min), Unsafe.BitCast<UInt128, Decimal128>(max))));
+            }
         }
 
         [Fact]
         public static void ClampNativeMinGreaterThanMaxTest()
         {
-            Assert.Throws<ArgumentException>(() => Decimal128.ClampNative(Decimal128.One, Unsafe.BitCast<UInt128, Decimal128>(new UInt128(0x3040000000000000, 0x000000000000000A)), Unsafe.BitCast<UInt128, Decimal128>(new UInt128(0x3040000000000000, 0x0000000000000001))));
+            Assert.Throws<ArgumentException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Decimal128.ClampNative(Decimal128.One, Unsafe.BitCast<UInt128, Decimal128>(new UInt128(0x3040000000000000, 0x000000000000000A)), Unsafe.BitCast<UInt128, Decimal128>(new UInt128(0x3040000000000000, 0x0000000000000001)));
+                }
+            });
         }
 
         [Fact]
@@ -4748,23 +5349,31 @@ namespace System.Tests
             // Create* forwards to the widening conversion operators, so bit-for-bit equality with
             // the corresponding operator confirms the dispatch. The conversion math itself is
             // covered exhaustively by the Intel reference vectors above.
-            Assert.Equal(Unsafe.BitCast<Decimal128, UInt128>((Decimal128)123), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.CreateChecked<int>(123)));
-            Assert.Equal(Unsafe.BitCast<Decimal128, UInt128>((Decimal128)123), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.CreateSaturating<int>(123)));
-            Assert.Equal(Unsafe.BitCast<Decimal128, UInt128>((Decimal128)123), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.CreateTruncating<int>(123)));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(Unsafe.BitCast<Decimal128, UInt128>((Decimal128)123), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.CreateChecked<int>(123)));
+                Assert.Equal(Unsafe.BitCast<Decimal128, UInt128>((Decimal128)123), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.CreateSaturating<int>(123)));
+                Assert.Equal(Unsafe.BitCast<Decimal128, UInt128>((Decimal128)123), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.CreateTruncating<int>(123)));
 
-            Assert.Equal(Unsafe.BitCast<Decimal128, UInt128>((Decimal128)(byte)255), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.CreateChecked<byte>(255)));
-            Assert.Equal(Unsafe.BitCast<Decimal128, UInt128>((Decimal128)(-5L)), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.CreateChecked<long>(-5)));
-            Assert.Equal(Unsafe.BitCast<Decimal128, UInt128>((Decimal128)1.5f), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.CreateChecked<float>(1.5f)));
-            Assert.Equal(Unsafe.BitCast<Decimal128, UInt128>((Decimal128)1.5), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.CreateChecked<double>(1.5)));
-            Assert.Equal(Unsafe.BitCast<Decimal128, UInt128>((Decimal128)1.5m), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.CreateChecked<decimal>(1.5m)));
+                Assert.Equal(Unsafe.BitCast<Decimal128, UInt128>((Decimal128)(byte)255), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.CreateChecked<byte>(255)));
+                Assert.Equal(Unsafe.BitCast<Decimal128, UInt128>((Decimal128)(-5L)), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.CreateChecked<long>(-5)));
+                Assert.Equal(Unsafe.BitCast<Decimal128, UInt128>((Decimal128)1.5f), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.CreateChecked<float>(1.5f)));
+                Assert.Equal(Unsafe.BitCast<Decimal128, UInt128>((Decimal128)1.5), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.CreateChecked<double>(1.5)));
+                Assert.Equal(Unsafe.BitCast<Decimal128, UInt128>((Decimal128)1.5m), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.CreateChecked<decimal>(1.5m)));
+            }
 
             // The same type is returned unchanged, preserving the exact cohort member.
             Decimal128 value = (Decimal128)123456;
-            Assert.Equal(Unsafe.BitCast<Decimal128, UInt128>(value), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.CreateChecked<Decimal128>(value)));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(Unsafe.BitCast<Decimal128, UInt128>(value), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.CreateChecked<Decimal128>(value)));
 
-            // Cross-decimal conversions forward to the widening operators.
-            Assert.Equal(Unsafe.BitCast<Decimal128, UInt128>((Decimal128)(Decimal32)123), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.CreateChecked<Decimal32>((Decimal32)123)));
-            Assert.Equal(Unsafe.BitCast<Decimal128, UInt128>((Decimal128)(Decimal64)123), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.CreateChecked<Decimal64>((Decimal64)123)));
+                // Cross-decimal conversions forward to the widening operators.
+                Assert.Equal(Unsafe.BitCast<Decimal128, UInt128>((Decimal128)(Decimal32)123), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.CreateChecked<Decimal32>((Decimal32)123)));
+                Assert.Equal(Unsafe.BitCast<Decimal128, UInt128>((Decimal128)(Decimal64)123), Unsafe.BitCast<Decimal128, UInt128>(Decimal128.CreateChecked<Decimal64>((Decimal64)123)));
+            }
         }
 
         [Fact]
@@ -4870,8 +5479,12 @@ namespace System.Tests
         [MemberData(nameof(op_Modulus_TestData))]
         public static void op_Modulus(UInt128 left, UInt128 right, UInt128 expected)
         {
-            Decimal128 result = Unsafe.BitCast<UInt128, Decimal128>(left) % Unsafe.BitCast<UInt128, Decimal128>(right);
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Unsafe.BitCast<UInt128, Decimal128>(left) % Unsafe.BitCast<UInt128, Decimal128>(right);
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         public static IEnumerable<object[]> RoundToDigits_TestData()
@@ -4940,14 +5553,23 @@ namespace System.Tests
         [MemberData(nameof(RoundToDigits_TestData))]
         public static void RoundToDigits(UInt128 value, int digits, MidpointRounding mode, UInt128 expected)
         {
-            Decimal128 result = Decimal128.Round(Unsafe.BitCast<UInt128, Decimal128>(value), digits, mode);
-            Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(result));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Decimal128 result = Decimal128.Round(Unsafe.BitCast<UInt128, Decimal128>(value), digits, mode);
+                Assert.Equal(expected, Unsafe.BitCast<Decimal128, UInt128>(result));
+            }
         }
 
         [Fact]
         public static void RoundConvenienceOverloads()
         {
-            Decimal128 x = Unsafe.BitCast<UInt128, Decimal128>(new UInt128(0x303E000000000000, 0x0000000000000019)); // 2.5
+            Decimal128 x;
+            // SAFETY: To be audited
+            unsafe
+            {
+                x = Unsafe.BitCast<UInt128, Decimal128>(new UInt128(0x303E000000000000, 0x0000000000000019)); // 2.5
+            }
 
             Assert.Equal(Decimal128.Round(x, 0, MidpointRounding.ToPositiveInfinity), Decimal128.Ceiling(x));
             Assert.Equal(Decimal128.Round(x, 0, MidpointRounding.ToNegativeInfinity), Decimal128.Floor(x));
@@ -4960,7 +5582,12 @@ namespace System.Tests
         [Fact]
         public static void IFloatingPoint_ExponentAndSignificand()
         {
-            IFloatingPoint<Decimal128> value = Unsafe.BitCast<UInt128, Decimal128>(new UInt128(0x303C000000000000, 0x0000000000003039)); // 123.45
+            IFloatingPoint<Decimal128> value;
+            // SAFETY: To be audited
+            unsafe
+            {
+                value = Unsafe.BitCast<UInt128, Decimal128>(new UInt128(0x303C000000000000, 0x0000000000003039)); // 123.45
+            }
 
             Assert.Equal(sizeof(int), value.GetExponentByteCount());
             Assert.Equal(Unsafe.SizeOf<UInt128>(), value.GetSignificandByteCount());
@@ -4989,10 +5616,14 @@ namespace System.Tests
             Assert.Equal((UInt128)12345, BinaryPrimitives.ReadUInt128BigEndian(significandBigEndian));
 
             // A non-negative exponent exercises the other GetExponentShortestBitLength branch.
-            IFloatingPoint<Decimal128> integer = Unsafe.BitCast<UInt128, Decimal128>(new UInt128(0x3040000000000000, 0x0000000000003039)); // 12345
-            Assert.Equal(0, integer.GetExponentShortestBitLength());
+            // SAFETY: To be audited
+            unsafe
+            {
+                IFloatingPoint<Decimal128> integer = Unsafe.BitCast<UInt128, Decimal128>(new UInt128(0x3040000000000000, 0x0000000000003039)); // 12345
+                Assert.Equal(0, integer.GetExponentShortestBitLength());
 
-            Assert.Equal(123, Decimal128.ConvertToInteger<int>(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(0x303C000000000000, 0x0000000000003039))));
+                Assert.Equal(123, Decimal128.ConvertToInteger<int>(Unsafe.BitCast<UInt128, Decimal128>(new UInt128(0x303C000000000000, 0x0000000000003039))));
+            }
         }
 
         [Fact]

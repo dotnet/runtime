@@ -44,7 +44,12 @@ namespace System.IO.Tests
                         if (OperatingSystem.IsWindows())
                         {
                             char[] volName = new char[260];
-                            bool hasGuid = DllImports.GetVolumeNameForVolumeMountPoint(drive.Name, volName, volName.Length);
+                            bool hasGuid;
+                            // SAFETY: To be audited
+                            unsafe
+                            {
+                                hasGuid = DllImports.GetVolumeNameForVolumeMountPoint(drive.Name, volName, volName.Length);
+                            }
                             info += hasGuid
                                 ? $" VolumeGUID={new string(volName).TrimEnd('\0')}"
                                 : $" VolumeGUID=NONE({Marshal.GetLastPInvokeErrorMessage()})";

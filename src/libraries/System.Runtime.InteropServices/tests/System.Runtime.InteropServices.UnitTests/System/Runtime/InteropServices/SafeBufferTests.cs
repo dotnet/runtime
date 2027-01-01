@@ -32,22 +32,36 @@ namespace System.Runtime.InteropServices.Tests
         }
 
         [Fact]
-        public unsafe void AcquirePointer_NotInitialized_ThrowsInvalidOperationException()
+        public void AcquirePointer_NotInitialized_ThrowsInvalidOperationException()
         {
             var wrapper = new SubBuffer(true);
             byte* pointer = null;
-            Assert.Throws<InvalidOperationException>(() => wrapper.AcquirePointer(ref pointer));
+            Assert.Throws<InvalidOperationException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    wrapper.AcquirePointer(ref pointer);
+                }
+            });
         }
 
         [Fact]
-        public unsafe void AcquirePointer_Disposed_ThrowsObjectDisposedException()
+        public void AcquirePointer_Disposed_ThrowsObjectDisposedException()
         {
             var buffer = new SubBuffer(true);
             buffer.Initialize(4);
             buffer.Dispose();
 
             byte* pointer = (byte*)12345;
-            Assert.Throws<ObjectDisposedException>(() => buffer.AcquirePointer(ref pointer));
+            Assert.Throws<ObjectDisposedException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    buffer.AcquirePointer(ref pointer);
+                }
+            });
             Assert.True(pointer is null);
         }
 
@@ -63,8 +77,22 @@ namespace System.Runtime.InteropServices.Tests
         {
             var wrapper = new SubBuffer(true);
 
-            Assert.Throws<InvalidOperationException>(() => wrapper.Read<int>(0));
-            Assert.Throws<InvalidOperationException>(() => wrapper.Write(0, 2));
+            Assert.Throws<InvalidOperationException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return wrapper.Read<int>(0);
+                }
+            });
+            Assert.Throws<InvalidOperationException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    wrapper.Write(0, 2);
+                }
+            });
         }
 
         [Theory]
@@ -76,16 +104,44 @@ namespace System.Runtime.InteropServices.Tests
             var buffer = new SubBuffer(true);
             buffer.Initialize(4);
 
-            AssertExtensions.Throws<ArgumentException>(null, () => buffer.Read<int>(byteOffset));
-            AssertExtensions.Throws<ArgumentException>(null, () => buffer.Write<int>(byteOffset, 2));
+            AssertExtensions.Throws<ArgumentException>(null, () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return buffer.Read<int>(byteOffset);
+                }
+            });
+            AssertExtensions.Throws<ArgumentException>(null, () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    buffer.Write<int>(byteOffset, 2);
+                }
+            });
         }
 
         [Fact]
         public void ReadArray_NullArray_ThrowsArgumentNullException()
         {
             var wrapper = new SubBuffer(true);
-            AssertExtensions.Throws<ArgumentNullException>("array", () => wrapper.ReadArray<int>(0, null, 0, 0));
-            AssertExtensions.Throws<ArgumentNullException>("array", () => wrapper.WriteArray<int>(0, null, 0, 0));
+            AssertExtensions.Throws<ArgumentNullException>("array", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    wrapper.ReadArray<int>(0, null, 0, 0);
+                }
+            });
+            AssertExtensions.Throws<ArgumentNullException>("array", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    wrapper.WriteArray<int>(0, null, 0, 0);
+                }
+            });
         }
 
         [Fact]
@@ -94,24 +150,56 @@ namespace System.Runtime.InteropServices.Tests
             var buffer = new SubBuffer(true);
             buffer.Initialize(0);
 
-            buffer.ReadSpan<int>(0, Span<int>.Empty);
-            buffer.WriteSpan<int>(0, ReadOnlySpan<int>.Empty);
+            // SAFETY: To be audited
+            unsafe
+            {
+                buffer.ReadSpan<int>(0, Span<int>.Empty);
+                buffer.WriteSpan<int>(0, ReadOnlySpan<int>.Empty);
+            }
         }
 
         [Fact]
         public void ReadArray_NegativeIndex_ThrowsArgumentOutOfRangeException()
         {
             var wrapper = new SubBuffer(true);
-            AssertExtensions.Throws<ArgumentOutOfRangeException>("index", () => wrapper.ReadArray(0, new int[0], -1, 0));
-            AssertExtensions.Throws<ArgumentOutOfRangeException>("index", () => wrapper.WriteArray(0, new int[0], -1, 0));
+            AssertExtensions.Throws<ArgumentOutOfRangeException>("index", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    wrapper.ReadArray(0, new int[0], -1, 0);
+                }
+            });
+            AssertExtensions.Throws<ArgumentOutOfRangeException>("index", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    wrapper.WriteArray(0, new int[0], -1, 0);
+                }
+            });
         }
 
         [Fact]
         public void ReadWriteArray_NegativeCount_ThrowsArgumentOutOfRangeException()
         {
             var wrapper = new SubBuffer(true);
-            AssertExtensions.Throws<ArgumentOutOfRangeException>("count", () => wrapper.ReadArray(0, new int[0], 0, -1));
-            AssertExtensions.Throws<ArgumentOutOfRangeException>("count", () => wrapper.WriteArray(0, new int[0], 0, -1));
+            AssertExtensions.Throws<ArgumentOutOfRangeException>("count", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    wrapper.ReadArray(0, new int[0], 0, -1);
+                }
+            });
+            AssertExtensions.Throws<ArgumentOutOfRangeException>("count", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    wrapper.WriteArray(0, new int[0], 0, -1);
+                }
+            });
         }
 
         [Theory]
@@ -124,16 +212,44 @@ namespace System.Runtime.InteropServices.Tests
         public void ReadWriteArray_NegativeCount_ThrowsArgumentException(int arrayLength, int index, int count)
         {
             var wrapper = new SubBuffer(true);
-            AssertExtensions.Throws<ArgumentException>(null, () => wrapper.ReadArray(0, new int[arrayLength], index, count));
-            AssertExtensions.Throws<ArgumentException>(null, () => wrapper.WriteArray(0, new int[arrayLength], index, count));
+            AssertExtensions.Throws<ArgumentException>(null, () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    wrapper.ReadArray(0, new int[arrayLength], index, count);
+                }
+            });
+            AssertExtensions.Throws<ArgumentException>(null, () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    wrapper.WriteArray(0, new int[arrayLength], index, count);
+                }
+            });
         }
 
         [Fact]
         public void ReadWriteArray_NotInitialized_ThrowsInvalidOperationException()
         {
             var wrapper = new SubBuffer(true);
-            Assert.Throws<InvalidOperationException>(() => wrapper.ReadArray(0, new int[0], 0, 0));
-            Assert.Throws<InvalidOperationException>(() => wrapper.WriteArray(0, new int[0], 0, 0));
+            Assert.Throws<InvalidOperationException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    wrapper.ReadArray(0, new int[0], 0, 0);
+                }
+            });
+            Assert.Throws<InvalidOperationException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    wrapper.WriteArray(0, new int[0], 0, 0);
+                }
+            });
         }
 
         [Fact]
@@ -149,12 +265,20 @@ namespace System.Runtime.InteropServices.Tests
             using var buffer = new HGlobalBuffer(100);
 
             int intValue = 1234;
-            buffer.Write<int>(0, intValue);
-            Assert.Equal(intValue, buffer.Read<int>(0));
+            // SAFETY: To be audited
+            unsafe
+            {
+                buffer.Write<int>(0, intValue);
+                Assert.Equal(intValue, buffer.Read<int>(0));
+            }
 
             double doubleValue = 123.45;
-            buffer.Write<double>(10, doubleValue);
-            Assert.Equal(doubleValue, buffer.Read<double>(10));
+            // SAFETY: To be audited
+            unsafe
+            {
+                buffer.Write<double>(10, doubleValue);
+                Assert.Equal(doubleValue, buffer.Read<double>(10));
+            }
 
             TestStruct structValue = new TestStruct
             {
@@ -162,8 +286,12 @@ namespace System.Runtime.InteropServices.Tests
                 L = 987654321,
                 D = double.MaxValue
             };
-            buffer.Write<TestStruct>(0, structValue);
-            Assert.Equal(structValue, buffer.Read<TestStruct>(0));
+            // SAFETY: To be audited
+            unsafe
+            {
+                buffer.Write<TestStruct>(0, structValue);
+                Assert.Equal(structValue, buffer.Read<TestStruct>(0));
+            }
         }
 
         [Fact]
@@ -189,8 +317,12 @@ namespace System.Runtime.InteropServices.Tests
                 where T : struct
             {
                 T[] destination = new T[data.Length];
-                buffer.WriteArray(0, data, 0, data.Length);
-                buffer.ReadArray(0, destination, 0, data.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    buffer.WriteArray(0, data, 0, data.Length);
+                    buffer.ReadArray(0, destination, 0, data.Length);
+                }
                 Assert.Equal(data, destination);
             }
 
@@ -198,8 +330,12 @@ namespace System.Runtime.InteropServices.Tests
                 where T : unmanaged
             {
                 Span<T> destination = stackalloc T[data.Length];
-                buffer.WriteSpan(0, data);
-                buffer.ReadSpan(0, destination);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    buffer.WriteSpan(0, data);
+                    buffer.ReadSpan(0, destination);
+                }
                 for (int i = 0; i < data.Length; i++)
                     Assert.Equal(data[i], destination[i]);
             }
@@ -225,7 +361,11 @@ namespace System.Runtime.InteropServices.Tests
 
             protected override bool ReleaseHandle()
             {
-                Marshal.FreeHGlobal(handle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeHGlobal(handle);
+                }
                 return true;
             }
         }
