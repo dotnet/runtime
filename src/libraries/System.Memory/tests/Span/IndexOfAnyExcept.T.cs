@@ -60,6 +60,28 @@ namespace System.SpanTests
         }
     }
 
+    public class IndexOfAnyExceptTests_StructWithoutIEquatable
+    {
+        [Theory]
+        [InlineData(1, 0)]
+        [InlineData(0, 1)]
+        public void SomeElementsDontMatch_ReturnsOffset(long first, long second)
+        {
+            var values = new SimpleStruct[5];
+            ReadOnlySpan<SimpleStruct> span = values;
+            Assert.Equal(-1, span.IndexOfAnyExcept(default(SimpleStruct)));
+
+            values[3] = new SimpleStruct { First = first, Second = second };
+            Assert.Equal(3, span.IndexOfAnyExcept(default(SimpleStruct)));
+        }
+
+        private struct SimpleStruct
+        {
+            public long First;
+            public long Second;
+        }
+    }
+
     public record SimpleRecord(int Value);
 
     public abstract class IndexOfAnyExceptTests<T> where T : IEquatable<T>
