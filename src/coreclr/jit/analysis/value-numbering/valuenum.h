@@ -154,7 +154,7 @@
 // For "GT_COUNT"
 #include "gentree.h"
 // Defines the type ValueNum.
-#include "valuenumtype.h"
+#include "core/ir/valuenumtype.h"
 // Defines the type SmallHashTable.
 #include "compiler.h"
 #include "smallhash.h"
