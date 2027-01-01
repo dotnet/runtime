@@ -53,8 +53,8 @@ Rules:
 4. Target-specific register allocation, lowering, and code generation must remain behind explicit target boundaries.
 5. Build registration is part of a module move. A source file is not considered migrated until the CMake source manifest and all direct include paths are updated.
 6. Avoid broad umbrella headers between modules. Prefer forward declarations and narrow interfaces where practical.
-8. Module interfaces should include the allocator and IR primitives they actually use; they must not include `compiler.h` solely to obtain pointer declarations.
 7. Cache ownership and invalidation must be explicit whenever CFG, SSA, or IR mutation can invalidate an analysis result.
+8. Module interfaces should include the allocator and IR primitives they actually use; they must not include `compiler.h` solely to obtain pointer declarations.
 
 ## Incremental migration plan
 
