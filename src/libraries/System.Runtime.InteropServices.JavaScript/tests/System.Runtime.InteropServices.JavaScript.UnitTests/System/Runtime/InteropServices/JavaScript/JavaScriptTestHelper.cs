@@ -1527,6 +1527,13 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [JSImport("forceJsGc", Utils.TestHelperModule)]
         internal static partial void ForceJsGc();
 
+        // drops what store1 kept, and completes when JS has collected it and is running its finalizers
+        [JSImport("forgetStored1", Utils.TestHelperModule)]
+        internal static partial Task ForgetStored1();
+
+        [JSImport("isForgottenCollected", Utils.TestHelperModule)]
+        internal static partial bool IsForgottenCollected();
+
         // mode is "await", "catch" or "drop"
         [JSImport("invokeExportAsyncNTimes", Utils.TestHelperModule)]
         internal static partial Task InvokeExportAsyncNTimes(string exportName, int count, string mode);

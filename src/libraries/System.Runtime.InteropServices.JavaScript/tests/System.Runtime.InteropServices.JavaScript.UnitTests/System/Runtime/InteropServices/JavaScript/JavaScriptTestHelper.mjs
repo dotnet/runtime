@@ -466,6 +466,27 @@ export function forceJsGc() {
     }
 }
 
+let forgottenRef;
+let forgottenRegistry;
+
+// Drops the object that store1 kept. The promise resolves when the object was collected and its finalizers are running.
+export function forgetStored1() {
+    const helper = globalThis.javaScriptTestHelper;
+    let resolveFinalized;
+    const finalized = new Promise(resolve => {
+        resolveFinalized = resolve;
+    });
+    forgottenRegistry ??= new FinalizationRegistry(resolve => resolve());
+    forgottenRegistry.register(helper.store1val, resolveFinalized);
+    forgottenRef = new WeakRef(helper.store1val);
+    helper.store1val = undefined;
+    return finalized;
+}
+
+export function isForgottenCollected() {
+    return forgottenRef.deref() === undefined;
+}
+
 export function invokeFuncWithOffset(fn, arg, offset) {
     return fn(arg + offset);
 }
