@@ -107,29 +107,37 @@ public static class McjCollectibleAssembly
         return process.ExitCode == Pass;
     }
 
-    // The application loads an assembly only into a collectible load context. The profile must not depend on it.
+    // Record in the plugin's own load context. Other contexts would already be filtered out.
+    // Playback must still reach AppMethod when the plugin isn't loaded.
     private static int RunPluginScenario(string scenario, string profile, string prefix)
     {
         bool play = scenario.EndsWith("-play");
-        bool resolving = false;
+        bool pluginRequested = false;
         AssemblyLoadContext.Default.Resolving += (_, name) =>
         {
-            resolving |= name.Name == LibName;
+            if (name.Name == LibName)
+            {
+                Volatile.Write(ref pluginRequested, true);
+            }
+
             return null;
         };
 
         // Compile the code used for the measurement
         CountCompiledMethods(static () => 0, out _);
 
-        StartProfile(AssemblyLoadContext.Default, profile);
-        bool passed = true;
+        AssemblyLoadContext context = play ? AssemblyLoadContext.Default : new AssemblyLoadContext("plugin", isCollectible: true);
+        StartProfile(context, profile);
+        bool passed;
         if (play)
         {
-            passed = WaitForPlayback();
+            // Stop waiting if the player tries to resolve the plugin. Playback cannot continue in that case.
+            passed = SpinWait.SpinUntil(() => Volatile.Read(ref pluginRequested) || ReachedEndOfProfile(), TimeSpan.FromMinutes(1))
+                && !Volatile.Read(ref pluginRequested);
         }
         else
         {
-            passed = LoadLib(new AssemblyLoadContext("plugin", isCollectible: true), prefix, LibName)() == 1;
+            passed = LoadLib(context, prefix, LibName)() == 1;
         }
 
         long appMethods = CountCompiledMethods(AppMethod, out int appResult);
@@ -138,62 +146,91 @@ public static class McjCollectibleAssembly
             UseLastAssembly();
         }
 
-        AssemblyLoadContext.Default.StartProfileOptimization(null);
+        context.StartProfileOptimization(null);
 
-        Console.WriteLine($"{scenario}: as expected until the measurement: {passed}, the player needed the assembly: {resolving}, the main thread compiled {appMethods} methods of the app");
-        return passed && !resolving && appResult == 1 && (appMethods == 0) == play ? Pass : 1;
+        Console.WriteLine($"{scenario}: as expected until the measurement: {passed}, the player needed the assembly: {pluginRequested}, the main thread compiled {appMethods} methods of the app");
+        return passed && appResult == 1 && (appMethods == 0) == play ? Pass : 1;
     }
 
-    // The profile has the methods of an assembly in the default load context. A collectible load context is unloaded before the player
-    // gets to these methods. "module": it has a copy of the assembly. "context": it has started the profile. The player must load the
-    // assembly itself.
+    // Record the first assembly in the default context and the second in a custom context.
+    // Play back the profile in a collectible context, with ("module") or without ("context") a copy of
+    // the second assembly. After unloading, the player must try to resolve it without using the old module or binder.
     private static int RunUnloadScenario(string scenario, string profile, string prefix)
     {
         bool play = scenario.EndsWith("-play");
-        bool isStartedByCollectible = scenario.StartsWith("context");
         using ManualResetEventSlim resolving = new();
         using ManualResetEventSlim unloaded = new();
+        using ManualResetEventSlim requested = new();
         AssemblyLoadContext.Default.Resolving += (context, name) =>
         {
             if (name.Name == FirstLibName)
             {
-                // The player has looked for loaded assemblies already
+                // The player has looked for loaded assemblies already.
                 resolving.Set();
                 unloaded.Wait();
+                return context.LoadFromAssemblyPath(GetPath(prefix, FirstLibName));
             }
 
-            return name.Name is FirstLibName or LibName ? context.LoadFromAssemblyPath(GetPath(prefix, name.Name)) : null;
+            if (name.Name == LibName && unloaded.IsSet)
+            {
+                requested.Set();
+            }
+
+            return null;
         };
 
         // Compile the code used for the measurement
         CountCompiledMethods(static () => 0, out _);
 
-        bool passed;
+        AssemblyLoadContext recording = null;
         if (play)
         {
-            passed = PlayAndUnload(prefix, profile, isStartedByCollectible, resolving, out WeakReference collectible);
-            for (int i = 0; i < 100 && collectible.IsAlive; i++)
+            try
             {
-                GC.Collect();
-                GC.WaitForPendingFinalizers();
-                Thread.Sleep(10);
+                if (!PlayAndUnload(prefix, profile, scenario.StartsWith("module"), resolving, out WeakReference collectible))
+                {
+                    Console.WriteLine($"{scenario}: the player didn't request the first assembly");
+                    return 1;
+                }
+
+                for (int i = 0; i < 100 && collectible.IsAlive; i++)
+                {
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    Thread.Sleep(10);
+                }
+
+                if (collectible.IsAlive)
+                {
+                    Console.WriteLine($"{scenario}: the load context didn't unload");
+                    return 1;
+                }
+            }
+            finally
+            {
+                unloaded.Set();
             }
 
-            passed &= !collectible.IsAlive;
-            unloaded.Set();
-            passed &= WaitForPlayback();
+            // The second assembly isn't available in the default context, so playback stops at this request.
+            if (!requested.Wait(TimeSpan.FromMinutes(1)))
+            {
+                Console.WriteLine($"{scenario}: the player didn't request the second assembly");
+                return 1;
+            }
         }
         else
         {
-            StartProfile(isStartedByCollectible ? new AssemblyLoadContext("collectible", isCollectible: true) : AssemblyLoadContext.Default, profile);
-            passed = LoadLib(AssemblyLoadContext.Default, prefix, FirstLibName)() == 1;
+            recording = new AssemblyLoadContext("custom");
+            StartProfile(recording, profile);
         }
 
-        Func<int> run = LoadLib(AssemblyLoadContext.Default, prefix, LibName);
+        Func<int> run = LoadLib(AssemblyLoadContext.Default, prefix, FirstLibName);
         long libMethods = CountCompiledMethods(run, out int libResult);
+        bool passed = true;
         if (!play)
         {
-            UseLastAssembly();
+            // This dependency must follow the first method, so we can verify that playback reached it.
+            passed = LoadLib(recording, prefix, LibName)() == 1;
         }
 
         AssemblyLoadContext.Default.StartProfileOptimization(null);
@@ -211,15 +248,15 @@ public static class McjCollectibleAssembly
     // Starts playback, and unloads the collectible load context when the player has looked for loaded assemblies. Until then, the
     // reference in this method keeps it alive.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static bool PlayAndUnload(string prefix, string profile, bool isStartedByCollectible, ManualResetEventSlim resolving, out WeakReference collectible)
+    private static bool PlayAndUnload(string prefix, string profile, bool preload, ManualResetEventSlim resolving, out WeakReference collectible)
     {
         AssemblyLoadContext context = new("collectible", isCollectible: true);
-        if (!isStartedByCollectible)
+        if (preload)
         {
             LoadLib(context, prefix, LibName);
         }
 
-        StartProfile(isStartedByCollectible ? context : AssemblyLoadContext.Default, profile);
+        StartProfile(context, profile);
         bool passed = resolving.Wait(TimeSpan.FromSeconds(50));
         collectible = new WeakReference(context, trackResurrection: true);
         context.Unload();
@@ -260,8 +297,6 @@ public static class McjCollectibleAssembly
 
     // The multi-core JIT thread goes through the profile in the recorded order. UseLastAssembly is called at the end of the recording,
     // so when the thread loads that assembly, it is done with all other methods.
-    private static bool WaitForPlayback()
-        => SpinWait.SpinUntil(
-            () => Array.Exists(AppDomain.CurrentDomain.GetAssemblies(), a => a.GetName().Name == "System.Collections.Specialized"),
-            TimeSpan.FromMinutes(1));
+    private static bool ReachedEndOfProfile()
+        => Array.Exists(AppDomain.CurrentDomain.GetAssemblies(), a => a.GetName().Name == "System.Collections.Specialized");
 }
