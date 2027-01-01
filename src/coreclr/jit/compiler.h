@@ -41,7 +41,7 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 #include "hashbv.h"
 #include "jitexpandarray.h"
 #include "valuenum.h"
-#include "scev.h"
+#include "analysis/scev/scev.h"
 #include "namedintrinsiclist.h"
 #include "segmentlist.h"
 #ifdef LATE_DISASM
