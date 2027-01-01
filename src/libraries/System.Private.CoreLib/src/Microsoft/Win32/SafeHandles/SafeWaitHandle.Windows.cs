@@ -56,7 +56,7 @@ namespace Microsoft.Win32.SafeHandles
 
             private TimerState? _timerState;
 
-            private bool _waitPending, _canceled;
+            private bool _waitPending;
 
             private RegisteredWaitHandle? _registeredWaitHandle;
 
@@ -212,7 +212,7 @@ namespace Microsoft.Win32.SafeHandles
 
             internal void OnCompletion()
             {
-                bool runCallback = false, returnToHandle = false;
+                bool returnToHandle = false;
                 RegisteredWaitHandle registeredWaitHandle;
                 Lock.Scope lockScope = _lock.EnterScope();
                 try
@@ -220,15 +220,11 @@ namespace Microsoft.Win32.SafeHandles
                     registeredWaitHandle = _registeredWaitHandle!;
                     Debug.Assert(_waitPending);
                     _waitPending = false;
-                    runCallback = !_canceled;
-                    if (_repeating && !_canceled)
+                    if (_repeating)
                     {
                         RestartWait(ref returnToHandle);
                     }
-                    if (runCallback)
-                    {
-                        registeredWaitHandle.RequestCallback();
-                    }
+                    registeredWaitHandle.RequestCallback();
                     if (!_waitPending)
                     {
                         FinishWait();
@@ -244,10 +240,7 @@ namespace Microsoft.Win32.SafeHandles
                     }
                 }
 
-                if (runCallback)
-                {
-                    PortableThreadPool.CompleteWait(registeredWaitHandle, timedOut: false);
-                }
+                PortableThreadPool.CompleteWait(registeredWaitHandle, timedOut: false);
             }
 
             private static void OnTimeout(object? state)
@@ -268,7 +261,7 @@ namespace Microsoft.Win32.SafeHandles
                         return;
                     }
                     registeredWaitHandle = _registeredWaitHandle!;
-                    Debug.Assert(_waitPending && !_canceled);
+                    Debug.Assert(_waitPending);
                     if (_repeating)
                     {
                         try
@@ -290,7 +283,6 @@ namespace Microsoft.Win32.SafeHandles
                         {
                             return;
                         }
-                        _canceled = true;
                     }
                     registeredWaitHandle.RequestCallback();
                     if (returnToHandle)
@@ -319,7 +311,7 @@ namespace Microsoft.Win32.SafeHandles
                     {
                         return;
                     }
-                    _canceled = true;
+                    _repeating = false;
                     StopTimer();
                     if (CancelCore())
                     {
@@ -337,7 +329,6 @@ namespace Microsoft.Win32.SafeHandles
             private bool AbortWait()
             {
                 Debug.Assert(_lock.IsHeldByCurrentThread);
-                _canceled = true;
                 StopTimer();
                 if (CancelCore())
                 {
@@ -356,9 +347,9 @@ namespace Microsoft.Win32.SafeHandles
                 }
                 uint status = Interop.NtDll.NtCancelWaitCompletionPacket(
                     _completionPacketHandle,
-                    // We don't need to attempt removing the wait from the IOCP if it's already been queued,
-                    // because we will handle the completion arriving afterwards, and will already not invoke
-                    // the callback if the wait has been canceled.
+                    // Do not attempt removing the wait from the IOCP if it's already been queued.
+                    // In such a case, the completed wait had side-effects if the handle was an auto-reset event or a semaphore,
+                    // and the user should better know of the completion.
                     Interop.BOOLEAN.FALSE);
                 if (status == Interop.StatusOptions.STATUS_SUCCESS)
                 {
@@ -377,7 +368,6 @@ namespace Microsoft.Win32.SafeHandles
                 StopTimer();
                 _registeredWaitHandle?.OnWaitPacketReleasedPortable();
                 _registeredWaitHandle = null;
-                _canceled = false;
             }
 
             ~WaitCompletionPacket()

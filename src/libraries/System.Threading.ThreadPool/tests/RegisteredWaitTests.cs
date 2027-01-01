@@ -355,6 +355,80 @@ namespace System.Threading.ThreadPools.Tests
             }
         }
 
+        [ConditionalFact(
+            typeof(ThreadPoolTests),
+            nameof(ThreadPoolTests.IsThreadingAndRemoteExecutorSupported),
+            nameof(ThreadPoolTests.UsePortableThreadPool))]
+        public static void UnregisterDoesNotDropQueuedCompletionForSignaledAutoResetEvent()
+        {
+            RemoteExecutor.Invoke(() =>
+            {
+                Assert.True(ThreadPool.SetMinThreads(1, 1));
+                Assert.True(ThreadPool.SetMaxThreads(1, 1));
+
+                using var blockerEvent = new AutoResetEvent(false);
+                using var blockerStarted = new ManualResetEvent(false);
+                using var releaseBlocker = new ManualResetEvent(false);
+                using var blockerFinished = new ManualResetEvent(false);
+                using var waitEvent = new AutoResetEvent(true);
+                using var callbackInvoked = new ManualResetEvent(false);
+                using var unregistered = new ManualResetEvent(false);
+
+                RegisteredWaitHandle blockerRegistration = ThreadPool.RegisterWaitForSingleObject(
+                    blockerEvent,
+                    (_, _) =>
+                    {
+                        blockerStarted.Set();
+                        releaseBlocker.CheckedWait();
+                        blockerFinished.Set();
+                    },
+                    null,
+                    Timeout.Infinite,
+                    executeOnlyOnce: true);
+
+                RegisteredWaitHandle? registration = null;
+                int callbackCount = 0;
+                try
+                {
+                    blockerEvent.Set();
+                    blockerStarted.CheckedWait();
+
+                    registration = ThreadPool.RegisterWaitForSingleObject(
+                        waitEvent,
+                        (_, _) =>
+                        {
+                            Interlocked.Increment(ref callbackCount);
+                            callbackInvoked.Set();
+                        },
+                        null,
+                        Timeout.Infinite,
+                        executeOnlyOnce: true);
+
+                    long deadline = Environment.TickCount64 + UnexpectedTimeoutMilliseconds;
+                    while (waitEvent.WaitOne(0))
+                    {
+                        waitEvent.Set();
+                        Assert.True(Environment.TickCount64 < deadline, "The registered wait did not consume the signal.");
+                        Thread.Yield();
+                    }
+
+                    Assert.True(registration.Unregister(unregistered));
+                    Assert.False(callbackInvoked.WaitOne(0));
+                }
+                finally
+                {
+                    releaseBlocker.Set();
+                    registration?.Unregister(null);
+                    blockerRegistration.Unregister(null);
+                }
+
+                Assert.True(callbackInvoked.WaitOne(UnexpectedTimeoutMilliseconds));
+                Assert.True(blockerFinished.WaitOne(UnexpectedTimeoutMilliseconds));
+                Assert.True(unregistered.WaitOne(UnexpectedTimeoutMilliseconds));
+                Assert.Equal(1, Volatile.Read(ref callbackCount));
+            }).Dispose();
+        }
+
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
         public static void RepeatingWaitKeepsDisposedHandleAlive()
         {
