@@ -17,19 +17,32 @@ namespace System.Runtime.InteropServices.Tests
             IntPtr ptr = Marshal.StringToCoTaskMemUTF8(s);
             try
             {
-                string result = Marshal.PtrToStringUTF8(ptr, len);
+                string result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Marshal.PtrToStringUTF8(ptr, len);
+                }
                 Assert.Equal(s.Substring(0, len), result);
             }
             finally
             {
-                Marshal.FreeCoTaskMem(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeCoTaskMem(ptr);
+                }
             }
         }
 
         [Fact]
         public void PtrToStringUTF8_ZeroPointer_ReturnsNull()
         {
-            Assert.Null(Marshal.PtrToStringUTF8(IntPtr.Zero));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Null(Marshal.PtrToStringUTF8(IntPtr.Zero));
+            }
         }
 
         [Fact]
@@ -38,7 +51,11 @@ namespace System.Runtime.InteropServices.Tests
         {
             // Windows Marshal has specific checks that does not do
             // anything if the ptr is less than 64K.
-            Assert.Null(Marshal.PtrToStringUTF8((IntPtr)1));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Null(Marshal.PtrToStringUTF8((IntPtr)1));
+            }
         }
     }
 }

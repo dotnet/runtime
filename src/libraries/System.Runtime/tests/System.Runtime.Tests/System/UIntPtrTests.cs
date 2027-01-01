@@ -13,8 +13,8 @@ namespace System.Tests
 {
     public static class UIntPtrTests
     {
-        private static unsafe bool Is32Bit => sizeof(void*) == 4;
-        private static unsafe bool Is64Bit => sizeof(void*) == 8;
+        private static bool Is32Bit => sizeof(void*) == 4;
+        private static bool Is64Bit => sizeof(void*) == 8;
 
         [Fact]
         public static void Zero()
@@ -39,7 +39,7 @@ namespace System.Tests
         }
 
         [ConditionalFact(typeof(UIntPtrTests), nameof(Is64Bit))]
-        public static unsafe void TestCtor_VoidPointer_ToPointer()
+        public static void TestCtor_VoidPointer_ToPointer()
         {
             void* pv = new nuint(42).ToPointer();
 
@@ -48,7 +48,7 @@ namespace System.Tests
         }
 
         [ConditionalFact(typeof(UIntPtrTests), nameof(Is64Bit))]
-        public static unsafe void TestSize()
+        public static void TestSize()
         {
             Assert.Equal(sizeof(void*), nuint.Size);
         }
@@ -125,7 +125,7 @@ namespace System.Tests
         }
 
         [ConditionalFact(typeof(UIntPtrTests), nameof(Is64Bit))]
-        public static unsafe void TestExplicitCast()
+        public static void TestExplicitCast()
         {
             nuint value = 42u;
 
@@ -150,9 +150,13 @@ namespace System.Tests
 
             Pointer pointer = Assert.IsType<Pointer>(opExplicitToPointer.Invoke(null, new object[] { value }));
             Assert.Equal(typeof(void*), pointer.PointerType);
-            void* v = Pointer.Unbox(pointer);
-            Assert.Equal((nuint)v, (nuint)pointer.Value);
-            Assert.Equal(value, (nuint)opExplicitFromPointer.Invoke(null, new object[] { Pointer.Box(v, typeof(void*)) }));
+            // SAFETY: To be audited
+            unsafe
+            {
+                void* v = Pointer.Unbox(pointer);
+                Assert.Equal((nuint)v, (nuint)pointer.Value);
+                Assert.Equal(value, (nuint)opExplicitFromPointer.Invoke(null, new object[] { Pointer.Box(v, typeof(void*)) }));
+            }
 
             value = unchecked((nuint)0x7fffffffffffffff);
             TargetInvocationException ex = Assert.Throws<TargetInvocationException>(() => opExplicitToUInt32.Invoke(null, new object[] { value }));
@@ -339,7 +343,7 @@ namespace System.Tests
             {
                 if ((long)(nint)objs[3] < 0) continue;
                 var intPtr = (nint)objs[3];
-                yield return new object[] { objs[0], objs[1], objs[2], Unsafe.As<nint, nuint>(ref intPtr) };
+                yield return new object[] { objs[0], objs[1], objs[2], /* SAFETY: To be audited */ unsafe(Unsafe.As<nint, nuint>(ref intPtr)) };
             }
 
             // All lengths decimal

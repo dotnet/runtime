@@ -780,22 +780,30 @@ namespace System.Globalization.Tests
         {
             using BoundedMemory<char> boundedMemory = BoundedMemory.Allocate<char>(0); // AV if dereferenced
             boundedMemory.MakeReadonly();
-            ReadOnlySpan<char> dummySpan = MemoryMarshal.CreateReadOnlySpan(ref MemoryMarshal.GetReference(boundedMemory.Span), inputLength);
-            Assert.Equal(expectedSortKeyLength, CultureInfo.InvariantCulture.CompareInfo.GetSortKeyLength(dummySpan));
+            // SAFETY: To be audited
+            unsafe
+            {
+                ReadOnlySpan<char> dummySpan = MemoryMarshal.CreateReadOnlySpan(ref MemoryMarshal.GetReference(boundedMemory.Span), inputLength);
+                Assert.Equal(expectedSortKeyLength, CultureInfo.InvariantCulture.CompareInfo.GetSortKeyLength(dummySpan));
+            }
         }
 
         [ConditionalTheory(typeof(InvariantModeTests), nameof(PredefinedCulturesOnlyIsDisabled))]
         [InlineData(0x4000_0000)]
         [InlineData(int.MaxValue)]
-        public unsafe void TestGetSortKeyLength_OverlongArgument(int inputLength)
+        public void TestGetSortKeyLength_OverlongArgument(int inputLength)
         {
             using BoundedMemory<char> boundedMemory = BoundedMemory.Allocate<char>(0); // AV if dereferenced
             boundedMemory.MakeReadonly();
 
             Assert.Throws<ArgumentException>("source", () =>
             {
-                ReadOnlySpan<char> dummySpan = MemoryMarshal.CreateReadOnlySpan(ref MemoryMarshal.GetReference(boundedMemory.Span), inputLength);
-                CultureInfo.InvariantCulture.CompareInfo.GetSortKeyLength(dummySpan);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ReadOnlySpan<char> dummySpan = MemoryMarshal.CreateReadOnlySpan(ref MemoryMarshal.GetReference(boundedMemory.Span), inputLength);
+                    CultureInfo.InvariantCulture.CompareInfo.GetSortKeyLength(dummySpan);
+                }
             });
         }
 
@@ -807,7 +815,7 @@ namespace System.Globalization.Tests
         [InlineData("Hell\u00F6", CompareOptions.None, "Hell\u00F6")] // U+00F6 = LATIN SMALL LETTER O WITH DIAERESIS
         [InlineData("Hell\u00F6", CompareOptions.IgnoreCase, "HELL\u00D6")]
         [InlineData("Hell\uD82A\uDC15", CompareOptions.IgnoreCase, "HELL\uD82A\uDC15")] // U+D82A = High Surrogate; U+DC15 = Low Surrogate
-        public unsafe void TestSortKey_FromSpan(string input, CompareOptions options, string expected)
+        public void TestSortKey_FromSpan(string input, CompareOptions options, string expected)
         {
             byte[] expectedOutputBytes = GetExpectedInvariantOrdinalSortKey(expected);
 
@@ -837,7 +845,11 @@ namespace System.Globalization.Tests
 
             fixed (byte* pBoundedOutputSpan = boundedOutputSpan)
             {
-                boundedOutputSpan = new Span<byte>(pBoundedOutputSpan, boundedOutputSpan.Length + 1); // last byte is unallocated memory
+                // SAFETY: To be audited
+                unsafe
+                {
+                    boundedOutputSpan = new Span<byte>(pBoundedOutputSpan, boundedOutputSpan.Length + 1); // last byte is unallocated memory
+                }
                 Assert.Equal(expectedOutputBytes.Length, compareInfo.GetSortKey(boundedInputSpan, boundedOutputSpan, options));
                 Assert.Equal(expectedOutputBytes, boundedOutputSpan[0..expectedOutputBytes.Length].ToArray());
             }

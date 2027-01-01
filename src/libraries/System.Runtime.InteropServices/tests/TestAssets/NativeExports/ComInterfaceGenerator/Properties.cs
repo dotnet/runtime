@@ -11,10 +11,10 @@ using static System.Runtime.InteropServices.ComWrappers;
 
 namespace NativeExports.ComInterfaceGenerator
 {
-    public static unsafe class PropertiesExports
+    public static class PropertiesExports
     {
         [UnmanagedCallersOnly(EntryPoint = "new_properties")]
-        public static void* CreateComObject()
+        public static unsafe void* CreateComObject()
         {
             MyComWrapper cw = new();
             var myObject = new PropertiesImplementation();
@@ -25,43 +25,55 @@ namespace NativeExports.ComInterfaceGenerator
 
         private sealed class MyComWrapper : ComWrappers
         {
-            private static void* _vtable;
-            private static void* Vtable
+            private static unsafe void* _vtable;
+            private static unsafe void* Vtable
             {
                 get
                 {
-                    if (_vtable is not null)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        return _vtable;
+                        if (_vtable is not null)
+                        {
+                            return _vtable;
+                        }
                     }
 
                     void** vtable = (void**)RuntimeHelpers.AllocateTypeAssociatedMemory(typeof(PropertiesExports), sizeof(void*) * 13);
                     GetIUnknownImpl(out var fpQueryInterface, out var fpAddReference, out var fpRelease);
-                    vtable[0] = (void*)fpQueryInterface;
-                    vtable[1] = (void*)fpAddReference;
-                    vtable[2] = (void*)fpRelease;
-                    vtable[3] = (delegate* unmanaged<void*, int*, int>)&PropertiesImplementation.ABI.GetIntProperty;
-                    vtable[4] = (delegate* unmanaged<void*, int, int>)&PropertiesImplementation.ABI.SetIntProperty;
-                    vtable[5] = (delegate* unmanaged<void*, int*, int>)&PropertiesImplementation.ABI.GetReadOnlyInt;
-                    vtable[6] = (delegate* unmanaged<void*, int, int>)&PropertiesImplementation.ABI.SetWriteOnlyInt;
-                    vtable[7] = (delegate* unmanaged<void*, Guid*, int>)&PropertiesImplementation.ABI.GetGuidProperty;
-                    vtable[8] = (delegate* unmanaged<void*, Guid, int>)&PropertiesImplementation.ABI.SetGuidProperty;
-                    vtable[9] = (delegate* unmanaged<void*, ushort**, int>)&PropertiesImplementation.ABI.GetStringProperty;
-                    vtable[10] = (delegate* unmanaged<void*, ushort*, int>)&PropertiesImplementation.ABI.SetStringProperty;
-                    vtable[11] = (delegate* unmanaged<void*, void**, int>)&PropertiesImplementation.ABI.GetSelf;
-                    vtable[12] = (delegate* unmanaged<void*, void*, int>)&PropertiesImplementation.ABI.SetSelf;
-                    _vtable = vtable;
-                    return _vtable;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        vtable[0] = (void*)fpQueryInterface;
+                        vtable[1] = (void*)fpAddReference;
+                        vtable[2] = (void*)fpRelease;
+                        vtable[3] = (delegate* unmanaged<void*, int*, int>)&PropertiesImplementation.ABI.GetIntProperty;
+                        vtable[4] = (delegate* unmanaged<void*, int, int>)&PropertiesImplementation.ABI.SetIntProperty;
+                        vtable[5] = (delegate* unmanaged<void*, int*, int>)&PropertiesImplementation.ABI.GetReadOnlyInt;
+                        vtable[6] = (delegate* unmanaged<void*, int, int>)&PropertiesImplementation.ABI.SetWriteOnlyInt;
+                        vtable[7] = (delegate* unmanaged<void*, Guid*, int>)&PropertiesImplementation.ABI.GetGuidProperty;
+                        vtable[8] = (delegate* unmanaged<void*, Guid, int>)&PropertiesImplementation.ABI.SetGuidProperty;
+                        vtable[9] = (delegate* unmanaged<void*, ushort**, int>)&PropertiesImplementation.ABI.GetStringProperty;
+                        vtable[10] = (delegate* unmanaged<void*, ushort*, int>)&PropertiesImplementation.ABI.SetStringProperty;
+                        vtable[11] = (delegate* unmanaged<void*, void**, int>)&PropertiesImplementation.ABI.GetSelf;
+                        vtable[12] = (delegate* unmanaged<void*, void*, int>)&PropertiesImplementation.ABI.SetSelf;
+                        _vtable = vtable;
+                        return _vtable;
+                    }
                 }
             }
 
-            protected override ComInterfaceEntry* ComputeVtables(object obj, CreateComInterfaceFlags flags, out int count)
+            protected override unsafe ComInterfaceEntry* ComputeVtables(object obj, CreateComInterfaceFlags flags, out int count)
             {
                 if (obj is PropertiesImplementation)
                 {
                     ComInterfaceEntry* comInterfaceEntry = (ComInterfaceEntry*)RuntimeHelpers.AllocateTypeAssociatedMemory(typeof(PropertiesImplementation), sizeof(ComInterfaceEntry));
-                    comInterfaceEntry->IID = new Guid(IProperties.IID);
-                    comInterfaceEntry->Vtable = (nint)Vtable;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        comInterfaceEntry->IID = new Guid(IProperties.IID);
+                        comInterfaceEntry->Vtable = (nint)Vtable;
+                    }
                     count = 1;
                     return comInterfaceEntry;
                 }
@@ -118,11 +130,15 @@ namespace NativeExports.ComInterfaceGenerator
             public static class ABI
             {
                 [UnmanagedCallersOnly]
-                public static int GetIntProperty(void* @this, int* value)
+                public static unsafe int GetIntProperty(void* @this, int* value)
                 {
                     try
                     {
-                        *value = ComInterfaceDispatch.GetInstance<IProperties>((ComInterfaceDispatch*)@this).IntProperty;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *value = ComInterfaceDispatch.GetInstance<IProperties>((ComInterfaceDispatch*)@this).IntProperty;
+                        }
                         return 0;
                     }
                     catch (Exception e)
@@ -132,7 +148,7 @@ namespace NativeExports.ComInterfaceGenerator
                 }
 
                 [UnmanagedCallersOnly]
-                public static int SetIntProperty(void* @this, int newValue)
+                public static unsafe int SetIntProperty(void* @this, int newValue)
                 {
                     try
                     {
@@ -146,11 +162,15 @@ namespace NativeExports.ComInterfaceGenerator
                 }
 
                 [UnmanagedCallersOnly]
-                public static int GetReadOnlyInt(void* @this, int* value)
+                public static unsafe int GetReadOnlyInt(void* @this, int* value)
                 {
                     try
                     {
-                        *value = ComInterfaceDispatch.GetInstance<IProperties>((ComInterfaceDispatch*)@this).ReadOnlyInt;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *value = ComInterfaceDispatch.GetInstance<IProperties>((ComInterfaceDispatch*)@this).ReadOnlyInt;
+                        }
                         return 0;
                     }
                     catch (Exception e)
@@ -160,7 +180,7 @@ namespace NativeExports.ComInterfaceGenerator
                 }
 
                 [UnmanagedCallersOnly]
-                public static int SetWriteOnlyInt(void* @this, int newValue)
+                public static unsafe int SetWriteOnlyInt(void* @this, int newValue)
                 {
                     try
                     {
@@ -175,11 +195,15 @@ namespace NativeExports.ComInterfaceGenerator
 
                 [DNNE.C99DeclCode("struct dnne_guid { uint8_t b[16]; };")]
                 [UnmanagedCallersOnly]
-                public static int GetGuidProperty(void* @this, [DNNE.C99Type("struct dnne_guid*")] Guid* value)
+                public static unsafe int GetGuidProperty(void* @this, [DNNE.C99Type("struct dnne_guid*")] Guid* value)
                 {
                     try
                     {
-                        *value = ComInterfaceDispatch.GetInstance<IProperties>((ComInterfaceDispatch*)@this).GuidProperty;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *value = ComInterfaceDispatch.GetInstance<IProperties>((ComInterfaceDispatch*)@this).GuidProperty;
+                        }
                         return 0;
                     }
                     catch (Exception e)
@@ -189,7 +213,7 @@ namespace NativeExports.ComInterfaceGenerator
                 }
 
                 [UnmanagedCallersOnly]
-                public static int SetGuidProperty(void* @this, [DNNE.C99Type("struct dnne_guid")] Guid newValue)
+                public static unsafe int SetGuidProperty(void* @this, [DNNE.C99Type("struct dnne_guid")] Guid newValue)
                 {
                     try
                     {
@@ -203,12 +227,16 @@ namespace NativeExports.ComInterfaceGenerator
                 }
 
                 [UnmanagedCallersOnly]
-                public static int GetStringProperty(void* @this, ushort** value)
+                public static unsafe int GetStringProperty(void* @this, ushort** value)
                 {
                     try
                     {
                         string currValue = ComInterfaceDispatch.GetInstance<IProperties>((ComInterfaceDispatch*)@this).StringProperty;
-                        *value = Utf16StringMarshaller.ConvertToUnmanaged(currValue);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *value = Utf16StringMarshaller.ConvertToUnmanaged(currValue);
+                        }
                         return 0;
                     }
                     catch (Exception e)
@@ -218,7 +246,7 @@ namespace NativeExports.ComInterfaceGenerator
                 }
 
                 [UnmanagedCallersOnly]
-                public static int SetStringProperty(void* @this, ushort* newValue)
+                public static unsafe int SetStringProperty(void* @this, ushort* newValue)
                 {
                     try
                     {
@@ -233,14 +261,18 @@ namespace NativeExports.ComInterfaceGenerator
                 }
 
                 [UnmanagedCallersOnly]
-                public static int GetSelf(void* @this, void** value)
+                public static unsafe int GetSelf(void* @this, void** value)
                 {
-                    *value = null;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *value = null;
+                    }
                     return 0;
                 }
 
                 [UnmanagedCallersOnly]
-                public static int SetSelf(void* @this, void* value)
+                public static unsafe int SetSelf(void* @this, void* value)
                 {
                     return 0;
                 }

@@ -213,7 +213,7 @@ namespace System.Reflection.Tests
         private class MyExplicitClass
         {
             [FieldOffset(40)]
-            public int X;
+            public unsafe int X;
         }
     }
 }

@@ -106,7 +106,7 @@ namespace System.Tests
         [InlineData(@"cmd a""b"""" c d", new[] { "cmd", @"ab"" c d" })]
         [InlineData(@"X:\No""t A"""" P""ath arg", new[] { @"X:\Not A Path", "arg" })]
         [InlineData(@"""\\Some Server\cmd"" ""arg", new[] { @"\\Some Server\cmd", "arg" })]
-        public static unsafe void CheckCommandLineParser(string cmdLine, string[] args)
+        public static void CheckCommandLineParser(string cmdLine, string[] args)
         {
             var method = typeof(Environment).GetMethod("SegmentCommandLine", BindingFlags.Static | BindingFlags.NonPublic);
             Assert.NotNull(method);
@@ -114,7 +114,11 @@ namespace System.Tests
             var span = cmdLine.AsSpan(); // Workaround
             fixed (char* p = span)
             {
-                Assert.Equal(args, method.Invoke(null, new object[] { Pointer.Box(p, typeof(char*)) }));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(args, method.Invoke(null, new object[] { Pointer.Box(p, typeof(char*)) }));
+                }
             }
         }
     }

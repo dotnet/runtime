@@ -20,25 +20,37 @@ namespace System.Runtime.InteropServices.Tests
             IntPtr ptr = Marshal.AllocCoTaskMem(sizeOfArray);
             try
             {
-                Marshal.WriteInt64(ptr, values[0]);
-
-                for (int i = 1; i < values.Length; i++)
+                long value;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Marshal.WriteInt64(ptr, i * Marshal.SizeOf(values[0]), values[i]);
-                }
+                    Marshal.WriteInt64(ptr, values[0]);
 
-                long value = Marshal.ReadInt64(ptr);
+                    for (int i = 1; i < values.Length; i++)
+                    {
+                        Marshal.WriteInt64(ptr, i * Marshal.SizeOf(values[0]), values[i]);
+                    }
+                    value = Marshal.ReadInt64(ptr);
+                }
                 Assert.Equal(values[0], value);
 
                 for (int i = 1; i < values.Length; i++)
                 {
-                    value = Marshal.ReadInt64(ptr, i * Marshal.SizeOf(values[0]));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        value = Marshal.ReadInt64(ptr, i * Marshal.SizeOf(values[0]));
+                    }
                     Assert.Equal(values[i], value);
                 }
             }
             finally
             {
-                Marshal.FreeCoTaskMem(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeCoTaskMem(ptr);
+                }
             }
         }
 
@@ -54,13 +66,17 @@ namespace System.Runtime.InteropServices.Tests
                 value2 = 20
             };
 
-            Marshal.WriteInt64(structure, offset1, 11);
-            Marshal.WriteInt64(structure, offset2, 21);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.WriteInt64(structure, offset1, 11);
+                Marshal.WriteInt64(structure, offset2, 21);
 
-            Assert.Equal(11, ((BlittableStruct)structure).value1);
-            Assert.Equal(21, ((BlittableStruct)structure).value2);
-            Assert.Equal(11, Marshal.ReadInt64(structure, offset1));
-            Assert.Equal(21, Marshal.ReadInt64(structure, offset2));
+                Assert.Equal(11, ((BlittableStruct)structure).value1);
+                Assert.Equal(21, ((BlittableStruct)structure).value2);
+                Assert.Equal(11, Marshal.ReadInt64(structure, offset1));
+                Assert.Equal(21, Marshal.ReadInt64(structure, offset2));
+            }
         }
 
         [Fact]
@@ -79,9 +95,17 @@ namespace System.Runtime.InteropServices.Tests
 
             if (IntPtr.Size == 8)
             {
-                Marshal.WriteInt64(structure, pointerOffset, 200);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.WriteInt64(structure, pointerOffset, 200);
+                }
             }
-            Marshal.WriteInt64(structure, arrayOffset + sizeof(long) * 9, 100);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.WriteInt64(structure, arrayOffset + sizeof(long) * 9, 100);
+            }
 
             if (IntPtr.Size == 8)
             {
@@ -91,10 +115,18 @@ namespace System.Runtime.InteropServices.Tests
             Assert.Equal(new long[10] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 100 }, ((StructWithReferenceTypes)structure).byValueArray);
             if (IntPtr.Size == 8)
             {
-                Assert.Equal(200, Marshal.ReadInt64(structure, pointerOffset));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(200, Marshal.ReadInt64(structure, pointerOffset));
+                }
             }
-            Assert.NotEqual(0, Marshal.ReadInt64(structure, stringOffset));
-            Assert.Equal(100, Marshal.ReadInt64(structure, arrayOffset + sizeof(long) * 9));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.NotEqual(0, Marshal.ReadInt64(structure, stringOffset));
+                Assert.Equal(100, Marshal.ReadInt64(structure, arrayOffset + sizeof(long) * 9));
+            }
         }
 
         [Fact]
@@ -109,8 +141,12 @@ namespace System.Runtime.InteropServices.Tests
                 value2 = 20
             };
 
-            Assert.Equal(10, Marshal.ReadInt64(structure, offset1));
-            Assert.Equal(20, Marshal.ReadInt64(structure, offset2));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(10, Marshal.ReadInt64(structure, offset1));
+                Assert.Equal(20, Marshal.ReadInt64(structure, offset2));
+            }
         }
 
         [Fact]
@@ -129,26 +165,55 @@ namespace System.Runtime.InteropServices.Tests
 
             if (IntPtr.Size == 8)
             {
-                Assert.Equal(100, Marshal.ReadInt64(structure, pointerOffset));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(100, Marshal.ReadInt64(structure, pointerOffset));
+                }
             }
-            Assert.NotEqual(0, Marshal.ReadInt64(structure, stringOffset));
-            Assert.Equal(3, Marshal.ReadInt64(structure, arrayOffset + sizeof(long) * 2));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.NotEqual(0, Marshal.ReadInt64(structure, stringOffset));
+                Assert.Equal(3, Marshal.ReadInt64(structure, arrayOffset + sizeof(long) * 2));
+            }
         }
 
         [Fact]
         public void ReadInt64_ZeroPointer_ThrowsException()
         {
-            AssertExtensions.Throws<AccessViolationException>(() => Marshal.ReadInt64(IntPtr.Zero));
+            AssertExtensions.Throws<AccessViolationException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.ReadInt64(IntPtr.Zero);
+                }
+            });
             if (PlatformDetection.SupportsDirtyAccessViolations)
             {
-                AssertExtensions.Throws<AccessViolationException>(() => Marshal.ReadInt64(IntPtr.Zero, 2));
+                AssertExtensions.Throws<AccessViolationException>(() =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.ReadInt64(IntPtr.Zero, 2);
+                    }
+                });
             }
         }
 
         [Fact]
         public void ReadInt64_NullObject_ThrowsAccessViolationException()
         {
-            Assert.Throws<AccessViolationException>(() => Marshal.ReadInt64(null, 2));
+            Assert.Throws<AccessViolationException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.ReadInt64(null, 2);
+                }
+            });
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
@@ -160,21 +225,49 @@ namespace System.Runtime.InteropServices.Tests
             Type collectibleType = typeBuilder.CreateType();
             object collectibleObject = Activator.CreateInstance(collectibleType);
 
-            AssertExtensions.Throws<ArgumentException>(null, () => Marshal.ReadInt64(collectibleObject, 0));
+            AssertExtensions.Throws<ArgumentException>(null, () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.ReadInt64(collectibleObject, 0);
+                }
+            });
         }
         [Fact]
         public void WriteInt64_ZeroPointer_ThrowsException()
         {
-            AssertExtensions.Throws<AccessViolationException>(() => Marshal.WriteInt64(IntPtr.Zero, 0));
+            AssertExtensions.Throws<AccessViolationException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.WriteInt64(IntPtr.Zero, 0);
+                }
+            });
             if (PlatformDetection.SupportsDirtyAccessViolations)
             {
-                AssertExtensions.Throws<AccessViolationException>(() => Marshal.WriteInt64(IntPtr.Zero, 2, 0));
+                AssertExtensions.Throws<AccessViolationException>(() =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.WriteInt64(IntPtr.Zero, 2, 0);
+                    }
+                });
             }
         }
         [Fact]
         public void WriteInt64_NullObject_ThrowsAccessViolationException()
         {
-            Assert.Throws<AccessViolationException>(() => Marshal.WriteInt64(null, 2, 0));
+            Assert.Throws<AccessViolationException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.WriteInt64(null, 2, 0);
+                }
+            });
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
@@ -186,7 +279,14 @@ namespace System.Runtime.InteropServices.Tests
             Type collectibleType = typeBuilder.CreateType();
             object collectibleObject = Activator.CreateInstance(collectibleType);
 
-            AssertExtensions.Throws<ArgumentException>(null, () => Marshal.WriteInt64(collectibleObject, 0, 0));
+            AssertExtensions.Throws<ArgumentException>(null, () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.WriteInt64(collectibleObject, 0, 0);
+                }
+            });
         }
 
         public struct BlittableStruct

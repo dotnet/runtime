@@ -1273,8 +1273,14 @@ namespace System.Tests
 
         public static void AssertResultWithinUlp(uint actualBits, uint expectedBits, double recordedUlp, double limit)
         {
-            Decimal32 expected = Unsafe.BitCast<uint, Decimal32>(expectedBits);
-            Decimal32 actual = Unsafe.BitCast<uint, Decimal32>(actualBits);
+            Decimal32 expected;
+            Decimal32 actual;
+            // SAFETY: To be audited
+            unsafe
+            {
+                expected = Unsafe.BitCast<uint, Decimal32>(expectedBits);
+                actual = Unsafe.BitCast<uint, Decimal32>(actualBits);
+            }
 
             DecodeBid32(expectedBits, out bool negE, out BigInteger cE, out int eE);
             DecodeBid32(actualBits, out bool negA, out BigInteger cA, out int eA);
@@ -1289,8 +1295,14 @@ namespace System.Tests
 
         public static void AssertResultWithinUlp(ulong actualBits, ulong expectedBits, double recordedUlp, double limit)
         {
-            Decimal64 expected = Unsafe.BitCast<ulong, Decimal64>(expectedBits);
-            Decimal64 actual = Unsafe.BitCast<ulong, Decimal64>(actualBits);
+            Decimal64 expected;
+            Decimal64 actual;
+            // SAFETY: To be audited
+            unsafe
+            {
+                expected = Unsafe.BitCast<ulong, Decimal64>(expectedBits);
+                actual = Unsafe.BitCast<ulong, Decimal64>(actualBits);
+            }
 
             DecodeBid64(expectedBits, out bool negE, out BigInteger cE, out int eE);
             DecodeBid64(actualBits, out bool negA, out BigInteger cA, out int eA);
@@ -1305,8 +1317,14 @@ namespace System.Tests
 
         public static void AssertResultWithinUlp(UInt128 actualBits, UInt128 expectedBits, double recordedUlp, double limit)
         {
-            Decimal128 expected = Unsafe.BitCast<UInt128, Decimal128>(expectedBits);
-            Decimal128 actual = Unsafe.BitCast<UInt128, Decimal128>(actualBits);
+            Decimal128 expected;
+            Decimal128 actual;
+            // SAFETY: To be audited
+            unsafe
+            {
+                expected = Unsafe.BitCast<UInt128, Decimal128>(expectedBits);
+                actual = Unsafe.BitCast<UInt128, Decimal128>(actualBits);
+            }
 
             DecodeBid128(expectedBits, out bool negE, out BigInteger cE, out int eE);
             DecodeBid128(actualBits, out bool negA, out BigInteger cA, out int eA);

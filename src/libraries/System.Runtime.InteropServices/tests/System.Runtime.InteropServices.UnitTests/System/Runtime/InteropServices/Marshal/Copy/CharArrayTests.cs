@@ -15,35 +15,79 @@ namespace System.Runtime.InteropServices.Tests
             IntPtr ptr = Marshal.AllocCoTaskMem(sizeOfArray);
             try
             {
-                Marshal.Copy(values, 0, ptr, values.Length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Copy(values, 0, ptr, values.Length);
+                }
 
                 char[] array1 = new char[values.Length];
-                Marshal.Copy(ptr, array1, 0, values.Length);
-                Assert.Equal<char>(values, array1);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Copy(ptr, array1, 0, values.Length);
+                    Assert.Equal<char>(values, array1);
 
-                Marshal.Copy(values, 2, ptr, values.Length - 4);
+                    Marshal.Copy(values, 2, ptr, values.Length - 4);
+                }
                 char[] array2 = new char[values.Length];
-                Marshal.Copy(ptr, array2, 2, values.Length - 4);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Copy(ptr, array2, 2, values.Length - 4);
+                }
                 Assert.Equal<char>(values.AsSpan(2, values.Length - 4).ToArray(), array2.AsSpan(2, values.Length - 4).ToArray());
             }
             finally
             {
-                Marshal.FreeCoTaskMem(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeCoTaskMem(ptr);
+                }
             }
         }
 
         [Fact]
         public void CopyTo_NullDestination_ThrowsArgumentNullException()
         {
-            AssertExtensions.Throws<ArgumentNullException>("destination", () => Marshal.Copy(new char[10], 0, IntPtr.Zero, 0));
-            AssertExtensions.Throws<ArgumentNullException>("destination", () => Marshal.Copy(new IntPtr(1), (char[])null, 0, 0));
+            AssertExtensions.Throws<ArgumentNullException>("destination", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Copy(new char[10], 0, IntPtr.Zero, 0);
+                }
+            });
+            AssertExtensions.Throws<ArgumentNullException>("destination", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Copy(new IntPtr(1), (char[])null, 0, 0);
+                }
+            });
         }
 
         [Fact]
         public void CopyTo_NullSource_ThrowsArgumentNullException()
         {
-            AssertExtensions.Throws<ArgumentNullException>("source", () => Marshal.Copy((char[])null, 0, new IntPtr(1), 0));
-            AssertExtensions.Throws<ArgumentNullException>("source", () => Marshal.Copy(IntPtr.Zero, new char[10], 0, 0));
+            AssertExtensions.Throws<ArgumentNullException>("source", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Copy((char[])null, 0, new IntPtr(1), 0);
+                }
+            });
+            AssertExtensions.Throws<ArgumentNullException>("source", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Copy(IntPtr.Zero, new char[10], 0, 0);
+                }
+            });
         }
 
         [Fact]
@@ -53,12 +97,30 @@ namespace System.Runtime.InteropServices.Tests
             IntPtr ptr = Marshal.AllocCoTaskMem(sizeof(char) * array.Length);
             try
             {
-                AssertExtensions.Throws<ArgumentOutOfRangeException>(null, () => Marshal.Copy(array, -1, ptr, 10));
-                AssertExtensions.Throws<ArgumentOutOfRangeException>("startIndex", () => Marshal.Copy(ptr, array, -1, 10));
+                AssertExtensions.Throws<ArgumentOutOfRangeException>(null, () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.Copy(array, -1, ptr, 10);
+                    }
+                });
+                AssertExtensions.Throws<ArgumentOutOfRangeException>("startIndex", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.Copy(ptr, array, -1, 10);
+                    }
+                });
             }
             finally
             {
-                Marshal.FreeCoTaskMem(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeCoTaskMem(ptr);
+                }
             }
         }
 
@@ -69,12 +131,30 @@ namespace System.Runtime.InteropServices.Tests
             IntPtr ptr = Marshal.AllocCoTaskMem(sizeof(char) * array.Length);
             try
             {
-                AssertExtensions.Throws<ArgumentOutOfRangeException>(null, () => Marshal.Copy(array, 0, ptr, -1));
-                AssertExtensions.Throws<ArgumentOutOfRangeException>("length", () => Marshal.Copy(ptr, array, 0, -1));
+                AssertExtensions.Throws<ArgumentOutOfRangeException>(null, () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.Copy(array, 0, ptr, -1);
+                    }
+                });
+                AssertExtensions.Throws<ArgumentOutOfRangeException>("length", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.Copy(ptr, array, 0, -1);
+                    }
+                });
             }
             finally
             {
-                Marshal.FreeCoTaskMem(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeCoTaskMem(ptr);
+                }
             }
         }
 
@@ -88,12 +168,30 @@ namespace System.Runtime.InteropServices.Tests
             IntPtr ptr = Marshal.AllocCoTaskMem(sizeof(char) * array.Length);
             try
             {
-                AssertExtensions.Throws<ArgumentOutOfRangeException>(null, () => Marshal.Copy(array, startIndex, ptr, length));
-                AssertExtensions.Throws<ArgumentOutOfRangeException>(null, () => Marshal.Copy(ptr, array, startIndex, length));
+                AssertExtensions.Throws<ArgumentOutOfRangeException>(null, () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.Copy(array, startIndex, ptr, length);
+                    }
+                });
+                AssertExtensions.Throws<ArgumentOutOfRangeException>(null, () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.Copy(ptr, array, startIndex, length);
+                    }
+                });
             }
             finally
             {
-                Marshal.FreeCoTaskMem(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeCoTaskMem(ptr);
+                }
             }
         }
     }

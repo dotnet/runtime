@@ -51,9 +51,13 @@ namespace System.IO.Tests
 
             // the following method maps drive letter like "C:\" to a DeviceID (a DOS device path)
             // example: "\\?\Volume{724edb31-eaa5-4728-a4e3-f2474fd34ae2}\"
-            if (!GetVolumeNameForVolumeMountPoint(drive, volumeNameBuffer, volumeNameBuffer.Capacity))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new Win32Exception(Marshal.GetLastPInvokeError(), "GetVolumeNameForVolumeMountPoint failed");
+                if (!GetVolumeNameForVolumeMountPoint(drive, volumeNameBuffer, volumeNameBuffer.Capacity))
+                {
+                    throw new Win32Exception(Marshal.GetLastPInvokeError(), "GetVolumeNameForVolumeMountPoint failed");
+                }
             }
 
             // instead of:
@@ -71,7 +75,7 @@ namespace System.IO.Tests
         }
 
         [DllImport(Interop.Libraries.Kernel32, EntryPoint = "GetVolumeNameForVolumeMountPointW", CharSet = CharSet.Unicode, BestFitMapping = false, SetLastError = true)]
-        private static extern bool GetVolumeNameForVolumeMountPoint(string volumeName, StringBuilder uniqueVolumeName, int uniqueNameBufferCapacity);
+        private static extern unsafe bool GetVolumeNameForVolumeMountPoint(string volumeName, StringBuilder uniqueVolumeName, int uniqueNameBufferCapacity);
     }
 
     [PlatformSpecific(TestPlatforms.Windows)] // the test setup is Windows-specific
@@ -154,8 +158,14 @@ namespace System.IO.Tests
             const int DIGCF_DEVICEINTERFACE = 0x10;
             const int ERROR_NO_MORE_ITEMS = 259;
 
-            HidD_GetHidGuid(out Guid HidGuid);
-            IntPtr deviceInfoSet = SetupDiGetClassDevs(in HidGuid, IntPtr.Zero, IntPtr.Zero, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
+            Guid HidGuid;
+            IntPtr deviceInfoSet;
+            // SAFETY: To be audited
+            unsafe
+            {
+                HidD_GetHidGuid(out HidGuid);
+                deviceInfoSet = SetupDiGetClassDevs(in HidGuid, IntPtr.Zero, IntPtr.Zero, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
+            }
 
             try
             {
@@ -163,47 +173,55 @@ namespace System.IO.Tests
                 deviceInfoData.cbSize = (uint)Marshal.SizeOf(deviceInfoData);
 
                 uint deviceIndex = 0;
-                while (SetupDiEnumDeviceInfo(deviceInfoSet, deviceIndex++, ref deviceInfoData))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    if (Marshal.GetLastPInvokeError() == ERROR_NO_MORE_ITEMS)
+                    while (SetupDiEnumDeviceInfo(deviceInfoSet, deviceIndex++, ref deviceInfoData))
                     {
-                        break;
-                    }
+                        if (Marshal.GetLastPInvokeError() == ERROR_NO_MORE_ITEMS)
+                        {
+                            break;
+                        }
 
-                    SP_DEVICE_INTERFACE_DATA deviceInterfaceData = new SP_DEVICE_INTERFACE_DATA();
-                    deviceInterfaceData.cbSize = Marshal.SizeOf(deviceInterfaceData);
+                        SP_DEVICE_INTERFACE_DATA deviceInterfaceData = new SP_DEVICE_INTERFACE_DATA();
+                        deviceInterfaceData.cbSize = Marshal.SizeOf(deviceInterfaceData);
 
-                    if (!SetupDiEnumDeviceInterfaces(deviceInfoSet, IntPtr.Zero, in HidGuid, deviceIndex, ref deviceInterfaceData))
-                    {
-                        continue;
-                    }
+                        if (!SetupDiEnumDeviceInterfaces(deviceInfoSet, IntPtr.Zero, in HidGuid, deviceIndex, ref deviceInterfaceData))
+                        {
+                            continue;
+                        }
 
-                    SP_DEVICE_INTERFACE_DETAIL_DATA deviceInterfaceDetailData = new SP_DEVICE_INTERFACE_DETAIL_DATA();
-                    deviceInterfaceDetailData.cbSize = IntPtr.Size == 8 ? 8 : 6;
+                        SP_DEVICE_INTERFACE_DETAIL_DATA deviceInterfaceDetailData = new SP_DEVICE_INTERFACE_DETAIL_DATA();
+                        deviceInterfaceDetailData.cbSize = IntPtr.Size == 8 ? 8 : 6;
 
-                    uint size = (uint)Marshal.SizeOf(deviceInterfaceDetailData);
+                        uint size = (uint)Marshal.SizeOf(deviceInterfaceDetailData);
 
-                    if (!SetupDiGetDeviceInterfaceDetail(deviceInfoSet, ref deviceInterfaceData, ref deviceInterfaceDetailData, size, ref size, IntPtr.Zero))
-                    {
-                        continue;
-                    }
+                        if (!SetupDiGetDeviceInterfaceDetail(deviceInfoSet, ref deviceInterfaceData, ref deviceInterfaceDetailData, size, ref size, IntPtr.Zero))
+                        {
+                            continue;
+                        }
 
-                    string devicePath = deviceInterfaceDetailData.DevicePath;
-                    Assert.StartsWith(@"\\?\hid", devicePath);
+                        string devicePath = deviceInterfaceDetailData.DevicePath;
+                        Assert.StartsWith(@"\\?\hid", devicePath);
 
-                    try
-                    {
-                        return new FileStream(devicePath, FileMode.Open, FileAccess.Read, FileShare.Read, 0, FileOptions.Asynchronous);
-                    }
-                    catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-                    {
-                        continue; // device has been locked by another process or we don't have permissions to access it
+                        try
+                        {
+                            return new FileStream(devicePath, FileMode.Open, FileAccess.Read, FileShare.Read, 0, FileOptions.Asynchronous);
+                        }
+                        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                        {
+                            continue; // device has been locked by another process or we don't have permissions to access it
+                        }
                     }
                 }
             }
             finally
             {
-                SetupDiDestroyDeviceInfoList(deviceInfoSet);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    SetupDiDestroyDeviceInfoList(deviceInfoSet);
+                }
             }
 
             return null;
@@ -236,21 +254,21 @@ namespace System.IO.Tests
         }
 
         [DllImport("hid.dll", SetLastError = true)]
-        static extern void HidD_GetHidGuid(out Guid HidGuid);
+        static extern unsafe void HidD_GetHidGuid(out Guid HidGuid);
 
         [DllImport("setupapi.dll", SetLastError = true)]
-        static extern IntPtr SetupDiGetClassDevs(in Guid ClassGuid, IntPtr Enumerator, IntPtr hwndParent, int Flags);
+        static extern unsafe IntPtr SetupDiGetClassDevs(in Guid ClassGuid, IntPtr Enumerator, IntPtr hwndParent, int Flags);
 
         [DllImport("setupapi.dll", SetLastError = true)]
-        static extern bool SetupDiEnumDeviceInfo(IntPtr DeviceInfoSet, uint MemberIndex, ref SP_DEVINFO_DATA DeviceInfoData);
+        static extern unsafe bool SetupDiEnumDeviceInfo(IntPtr DeviceInfoSet, uint MemberIndex, ref SP_DEVINFO_DATA DeviceInfoData);
 
         [DllImport("setupapi.dll", SetLastError = true)]
-        static extern bool SetupDiEnumDeviceInterfaces(IntPtr DeviceInfoSet, IntPtr DeviceInfoData, in Guid InterfaceClassGuid, uint MemberIndex, ref SP_DEVICE_INTERFACE_DATA DeviceInterfaceData);
+        static extern unsafe bool SetupDiEnumDeviceInterfaces(IntPtr DeviceInfoSet, IntPtr DeviceInfoData, in Guid InterfaceClassGuid, uint MemberIndex, ref SP_DEVICE_INTERFACE_DATA DeviceInterfaceData);
 
         [DllImport("setupapi.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        static extern bool SetupDiGetDeviceInterfaceDetail(IntPtr DeviceInfoSet, ref SP_DEVICE_INTERFACE_DATA DeviceInterfaceData, ref SP_DEVICE_INTERFACE_DETAIL_DATA DeviceInterfaceDetailData, uint DeviceInterfaceDetailDataSize, ref uint RequiredSize, IntPtr DeviceInfoData);
+        static extern unsafe bool SetupDiGetDeviceInterfaceDetail(IntPtr DeviceInfoSet, ref SP_DEVICE_INTERFACE_DATA DeviceInterfaceData, ref SP_DEVICE_INTERFACE_DETAIL_DATA DeviceInterfaceDetailData, uint DeviceInterfaceDetailDataSize, ref uint RequiredSize, IntPtr DeviceInfoData);
 
         [DllImport("setupapi.dll", SetLastError = true)]
-        static extern bool SetupDiDestroyDeviceInfoList(IntPtr DeviceInfoSet);
+        static extern unsafe bool SetupDiDestroyDeviceInfoList(IntPtr DeviceInfoSet);
     }
 }

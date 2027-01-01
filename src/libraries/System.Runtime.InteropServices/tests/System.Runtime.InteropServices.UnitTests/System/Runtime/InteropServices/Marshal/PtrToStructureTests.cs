@@ -25,16 +25,24 @@ namespace System.Runtime.InteropServices.Tests
             IntPtr ptr = Marshal.AllocHGlobal(size);
             try
             {
-                Marshal.StructureToPtr(structure, ptr, false);
-
-                SequentialClass result = Assert.IsType<SequentialClass>(Marshal.PtrToStructure(ptr, typeof(SequentialClass)));
+                SequentialClass result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.StructureToPtr(structure, ptr, false);
+                    result = Assert.IsType<SequentialClass>(Marshal.PtrToStructure(ptr, typeof(SequentialClass)));
+                }
                 Assert.Equal(10, result.i);
                 Assert.Equal("hello", result.s);
             }
             finally
             {
-                Marshal.DestroyStructure(ptr, structure.GetType());
-                Marshal.FreeHGlobal(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.DestroyStructure(ptr, structure.GetType());
+                    Marshal.FreeHGlobal(ptr);
+                }
             }
         }
 
@@ -51,15 +59,23 @@ namespace System.Runtime.InteropServices.Tests
             IntPtr ptr = Marshal.AllocHGlobal(size);
             try
             {
-                Marshal.StructureToPtr(structure, ptr, false);
-
-                SomeTestStruct result = Marshal.PtrToStructure<SomeTestStruct>(ptr);
+                SomeTestStruct result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.StructureToPtr(structure, ptr, false);
+                    result = Marshal.PtrToStructure<SomeTestStruct>(ptr);
+                }
                 Assert.Equal(10, result.i);
                 Assert.Equal("hello", result.s);
             }
             finally
             {
-                Marshal.FreeHGlobal(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeHGlobal(ptr);
+                }
             }
         }
 
@@ -76,16 +92,28 @@ namespace System.Runtime.InteropServices.Tests
             IntPtr ptr = Marshal.AllocHGlobal(size);
             try
             {
-                Marshal.StructureToPtr(structure, ptr, false);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.StructureToPtr(structure, ptr, false);
+                }
 
                 var result = new SequentialClass();
-                Marshal.PtrToStructure(ptr, (object)result);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.PtrToStructure(ptr, (object)result);
+                }
                 Assert.Equal(10, result.i);
                 Assert.Equal("hello", result.s);
             }
             finally
             {
-                Marshal.FreeHGlobal(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeHGlobal(ptr);
+                }
             }
         }
 
@@ -102,67 +130,140 @@ namespace System.Runtime.InteropServices.Tests
             IntPtr ptr = Marshal.AllocHGlobal(size);
             try
             {
-                Marshal.StructureToPtr(structure, ptr, false);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.StructureToPtr(structure, ptr, false);
+                }
 
                 var result = new SequentialClass();
-                Marshal.PtrToStructure(ptr, result);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.PtrToStructure(ptr, result);
+                }
                 Assert.Equal(10, result.i);
                 Assert.Equal("hello", result.s);
             }
             finally
             {
-                Marshal.DestroyStructure(ptr, structure.GetType());
-                Marshal.FreeHGlobal(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.DestroyStructure(ptr, structure.GetType());
+                    Marshal.FreeHGlobal(ptr);
+                }
             }
         }
 
         [Fact]
         public void PtrToStructure_ZeroPointerWithType_ReturnsNull()
         {
-            Assert.Null(Marshal.PtrToStructure(IntPtr.Zero, typeof(SomeTestStruct)));
-            Assert.Null(Marshal.PtrToStructure<NonGenericClass>(IntPtr.Zero));
-            Assert.Throws<NullReferenceException>(() => Marshal.PtrToStructure<SomeTestStruct>(IntPtr.Zero));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Null(Marshal.PtrToStructure(IntPtr.Zero, typeof(SomeTestStruct)));
+                Assert.Null(Marshal.PtrToStructure<NonGenericClass>(IntPtr.Zero));
+            }
+            Assert.Throws<NullReferenceException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.PtrToStructure<SomeTestStruct>(IntPtr.Zero);
+                }
+            });
         }
 
         [Fact]
         public void PtrToStructure_ZeroPointer_ThrowsArgumentNullException()
         {
-            AssertExtensions.Throws<ArgumentNullException>("ptr", () => Marshal.PtrToStructure(IntPtr.Zero, (object)new SomeTestStruct()));
-            AssertExtensions.Throws<ArgumentNullException>("ptr", () => Marshal.PtrToStructure(IntPtr.Zero, new SomeTestStruct()));
+            AssertExtensions.Throws<ArgumentNullException>("ptr", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.PtrToStructure(IntPtr.Zero, (object)new SomeTestStruct());
+                }
+            });
+            AssertExtensions.Throws<ArgumentNullException>("ptr", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.PtrToStructure(IntPtr.Zero, new SomeTestStruct());
+                }
+            });
         }
 
         [Fact]
         public void PtrToStructure_NullStructure_ThrowsArgumentNullException()
         {
-            AssertExtensions.Throws<ArgumentNullException>("structure", () => Marshal.PtrToStructure((IntPtr)1, (object)null));
-            AssertExtensions.Throws<ArgumentNullException>("structure", () => Marshal.PtrToStructure<object>((IntPtr)1, null));
+            AssertExtensions.Throws<ArgumentNullException>("structure", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.PtrToStructure((IntPtr)1, (object)null);
+                }
+            });
+            AssertExtensions.Throws<ArgumentNullException>("structure", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.PtrToStructure<object>((IntPtr)1, null);
+                }
+            });
         }
 
         [Fact]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/75666", typeof(PlatformDetection), nameof(PlatformDetection.IsNativeAot))]
         public void PtrToStructure_AutoLayoutClass_ThrowsArgumentException()
         {
-            AssertExtensions.Throws<ArgumentException>("structure", () => Marshal.PtrToStructure((IntPtr)1, (object)new NonGenericClass()));
-            AssertExtensions.Throws<ArgumentException>("structure", () => Marshal.PtrToStructure((IntPtr)1, new NonGenericClass()));
+            AssertExtensions.Throws<ArgumentException>("structure", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.PtrToStructure((IntPtr)1, (object)new NonGenericClass());
+                }
+            });
+            AssertExtensions.Throws<ArgumentException>("structure", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.PtrToStructure((IntPtr)1, new NonGenericClass());
+                }
+            });
         }
 
         [Fact]
-        public unsafe void PtrToStructure_GenericLayoutClass_Generic()
+        public void PtrToStructure_GenericLayoutClass_Generic()
         {
             int i = 42;
             IntPtr ptr = (IntPtr)(&i);
             SequentialGenericClass<int> obj = new SequentialGenericClass<int>();
-            Marshal.PtrToStructure(ptr, obj);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.PtrToStructure(ptr, obj);
+            }
             Assert.Equal(i, obj.field);
         }
 
         [Fact]
-        public unsafe void PtrToStructure_GenericLayoutClass()
+        public void PtrToStructure_GenericLayoutClass()
         {
             int i = 42;
             IntPtr ptr = (IntPtr)(&i);
             SequentialGenericClass<int> obj = new SequentialGenericClass<int>();
-            Marshal.PtrToStructure(ptr, (object)obj);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.PtrToStructure(ptr, (object)obj);
+            }
             Assert.Equal(i, obj.field);
         }
 
@@ -176,8 +277,22 @@ namespace System.Runtime.InteropServices.Tests
         [MemberData(nameof(PtrToStructure_ObjectNotValueClass_TestData))]
         public void PtrToStructure_ObjectNotValueClass_ThrowsArgumentException(object structure)
         {
-            AssertExtensions.Throws<ArgumentException>("structure", () => Marshal.PtrToStructure((IntPtr)1, structure));
-            AssertExtensions.Throws<ArgumentException>("structure", () => Marshal.PtrToStructure<object>((IntPtr)1, structure));
+            AssertExtensions.Throws<ArgumentException>("structure", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.PtrToStructure((IntPtr)1, structure);
+                }
+            });
+            AssertExtensions.Throws<ArgumentException>("structure", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.PtrToStructure<object>((IntPtr)1, structure);
+                }
+            });
         }
 
         public static IEnumerable<object[]> PtrToStructure_ObjectNotBlittable_TestData()
@@ -190,14 +305,35 @@ namespace System.Runtime.InteropServices.Tests
         [ActiveIssue("https://github.com/dotnet/runtime/issues/75666", typeof(PlatformDetection), nameof(PlatformDetection.IsNativeAot))]
         public void PtrToStructure_ObjectNoBlittable_ThrowsArgumentException(object structure)
         {
-            AssertExtensions.Throws<ArgumentException>("structure", () => Marshal.PtrToStructure((IntPtr)1, structure));
-            AssertExtensions.Throws<ArgumentException>("structure", () => Marshal.PtrToStructure<object>((IntPtr)1, structure));
+            AssertExtensions.Throws<ArgumentException>("structure", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.PtrToStructure((IntPtr)1, structure);
+                }
+            });
+            AssertExtensions.Throws<ArgumentException>("structure", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.PtrToStructure<object>((IntPtr)1, structure);
+                }
+            });
         }
 
         [Fact]
         public void PtrToStructure_NullStructureType_ThrowsArgumentNullException()
         {
-            AssertExtensions.Throws<ArgumentNullException>("structureType", () => Marshal.PtrToStructure((IntPtr)1, null));
+            AssertExtensions.Throws<ArgumentNullException>("structureType", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.PtrToStructure((IntPtr)1, null);
+                }
+            });
         }
 
         public static IEnumerable<object[]> PtrToStructure_GenericType_TestData()
@@ -214,7 +350,14 @@ namespace System.Runtime.InteropServices.Tests
         [MemberData(nameof(PtrToStructure_GenericType_TestData))]
         public void PtrToStructure_GenericType_ThrowsArgumentException(Type structureType)
         {
-            AssertExtensions.Throws<ArgumentException>("structureType", () => Marshal.PtrToStructure((IntPtr)1, structureType));
+            AssertExtensions.Throws<ArgumentException>("structureType", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.PtrToStructure((IntPtr)1, structureType);
+                }
+            });
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
@@ -223,7 +366,14 @@ namespace System.Runtime.InteropServices.Tests
             AssemblyBuilder assemblyBuilder = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("Assembly"), AssemblyBuilderAccess.Run);
             ModuleBuilder moduleBuilder = assemblyBuilder.DefineDynamicModule("Module");
             TypeBuilder typeBuilder = moduleBuilder.DefineType("Type");
-            AssertExtensions.Throws<ArgumentException>("structureType", "type", () => Marshal.PtrToStructure((IntPtr)1, (Type)typeBuilder));
+            AssertExtensions.Throws<ArgumentException>("structureType", "type", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.PtrToStructure((IntPtr)1, (Type)typeBuilder);
+                }
+            });
         }
 
         public static IEnumerable<object[]> PtrToStructure_NonBlittableType_TestData()
@@ -238,7 +388,14 @@ namespace System.Runtime.InteropServices.Tests
         [MemberData(nameof(PtrToStructure_NonBlittableType_TestData))]
         public void PtrToStructure_NonBlittablType_ThrowsArgumentException(Type structureType)
         {
-            AssertExtensions.Throws<ArgumentException>("structure", () => Marshal.PtrToStructure((IntPtr)1, structureType));
+            AssertExtensions.Throws<ArgumentException>("structure", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.PtrToStructure((IntPtr)1, structureType);
+                }
+            });
         }
 
         public static IEnumerable<object[]> PtrToStructure_CantCreateType_TestData()
@@ -252,7 +409,14 @@ namespace System.Runtime.InteropServices.Tests
         [MemberData(nameof(PtrToStructure_CantCreateType_TestData))]
         public void PtrToStructure_CantCreateType_ThrowsArgumentException(Type structureType, Type exceptionType)
         {
-            Assert.Throws(exceptionType, () => Marshal.PtrToStructure((IntPtr)1, structureType));
+            Assert.Throws(exceptionType, () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.PtrToStructure((IntPtr)1, structureType);
+                }
+            });
         }
 
         [StructLayout(LayoutKind.Sequential)]

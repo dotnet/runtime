@@ -7,7 +7,7 @@ using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using Xunit;
 
-namespace ILDisassembler.Tests;
+namespace Microsoft.DotNet.ILDisassembler.Tests;
 
 /// <summary>
 /// Win32 resources with one entry (type 10 or "TYPE", name 7 or "NAME", language 0x409) whose data is 10 20 30 40 50.

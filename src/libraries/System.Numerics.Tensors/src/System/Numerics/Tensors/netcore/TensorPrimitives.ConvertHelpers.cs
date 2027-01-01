@@ -24,9 +24,13 @@ namespace System.Numerics.Tensors
                     ThrowHelper.ThrowArgument_DestinationTooShort();
                 }
 
-                ValidateInputOutputSpanNonOverlapping(source, Rename<TTo, TFrom>(destination));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ValidateInputOutputSpanNonOverlapping(source, Rename<TTo, TFrom>(destination));
 
-                source.CopyTo(Rename<TTo, TFrom>(destination));
+                    source.CopyTo(Rename<TTo, TFrom>(destination));
+                }
                 return true;
             }
 
@@ -34,19 +38,31 @@ namespace System.Numerics.Tensors
             {
                 if (typeof(TTo) == typeof(short) || typeof(TTo) == typeof(ushort))
                 {
-                    InvokeSpanIntoSpan_1to2<byte, ushort, WidenByteToUInt16Operator>(Rename<TFrom, byte>(source), Rename<TTo, ushort>(destination));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        InvokeSpanIntoSpan_1to2<byte, ushort, WidenByteToUInt16Operator>(Rename<TFrom, byte>(source), Rename<TTo, ushort>(destination));
+                    }
                     return true;
                 }
 
                 if (IsInt32Like<TTo>() || IsUInt32Like<TTo>())
                 {
-                    InvokeSpanIntoSpan_1to4<byte, uint, WidenByteToUInt32Operator>(Rename<TFrom, byte>(source), Rename<TTo, uint>(destination));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        InvokeSpanIntoSpan_1to4<byte, uint, WidenByteToUInt32Operator>(Rename<TFrom, byte>(source), Rename<TTo, uint>(destination));
+                    }
                     return true;
                 }
 
                 if (typeof(TTo) == typeof(float))
                 {
-                    InvokeSpanIntoSpan_1to4<byte, float, WidenByteToSingleOperator>(Rename<TFrom, byte>(source), Rename<TTo, float>(destination));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        InvokeSpanIntoSpan_1to4<byte, float, WidenByteToSingleOperator>(Rename<TFrom, byte>(source), Rename<TTo, float>(destination));
+                    }
                     return true;
                 }
             }
@@ -55,19 +71,31 @@ namespace System.Numerics.Tensors
             {
                 if (typeof(TTo) == typeof(short))
                 {
-                    InvokeSpanIntoSpan_1to2<sbyte, short, WidenSByteToInt16Operator>(Rename<TFrom, sbyte>(source), Rename<TTo, short>(destination));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        InvokeSpanIntoSpan_1to2<sbyte, short, WidenSByteToInt16Operator>(Rename<TFrom, sbyte>(source), Rename<TTo, short>(destination));
+                    }
                     return true;
                 }
 
                 if (IsInt32Like<TTo>())
                 {
-                    InvokeSpanIntoSpan_1to4<sbyte, int, WidenSByteToInt32Operator>(Rename<TFrom, sbyte>(source), Rename<TTo, int>(destination));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        InvokeSpanIntoSpan_1to4<sbyte, int, WidenSByteToInt32Operator>(Rename<TFrom, sbyte>(source), Rename<TTo, int>(destination));
+                    }
                     return true;
                 }
 
                 if (typeof(TTo) == typeof(float))
                 {
-                    InvokeSpanIntoSpan_1to4<sbyte, float, WidenSByteToSingleOperator>(Rename<TFrom, sbyte>(source), Rename<TTo, float>(destination));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        InvokeSpanIntoSpan_1to4<sbyte, float, WidenSByteToSingleOperator>(Rename<TFrom, sbyte>(source), Rename<TTo, float>(destination));
+                    }
                     return true;
                 }
             }
@@ -76,13 +104,21 @@ namespace System.Numerics.Tensors
             {
                 if (IsUInt32Like<TTo>() || IsInt32Like<TTo>())
                 {
-                    InvokeSpanIntoSpan_1to2<ushort, uint, WidenUInt16ToUInt32Operator>(Rename<TFrom, ushort>(source), Rename<TTo, uint>(destination));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        InvokeSpanIntoSpan_1to2<ushort, uint, WidenUInt16ToUInt32Operator>(Rename<TFrom, ushort>(source), Rename<TTo, uint>(destination));
+                    }
                     return true;
                 }
 
                 if (typeof(TTo) == typeof(float))
                 {
-                    InvokeSpanIntoSpan_1to2<ushort, float, WidenUInt16ToSingleOperator>(Rename<TFrom, ushort>(source), Rename<TTo, float>(destination));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        InvokeSpanIntoSpan_1to2<ushort, float, WidenUInt16ToSingleOperator>(Rename<TFrom, ushort>(source), Rename<TTo, float>(destination));
+                    }
                     return true;
                 }
             }
@@ -91,13 +127,21 @@ namespace System.Numerics.Tensors
             {
                 if (IsInt32Like<TTo>())
                 {
-                    InvokeSpanIntoSpan_1to2<short, int, WidenInt16ToInt32Operator>(Rename<TFrom, short>(source), Rename<TTo, int>(destination));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        InvokeSpanIntoSpan_1to2<short, int, WidenInt16ToInt32Operator>(Rename<TFrom, short>(source), Rename<TTo, int>(destination));
+                    }
                     return true;
                 }
 
                 if (typeof(TTo) == typeof(float))
                 {
-                    InvokeSpanIntoSpan_1to2<short, float, WidenInt16ToSingleOperator>(Rename<TFrom, short>(source), Rename<TTo, float>(destination));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        InvokeSpanIntoSpan_1to2<short, float, WidenInt16ToSingleOperator>(Rename<TFrom, short>(source), Rename<TTo, float>(destination));
+                    }
                     return true;
                 }
             }
@@ -106,19 +150,31 @@ namespace System.Numerics.Tensors
             {
                 if (IsInt64Like<TTo>() || IsUInt64Like<TTo>())
                 {
-                    InvokeSpanIntoSpan_1to2<uint, ulong, WidenUInt32ToUInt64Operator>(Rename<TFrom, uint>(source), Rename<TTo, ulong>(destination));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        InvokeSpanIntoSpan_1to2<uint, ulong, WidenUInt32ToUInt64Operator>(Rename<TFrom, uint>(source), Rename<TTo, ulong>(destination));
+                    }
                     return true;
                 }
 
                 if (typeof(TTo) == typeof(float))
                 {
-                    InvokeSpanIntoSpan<uint, float, ConvertUInt32ToSingle>(Rename<TFrom, uint>(source), Rename<TTo, float>(destination));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        InvokeSpanIntoSpan<uint, float, ConvertUInt32ToSingle>(Rename<TFrom, uint>(source), Rename<TTo, float>(destination));
+                    }
                     return true;
                 }
 
                 if (typeof(TTo) == typeof(double))
                 {
-                    InvokeSpanIntoSpan_1to2<uint, double, WidenUInt32ToDoubleOperator>(Rename<TFrom, uint>(source), Rename<TTo, double>(destination));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        InvokeSpanIntoSpan_1to2<uint, double, WidenUInt32ToDoubleOperator>(Rename<TFrom, uint>(source), Rename<TTo, double>(destination));
+                    }
                     return true;
                 }
             }
@@ -127,19 +183,31 @@ namespace System.Numerics.Tensors
             {
                 if (IsInt64Like<TTo>())
                 {
-                    InvokeSpanIntoSpan_1to2<int, long, WidenInt32ToInt64Operator>(Rename<TFrom, int>(source), Rename<TTo, long>(destination));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        InvokeSpanIntoSpan_1to2<int, long, WidenInt32ToInt64Operator>(Rename<TFrom, int>(source), Rename<TTo, long>(destination));
+                    }
                     return true;
                 }
 
                 if (typeof(TTo) == typeof(float))
                 {
-                    InvokeSpanIntoSpan<int, float, ConvertInt32ToSingle>(Rename<TFrom, int>(source), Rename<TTo, float>(destination));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        InvokeSpanIntoSpan<int, float, ConvertInt32ToSingle>(Rename<TFrom, int>(source), Rename<TTo, float>(destination));
+                    }
                     return true;
                 }
 
                 if (typeof(TTo) == typeof(double))
                 {
-                    InvokeSpanIntoSpan_1to2<int, double, WidenInt32ToDoubleOperator>(Rename<TFrom, int>(source), Rename<TTo, double>(destination));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        InvokeSpanIntoSpan_1to2<int, double, WidenInt32ToDoubleOperator>(Rename<TFrom, int>(source), Rename<TTo, double>(destination));
+                    }
                     return true;
                 }
             }
@@ -148,7 +216,11 @@ namespace System.Numerics.Tensors
             {
                 if (typeof(TTo) == typeof(double))
                 {
-                    InvokeSpanIntoSpan<ulong, double, ConvertUInt64ToDouble>(Rename<TFrom, ulong>(source), Rename<TTo, double>(destination));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        InvokeSpanIntoSpan<ulong, double, ConvertUInt64ToDouble>(Rename<TFrom, ulong>(source), Rename<TTo, double>(destination));
+                    }
                     return true;
                 }
             }
@@ -157,7 +229,11 @@ namespace System.Numerics.Tensors
             {
                 if (typeof(TTo) == typeof(double))
                 {
-                    InvokeSpanIntoSpan<long, double, ConvertInt64ToDouble>(Rename<TFrom, long>(source), Rename<TTo, double>(destination));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        InvokeSpanIntoSpan<long, double, ConvertInt64ToDouble>(Rename<TFrom, long>(source), Rename<TTo, double>(destination));
+                    }
                     return true;
                 }
             }
@@ -166,7 +242,11 @@ namespace System.Numerics.Tensors
             {
                 if (typeof(TTo) == typeof(float))
                 {
-                    InvokeSpanIntoSpan_1to2<short, float, WidenHalfAsInt16ToSingleOperator>(Rename<TFrom, short>(source), Rename<TTo, float>(destination));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        InvokeSpanIntoSpan_1to2<short, float, WidenHalfAsInt16ToSingleOperator>(Rename<TFrom, short>(source), Rename<TTo, float>(destination));
+                    }
                     return true;
                 }
             }
@@ -175,13 +255,21 @@ namespace System.Numerics.Tensors
             {
                 if (typeof(TTo) == typeof(Half))
                 {
-                    InvokeSpanIntoSpan_2to1<float, ushort, NarrowSingleToHalfAsUInt16Operator>(Rename<TFrom, float>(source), Rename<TTo, ushort>(destination));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        InvokeSpanIntoSpan_2to1<float, ushort, NarrowSingleToHalfAsUInt16Operator>(Rename<TFrom, float>(source), Rename<TTo, ushort>(destination));
+                    }
                     return true;
                 }
 
                 if (typeof(TTo) == typeof(double))
                 {
-                    InvokeSpanIntoSpan_1to2<float, double, WidenSingleToDoubleOperator>(Rename<TFrom, float>(source), Rename<TTo, double>(destination));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        InvokeSpanIntoSpan_1to2<float, double, WidenSingleToDoubleOperator>(Rename<TFrom, float>(source), Rename<TTo, double>(destination));
+                    }
                     return true;
                 }
             }
@@ -190,7 +278,11 @@ namespace System.Numerics.Tensors
             {
                 if (typeof(TTo) == typeof(float))
                 {
-                    InvokeSpanIntoSpan_2to1<double, float, NarrowDoubleToSingleOperator>(Rename<TFrom, double>(source), Rename<TTo, float>(destination));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        InvokeSpanIntoSpan_2to1<double, float, NarrowDoubleToSingleOperator>(Rename<TFrom, double>(source), Rename<TTo, float>(destination));
+                    }
                     return true;
                 }
             }
@@ -206,25 +298,41 @@ namespace System.Numerics.Tensors
         {
             if (typeof(TFrom) == typeof(float) && IsUInt32Like<TTo>())
             {
-                InvokeSpanIntoSpan<float, uint, ConvertSingleToUInt32>(Rename<TFrom, float>(source), Rename<TTo, uint>(destination));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    InvokeSpanIntoSpan<float, uint, ConvertSingleToUInt32>(Rename<TFrom, float>(source), Rename<TTo, uint>(destination));
+                }
                 return true;
             }
 
             if (typeof(TFrom) == typeof(float) && IsInt32Like<TTo>())
             {
-                InvokeSpanIntoSpan<float, int, ConvertSingleToInt32>(Rename<TFrom, float>(source), Rename<TTo, int>(destination));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    InvokeSpanIntoSpan<float, int, ConvertSingleToInt32>(Rename<TFrom, float>(source), Rename<TTo, int>(destination));
+                }
                 return true;
             }
 
             if (typeof(TFrom) == typeof(double) && IsUInt64Like<TTo>())
             {
-                InvokeSpanIntoSpan<double, ulong, ConvertDoubleToUInt64>(Rename<TFrom, double>(source), Rename<TTo, ulong>(destination));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    InvokeSpanIntoSpan<double, ulong, ConvertDoubleToUInt64>(Rename<TFrom, double>(source), Rename<TTo, ulong>(destination));
+                }
                 return true;
             }
 
             if (typeof(TFrom) == typeof(double) && IsInt64Like<TTo>())
             {
-                InvokeSpanIntoSpan<double, long, ConvertDoubleToInt64>(Rename<TFrom, double>(source), Rename<TTo, long>(destination));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    InvokeSpanIntoSpan<double, long, ConvertDoubleToInt64>(Rename<TFrom, double>(source), Rename<TTo, long>(destination));
+                }
                 return true;
             }
 
@@ -687,7 +795,14 @@ namespace System.Numerics.Tensors
 
             public static bool Vectorizable => true;
 
-            public static float Invoke(short x) => (float)Unsafe.BitCast<short, Half>(x);
+            public static float Invoke(short x)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return (float)Unsafe.BitCast<short, Half>(x);
+                }
+            }
 
             public static (Vector128<float> Lower, Vector128<float> Upper) Invoke(Vector128<short> x)
             {
@@ -868,7 +983,14 @@ namespace System.Numerics.Tensors
 
             public static bool Vectorizable => true;
 
-            public static ushort Invoke(float x) => Unsafe.BitCast<Half, ushort>((Half)x);
+            public static ushort Invoke(float x)
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Unsafe.BitCast<Half, ushort>((Half)x);
+                }
+            }
 
             public static Vector128<ushort> Invoke(Vector128<float> lower, Vector128<float> upper)
             {

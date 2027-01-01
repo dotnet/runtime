@@ -8,23 +8,27 @@ namespace System.Reflection.Tests
 {
     public class PointerTests
     {
-        public unsafe struct BitwiseComparable
+        public struct BitwiseComparable
         {
-            public int* PublicInt;
+            public unsafe int* PublicInt;
         }
 
-        public unsafe struct MemberwiseComparable
+        public struct MemberwiseComparable
         {
             public string ReferenceType;
-            public int* PublicInt;
+            public unsafe int* PublicInt;
         }
 
         [Fact]
-        public unsafe void EqualBitwiseComparables_AreEqual()
+        public void EqualBitwiseComparables_AreEqual()
         {
             int someNumber = 1;
             var a = new BitwiseComparable();
-            a.PublicInt = &someNumber;
+            // SAFETY: To be audited
+            unsafe
+            {
+                a.PublicInt = &someNumber;
+            }
             BitwiseComparable b = a;
 
             Assert.True(a.Equals(b));
@@ -32,32 +36,44 @@ namespace System.Reflection.Tests
         }
 
         [Fact]
-        public unsafe void UnequalBitwiseComparables_AreUnequal()
+        public void UnequalBitwiseComparables_AreUnequal()
         {
             int someNumber = 1;
             var a = new BitwiseComparable();
-            a.PublicInt = &someNumber;
+            // SAFETY: To be audited
+            unsafe
+            {
+                a.PublicInt = &someNumber;
+            }
             var b = new BitwiseComparable();
 
             Assert.False(a.Equals(b));
         }
 
         [Fact]
-        public unsafe void SameBitwiseComparable_EqualWithSelf()
+        public void SameBitwiseComparable_EqualWithSelf()
         {
             int someNumber = 1;
             var a = new BitwiseComparable();
-            a.PublicInt = &someNumber;
+            // SAFETY: To be audited
+            unsafe
+            {
+                a.PublicInt = &someNumber;
+            }
 
             Assert.True(a.Equals(a));
         }
 
         [Fact]
-        public unsafe void EqualMemberwiseComparables_AreEqual()
+        public void EqualMemberwiseComparables_AreEqual()
         {
             int someNumber = 1;
             var a = new MemberwiseComparable();
-            a.PublicInt = &someNumber;
+            // SAFETY: To be audited
+            unsafe
+            {
+                a.PublicInt = &someNumber;
+            }
             MemberwiseComparable b = a;
 
             Assert.True(a.Equals(b));
@@ -65,70 +81,108 @@ namespace System.Reflection.Tests
         }
 
         [Fact]
-        public unsafe void UnequalMemberwiseComparables_AreUnequal()
+        public void UnequalMemberwiseComparables_AreUnequal()
         {
             int someNumber = 1;
             var a = new MemberwiseComparable();
-            a.PublicInt = &someNumber;
+            // SAFETY: To be audited
+            unsafe
+            {
+                a.PublicInt = &someNumber;
+            }
             var b = new MemberwiseComparable();
 
             Assert.False(a.Equals(b));
         }
 
         [Fact]
-        public unsafe void SameMemberwiseComparable_EqualWithSelf()
+        public void SameMemberwiseComparable_EqualWithSelf()
         {
             int someNumber = 1;
             var a = new MemberwiseComparable();
-            a.PublicInt = &someNumber;
+            // SAFETY: To be audited
+            unsafe
+            {
+                a.PublicInt = &someNumber;
+            }
 
             Assert.True(a.Equals(a));
         }
 
         [Fact]
-        public unsafe void EqualPointers_AreEqual()
+        public void EqualPointers_AreEqual()
         {
-            object a = Pointer.Box((void*)0x12340000, typeof(int*));
-            object b = Pointer.Box((void*)0x12340000, typeof(int*));
+            object a;
+            object b;
+            // SAFETY: To be audited
+            unsafe
+            {
+                a = Pointer.Box((void*)0x12340000, typeof(int*));
+                b = Pointer.Box((void*)0x12340000, typeof(int*));
+            }
 
             Assert.True(a.Equals(b));
             Assert.Equal(a.GetHashCode(), b.GetHashCode());
         }
 
         [Fact]
-        public unsafe void Nullptrs_AreEqual()
+        public void Nullptrs_AreEqual()
         {
-            object a = Pointer.Box(null, typeof(int*));
-            object b = Pointer.Box(null, typeof(int*));
+            object a;
+            object b;
+            // SAFETY: To be audited
+            unsafe
+            {
+                a = Pointer.Box(null, typeof(int*));
+                b = Pointer.Box(null, typeof(int*));
+            }
 
             Assert.True(a.Equals(b));
             Assert.Equal(a.GetHashCode(), b.GetHashCode());
         }
 
         [Fact]
-        public unsafe void DifferentPointerTypes_AreEqual()
+        public void DifferentPointerTypes_AreEqual()
         {
-            object a = Pointer.Box((void*)0x12340000, typeof(int*));
-            object b = Pointer.Box((void*)0x12340000, typeof(uint*));
+            object a;
+            object b;
+            // SAFETY: To be audited
+            unsafe
+            {
+                a = Pointer.Box((void*)0x12340000, typeof(int*));
+                b = Pointer.Box((void*)0x12340000, typeof(uint*));
+            }
 
             Assert.True(a.Equals(b));
             Assert.Equal(a.GetHashCode(), b.GetHashCode());
         }
 
         [Fact]
-        public unsafe void DifferentPointers_AreUnequal()
+        public void DifferentPointers_AreUnequal()
         {
-            object a = Pointer.Box((void*)0x12340000, typeof(int*));
-            object b = Pointer.Box((void*)0x56780000, typeof(int*));
+            object a;
+            object b;
+            // SAFETY: To be audited
+            unsafe
+            {
+                a = Pointer.Box((void*)0x12340000, typeof(int*));
+                b = Pointer.Box((void*)0x56780000, typeof(int*));
+            }
 
             Assert.False(a.Equals(b));
         }
 
         [Fact]
-        public unsafe void DifferentPointerTypes_Null_AreEqual()
+        public void DifferentPointerTypes_Null_AreEqual()
         {
-            object a = Pointer.Box(null, typeof(int*));
-            object b = Pointer.Box(null, typeof(long*));
+            object a;
+            object b;
+            // SAFETY: To be audited
+            unsafe
+            {
+                a = Pointer.Box(null, typeof(int*));
+                b = Pointer.Box(null, typeof(long*));
+            }
 
             Assert.True(a.Equals(b));
         }

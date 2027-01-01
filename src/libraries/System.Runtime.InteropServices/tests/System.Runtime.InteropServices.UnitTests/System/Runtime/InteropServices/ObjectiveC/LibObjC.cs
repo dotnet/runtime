@@ -16,25 +16,25 @@ namespace System.Runtime.InteropServices.Tests
         private const string LibName = "/usr/lib/libobjc.dylib";
 
         [DllImport(LibName)]
-        public static extern IntPtr objc_msgSend(IntPtr self, IntPtr selector);
+        public static extern unsafe IntPtr objc_msgSend(IntPtr self, IntPtr selector);
 
         [DllImport(LibName)]
-        public static extern IntPtr objc_msgSend_fpret(IntPtr self, IntPtr selector);
+        public static extern unsafe IntPtr objc_msgSend_fpret(IntPtr self, IntPtr selector);
 
         [DllImport(LibName)]
-        public static extern void objc_msgSend_stret(out IntPtr ret, IntPtr self, IntPtr selector);
+        public static extern unsafe void objc_msgSend_stret(out IntPtr ret, IntPtr self, IntPtr selector);
 
         [DllImport(LibName)]
-        public static extern IntPtr objc_msgSendSuper(IntPtr super, IntPtr selector);
+        public static extern unsafe IntPtr objc_msgSendSuper(IntPtr super, IntPtr selector);
 
         [DllImport(LibName)]
-        public static extern void objc_msgSendSuper_stret(out IntPtr ret, IntPtr super, IntPtr selector);
+        public static extern unsafe void objc_msgSendSuper_stret(out IntPtr ret, IntPtr super, IntPtr selector);
 
         [DllImport(LibName)]
-        public static extern IntPtr objc_getClass(string className);
+        public static extern unsafe IntPtr objc_getClass(string className);
 
         [DllImport(LibName)]
-        public static extern IntPtr sel_getUid(string selector);
+        public static extern unsafe IntPtr sel_getUid(string selector);
 
         // https://developer.apple.com/documentation/objectivec/objc_super
         [StructLayout(LayoutKind.Sequential)]
@@ -64,21 +64,41 @@ namespace System.Runtime.InteropServices.Tests
             switch (msgSend)
             {
                 case MessageSendFunction.MsgSend:
-                    return LibObjC.objc_msgSend(inst, sel);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return LibObjC.objc_msgSend(inst, sel);
+                    }
                 case MessageSendFunction.MsgSendFpret:
-                    return LibObjC.objc_msgSend_fpret(inst, sel);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return LibObjC.objc_msgSend_fpret(inst, sel);
+                    }
                 case MessageSendFunction.MsgSendStret:
                 {
                     IntPtr ret;
-                    LibObjC.objc_msgSend_stret(out ret, inst, sel);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        LibObjC.objc_msgSend_stret(out ret, inst, sel);
+                    }
                     return ret;
                 }
                 case MessageSendFunction.MsgSendSuper:
-                    return LibObjC.objc_msgSendSuper(inst, sel);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return LibObjC.objc_msgSendSuper(inst, sel);
+                    }
                 case MessageSendFunction.MsgSendSuperStret:
                 {
                     IntPtr ret;
-                    LibObjC.objc_msgSendSuper_stret(out ret, inst, sel);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        LibObjC.objc_msgSendSuper_stret(out ret, inst, sel);
+                    }
                     return ret;
                 }
                 default:

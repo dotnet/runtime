@@ -22,7 +22,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
 
         [Fact]
         [DynamicDependency(DynamicallyAccessedMemberTypes.PublicProperties, typeof(PackedSimd))]
-        public unsafe void PackedSimdIsSupported()
+        public void PackedSimdIsSupported()
         {
             MethodInfo methodInfo = typeof(PackedSimd).GetMethod("get_IsSupported");
             Assert.Equal(PackedSimd.IsSupported, methodInfo.Invoke(null, null));
@@ -31,7 +31,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         }
 
         [Fact]
-        public unsafe void BasicArithmeticTest()
+        public void BasicArithmeticTest()
         {
             var v1 = Vector128.Create(1, 2, 3, 4);
             var v2 = Vector128.Create(5, 6, 7, 8);
@@ -46,7 +46,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         }
 
         [Fact]
-        public unsafe void BitwiseOperationsTest()
+        public void BitwiseOperationsTest()
         {
             var v1 = Vector128.Create(0b1100, 0b1010, 0b1110, 0b1111);
             var v2 = Vector128.Create(0b1010, 0b1100, 0b0011, 0b0101);
@@ -61,7 +61,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         }
 
         [Fact]
-        public unsafe void ShiftOperationsTest()
+        public void ShiftOperationsTest()
         {
             var v = Vector128.Create(16, -16, 32, -32);
 
@@ -75,7 +75,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         }
 
         [Fact]
-        public unsafe void ComparisonOperationsTest()
+        public void ComparisonOperationsTest()
         {
             var v1 = Vector128.Create(1.0f, 2.0f, 3.0f, 4.0f);
             var v2 = Vector128.Create(4.0f, 3.0f, 2.0f, 1.0f);
@@ -88,7 +88,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         }
 
         [Fact]
-        public unsafe void FloatingPointOperationsTest()
+        public void FloatingPointOperationsTest()
         {
             var v = Vector128.Create(4.0f, 9.0f, 16.0f, 25.0f);
 
@@ -102,7 +102,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         }
 
         [Fact]
-        public unsafe void NotTests()
+        public void NotTests()
         {
             var v16 = Vector128.Create((byte)0b11001100);
             var v8 = Vector128.Create((ushort)0b11110000_11001100);
@@ -129,7 +129,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         }
 
         [Fact]
-        public unsafe void BitwiseSelectTest()
+        public void BitwiseSelectTest()
         {
             // Test with integers
             var mask = Vector128.Create(unchecked((int)0xFFFFFFFF), 0, unchecked((int)0xFFFFFFFF), 0);
@@ -210,25 +210,33 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         }
 
         [Fact]
-        public unsafe void LoadStoreTest()
+        public void LoadStoreTest()
         {
             int[] values = new int[] { 1, 2, 3, 4, 5, 6, 7, 8 };
             fixed (int* ptr = values)
             {
-                var loaded = PackedSimd.LoadVector128(ptr);
-                var loaded2 = PackedSimd.LoadVector128(ptr + 4);
+                Vector128<int> loaded;
+                Vector128<int> loaded2;
 
-                Assert.Equal(Vector128.Create(1, 2, 3, 4), loaded);
-                Assert.Equal(Vector128.Create(5, 6, 7, 8), loaded2);
+                Vector128<int> vl;
+                Vector128<int> vl2;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    loaded = PackedSimd.LoadVector128(ptr);
+                    loaded2 = PackedSimd.LoadVector128(ptr + 4);
 
-                var vl = Vector128.LoadUnsafe(ref values[0], (nuint)0);
-                var vl2 = Vector128.LoadUnsafe(ref values[0], (nuint)4);
+                    Assert.Equal(Vector128.Create(1, 2, 3, 4), loaded);
+                    Assert.Equal(Vector128.Create(5, 6, 7, 8), loaded2);
+                    vl = Vector128.LoadUnsafe(ref values[0], (nuint)0);
+                    vl2 = Vector128.LoadUnsafe(ref values[0], (nuint)4);
 
-                Assert.Equal(loaded, vl);
-                Assert.Equal(loaded2, vl2);
+                    Assert.Equal(loaded, vl);
+                    Assert.Equal(loaded2, vl2);
 
-                vl = Vector128.Load(ptr);
-                vl2 = Vector128.Load(ptr + 4);
+                    vl = Vector128.Load(ptr);
+                    vl2 = Vector128.Load(ptr + 4);
+                }
 
                 Assert.Equal(loaded, vl);
                 Assert.Equal(loaded2, vl2);
@@ -240,15 +248,19 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
                 int[] storeTarget = new int[8];
                 fixed (int* storePtr = storeTarget)
                 {
-                    PackedSimd.Store(storePtr, loaded);
-                    PackedSimd.Store(storePtr + 4, loaded2);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        PackedSimd.Store(storePtr, loaded);
+                        PackedSimd.Store(storePtr + 4, loaded2);
+                    }
                     Assert.Equal(values, storeTarget);
                 }
             }
         }
 
         [Fact]
-        public unsafe void ExtractInsertScalarTest()
+        public void ExtractInsertScalarTest()
         {
             var v = Vector128.Create(1, 2, 3, 4);
 
@@ -260,7 +272,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         }
 
         [Fact]
-        public unsafe void SaturatingArithmeticTest()
+        public void SaturatingArithmeticTest()
         {
             var v1 = Vector128.Create((byte)250, 251, 252, 253, 254, 255, 255, 255, 250, 251, 252, 253, 254, 255, 255, 255);
             var v2 = Vector128.Create((byte)10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10);
@@ -288,7 +300,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         }
 
         [Fact]
-        public unsafe void SaturatingArithmeticSignedTest()
+        public void SaturatingArithmeticSignedTest()
         {
             var v1 = Vector128.Create((sbyte)120, 121, 122, 123, 124, 125, 126, 127, 120, 121, 122, 123, 124, 125, 126, 127);
             var v2 = Vector128.Create((sbyte)10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10);
@@ -335,7 +347,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         }
 
         [Fact]
-        public unsafe void SaturatingArithmeticForIntegersTest()
+        public void SaturatingArithmeticForIntegersTest()
         {
             // Test for sbyte (saturates at -128 and 127)
             var sb1 = Vector128.Create((sbyte)120, (sbyte)120, (sbyte)-120, (sbyte)-120,
@@ -375,7 +387,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         }
 
         [Fact]
-        public unsafe void SaturatingArithmeticForUnsignedIntegersTest()
+        public void SaturatingArithmeticForUnsignedIntegersTest()
         {
             // Test for byte (saturates at 0 and 255)
             var b1 = Vector128.Create((byte)250, (byte)250, (byte)5, (byte)5,
@@ -415,7 +427,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         }
 
         [Fact]
-        public unsafe void SaturatingArithmeticEdgeCasesTest()
+        public void SaturatingArithmeticEdgeCasesTest()
         {
             // Edge cases for signed bytes
             var sbMax = Vector128.Create(sbyte.MaxValue);
@@ -463,7 +475,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         }
 
         [Fact]
-        public unsafe void WideningOperationsTest()
+        public void WideningOperationsTest()
         {
             var v = Vector128.Create((short)1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000);
 
@@ -475,7 +487,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         }
 
         [Fact]
-        public unsafe void SwizzleTest()
+        public void SwizzleTest()
         {
             var v = Vector128.Create((byte)1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16);
             var indices = Vector128.Create((byte)3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12);
@@ -524,7 +536,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         }
 
         [Fact]
-        public unsafe void LoadScalarAndSplatTest()
+        public void LoadScalarAndSplatTest()
         {
             int value = 42;
             float fValue = 3.14f;
@@ -532,48 +544,68 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
             int* intPtr = &value;
             float* floatPtr = &fValue;
 
-            var intSplat = PackedSimd.LoadScalarAndSplatVector128(intPtr);
-            var floatSplat = PackedSimd.LoadScalarAndSplatVector128(floatPtr);
+            Vector128<int> intSplat;
+            Vector128<float> floatSplat;
+            // SAFETY: To be audited
+            unsafe
+            {
+                intSplat = PackedSimd.LoadScalarAndSplatVector128(intPtr);
+                floatSplat = PackedSimd.LoadScalarAndSplatVector128(floatPtr);
+            }
 
             Assert.Equal(Vector128.Create(42, 42, 42, 42), intSplat);
             Assert.Equal(Vector128.Create(3.14f, 3.14f, 3.14f, 3.14f), floatSplat);
         }
 
         [Fact]
-        public unsafe void LoadWideningTest()
+        public void LoadWideningTest()
         {
             byte[] bytes = new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 };
             fixed (byte* ptr = bytes)
             {
-                var widened = PackedSimd.LoadWideningVector128(ptr);
+                Vector128<ushort> widened;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    widened = PackedSimd.LoadWideningVector128(ptr);
+                }
                 Assert.Equal(Vector128.Create((ushort)1, 2, 3, 4, 5, 6, 7, 8), widened);
             }
         }
 
         [Fact]
-        public unsafe void StoreSelectedScalarTest()
+        public void StoreSelectedScalarTest()
         {
             var v = Vector128.Create(1, 2, 3, 4);
             int value = 0;
             int* ptr = &value;
 
-            PackedSimd.StoreSelectedScalar(ptr, v, 2);
+            // SAFETY: To be audited
+            unsafe
+            {
+                PackedSimd.StoreSelectedScalar(ptr, v, 2);
+            }
             Assert.Equal(3, value);
         }
 
         [Fact]
-        public unsafe void LoadScalarAndInsertTest()
+        public void LoadScalarAndInsertTest()
         {
             var v = Vector128.Create(1, 2, 3, 4);
             int newValue = 42;
             int* ptr = &newValue;
 
-            var result = PackedSimd.LoadScalarAndInsert(ptr, v, 2);
+            Vector128<int> result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = PackedSimd.LoadScalarAndInsert(ptr, v, 2);
+            }
             Assert.Equal(Vector128.Create(1, 2, 42, 4), result);
         }
 
         [Fact]
-        public unsafe void ConversionTest()
+        public void ConversionTest()
         {
             var intVector = Vector128.Create(1, 2, 3, 4);
             var floatVector = Vector128.Create(1.5f, 2.5f, 3.5f, 4.5f);
@@ -587,7 +619,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         }
 
         [Fact]
-        public unsafe void AddPairwiseWideningTest()
+        public void AddPairwiseWideningTest()
         {
             var bytes = Vector128.Create((byte)1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16);
 
@@ -596,7 +628,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         }
 
         [Fact]
-        public unsafe void MultiplyWideningTest()
+        public void MultiplyWideningTest()
         {
             var shorts = Vector128.Create((short)10, 20, 30, 40, 50, 60, 70, 80);
             var multiplier = Vector128.Create((short)2, 2, 2, 2, 2, 2, 2, 2);
@@ -609,7 +641,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         }
 
         [Fact]
-        public unsafe void DotProductTest()
+        public void DotProductTest()
         {
             var v1 = Vector128.Create((short)1, 2, 3, 4, 5, 6, 7, 8);
             var v2 = Vector128.Create((short)2, 2, 2, 2, 2, 2, 2, 2);
@@ -625,7 +657,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         }
 
         [Fact]
-        public unsafe void FloatingPointNegationTest()
+        public void FloatingPointNegationTest()
         {
             var v = Vector128.Create(1.0f, -2.0f, 3.0f, -4.0f);
             var d = Vector128.Create(1.0, -2.0);
@@ -638,7 +670,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         }
 
         [Fact]
-        public unsafe void FloatingPointAbsTest()
+        public void FloatingPointAbsTest()
         {
             var v = Vector128.Create(-1.0f, 2.0f, -3.0f, 4.0f);
             var d = Vector128.Create(-1.0, 2.0);
@@ -651,7 +683,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         }
 
         [Fact]
-        public unsafe void FloatingPointDivisionTest()
+        public void FloatingPointDivisionTest()
         {
             var v1 = Vector128.Create(2.0f, 4.0f, 6.0f, 8.0f);
             var v2 = Vector128.Create(2.0f, 2.0f, 2.0f, 2.0f);
@@ -666,7 +698,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         }
 
         [Fact]
-        public unsafe void IntegerAbsTest()
+        public void IntegerAbsTest()
         {
             var bytes = Vector128.Create((sbyte)-1, 2, -3, 4, -5, 6, -7, 8, -9, 10, -11, 12, -13, 14, -15, 16);
             var shorts = Vector128.Create((short)-1, 2, -3, 4, 5, 6, -7, 8);
@@ -679,7 +711,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         }
 
         [Fact]
-        public unsafe void AverageRoundedTest()
+        public void AverageRoundedTest()
         {
             var bytes1 = Vector128.Create((byte)1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31);
             var bytes2 = Vector128.Create((byte)3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 33);
@@ -691,7 +723,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         }
 
         [Fact]
-        public unsafe void MinMaxSignedUnsignedTest()
+        public void MinMaxSignedUnsignedTest()
         {
             var signedBytes = Vector128.Create((sbyte)-1, 2, -3, 4, -5, 6, -7, 8, -9, 10, -11, 12, -13, 14, -15, 16);
             var unsignedBytes = Vector128.Create((byte)255, 2, 253, 4, 251, 6, 249, 8, 247, 10, 245, 12, 243, 14, 241, 16);
@@ -709,7 +741,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         }
 
         [Fact]
-        public unsafe void SplatTypes()
+        public void SplatTypes()
         {
             Assert.Equal(Vector128.Create(2.5f, 2.5f, 2.5f, 2.5f), PackedSimd.Splat(2.5f));
             Assert.Equal(Vector128.Create(-2, -2, -2, -2), PackedSimd.Splat(-2));
@@ -726,7 +758,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         }
 
         [Fact]
-        public unsafe void LoadScalarAndSplatInfinityTest()
+        public void LoadScalarAndSplatInfinityTest()
         {
             float fInf = float.PositiveInfinity;
             double dInf = double.PositiveInfinity;
@@ -734,8 +766,14 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
             float* fPtr = &fInf;
             double* dPtr = &dInf;
 
-            var floatSplat = PackedSimd.LoadScalarAndSplatVector128(fPtr);
-            var doubleSplat = PackedSimd.LoadScalarAndSplatVector128(dPtr);
+            Vector128<float> floatSplat;
+            Vector128<double> doubleSplat;
+            // SAFETY: To be audited
+            unsafe
+            {
+                floatSplat = PackedSimd.LoadScalarAndSplatVector128(fPtr);
+                doubleSplat = PackedSimd.LoadScalarAndSplatVector128(dPtr);
+            }
 
             for (int i = 0; i < 4; i++)
             {
@@ -749,7 +787,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         }
 
         [Fact]
-        public unsafe void FloatingPointTruncateTest()
+        public void FloatingPointTruncateTest()
         {
             var v1 = Vector128.Create(1.7f, -2.3f, 3.5f, -4.8f);
             var d1 = Vector128.Create(1.7, -2.3);
@@ -762,7 +800,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         }
 
         [Fact]
-        public unsafe void ComparisonWithNaNTest()
+        public void ComparisonWithNaNTest()
         {
             var v1 = Vector128.Create(1.0f, float.NaN, 3.0f, float.PositiveInfinity);
             var v2 = Vector128.Create(float.NegativeInfinity, 2.0f, float.NaN, 4.0f);
@@ -786,7 +824,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         }
 
         [Fact]
-        public unsafe void NativeIntegerArithmeticTest()
+        public void NativeIntegerArithmeticTest()
         {
             var v1 = Vector128.Create([(nint)1, (nint)2, (nint)3, (nint)4]);
             var v2 = Vector128.Create([(nint)5, (nint)6, (nint)7, (nint)8]);
@@ -801,7 +839,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         }
 
         [Fact]
-        public unsafe void NativeUnsignedIntegerArithmeticTest()
+        public void NativeUnsignedIntegerArithmeticTest()
         {
             var v1 = Vector128.Create([(nuint)1, (nuint)2, (nuint)3, (nuint)4]);
             var v2 = Vector128.Create([(nuint)5, (nuint)6, (nuint)7, (nuint)8]);
@@ -815,7 +853,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         }
 
         [Fact]
-        public unsafe void NativeIntegerLoadStoreTest()
+        public void NativeIntegerLoadStoreTest()
         {
             nint[] values = new nint[Vector128<nint>.Count];
             for (int i = 0; i < values.Length; i++)
@@ -825,20 +863,29 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
 
             fixed (nint* ptr = values)
             {
-                var loaded = PackedSimd.LoadVector128(ptr);
+                Vector128<nint> loaded;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    loaded = PackedSimd.LoadVector128(ptr);
+                }
                 Assert.Equal(Vector128.Create(values.AsSpan()), loaded);
 
                 nint[] storeTarget = new nint[values.Length];
                 fixed (nint* storePtr = storeTarget)
                 {
-                    PackedSimd.Store(storePtr, loaded);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        PackedSimd.Store(storePtr, loaded);
+                    }
                     Assert.Equal(values, storeTarget);
                 }
             }
         }
 
         [Fact]
-        public unsafe void NativeUnsignedIntegerLoadStoreTest()
+        public void NativeUnsignedIntegerLoadStoreTest()
         {
             nuint[] values = new nuint[Vector128<nuint>.Count];
             for (int i = 0; i < values.Length; i++)
@@ -848,13 +895,22 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
 
             fixed (nuint* ptr = values)
             {
-                var loaded = PackedSimd.LoadVector128(ptr);
+                Vector128<nuint> loaded;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    loaded = PackedSimd.LoadVector128(ptr);
+                }
                 Assert.Equal(Vector128.Create(values.AsSpan()), loaded);
 
                 nuint[] storeTarget = new nuint[values.Length];
                 fixed (nuint* storePtr = storeTarget)
                 {
-                    PackedSimd.Store(storePtr, loaded);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        PackedSimd.Store(storePtr, loaded);
+                    }
                     Assert.Equal(values, storeTarget);
                 }
             }
@@ -885,7 +941,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         }
 
         [Fact]
-        public unsafe void ConvertNarrowingSaturateSignedTest()
+        public void ConvertNarrowingSaturateSignedTest()
         {
             var v1 = Vector128.Create(32767, 32768, -32768, -32769);
             var v2 = Vector128.Create(100, 200, -100, -200);
@@ -896,7 +952,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         }
 
         [Fact]
-        public unsafe void ConvertNarrowingSaturateUnsignedShortToByte()
+        public void ConvertNarrowingSaturateUnsignedShortToByte()
         {
             // Test shorts to bytes - valid values and values that need saturation
             var lower = Vector128.Create((short)255, 256, 127, -1, 300, 0, 200, 100);
@@ -928,7 +984,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         }
 
         [Fact]
-        public unsafe void ConvertNarrowingSaturateUnsignedIntToUShort()
+        public void ConvertNarrowingSaturateUnsignedIntToUShort()
         {
             // Existing test renamed for clarity (was ConvertNarrowingSaturateUnsignedTest)
             var v1 = Vector128.Create(65535, 65536, -1, -100);
@@ -953,7 +1009,7 @@ namespace System.Runtime.Intrinsics.Wasm.Tests
         }
 
         [Fact]
-        public unsafe void BitmaskTest()
+        public void BitmaskTest()
         {
             var v1 = Vector128.Create((byte)0b00000001, 0b00000010, 0b00000100, 0b00001000,
                                             0b00010000, 0b00100000, 0b01000000, 0b10000000,
