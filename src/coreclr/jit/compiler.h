@@ -87,7 +87,7 @@ struct JumpThreadInfo;     // defined in redundantbranchopts.cpp
 class ProfileSynthesis;    // defined in profilesynthesis.h
 class PerLoopInfo;         // defined in inductionvariableopts.cpp
 struct ScevAddRec;
-class RangeCheck;          // defined in rangecheck.h
+class RangeCheck;          // defined in optimization/range-checking/rangecheck.h
 struct KnownBits;          // defined in knownbits.h
 #ifdef TARGET_WASMARCH
 class WasmInterval; // defined in fgwasm.h
