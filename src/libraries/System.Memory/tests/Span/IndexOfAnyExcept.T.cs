@@ -184,6 +184,8 @@ namespace System.SpanTests
         {
             int result = MemoryExtensions.IndexOfAnyExcept(span, value);
             Assert.Equal(result, MemoryExtensions.IndexOfAnyExcept((ReadOnlySpan<T>)span, value));
+            Assert.Equal(result, MemoryExtensions.IndexOfAnyExcept((ReadOnlySpan<T>)span, value, comparer: null));
+            Assert.Equal(result, MemoryExtensions.IndexOfAnyExcept((ReadOnlySpan<T>)span, value, EqualityComparer<T>.Default));
             Assert.Equal(result, MemoryExtensions.IndexOfAnyExcept((Span<T>)span, new[] { value }));
             Assert.Equal(result, MemoryExtensions.IndexOfAnyExcept((ReadOnlySpan<T>)span, new[] { value }));
             Assert.Equal(result >= 0, MemoryExtensions.ContainsAnyExcept(span, value));
