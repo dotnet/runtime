@@ -1,8 +1,6 @@
-# The IJW (C++/CLI) profilee is Windows-only. This directory is picked up
-# unconditionally by the recursive add_subdirectory globber in
-# src/tests/CMakeLists.txt, so it must guard itself against non-Windows targets:
-# IJW.cmake only defines add_ijw_msbuild_project_properties on Windows hosts.
-if (CLR_CMAKE_TARGET_WIN32)
+# The native test build discovers this directory independently of ijw.csproj.
+# Match Interop/CMakeLists.txt, which only builds the IJW host for non-ARM64 Windows tests.
+if (CLR_CMAKE_TARGET_WIN32 AND NOT CLR_CMAKE_HOST_ARCH_ARM64)
     project (IjwProfileeDll)
     include(${CLR_ENG_NATIVE_DIR}/ijw/IJW.cmake)
 
