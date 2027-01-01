@@ -516,6 +516,24 @@ ScalarEvolutionContext::ScalarEvolutionContext(Compiler* comp)
     , m_ephemeralCache(comp->getAllocator(CMK_LoopIVOpts))
 {
 }
+ 
+//------------------------------------------------------------------------
+// ~ScalarEvolutionContext: Report per-method SCEV cache and node statistics.
+//------------------------------------------------------------------------
+ScalarEvolutionContext::~ScalarEvolutionContext()
+{
+#ifdef DEBUG
+    if (m_loop != nullptr)
+    {
+        JITDUMP("SCEV stats for loop " FMT_LP ": analysis %u/%u hits, simplify %u/%u hits, "
+                "node interning %u/%u hits, %u nodes (%u interned), %llu payload bytes\\n",
+                m_loop->GetIndex(), m_analysisCacheHits, m_analysisLookups, m_simplifyCacheHits, m_simplifyLookups,
+                m_nodeCacheHits, m_nodeCacheLookups, m_nodeAllocations, m_internedNodeCount,
+                static_cast<unsigned long long>(m_nodePayloadBytes));
+    }
+#endif
+}
+
 
 //------------------------------------------------------------------------
 // ResetForLoop: Reset the internal cache in preparation of scalar
