@@ -134,7 +134,7 @@ set( JIT_SOURCES
   fgprofile.cpp
   fgprofilesynthesis.cpp
   fgstmt.cpp
-  flowgraph.cpp
+  core/cfg/flowgraph.cpp
   forwardsub.cpp
   gcdecode.cpp
   gcencode.cpp
@@ -192,8 +192,8 @@ set( JIT_SOURCES
   sm.cpp
   smdata.cpp
   smweights.cpp
-  ssabuilder.cpp
-  ssarenamestate.cpp
+  core/ssa/ssabuilder.cpp
+  core/ssa/ssarenamestate.cpp
   stacklevelsetter.cpp
   switchrecognition.cpp
   treelifeupdater.cpp
