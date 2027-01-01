@@ -141,6 +141,7 @@ namespace System.Xml.Serialization
         private static readonly TempAssemblyCache s_cache = new TempAssemblyCache();
         private static XmlSerializerNamespaces? s_defaultNamespaces;
         private static readonly XmlWriterSettings s_writerSettings = new XmlWriterSettings() { Encoding = new UTF8Encoding(false), Indent = true };
+        private static readonly XmlReaderSettings s_readerSettings = new XmlReaderSettings() { IgnoreWhitespace = true };
 
         private static XmlSerializerNamespaces DefaultNamespaces
         {
@@ -443,7 +444,7 @@ namespace System.Xml.Serialization
         [RequiresDynamicCode(XmlSerializer.AotSerializationWarning)]
         public object? Deserialize(Stream stream)
         {
-            XmlReader xmlReader = XmlReader.Create(stream, new XmlReaderSettings() { IgnoreWhitespace = true });
+            XmlReader xmlReader = XmlReader.Create(stream, s_readerSettings);
             return Deserialize(xmlReader, null);
         }
 
