@@ -815,7 +815,12 @@ namespace System.Net.Tests
         // Trailer section is missing the final empty line.
         [InlineData("a\r\n0123456789\r\n0\r\nX-Trailer: value\r\n", false)]
         [InlineData("a\r\n0123456789\r\n0\r\nX-Trailer: value\r\n", true)]
-        public async Task Read_TruncatedChunkedBody_ThrowsHttpListenerException(string body, bool useAsync)
+        // Read body data and encounter EOF in the same read.
+        [InlineData("a\r\n01234", false, 64)]
+        [InlineData("a\r\n01234", true, 64)]
+        [InlineData("a\r\n0123456789\r\n", false, 64)]
+        [InlineData("a\r\n0123456789\r\n", true, 64)]
+        public async Task Read_TruncatedChunkedBody_ThrowsHttpListenerException(string body, bool useAsync, int bufferSize = 1)
         {
             using (Socket client = _factory.GetConnectedSocket())
             using (var stream = new NetworkStream(client))
@@ -826,7 +831,7 @@ namespace System.Net.Tests
 
                 Task readTask = Task.Run(async () =>
                 {
-                    byte[] buffer = new byte[1];
+                    byte[] buffer = new byte[bufferSize];
                     while ((useAsync ?
                         await context.Request.InputStream.ReadAsync(buffer, 0, buffer.Length) :
                         context.Request.InputStream.Read(buffer, 0, buffer.Length)) != 0)
