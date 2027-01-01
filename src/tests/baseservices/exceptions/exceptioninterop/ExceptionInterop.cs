@@ -82,7 +82,7 @@ public unsafe static class ExceptionInterop
     // The exceptions in these callbacks are raised by the runtime rather than by a throw statement.
     // BypassReadyToRun keeps the callbacks interpreted when the test is R2R compiled for a target with an interpreter.
     [Fact]
-    [SkipOnPlatform(TestPlatforms.Android | TestPlatforms.iOS | TestPlatforms.tvOS, "Native test libraries are not built for mobile targets")]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/91388", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.PlatformDoesNotSupportNativeTestAssets))]
     public static void RuntimeExceptionCaughtInsideCallback()
     {
         s_caughtInCallbackCount = 0;
