@@ -37,7 +37,21 @@ public static class McjCollectibleAssembly
             foreach (string scenario in new[] { "plugin", "module", "context" })
             {
                 string profile = prefix + scenario + ".mcj";
-                passed &= RunProcess(scenario + "-record", profile, prefix) && File.Exists(profile);
+                File.Delete(profile);
+                if (!RunProcess(scenario + "-record", profile, prefix))
+                {
+                    Console.WriteLine($"{scenario}: recording failed");
+                    passed = false;
+                    continue;
+                }
+
+                if (!HasData(profile))
+                {
+                    Console.WriteLine($"{scenario}: recording succeeded but the profile is missing or empty");
+                    passed = false;
+                    continue;
+                }
+
                 passed &= RunProcess(scenario + "-play", profile, prefix);
             }
 
@@ -54,6 +68,8 @@ public static class McjCollectibleAssembly
 
     private static string GetPath(string prefix, string name) => Path.GetFullPath(prefix + name + ".bin");
 
+    private static bool HasData(string path) => new FileInfo(path) is { Exists: true, Length: > 0 };
+
     private static bool RunProcess(string scenario, string profile, string prefix)
     {
         ProcessStartInfo startInfo = new(Environment.ProcessPath);
@@ -66,17 +82,29 @@ public static class McjCollectibleAssembly
         startInfo.Environment["DOTNET_MultiCoreJitMinNumCpus"] = "1";
         startInfo.Environment["DOTNET_MultiCoreJitProfileWriteDelay"] = "64";
 
+        string trace = null;
         if (scenario == "context-play")
         {
             // The events of the assembly loader have the name of the load context
+            trace = prefix + "nettrace";
+            File.Delete(trace);
             startInfo.Environment["DOTNET_EnableEventPipe"] = "1";
-            startInfo.Environment["DOTNET_EventPipeOutputPath"] = prefix + "nettrace";
+            startInfo.Environment["DOTNET_EventPipeBufferingMode"] = "0";
+            startInfo.Environment["DOTNET_EventPipeOutputPath"] = trace;
             startInfo.Environment["DOTNET_EventPipeConfig"] = "Microsoft-Windows-DotNETRuntime:4:5";
         }
 
+        Console.WriteLine($"{scenario}: starting");
         using Process process = Process.Start(startInfo);
+        // Let the test harness collect a dump of the child if it hangs.
         process.WaitForExit();
         Console.WriteLine($"{scenario}: exit code {process.ExitCode}");
+        if (trace != null && !HasData(trace))
+        {
+            Console.WriteLine($"{scenario}: missing or empty trace file");
+            return false;
+        }
+
         return process.ExitCode == Pass;
     }
 
