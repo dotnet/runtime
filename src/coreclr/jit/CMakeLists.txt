@@ -427,8 +427,8 @@ set( JIT_HEADERS
   typelist.h
   unwind.h
   utils.h
-  valuenum.h
-  valuenumfuncs.h
+  analysis/value-numbering/valuenum.h
+  analysis/value-numbering/valuenumfuncs.h
   valuenumtype.h
   varset.h
   vartype.h
