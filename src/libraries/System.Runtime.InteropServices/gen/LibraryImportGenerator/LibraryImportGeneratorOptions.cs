@@ -26,6 +26,7 @@ namespace Microsoft.Interop
         public const string ConvertToLibraryImportScopeOption = "dotnet_interop_convert_to_libraryimport";
         public const string ConvertToLibraryImportScope_Always = "always";
         public const string ConvertToLibraryImportScope_WhenMarshallingRequired = "when_marshalling_required";
+
         private static bool GetBoolOption(this AnalyzerConfigOptions options, string key)
         {
             return options.TryGetValue(key, out string? value)

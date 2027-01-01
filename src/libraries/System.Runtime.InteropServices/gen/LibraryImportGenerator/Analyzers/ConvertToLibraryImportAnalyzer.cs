@@ -145,6 +145,8 @@ namespace Microsoft.Interop.Analyzers
 
             if (options.GenerateForwarders)
             {
+                // The generator only emits forwarding DllImports in this mode, so the stub never does any marshalling.
+                requiresMarshalling = false;
                 return true;
             }
 

@@ -346,6 +346,64 @@ namespace LibraryImportGenerator.UnitTests
                     .WithArguments("Method_Return"));
         }
 
+        [Theory]
+        [InlineData("", "[DllImport(\"DoesNotExist\")] public static extern void Method();")]
+        [InlineData("", "[DllImport(\"DoesNotExist\")] public static extern int Method(int a, byte* b, nint c);")]
+        [InlineData("", "[DllImport(\"DoesNotExist\")] public static extern delegate* unmanaged<int, void> Method(delegate* unmanaged<void> p);")]
+        [InlineData("", "[DllImport(\"DoesNotExist\")] public static extern S Method(S p); public struct S { public int X; public double Y; }")]
+        [InlineData("", "[DllImport(\"DoesNotExist\", CharSet = CharSet.Unicode, ExactSpelling = true)] public static extern int Method(int p);")]
+        [InlineData("", "[DllImport(\"DoesNotExist\"), SuppressGCTransition] public static extern int Method(int p);")]
+        [InlineData("", "[DllImport(\"DoesNotExist\")] public static extern int Method([MarshalAs(UnmanagedType.I4)] int p);")]
+        [InlineData("[assembly: System.Runtime.CompilerServices.DisableRuntimeMarshalling]", "[DllImport(\"DoesNotExist\")] public static extern S Method(S p); public struct S { public bool X; public char Y; }")]
+        public async Task ScopeWhenMarshallingRequired_BlittableSignature_NoDiagnostic(string assemblyAttribute, string members)
+        {
+            await VerifyAnalyzerWithEditorConfigAsync(
+                ScopeSource(assemblyAttribute, members),
+                ScopeEditorConfig(OptionsHelper.ConvertToLibraryImportScope_WhenMarshallingRequired));
+        }
+
+        [Theory]
+        [InlineData("[DllImport(\"DoesNotExist\")] public static extern void {|#0:Method|}(Microsoft.Win32.SafeHandles.SafeFileHandle p);")]
+        [InlineData("[DllImport(\"DoesNotExist\")] public static extern void {|#0:Method|}(System.Action p);")]
+        [InlineData("[DllImport(\"DoesNotExist\", CharSet = CharSet.Unicode)] public static extern void {|#0:Method|}(char p);")]
+        [InlineData("[DllImport(\"DoesNotExist\")] public static extern void {|#0:Method|}(int a, string b);")]
+        [InlineData("[DllImport(\"DoesNotExist\")] public static extern void {|#0:Method|}([MarshalAs(UnmanagedType.Bool)] bool p);")]
+        public async Task ScopeWhenMarshallingRequired_NonBlittableSignature_ReportsDiagnostic(string members)
+        {
+            await VerifyAnalyzerWithEditorConfigAsync(
+                ScopeSource(assemblyAttribute: "", members),
+                ScopeEditorConfig(OptionsHelper.ConvertToLibraryImportScope_WhenMarshallingRequired),
+                VerifyCS.Diagnostic(ConvertToLibraryImport)
+                    .WithLocation(0)
+                    .WithArguments("Method"));
+        }
+
+        [Theory]
+        [InlineData("int")]
+        [InlineData("string")] // The generated stub is a forwarder, so it doesn't marshal the string.
+        public async Task ScopeWhenMarshallingRequired_GenerateForwarders_NoDiagnostic(string type)
+        {
+            var test = new VerifyCS.Test
+            {
+                TestCode = ScopeSource(assemblyAttribute: "", $"[DllImport(\"DoesNotExist\")] public static extern int Method({type} p);"),
+            };
+            test.TestState.AnalyzerConfigFiles.Add(("/.globalconfig", $"""
+                is_global = true
+                {OptionsHelper.GenerateForwardersOption} = true
+                {OptionsHelper.ConvertToLibraryImportScopeOption} = {OptionsHelper.ConvertToLibraryImportScope_WhenMarshallingRequired}
+                """));
+            await test.RunAsync();
+        }
+
+        private static string ScopeSource(string assemblyAttribute, string members) => $$"""
+            using System.Runtime.InteropServices;
+            {{assemblyAttribute}}
+            unsafe partial class Test
+            {
+                {{members}}
+            }
+            """;
+
         private static string DllImportWithType(string typeName) => $$"""
             using System.Runtime.InteropServices;
             unsafe partial class Test
