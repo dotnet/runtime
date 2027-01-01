@@ -96,8 +96,9 @@ namespace System
 
         private static unsafe partial class AmdRepMovsb
         {
-            // Whether this is an AMD processor that reports enhanced "rep movsb" support (ERMS), without which neither
-            // native memmove uses it. The first such processors are Zen 3. glibc's fix applies to all AMD processors too.
+            // Whether this is an AMD Zen 3 or Zen 4 processor (family 19h) that reports enhanced "rep movsb" support (ERMS),
+            // without which neither native memmove uses it. No CPUID feature bit identifies the slow processors. Zen 5 isn't
+            // affected, and there the loop can be slower than the native memmove.
             internal static readonly bool IsSupported = GetIsSupported();
 
             private static bool GetIsSupported()
@@ -111,6 +112,14 @@ namespace System
                                       cpuInfo[2] == 0x444D4163;   // cAMD
 
                 if (!isAuthenticAmd || cpuInfo[0] < 7)
+                {
+                    return false;
+                }
+
+                // The family is the sum of the base family, in bits 8 to 11, and the extended family, in bits 20 to 27.
+                CpuId(cpuInfo, 1, 0);
+
+                if (((cpuInfo[0] >> 8) & 0xF) + ((cpuInfo[0] >> 20) & 0xFF) != 0x19)
                 {
                     return false;
                 }
