@@ -1492,6 +1492,10 @@ static InterpByteCodeStart* PrepareInterpreterCode(MethodDesc* targetMethod, Int
 
     _ASSERTE(targetMethod != NULL);
 
+    // Exceptions thrown while preparing the callee mark this frame faulting, so the stack walk doesn't
+    // adjust its ip. Point the ip inside of the call instruction, like the adjustment would for an
+    // exception thrown by the callee. Otherwise the exception would be attributed to the next instruction.
+    pFrame->ip = ip - 1;
     // This is an optimization to ensure that the stack walk will not have to search
     // for the topmost frame in the current InterpExecMethod. It is not required
     // for correctness, as the stack walk will find the topmost frame anyway. But it
@@ -1499,7 +1503,6 @@ static InterpByteCodeStart* PrepareInterpreterCode(MethodDesc* targetMethod, Int
     // An alternative approach would be to update the topmost frame during stack walk
     // to make the probability that the next stack walk will need to search only a
     // small subset of frames high.
-    pFrame->ip = ip;
     pInterpreterFrame->SetTopInterpMethodContextFrame(pFrame);
 
 #ifdef FEATURE_PORTABLE_ENTRYPOINTS
@@ -1542,6 +1545,9 @@ static InterpByteCodeStart* PrepareInterpreterCode(MethodDesc* targetMethod, Int
         pOriginalMethod->SetInterpreterCode(targetIp);
     }
 #endif
+
+    // The ip of the next instruction is where the call returns to
+    pFrame->ip = ip;
 
     return targetIp;
 }
@@ -3625,8 +3631,10 @@ SWITCH_OPCODE:
                     int32_t targetArgsSize = ip[5];
                     ip += 6;
 
+                    // The null checks below run after ip is advanced, so they throw with the ip of this instruction
                     DELEGATEREF delegateObj = (DELEGATEREF)LOCAL_VAR_OBJREF(callArgsOffset);
-                    NULL_CHECK(delegateObj);
+                    if (delegateObj == NULL)
+                        InterpThrow(pFrame, ip - 6, kNullReferenceException);
                     PCODE targetAddress = delegateObj->GetMethodPtr();
                     DelegateEEClass *pDelClass = (DelegateEEClass*)delegateObj->GetMethodTable()->GetClass();
                     if (pDelClass->m_pInstRetBuffCallStub == targetAddress ||
@@ -3653,7 +3661,8 @@ SWITCH_OPCODE:
                         if (isOpenVirtual)
                         {
                             Object *pThisObj = LOCAL_VAR(callArgsOffset + INTERP_STACK_SLOT_SIZE, Object*);
-                            NULL_CHECK(pThisObj);
+                            if (pThisObj == NULL)
+                                InterpThrow(pFrame, ip - 6, kNullReferenceException);
                             targetMethod = ResolveOpenVirtualDelegateTarget(delegateObj, pThisObj);
                         }
                         else
@@ -4103,20 +4112,23 @@ CALL_INTERP_METHOD:
                 }
                 INTOP_CASE(INTOP_NEWARR)
                 {
-                    pFrame->ip = ip;
                     int32_t length = LOCAL_VAR(ip[2], int32_t);
 
                     MethodTable* arrayClsHnd = (MethodTable*)pMethod->pDataItems[ip[3]];
                     HELPER_FTN_NEWARR helper = GetPossiblyIndirectHelper<HELPER_FTN_NEWARR>(pMethod, ip[4]);
 
-                    Object* arr = Call_HELPER_FTN_NEWARR(helper, arrayClsHnd, (intptr_t)length);
-                    LOCAL_VAR(ip[1], Object*) = arr;
-
+                    int32_t resultVar = ip[1];
+                    // Same as INTOP_CALL_HELPER_P_P: the stack walk treats the ip as a return address and moves it back by
+                    // STACKWALK_CONTROLPC_ADJUST_OFFSET, so record the ip of the next instruction.
                     ip += 5;
+                    pFrame->ip = ip;
+                    LOCAL_VAR(resultVar, Object*) = Call_HELPER_FTN_NEWARR(helper, arrayClsHnd, (intptr_t)length);
                     INTOP_NEXT;
                 }
                 INTOP_CASE(INTOP_NEWARR_GENERIC)
                 {
+                    // DoGenericLookup can throw and trigger a GC. Its exceptions mark this frame faulting, so for them
+                    // the ip is not adjusted and has to point inside this instruction.
                     pFrame->ip = ip;
                     int32_t length = LOCAL_VAR(ip[3], int32_t);
 
@@ -4125,10 +4137,10 @@ CALL_INTERP_METHOD:
 
                     HELPER_FTN_NEWARR helper = GetPossiblyIndirectHelper<HELPER_FTN_NEWARR>(pMethod, ip[4]);
 
-                    Object* arr = Call_HELPER_FTN_NEWARR(helper, arrayClsHnd, (intptr_t)length);
-                    LOCAL_VAR(ip[1], Object*) = arr;
-
+                    int32_t resultVar = ip[1];
                     ip += 6;
+                    pFrame->ip = ip;
+                    LOCAL_VAR(resultVar, Object*) = Call_HELPER_FTN_NEWARR(helper, arrayClsHnd, (intptr_t)length);
                     INTOP_NEXT;
                 }
 #define LDELEM(dtype,etype)                                                    \

@@ -47,7 +47,12 @@ namespace System.Runtime.InteropServices.Tests
             try
             {
                 Guid guid = new Guid(iidString);
-                Assert.Equal(0, Marshal.QueryInterface(ptr, guid, out IntPtr ppv));
+                IntPtr ppv;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(0, Marshal.QueryInterface(ptr, guid, out ppv));
+                }
                 Assert.NotEqual(IntPtr.Zero, ppv);
                 try
                 {
@@ -55,12 +60,20 @@ namespace System.Runtime.InteropServices.Tests
                 }
                 finally
                 {
-                    Marshal.Release(ppv);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.Release(ppv);
+                    }
                 }
             }
             finally
             {
-                Marshal.Release(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Release(ptr);
+                }
             }
         }
 
@@ -103,13 +116,22 @@ namespace System.Runtime.InteropServices.Tests
             try
             {
                 Guid iid = new Guid(iidString);
-                Assert.Equal(E_NOINTERFACE, Marshal.QueryInterface(ptr, iid, out IntPtr ppv));
+                IntPtr ppv;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(E_NOINTERFACE, Marshal.QueryInterface(ptr, iid, out ppv));
+                }
                 Assert.Equal(IntPtr.Zero, ppv);
                 Assert.Equal(new Guid(iidString), iid);
             }
             finally
             {
-                Marshal.Release(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Release(ptr);
+                }
             }
         }
     }

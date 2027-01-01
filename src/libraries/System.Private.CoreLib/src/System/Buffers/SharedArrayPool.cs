@@ -36,8 +36,8 @@ namespace System.Buffers
         /// lots of overhead for unused array sizes.
         /// </summary>
         private readonly SharedArrayPoolPartitions?[] _buckets = new SharedArrayPoolPartitions[NumBuckets];
-        /// <summary>Whether the callback to trim arrays in response to memory pressure has been created.</summary>
-        private bool _trimCallbackCreated;
+        /// <summary>The callback to trim arrays in response to memory pressure, also keeping it alive for weak Gen2GcCallback registration.</summary>
+        private Func<bool>? _trimCallback;
 
         /// <summary>Allocate a new <see cref="SharedArrayPoolPartitions"/> and try to store it into the <see cref="_buckets"/> array.</summary>
         private SharedArrayPoolPartitions CreatePerCorePartitions(int bucketIndex)
@@ -312,9 +312,20 @@ namespace System.Buffers
 #if FEATURE_MULTITHREADING
             _allTlsBuckets.Add(tlsBuckets, null);
 #endif
-            if (!Interlocked.Exchange(ref _trimCallbackCreated, true))
+            if (_trimCallback is null)
             {
-                Gen2GcCallback.Register(s => ((SharedArrayPool<T>)s).Trim(), this);
+                Func<bool> callback = Trim;
+                if (Interlocked.CompareExchange(ref _trimCallback, callback, null) is null)
+                {
+                    if (typeof(T).IsCollectible)
+                    {
+                        Gen2GcCallback.RegisterWeak(callback);
+                    }
+                    else
+                    {
+                        Gen2GcCallback.Register(callback);
+                    }
+                }
             }
 
             return tlsBuckets;

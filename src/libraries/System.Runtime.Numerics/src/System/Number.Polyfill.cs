@@ -118,12 +118,20 @@ namespace System
         {
             if (typeof(TChar) == typeof(Utf8Char))
             {
-                return Rune.DecodeFromUtf8(Unsafe.BitCast<ReadOnlySpan<TChar>, ReadOnlySpan<byte>>(span), out result, out elemsConsumed);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Rune.DecodeFromUtf8(Unsafe.BitCast<ReadOnlySpan<TChar>, ReadOnlySpan<byte>>(span), out result, out elemsConsumed);
+                }
             }
 
             Debug.Assert(typeof(TChar) == typeof(Utf16Char));
 
-            return Rune.DecodeFromUtf16(Unsafe.BitCast<ReadOnlySpan<TChar>, ReadOnlySpan<char>>(span), out result, out elemsConsumed);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Rune.DecodeFromUtf16(Unsafe.BitCast<ReadOnlySpan<TChar>, ReadOnlySpan<char>>(span), out result, out elemsConsumed);
+            }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -132,11 +140,19 @@ namespace System
         {
             if (typeof(TChar) == typeof(Utf8Char))
             {
-                return Unsafe.BitCast<ReadOnlySpan<byte>, ReadOnlySpan<TChar>>(Encoding.UTF8.GetBytes(value));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Unsafe.BitCast<ReadOnlySpan<byte>, ReadOnlySpan<TChar>>(Encoding.UTF8.GetBytes(value));
+                }
             }
 
             Debug.Assert(typeof(TChar) == typeof(Utf16Char));
-            return Unsafe.BitCast<ReadOnlySpan<char>, ReadOnlySpan<TChar>>(value.AsSpan());
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Unsafe.BitCast<ReadOnlySpan<char>, ReadOnlySpan<TChar>>(value.AsSpan());
+            }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

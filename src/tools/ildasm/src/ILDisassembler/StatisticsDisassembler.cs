@@ -9,17 +9,22 @@ using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using Internal.TypeSystem;
-using static ILDisassembler.MetadataHelpers;
+using static Microsoft.DotNet.ILDisassembler.MetadataHelpers;
 using static System.Globalization.CultureInfo;
 
-namespace ILDisassembler;
+namespace Microsoft.DotNet.ILDisassembler;
 
 /// <summary>/STATS: statistics on the sizes of the parts of the image.</summary>
-internal sealed class StatisticsDisassembler : IMetadataDisassembler
+public sealed class StatisticsDisassembler : MetadataDisassembler
 {
-    public DisassemblyPhase Phase => DisassemblyPhase.Summary;
+    /// <summary>Creates the statistics.</summary>
+    public StatisticsDisassembler()
+    {
+    }
 
-    public void Disassemble(Dasm dasm) => DumpStatistics(dasm);
+    internal override DisassemblyPhase Phase => DisassemblyPhase.Summary;
+
+    internal override void Disassemble(Dasm dasm) => DumpStatistics(dasm);
 
     // The method header and extra section formats (ECMA-335 II.25.4), which SRM does not expose.
     private const byte MethodHeaderFormatMask = 0x03;

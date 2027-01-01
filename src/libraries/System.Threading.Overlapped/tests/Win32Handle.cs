@@ -23,12 +23,20 @@ public class Win32Handle : SafeHandle
 
     protected override bool ReleaseHandle()
     {
-        return DllImport.CloseHandle(handle);
+        // SAFETY: To be audited
+        unsafe
+        {
+            return DllImport.CloseHandle(handle);
+        }
     }
 
     public void CloseWithoutDisposing()
     {
-        DllImport.CloseHandle(handle);
+        // SAFETY: To be audited
+        unsafe
+        {
+            DllImport.CloseHandle(handle);
+        }
     }
 
 

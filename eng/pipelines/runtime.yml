@@ -70,14 +70,13 @@ extends:
       - ${{ if eq(variables['System.TeamProject'], 'internal') }}:
         - group: DotNet-HelixApi-Access
       jobs:
-      - ${{ if eq(variables['enableHelixJobMonitor'], true) }}:
-        - template: /eng/common/core-templates/job/helix-job-monitor.yml
-          parameters:
-            helixAccessToken: $(HelixApiAccessToken)
-            timeoutInMinutes: 540
-            testResultUploadParallelism: 48
-            # Some path-filtered builds intentionally submit no Helix jobs.
-            allowNoHelixJobs: true
+      - template: /eng/common/core-templates/job/helix-job-monitor.yml
+        parameters:
+          helixAccessToken: $(HelixApiAccessToken)
+          timeoutInMinutes: 540
+          testResultUploadParallelism: 48
+          # Some path-filtered builds intentionally submit no Helix jobs.
+          allowNoHelixJobs: true
 
       #
       # Build CoreCLR verticals
@@ -382,7 +381,6 @@ extends:
               - template: /eng/pipelines/installer/helix-queues-setup.yml
                 parameters:
                   creator: dotnet-bot
-                  useHelixMonitor: ${{ variables.enableHelixJobMonitor }}
                   condition: >-
                     or(
                       eq(variables['installerContainsChange'], true),
@@ -451,7 +449,6 @@ extends:
               - template: /eng/pipelines/installer/helix-queues-setup.yml
                 parameters:
                   creator: dotnet-bot
-                  useHelixMonitor: ${{ variables.enableHelixJobMonitor }}
                   condition: >-
                     or(
                       eq(variables['installerContainsChange'], true),
@@ -486,7 +483,6 @@ extends:
               - template: /eng/pipelines/installer/helix-queues-setup.yml
                 parameters:
                   creator: dotnet-bot
-                  useHelixMonitor: ${{ variables.enableHelixJobMonitor }}
                   condition: >-
                     or(
                       eq(variables['installerContainsChange'], true),

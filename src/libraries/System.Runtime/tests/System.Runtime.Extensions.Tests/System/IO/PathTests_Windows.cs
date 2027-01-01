@@ -256,35 +256,39 @@ namespace System.IO.Tests
             {
                 // Get its short name
                 var sb = new StringBuilder(260);
-                if (GetShortPathName(tempFilePath, sb, sb.Capacity) > 0) // only proceed if we could successfully create the short name
+                // SAFETY: To be audited
+                unsafe
                 {
-                    string shortName = sb.ToString();
-
-                    // Make sure the shortened name expands back to the original one
-                    // Sometimes shortening or GetFullPath is changing the casing of "temp" on some test machines: normalize both sides
-                    tempFilePath = tempFilePath.Replace(@"\\temp\\", @"\TEMP\", ignoreCase: true, culture: null);
-                    shortName = Path.GetFullPath(shortName).Replace(@"\\temp\\", @"\TEMP\", ignoreCase: true, culture: null);
-                    Assert.Equal(tempFilePath, shortName);
-
-                    // Should work with device paths that aren't well-formed extended syntax
-                    Assert.Equal(@"\\.\" + tempFilePath, Path.GetFullPath(@"\\.\" + shortName));
-                    Assert.Equal(@"\\?\" + tempFilePath, Path.GetFullPath(@"//?/" + shortName));
-
-                    // Shouldn't mess with well-formed extended syntax
-                    Assert.Equal(@"\\?\" + shortName, Path.GetFullPath(@"\\?\" + shortName));
-
-                    // Validate case where short name doesn't expand to a real file
-                    string invalidShortName = @"S:\DOESNT~1\USERNA~1.RED\LOCALS~1\Temp\bg3ylpzp";
-                    Assert.Equal(invalidShortName, Path.GetFullPath(invalidShortName));
-
-                    // Same thing, but with a long path that normalizes down to a short enough one
-                    const int Iters = 1000;
-                    var shortLongName = new StringBuilder(invalidShortName, invalidShortName.Length + (Iters * 2));
-                    for (int i = 0; i < Iters; i++)
+                    if (GetShortPathName(tempFilePath, sb, sb.Capacity) > 0) // only proceed if we could successfully create the short name
                     {
-                        shortLongName.Append(Path.DirectorySeparatorChar).Append('.');
+                        string shortName = sb.ToString();
+
+                        // Make sure the shortened name expands back to the original one
+                        // Sometimes shortening or GetFullPath is changing the casing of "temp" on some test machines: normalize both sides
+                        tempFilePath = tempFilePath.Replace(@"\\temp\\", @"\TEMP\", ignoreCase: true, culture: null);
+                        shortName = Path.GetFullPath(shortName).Replace(@"\\temp\\", @"\TEMP\", ignoreCase: true, culture: null);
+                        Assert.Equal(tempFilePath, shortName);
+
+                        // Should work with device paths that aren't well-formed extended syntax
+                        Assert.Equal(@"\\.\" + tempFilePath, Path.GetFullPath(@"\\.\" + shortName));
+                        Assert.Equal(@"\\?\" + tempFilePath, Path.GetFullPath(@"//?/" + shortName));
+
+                        // Shouldn't mess with well-formed extended syntax
+                        Assert.Equal(@"\\?\" + shortName, Path.GetFullPath(@"\\?\" + shortName));
+
+                        // Validate case where short name doesn't expand to a real file
+                        string invalidShortName = @"S:\DOESNT~1\USERNA~1.RED\LOCALS~1\Temp\bg3ylpzp";
+                        Assert.Equal(invalidShortName, Path.GetFullPath(invalidShortName));
+
+                        // Same thing, but with a long path that normalizes down to a short enough one
+                        const int Iters = 1000;
+                        var shortLongName = new StringBuilder(invalidShortName, invalidShortName.Length + (Iters * 2));
+                        for (int i = 0; i < Iters; i++)
+                        {
+                            shortLongName.Append(Path.DirectorySeparatorChar).Append('.');
+                        }
+                        Assert.Equal(invalidShortName, Path.GetFullPath(shortLongName.ToString()));
                     }
-                    Assert.Equal(invalidShortName, Path.GetFullPath(shortLongName.ToString()));
                 }
             }
             finally
@@ -629,6 +633,6 @@ namespace System.IO.Tests
 
         // Windows-only P/Invoke to create 8.3 short names from long names
         [DllImport("kernel32.dll", EntryPoint = "GetShortPathNameW", CharSet = CharSet.Unicode)]
-        private static extern uint GetShortPathName(string lpszLongPath, StringBuilder lpszShortPath, int cchBuffer);
+        private static extern unsafe uint GetShortPathName(string lpszLongPath, StringBuilder lpszShortPath, int cchBuffer);
     }
 }

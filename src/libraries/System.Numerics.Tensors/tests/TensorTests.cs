@@ -114,12 +114,16 @@ namespace System.Numerics.Tensors.Tests
                 Tensor<T> results = tensorOperation(x);
 
                 Assert.Equal(tensorLength, results.Lengths);
-                ReadOnlySpan<T> span = MemoryMarshal.CreateSpan(ref results.GetPinnableReference(), (int)length);
-
-                for (int i = 0; i < data.Length; i++)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Helpers.AssertEqualWithTolerance(tensorPrimitivesOperation(data[i]), span[i],
-                        tolerance.HasValue ? T.CreateTruncating(tolerance.Value) : null);
+                    ReadOnlySpan<T> span = MemoryMarshal.CreateSpan(ref results.GetPinnableReference(), (int)length);
+
+                    for (int i = 0; i < data.Length; i++)
+                    {
+                        Helpers.AssertEqualWithTolerance(tensorPrimitivesOperation(data[i]), span[i],
+                            tolerance.HasValue ? T.CreateTruncating(tolerance.Value) : null);
+                    }
                 }
             });
         }
@@ -331,11 +335,15 @@ namespace System.Numerics.Tensors.Tests
 
                 Assert.Equal(tensorLength, results.Lengths);
                 nint[] startingIndex = new nint[tensorLength.Length];
-                ReadOnlySpan<T> span = MemoryMarshal.CreateSpan(ref results[startingIndex], (int)length);
-
-                for (int i = 0; i < data1.Length; i++)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Assert.Equal(expectedOutput[i], span[i]);
+                    ReadOnlySpan<T> span = MemoryMarshal.CreateSpan(ref results[startingIndex], (int)length);
+
+                    for (int i = 0; i < data1.Length; i++)
+                    {
+                        Assert.Equal(expectedOutput[i], span[i]);
+                    }
                 }
             });
         }
@@ -1641,22 +1649,34 @@ namespace System.Numerics.Tensors.Tests
             LargeReverseValue[] values = new LargeReverseValue[514];
             for (int i = 0; i < values.Length; i++)
             {
-                values[i].Value = i;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    values[i].Value = i;
+                }
             }
             TensorSpan<LargeReverseValue> tensor = new TensorSpan<LargeReverseValue>(values, 1, [2, 256], []);
             Tensor.ReverseDimension(tensor.AsReadOnlyTensorSpan(), tensor, 0);
             for (int i = 0; i < 512; i++)
             {
-                Assert.Equal((i + 256) % 512 + 1, values[i + 1].Value);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal((i + 256) % 512 + 1, values[i + 1].Value);
+                }
             }
-            Assert.Equal(0, values[0].Value);
-            Assert.Equal(513, values[513].Value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(0, values[0].Value);
+                Assert.Equal(513, values[513].Value);
+            }
         }
 
         [StructLayout(LayoutKind.Sequential, Size = 8192)]
         private struct LargeReverseValue
         {
-            public int Value;
+            public unsafe int Value;
         }
 
         [Theory]
@@ -1875,7 +1895,7 @@ namespace System.Numerics.Tensors.Tests
             return allocation;
         }
 
-        internal static unsafe void TensorLargeDenseQueries(bool singletonDimensions, int query)
+        internal static void TensorLargeDenseQueries(bool singletonDimensions, int query)
         {
             nint length = int.MaxValue;
             length += 65;
@@ -1885,8 +1905,14 @@ namespace System.Numerics.Tensors.Tests
                 return;
             }
 
-            byte* backing = (byte*)AllocateNativeMemory((nuint)(length + 130), zeroInitialize: true);
-            byte* equalBacking = query is 0 or 3 ? (byte*)AllocateNativeMemory((nuint)(length + 130), zeroInitialize: true) : null;
+            byte* backing;
+            byte* equalBacking;
+            // SAFETY: To be audited
+            unsafe
+            {
+                backing = (byte*)AllocateNativeMemory((nuint)(length + 130), zeroInitialize: true);
+                equalBacking = query is 0 or 3 ? (byte*)AllocateNativeMemory((nuint)(length + 130), zeroInitialize: true) : null;
+            }
             try
             {
                 if (query == 2)
@@ -1894,47 +1920,59 @@ namespace System.Numerics.Tensors.Tests
                     NativeMemory.Fill(backing, (nuint)(length + 130), 7);
                 }
 
-                backing[0] = 7;
-                backing[length + 1] = 7;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    backing[0] = 7;
+                    backing[length + 1] = 7;
+                }
                 nint[] lengths = singletonDimensions ? [1, length, 1] : [length];
-                ReadOnlyTensorSpan<byte> source = new ReadOnlyTensorSpan<byte>(backing + 1, length, lengths);
-                nint extremeIndex = length - 33;
-                if (query == 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    backing[1] = 7;
-                    equalBacking[1] = 7;
-                    // Different trailing guards ensure comparison stops at the logical extent.
-                    equalBacking[length + 1] = 8;
-                    ReadOnlyTensorSpan<byte> equal = new ReadOnlyTensorSpan<byte>(equalBacking + 1, length, lengths);
-                    Assert.True(source.SequenceEqual(equal));
-                    ReadOnlyTensorSpan<byte> different = new ReadOnlyTensorSpan<byte>(backing, length, lengths);
-                    backing[length] = 8;
-                    Assert.False(source.SequenceEqual(different));
+                    ReadOnlyTensorSpan<byte> source = new ReadOnlyTensorSpan<byte>(backing + 1, length, lengths);
+                    nint extremeIndex = length - 33;
+                    if (query == 0)
+                    {
+                        backing[1] = 7;
+                        equalBacking[1] = 7;
+                        // Different trailing guards ensure comparison stops at the logical extent.
+                        equalBacking[length + 1] = 8;
+                        ReadOnlyTensorSpan<byte> equal = new ReadOnlyTensorSpan<byte>(equalBacking + 1, length, lengths);
+                        Assert.True(source.SequenceEqual(equal));
+                        ReadOnlyTensorSpan<byte> different = new ReadOnlyTensorSpan<byte>(backing, length, lengths);
+                        backing[length] = 8;
+                        Assert.False(source.SequenceEqual(different));
+                    }
+                    else if (query == 1)
+                    {
+                        backing[extremeIndex + 1] = 9;
+                        Assert.Equal(extremeIndex, Tensor.IndexOfMax(source));
+                        Assert.Equal(extremeIndex, Tensor.IndexOfMaxMagnitude(source));
+                    }
+                    else if (query == 2)
+                    {
+                        backing[extremeIndex + 1] = 0;
+                        Assert.Equal(extremeIndex, Tensor.IndexOfMin(source));
+                        Assert.Equal(extremeIndex, Tensor.IndexOfMinMagnitude(source));
+                    }
+                    else
+                    {
+                        backing[1] = 7;
+                        equalBacking[1] = 7;
+                        ReadOnlyTensorSpan<EqualityByte> customSource = new ReadOnlyTensorSpan<EqualityByte>((EqualityByte*)(backing + 1), length, lengths);
+                        ReadOnlyTensorSpan<EqualityByte> equal = new ReadOnlyTensorSpan<EqualityByte>((EqualityByte*)(equalBacking + 1), length, lengths);
+                        Assert.True(customSource.SequenceEqual(equal));
+                        equalBacking[extremeIndex + 1] = 8;
+                        Assert.False(customSource.SequenceEqual(equal));
+                    }
                 }
-                else if (query == 1)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    backing[extremeIndex + 1] = 9;
-                    Assert.Equal(extremeIndex, Tensor.IndexOfMax(source));
-                    Assert.Equal(extremeIndex, Tensor.IndexOfMaxMagnitude(source));
+                    Assert.Equal(7, backing[0]);
+                    Assert.Equal(7, backing[length + 1]);
                 }
-                else if (query == 2)
-                {
-                    backing[extremeIndex + 1] = 0;
-                    Assert.Equal(extremeIndex, Tensor.IndexOfMin(source));
-                    Assert.Equal(extremeIndex, Tensor.IndexOfMinMagnitude(source));
-                }
-                else
-                {
-                    backing[1] = 7;
-                    equalBacking[1] = 7;
-                    ReadOnlyTensorSpan<EqualityByte> customSource = new ReadOnlyTensorSpan<EqualityByte>((EqualityByte*)(backing + 1), length, lengths);
-                    ReadOnlyTensorSpan<EqualityByte> equal = new ReadOnlyTensorSpan<EqualityByte>((EqualityByte*)(equalBacking + 1), length, lengths);
-                    Assert.True(customSource.SequenceEqual(equal));
-                    equalBacking[extremeIndex + 1] = 8;
-                    Assert.False(customSource.SequenceEqual(equal));
-                }
-                Assert.Equal(7, backing[0]);
-                Assert.Equal(7, backing[length + 1]);
             }
             finally
             {
@@ -1943,7 +1981,7 @@ namespace System.Numerics.Tensors.Tests
             }
         }
 
-        internal static unsafe void TensorCopyToLargeDenseOverlap(int shift)
+        internal static void TensorCopyToLargeDenseOverlap(int shift)
         {
             nint length = int.MaxValue;
             length += 65;
@@ -1952,67 +1990,39 @@ namespace System.Numerics.Tensors.Tests
                 return;
             }
 
-            byte* backing = (byte*)AllocateNativeMemory((nuint)(length + 128), zeroInitialize: true);
+            byte* backing;
+            // SAFETY: To be audited
+            unsafe
+            {
+                backing = (byte*)AllocateNativeMemory((nuint)(length + 128), zeroInitialize: true);
+            }
             try
             {
-                backing[0] = byte.MaxValue;
-                backing[length + 127] = byte.MaxValue;
-                byte* sourceData = backing + 64;
-                sourceData[0] = 1;
-                sourceData[int.MaxValue] = 2;
-                sourceData[length - 1] = 3;
-                ReadOnlyTensorSpan<byte> source = new ReadOnlyTensorSpan<byte>(sourceData, length);
-                TensorSpan<byte> destination = new TensorSpan<byte>(sourceData + shift, length);
-
-                source.CopyTo(destination);
-
-                Assert.Equal(1, sourceData[shift]);
-                Assert.Equal(0, sourceData[shift + 1]);
-                Assert.Equal(2, sourceData[shift + (nint)int.MaxValue]);
-                Assert.Equal(0, sourceData[shift + (nint)int.MaxValue + 1]);
-                Assert.Equal(3, sourceData[shift + length - 1]);
-                Assert.Equal(byte.MaxValue, backing[0]);
-                Assert.Equal(byte.MaxValue, backing[length + 127]);
-            }
-            finally
-            {
-                NativeMemory.Free(backing);
-            }
-        }
-
-        internal static unsafe void TensorLargeDenseElementwiseOperations(bool singletonDimensions)
-        {
-            nint length = int.MaxValue;
-            length += 65;
-            if (RunLargeMemoryTest((long)length + 2, nameof(TensorLargeDenseElementwiseOperations), singletonDimensions.ToString()))
-            {
-                return;
-            }
-
-            byte* backing = (byte*)AllocateNativeMemory((nuint)(length + 2), zeroInitialize: true);
-            try
-            {
-                backing[0] = 7;
-                backing[length + 1] = 7;
-                TensorSpan<byte> destination = new TensorSpan<byte>(backing + 1, length, singletonDimensions ? [1, length, 1] : [length]);
-
-                Tensor.OnesComplement(destination.AsReadOnlyTensorSpan(), destination);
-                Verify(255);
-                Tensor.Add(destination.AsReadOnlyTensorSpan(), (byte)2, destination);
-                Verify(1);
-                Tensor.Subtract((byte)20, destination.AsReadOnlyTensorSpan(), destination);
-                Verify(19);
-                Tensor.Add(destination.AsReadOnlyTensorSpan(), destination.AsReadOnlyTensorSpan(), destination);
-                Verify(38);
-
-                void Verify(byte expected)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Assert.Equal(expected, backing[1]);
-                    Assert.Equal(expected, backing[int.MaxValue]);
-                    Assert.Equal(expected, backing[unchecked((nint)int.MaxValue + 1)]);
-                    Assert.Equal(expected, backing[length]);
-                    Assert.Equal(7, backing[0]);
-                    Assert.Equal(7, backing[length + 1]);
+                    backing[0] = byte.MaxValue;
+                    backing[length + 127] = byte.MaxValue;
+                }
+                byte* sourceData = backing + 64;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    sourceData[0] = 1;
+                    sourceData[int.MaxValue] = 2;
+                    sourceData[length - 1] = 3;
+                    ReadOnlyTensorSpan<byte> source = new ReadOnlyTensorSpan<byte>(sourceData, length);
+                    TensorSpan<byte> destination = new TensorSpan<byte>(sourceData + shift, length);
+
+                    source.CopyTo(destination);
+
+                    Assert.Equal(1, sourceData[shift]);
+                    Assert.Equal(0, sourceData[shift + 1]);
+                    Assert.Equal(2, sourceData[shift + (nint)int.MaxValue]);
+                    Assert.Equal(0, sourceData[shift + (nint)int.MaxValue + 1]);
+                    Assert.Equal(3, sourceData[shift + length - 1]);
+                    Assert.Equal(byte.MaxValue, backing[0]);
+                    Assert.Equal(byte.MaxValue, backing[length + 127]);
                 }
             }
             finally
@@ -2021,7 +2031,61 @@ namespace System.Numerics.Tensors.Tests
             }
         }
 
-        internal static unsafe void TensorLargeDenseConversionPreservesElementOffsets()
+        internal static void TensorLargeDenseElementwiseOperations(bool singletonDimensions)
+        {
+            nint length = int.MaxValue;
+            length += 65;
+            if (RunLargeMemoryTest((long)length + 2, nameof(TensorLargeDenseElementwiseOperations), singletonDimensions.ToString()))
+            {
+                return;
+            }
+
+            byte* backing;
+            // SAFETY: To be audited
+            unsafe
+            {
+                backing = (byte*)AllocateNativeMemory((nuint)(length + 2), zeroInitialize: true);
+            }
+            try
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    backing[0] = 7;
+                    backing[length + 1] = 7;
+                    TensorSpan<byte> destination = new TensorSpan<byte>(backing + 1, length, singletonDimensions ? [1, length, 1] : [length]);
+
+                    Tensor.OnesComplement(destination.AsReadOnlyTensorSpan(), destination);
+                    Verify(255);
+                    Tensor.Add(destination.AsReadOnlyTensorSpan(), (byte)2, destination);
+                    Verify(1);
+                    Tensor.Subtract((byte)20, destination.AsReadOnlyTensorSpan(), destination);
+                    Verify(19);
+                    Tensor.Add(destination.AsReadOnlyTensorSpan(), destination.AsReadOnlyTensorSpan(), destination);
+                }
+                Verify(38);
+
+                void Verify(byte expected)
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal(expected, backing[1]);
+                        Assert.Equal(expected, backing[int.MaxValue]);
+                        Assert.Equal(expected, backing[unchecked((nint)int.MaxValue + 1)]);
+                        Assert.Equal(expected, backing[length]);
+                        Assert.Equal(7, backing[0]);
+                        Assert.Equal(7, backing[length + 1]);
+                    }
+                }
+            }
+            finally
+            {
+                NativeMemory.Free(backing);
+            }
+        }
+
+        internal static void TensorLargeDenseConversionPreservesElementOffsets()
         {
             nint length = int.MaxValue;
             length += 65;
@@ -2030,28 +2094,38 @@ namespace System.Numerics.Tensors.Tests
                 return;
             }
 
-            byte* sourceData = (byte*)AllocateNativeMemory((nuint)(length + 2), zeroInitialize: true);
-            short* destinationData = (short*)AllocateNativeMemory((nuint)(length + 2), (nuint)sizeof(short), zeroInitialize: true);
+            byte* sourceData;
+            short* destinationData;
+            // SAFETY: To be audited
+            unsafe
+            {
+                sourceData = (byte*)AllocateNativeMemory((nuint)(length + 2), zeroInitialize: true);
+                destinationData = (short*)AllocateNativeMemory((nuint)(length + 2), (nuint)sizeof(short), zeroInitialize: true);
+            }
             try
             {
-                sourceData[0] = 7;
-                sourceData[length + 1] = 7;
-                sourceData[length - 64] = 8;
-                destinationData[0] = -1;
-                destinationData[length + 1] = -1;
-                ReadOnlyTensorSpan<byte> source = new ReadOnlyTensorSpan<byte>(sourceData + 1, length, [1, length, 1]);
-                TensorSpan<short> destination = new TensorSpan<short>(destinationData + 1, length, [1, length, 1]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    sourceData[0] = 7;
+                    sourceData[length + 1] = 7;
+                    sourceData[length - 64] = 8;
+                    destinationData[0] = -1;
+                    destinationData[length + 1] = -1;
+                    ReadOnlyTensorSpan<byte> source = new ReadOnlyTensorSpan<byte>(sourceData + 1, length, [1, length, 1]);
+                    TensorSpan<short> destination = new TensorSpan<short>(destinationData + 1, length, [1, length, 1]);
 
-                Tensor.ConvertChecked<byte, short>(source, destination);
+                    Tensor.ConvertChecked<byte, short>(source, destination);
 
-                Assert.Equal((short)0, destinationData[1]);
-                Assert.Equal((short)0, destinationData[int.MaxValue]);
-                Assert.Equal(8, destinationData[length - 64]);
-                Assert.Equal((short)0, destinationData[length - 63]);
-                Assert.Equal(-1, destinationData[0]);
-                Assert.Equal(-1, destinationData[length + 1]);
-                Assert.Equal(7, sourceData[0]);
-                Assert.Equal(7, sourceData[length + 1]);
+                    Assert.Equal((short)0, destinationData[1]);
+                    Assert.Equal((short)0, destinationData[int.MaxValue]);
+                    Assert.Equal(8, destinationData[length - 64]);
+                    Assert.Equal((short)0, destinationData[length - 63]);
+                    Assert.Equal(-1, destinationData[0]);
+                    Assert.Equal(-1, destinationData[length + 1]);
+                    Assert.Equal(7, sourceData[0]);
+                    Assert.Equal(7, sourceData[length + 1]);
+                }
             }
             finally
             {
@@ -2060,7 +2134,7 @@ namespace System.Numerics.Tensors.Tests
             }
         }
 
-        internal static unsafe void TensorLargeDenseReductionAndReversal(bool singletonDimensions)
+        internal static void TensorLargeDenseReductionAndReversal(bool singletonDimensions)
         {
             nint length = int.MaxValue;
             length += 65;
@@ -2069,20 +2143,30 @@ namespace System.Numerics.Tensors.Tests
                 return;
             }
 
-            byte* sourceData = (byte*)AllocateNativeMemory((nuint)(length + 2), zeroInitialize: true);
-            byte* destinationData = (byte*)AllocateNativeMemory((nuint)(length + 2), zeroInitialize: true);
+            byte* sourceData;
+            byte* destinationData;
+            // SAFETY: To be audited
+            unsafe
+            {
+                sourceData = (byte*)AllocateNativeMemory((nuint)(length + 2), zeroInitialize: true);
+                destinationData = (byte*)AllocateNativeMemory((nuint)(length + 2), zeroInitialize: true);
+            }
             try
             {
-                destinationData[0] = 99;
-                destinationData[length + 1] = 99;
-                sourceData[0] = 7;
-                sourceData[length + 1] = 7;
-                sourceData[1] = 1;
-                sourceData[length - 64] = 2;
-                sourceData[length] = 3;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    destinationData[0] = 99;
+                    destinationData[length + 1] = 99;
+                    sourceData[0] = 7;
+                    sourceData[length + 1] = 7;
+                    sourceData[1] = 1;
+                    sourceData[length - 64] = 2;
+                    sourceData[length] = 3;
+                }
                 nint[] lengths = singletonDimensions ? [1, length, 1] : [length];
-                ReadOnlyTensorSpan<byte> source = new ReadOnlyTensorSpan<byte>(sourceData + 1, length, lengths);
-                TensorSpan<byte> destination = new TensorSpan<byte>(destinationData + 1, length, lengths);
+                ReadOnlyTensorSpan<byte> source = /* SAFETY: To be audited */ unsafe(new ReadOnlyTensorSpan<byte>(sourceData + 1, length, lengths));
+                TensorSpan<byte> destination = /* SAFETY: To be audited */ unsafe(new TensorSpan<byte>(destinationData + 1, length, lengths));
                 Assert.Equal((byte)6, Tensor.Sum(source));
                 Assert.Equal((byte)0, Tensor.Product(source));
                 Assert.Equal((byte)14, Tensor.Dot(source, source));
@@ -2094,20 +2178,24 @@ namespace System.Numerics.Tensors.Tests
 
                 Assert.True(Tensor.EqualsAny(source, (byte)3));
                 Tensor.Reverse(source, destination);
-                Assert.Equal(3, destinationData[1]);
-                Assert.Equal(0, destinationData[2]);
-                Assert.Equal(2, destinationData[65]);
-                Assert.Equal(0, destinationData[66]);
-                Assert.Equal(1, destinationData[length]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(3, destinationData[1]);
+                    Assert.Equal(0, destinationData[2]);
+                    Assert.Equal(2, destinationData[65]);
+                    Assert.Equal(0, destinationData[66]);
+                    Assert.Equal(1, destinationData[length]);
 
-                Tensor.Reverse(destination.AsReadOnlyTensorSpan(), destination);
-                Assert.Equal(1, destinationData[1]);
-                Assert.Equal(2, destinationData[length - 64]);
-                Assert.Equal(3, destinationData[length]);
-                Assert.Equal(99, destinationData[0]);
-                Assert.Equal(99, destinationData[length + 1]);
-                Assert.Equal(7, sourceData[0]);
-                Assert.Equal(7, sourceData[length + 1]);
+                    Tensor.Reverse(destination.AsReadOnlyTensorSpan(), destination);
+                    Assert.Equal(1, destinationData[1]);
+                    Assert.Equal(2, destinationData[length - 64]);
+                    Assert.Equal(3, destinationData[length]);
+                    Assert.Equal(99, destinationData[0]);
+                    Assert.Equal(99, destinationData[length + 1]);
+                    Assert.Equal(7, sourceData[0]);
+                    Assert.Equal(7, sourceData[length + 1]);
+                }
             }
             finally
             {
@@ -2116,7 +2204,7 @@ namespace System.Numerics.Tensors.Tests
             }
         }
 
-        internal static unsafe void TensorLargeDenseReverseIndependentRuns(bool sourcePadded)
+        internal static void TensorLargeDenseReverseIndependentRuns(bool sourcePadded)
         {
             nint length = int.MaxValue;
             length += 65;
@@ -2130,58 +2218,72 @@ namespace System.Numerics.Tensors.Tests
                 return;
             }
 
-            byte* sourceData = (byte*)AllocateNativeMemory((nuint)(sourceExtent + 2), zeroInitialize: true);
-            byte* destinationData = (byte*)AllocateNativeMemory((nuint)(destinationExtent + 2), zeroInitialize: true);
+            byte* sourceData;
+            byte* destinationData;
+            // SAFETY: To be audited
+            unsafe
+            {
+                sourceData = (byte*)AllocateNativeMemory((nuint)(sourceExtent + 2), zeroInitialize: true);
+                destinationData = (byte*)AllocateNativeMemory((nuint)(destinationExtent + 2), zeroInitialize: true);
+            }
             try
             {
-                sourceData[0] = 7;
-                sourceData[sourceExtent + 1] = 7;
-                destinationData[0] = 99;
-                destinationData[destinationExtent + 1] = 99;
-                sourceData[1] = 1;
-                sourceData[1 + sourceRowStride] = 2;
-                sourceData[sourceExtent] = 3;
-                for (int row = 0; row < 3; row++)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    new Span<byte>(destinationData + 1 + row * destinationRowStride + columns, 5).Fill(99);
-                }
+                    sourceData[0] = 7;
+                    sourceData[sourceExtent + 1] = 7;
+                    destinationData[0] = 99;
+                    destinationData[destinationExtent + 1] = 99;
+                    sourceData[1] = 1;
+                    sourceData[1 + sourceRowStride] = 2;
+                    sourceData[sourceExtent] = 3;
+                    for (int row = 0; row < 3; row++)
+                    {
+                        new Span<byte>(destinationData + 1 + row * destinationRowStride + columns, 5).Fill(99);
+                    }
 
+                    if (sourcePadded)
+                    {
+                        new Span<byte>(sourceData + 1 + 2 * columns, 3).Fill(7);
+                    }
+
+                    ReadOnlyTensorSpan<byte> source = new ReadOnlyTensorSpan<byte>(sourceData + 1, sourceExtent,
+                        [2, 2, columns], [sourceRowStride, columns, 1]);
+                    TensorSpan<byte> destination = new TensorSpan<byte>(destinationData + 1, destinationExtent,
+                        [2, 2, columns], [2 * destinationRowStride, destinationRowStride, 1]);
+
+                    Tensor.Reverse(source, destination);
+
+                    for (int row = 0; row < 4; row++)
+                    {
+                        byte* target = destinationData + 1 + row * destinationRowStride;
+                        if (row == 0)
+                        {
+                            Assert.Equal(3, target[0]);
+                        }
+                        if (row is 1 or 3)
+                        {
+                            Assert.Equal(row == 1 ? 2 : 1, target[columns - 1]);
+                        }
+                        Assert.Equal(0, target[columns / 2]);
+                        if (row != 3)
+                        {
+                            Assert.Equal(-1, new ReadOnlySpan<byte>(target + columns, 5).IndexOfAnyExcept((byte)99));
+                        }
+                    }
+                    Assert.Equal(99, destinationData[0]);
+                    Assert.Equal(99, destinationData[destinationExtent + 1]);
+                    Assert.Equal(7, sourceData[0]);
+                    Assert.Equal(7, sourceData[sourceExtent + 1]);
+                }
                 if (sourcePadded)
                 {
-                    new Span<byte>(sourceData + 1 + 2 * columns, 3).Fill(7);
-                }
-
-                ReadOnlyTensorSpan<byte> source = new ReadOnlyTensorSpan<byte>(sourceData + 1, sourceExtent,
-                    [2, 2, columns], [sourceRowStride, columns, 1]);
-                TensorSpan<byte> destination = new TensorSpan<byte>(destinationData + 1, destinationExtent,
-                    [2, 2, columns], [2 * destinationRowStride, destinationRowStride, 1]);
-
-                Tensor.Reverse(source, destination);
-
-                for (int row = 0; row < 4; row++)
-                {
-                    byte* target = destinationData + 1 + row * destinationRowStride;
-                    if (row == 0)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        Assert.Equal(3, target[0]);
+                        Assert.Equal(-1, new ReadOnlySpan<byte>(sourceData + 1 + 2 * columns, 3).IndexOfAnyExcept((byte)7));
                     }
-                    if (row is 1 or 3)
-                    {
-                        Assert.Equal(row == 1 ? 2 : 1, target[columns - 1]);
-                    }
-                    Assert.Equal(0, target[columns / 2]);
-                    if (row != 3)
-                    {
-                        Assert.Equal(-1, new ReadOnlySpan<byte>(target + columns, 5).IndexOfAnyExcept((byte)99));
-                    }
-                }
-                Assert.Equal(99, destinationData[0]);
-                Assert.Equal(99, destinationData[destinationExtent + 1]);
-                Assert.Equal(7, sourceData[0]);
-                Assert.Equal(7, sourceData[sourceExtent + 1]);
-                if (sourcePadded)
-                {
-                    Assert.Equal(-1, new ReadOnlySpan<byte>(sourceData + 1 + 2 * columns, 3).IndexOfAnyExcept((byte)7));
                 }
             }
             finally
@@ -2191,7 +2293,7 @@ namespace System.Numerics.Tensors.Tests
             }
         }
 
-        internal static unsafe void TensorLargeDenseInPlaceReverseChunks(int layout)
+        internal static void TensorLargeDenseInPlaceReverseChunks(int layout)
         {
             nint columns = int.MaxValue;
             columns += 66;
@@ -2202,23 +2304,40 @@ namespace System.Numerics.Tensors.Tests
                 return;
             }
 
-            byte* backing = (byte*)AllocateNativeMemory((nuint)(length + 2), zeroInitialize: true);
+            byte* backing;
+            // SAFETY: To be audited
+            unsafe
+            {
+                backing = (byte*)AllocateNativeMemory((nuint)(length + 2), zeroInitialize: true);
+            }
             try
             {
-                backing[0] = 99;
-                backing[length + 1] = 99;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    backing[0] = 99;
+                    backing[length + 1] = 99;
+                }
                 nint[] markers = [0, 4095, 4096, columns / 2, columns - 4097, columns - 4096, columns - 1];
                 for (int row = 0; row < rows; row++)
                 {
                     byte* data = backing + 1 + row * columns;
                     for (int i = 0; i < markers.Length; i++)
                     {
-                        data[markers[i]] = (byte)(10 * (row + 1) + i);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            data[markers[i]] = (byte)(10 * (row + 1) + i);
+                        }
                     }
                 }
-                TensorSpan<byte> tensor = new TensorSpan<byte>(backing + 1, length, [rows, columns]);
-                int dimension = layout == 2 ? 0 : 1;
-                Tensor.ReverseDimension(tensor.AsReadOnlyTensorSpan(), tensor, dimension);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    TensorSpan<byte> tensor = new TensorSpan<byte>(backing + 1, length, [rows, columns]);
+                    int dimension = layout == 2 ? 0 : 1;
+                    Tensor.ReverseDimension(tensor.AsReadOnlyTensorSpan(), tensor, dimension);
+                }
                 for (int row = 0; row < rows; row++)
                 {
                     int sourceRow = layout == 2 ? rows - row - 1 : row;
@@ -2227,13 +2346,25 @@ namespace System.Numerics.Tensors.Tests
                     {
                         int sourceMarker = layout == 2 ? i : markers.Length - i - 1;
                         nint marker = layout == 2 ? markers[i] : columns - markers[sourceMarker] - 1;
-                        Assert.Equal((byte)(10 * (sourceRow + 1) + sourceMarker), data[marker]);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Assert.Equal((byte)(10 * (sourceRow + 1) + sourceMarker), data[marker]);
+                        }
                     }
-                    Assert.Equal(0, data[2048]);
-                    Assert.Equal(0, data[columns / 3]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal(0, data[2048]);
+                        Assert.Equal(0, data[columns / 3]);
+                    }
                 }
-                Assert.Equal(99, backing[0]);
-                Assert.Equal(99, backing[length + 1]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(99, backing[0]);
+                    Assert.Equal(99, backing[length + 1]);
+                }
             }
             finally
             {
@@ -2242,7 +2373,7 @@ namespace System.Numerics.Tensors.Tests
 
         }
 
-        internal static unsafe void TensorLargeDenseRandomFillPreservesDrawOrder(bool gaussian)
+        internal static void TensorLargeDenseRandomFillPreservesDrawOrder(bool gaussian)
         {
             nint length = int.MaxValue;
             length += 65;
@@ -2251,36 +2382,50 @@ namespace System.Numerics.Tensors.Tests
                 return;
             }
 
-            Half* backing = (Half*)AllocateNativeMemory((nuint)(length + 2), (nuint)sizeof(Half), zeroInitialize: true);
+            Half* backing;
+            // SAFETY: To be audited
+            unsafe
+            {
+                backing = (Half*)AllocateNativeMemory((nuint)(length + 2), (nuint)sizeof(Half), zeroInitialize: true);
+            }
             try
             {
-                backing[0] = (Half)99;
-                backing[length + 1] = (Half)99;
-                TensorSpan<Half> destination = new TensorSpan<Half>(backing + 1, length);
-                BoundaryRandom random = new BoundaryRandom((long)int.MaxValue * (gaussian ? 2 : 1));
+                BoundaryRandom random;
                 Half expected;
                 Half boundaryExpected;
-                if (gaussian)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Tensor.FillGaussianNormalDistribution(destination, random);
-                    expected = (Half)(Math.Sqrt(-2.0 * Math.Log(0.75)) * Math.Sin(2.0 * Math.PI * 0.75));
-                    boundaryExpected = (Half)(Math.Sqrt(-2.0 * Math.Log(0.25)) * Math.Sin(2.0 * Math.PI * 0.75));
-                }
-                else
-                {
-                    Tensor.FillUniformDistribution(destination, random);
-                    expected = (Half)0.25;
-                    boundaryExpected = (Half)0.75;
+                    backing[0] = (Half)99;
+                    backing[length + 1] = (Half)99;
+                    TensorSpan<Half> destination = new TensorSpan<Half>(backing + 1, length);
+                    random = new BoundaryRandom((long)int.MaxValue * (gaussian ? 2 : 1));
+                    if (gaussian)
+                    {
+                        Tensor.FillGaussianNormalDistribution(destination, random);
+                        expected = (Half)(Math.Sqrt(-2.0 * Math.Log(0.75)) * Math.Sin(2.0 * Math.PI * 0.75));
+                        boundaryExpected = (Half)(Math.Sqrt(-2.0 * Math.Log(0.25)) * Math.Sin(2.0 * Math.PI * 0.75));
+                    }
+                    else
+                    {
+                        Tensor.FillUniformDistribution(destination, random);
+                        expected = (Half)0.25;
+                        boundaryExpected = (Half)0.75;
+                    }
                 }
 
                 Assert.Equal((long)length * (gaussian ? 2 : 1), random.Calls);
-                Assert.Equal(expected, backing[1]);
-                Assert.Equal(expected, backing[int.MaxValue]);
-                Assert.Equal(boundaryExpected, backing[length - 64]);
-                Assert.Equal(expected, backing[unchecked((nint)int.MaxValue + 2)]);
-                Assert.Equal(expected, backing[length]);
-                Assert.Equal((Half)99, backing[0]);
-                Assert.Equal((Half)99, backing[length + 1]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(expected, backing[1]);
+                    Assert.Equal(expected, backing[int.MaxValue]);
+                    Assert.Equal(boundaryExpected, backing[length - 64]);
+                    Assert.Equal(expected, backing[unchecked((nint)int.MaxValue + 2)]);
+                    Assert.Equal(expected, backing[length]);
+                    Assert.Equal((Half)99, backing[0]);
+                    Assert.Equal((Half)99, backing[length + 1]);
+                }
             }
             finally
             {
@@ -3537,8 +3682,14 @@ namespace System.Numerics.Tensors.Tests
             byte[] data = [1, 2, 0, 0, 0, 0, 0, 0];
 
             Assert.Throws<ArgumentException>(() =>
-                Tensor.ConvertChecked<byte, int>(new ReadOnlyTensorSpan<byte>(data.AsSpan(0, 2)),
-                    new TensorSpan<int>(MemoryMarshal.Cast<byte, int>(data.AsSpan()))));
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Tensor.ConvertChecked<byte, int>(new ReadOnlyTensorSpan<byte>(data.AsSpan(0, 2)),
+                        new TensorSpan<int>(MemoryMarshal.Cast<byte, int>(data.AsSpan())));
+                }
+            });
             Assert.Equal([1, 2, 0, 0, 0, 0, 0, 0], data);
         }
 
@@ -4128,7 +4279,7 @@ namespace System.Numerics.Tensors.Tests
             Assert.Equal(expected, data);
         }
 
-        internal static unsafe void TensorResizeToDenseDestinationLongerThanSpan(int sourceLayout)
+        internal static void TensorResizeToDenseDestinationLongerThanSpan(int sourceLayout)
         {
             nint destinationLength = int.MaxValue;
             destinationLength += 65;
@@ -4140,12 +4291,21 @@ namespace System.Numerics.Tensors.Tests
                 return;
             }
 
-            byte* backing = (byte*)AllocateNativeMemory((nuint)(destinationLength + 2), zeroInitialize: true);
+            byte* backing;
+            // SAFETY: To be audited
+            unsafe
+            {
+                backing = (byte*)AllocateNativeMemory((nuint)(destinationLength + 2), zeroInitialize: true);
+            }
             byte* sourceBacking = null;
             try
             {
-                backing[0] = byte.MaxValue;
-                backing[destinationLength + 1] = byte.MaxValue;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    backing[0] = byte.MaxValue;
+                    backing[destinationLength + 1] = byte.MaxValue;
+                }
                 ReadOnlyTensorSpan<byte> source = sourceLayout == 4
                     ? new ReadOnlyTensorSpan<byte>(Array.Empty<byte>())
                     : sourceLayout == 2
@@ -4153,66 +4313,82 @@ namespace System.Numerics.Tensors.Tests
                     : new ReadOnlyTensorSpan<byte>(new byte[] { 1, 99, 2 }, [2], [2]);
                 if (sourceLayout is 1 or 3)
                 {
-                    sourceBacking = (byte*)AllocateNativeMemory((nuint)sourceStorageLength, zeroInitialize: true);
-                    sourceBacking[0] = 1;
-                    sourceBacking[rowLength / 2] = 1;
-                    sourceBacking[rowLength - 1] = 1;
-                    int gap = sourceLayout == 1 ? 1 : 0;
-                    sourceBacking[rowLength + gap] = 2;
-                    sourceBacking[rowLength + gap + rowLength / 2] = 2;
-                    sourceBacking[rowLength + gap + rowLength - 1] = 2;
-                    if (gap != 0)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        sourceBacking[rowLength] = 99;
+                        sourceBacking = (byte*)AllocateNativeMemory((nuint)sourceStorageLength, zeroInitialize: true);
+                        sourceBacking[0] = 1;
+                        sourceBacking[rowLength / 2] = 1;
+                        sourceBacking[rowLength - 1] = 1;
                     }
+                    int gap = sourceLayout == 1 ? 1 : 0;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        sourceBacking[rowLength + gap] = 2;
+                        sourceBacking[rowLength + gap + rowLength / 2] = 2;
+                        sourceBacking[rowLength + gap + rowLength - 1] = 2;
+                        if (gap != 0)
+                        {
+                            sourceBacking[rowLength] = 99;
+                        }
 
-                    source = new ReadOnlyTensorSpan<byte>(sourceBacking, sourceStorageLength, [2, rowLength], sourceLayout == 1 ? [rowLength + 1, 1] : []);
+                        source = new ReadOnlyTensorSpan<byte>(sourceBacking, sourceStorageLength, [2, rowLength], sourceLayout == 1 ? [rowLength + 1, 1] : []);
+                    }
                 }
 
                 nint tailStart = source.FlattenedLength;
                 if (tailStart < destinationLength)
                 {
-                    backing[tailStart + 1] = byte.MaxValue;
-                    if (int.MaxValue > tailStart && int.MaxValue < destinationLength)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        backing[unchecked((nint)int.MaxValue + 1)] = byte.MaxValue;
-                    }
-                    backing[destinationLength] = byte.MaxValue;
-                }
-
-                TensorSpan<byte> destination = new TensorSpan<byte>(backing + 1, destinationLength);
-
-                Tensor.ResizeTo(source, destination);
-
-                Assert.Equal(byte.MaxValue, backing[0]);
-                if (sourceLayout is 1 or 3)
-                {
-                    Assert.Equal(1, backing[1]);
-                    Assert.Equal(1, backing[rowLength / 2 + 1]);
-                    Assert.Equal(1, backing[rowLength]);
-                    Assert.Equal(2, backing[rowLength + 1]);
-                    Assert.Equal(2, backing[rowLength + rowLength / 2 + 1]);
-                    Assert.Equal(2, backing[2 * rowLength]);
-                    if (sourceLayout == 1)
-                    {
-                        Assert.Equal(99, sourceBacking[rowLength]);
+                        backing[tailStart + 1] = byte.MaxValue;
+                        if (int.MaxValue > tailStart && int.MaxValue < destinationLength)
+                        {
+                            backing[unchecked((nint)int.MaxValue + 1)] = byte.MaxValue;
+                        }
+                        backing[destinationLength] = byte.MaxValue;
                     }
                 }
-                else
+
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Assert.Equal(sourceLayout == 4 ? 0 : 1, backing[1]);
-                    Assert.Equal(sourceLayout == 4 ? 0 : 2, backing[2]);
-                }
-                if (tailStart < destinationLength)
-                {
-                    Assert.Equal(0, backing[tailStart + 1]);
-                    if (int.MaxValue > tailStart && int.MaxValue < destinationLength)
+                    TensorSpan<byte> destination = new TensorSpan<byte>(backing + 1, destinationLength);
+
+                    Tensor.ResizeTo(source, destination);
+
+                    Assert.Equal(byte.MaxValue, backing[0]);
+                    if (sourceLayout is 1 or 3)
                     {
-                        Assert.Equal(0, backing[unchecked((nint)int.MaxValue + 1)]);
+                        Assert.Equal(1, backing[1]);
+                        Assert.Equal(1, backing[rowLength / 2 + 1]);
+                        Assert.Equal(1, backing[rowLength]);
+                        Assert.Equal(2, backing[rowLength + 1]);
+                        Assert.Equal(2, backing[rowLength + rowLength / 2 + 1]);
+                        Assert.Equal(2, backing[2 * rowLength]);
+                        if (sourceLayout == 1)
+                        {
+                            Assert.Equal(99, sourceBacking[rowLength]);
+                        }
                     }
-                    Assert.Equal(0, backing[destinationLength]);
+                    else
+                    {
+                        Assert.Equal(sourceLayout == 4 ? 0 : 1, backing[1]);
+                        Assert.Equal(sourceLayout == 4 ? 0 : 2, backing[2]);
+                    }
+                    if (tailStart < destinationLength)
+                    {
+                        Assert.Equal(0, backing[tailStart + 1]);
+                        if (int.MaxValue > tailStart && int.MaxValue < destinationLength)
+                        {
+                            Assert.Equal(0, backing[unchecked((nint)int.MaxValue + 1)]);
+                        }
+                        Assert.Equal(0, backing[destinationLength]);
+                    }
+                    Assert.Equal(byte.MaxValue, backing[destinationLength + 1]);
                 }
-                Assert.Equal(byte.MaxValue, backing[destinationLength + 1]);
             }
             finally
             {
@@ -4221,7 +4397,7 @@ namespace System.Numerics.Tensors.Tests
             }
         }
 
-        internal static unsafe void TensorResizeToLargeDenseSourceSmallDestination()
+        internal static void TensorResizeToLargeDenseSourceSmallDestination()
         {
             nint sourceLength = int.MaxValue;
             sourceLength += 65;
@@ -4230,16 +4406,29 @@ namespace System.Numerics.Tensors.Tests
                 return;
             }
 
-            byte* sourceData = (byte*)AllocateNativeMemory((nuint)sourceLength);
+            byte* sourceData;
+            // SAFETY: To be audited
+            unsafe
+            {
+                sourceData = (byte*)AllocateNativeMemory((nuint)sourceLength);
+            }
             try
             {
-                new Span<byte>(sourceData, 64).Fill(7);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    new Span<byte>(sourceData, 64).Fill(7);
+                }
                 byte[] destinationData = new byte[66];
                 Array.Fill(destinationData, byte.MaxValue);
-                ReadOnlyTensorSpan<byte> source = new ReadOnlyTensorSpan<byte>(sourceData, sourceLength);
-                TensorSpan<byte> destination = new TensorSpan<byte>(destinationData, 1, [64], []);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ReadOnlyTensorSpan<byte> source = new ReadOnlyTensorSpan<byte>(sourceData, sourceLength);
+                    TensorSpan<byte> destination = new TensorSpan<byte>(destinationData, 1, [64], []);
 
-                Tensor.ResizeTo(source, destination);
+                    Tensor.ResizeTo(source, destination);
+                }
 
                 Assert.Equal(byte.MaxValue, destinationData[0]);
                 Assert.Equal(-1, destinationData.AsSpan(1, 64).IndexOfAnyExcept((byte)7));
@@ -4251,7 +4440,7 @@ namespace System.Numerics.Tensors.Tests
             }
         }
 
-        internal static unsafe void TensorResizeToLargeDenseOverlap(int shift, int lengthDifference)
+        internal static void TensorResizeToLargeDenseOverlap(int shift, int lengthDifference)
         {
             nint sourceLength = int.MaxValue;
             sourceLength += 257;
@@ -4261,40 +4450,57 @@ namespace System.Numerics.Tensors.Tests
                 return;
             }
 
-            byte* backing = (byte*)AllocateNativeMemory((nuint)(sourceLength + 128), zeroInitialize: true);
+            byte* backing;
+            // SAFETY: To be audited
+            unsafe
+            {
+                backing = (byte*)AllocateNativeMemory((nuint)(sourceLength + 128), zeroInitialize: true);
+            }
             try
             {
-                backing[0] = byte.MaxValue;
-                backing[sourceLength + 127] = byte.MaxValue;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    backing[0] = byte.MaxValue;
+                    backing[sourceLength + 127] = byte.MaxValue;
+                }
                 byte* sourceData = backing + 64;
                 nint boundary = (nint)int.MaxValue - 32;
-                sourceData[0] = 1;
-                sourceData[boundary] = 2;
-                sourceData[unchecked((nint)int.MaxValue + 1)] = 4;
-                sourceData[sourceLength - 64] = 3;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    sourceData[0] = 1;
+                    sourceData[boundary] = 2;
+                    sourceData[unchecked((nint)int.MaxValue + 1)] = 4;
+                    sourceData[sourceLength - 64] = 3;
+                }
                 byte* destinationData = sourceData + shift;
-                ReadOnlyTensorSpan<byte> source = new ReadOnlyTensorSpan<byte>(sourceData, sourceLength);
-                TensorSpan<byte> destination = new TensorSpan<byte>(destinationData, destinationLength);
-                if (destinationLength > sourceLength)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    destinationData[destinationLength - 1] = byte.MaxValue;
-                }
+                    ReadOnlyTensorSpan<byte> source = new ReadOnlyTensorSpan<byte>(sourceData, sourceLength);
+                    TensorSpan<byte> destination = new TensorSpan<byte>(destinationData, destinationLength);
+                    if (destinationLength > sourceLength)
+                    {
+                        destinationData[destinationLength - 1] = byte.MaxValue;
+                    }
 
-                Tensor.ResizeTo(source, destination);
+                    Tensor.ResizeTo(source, destination);
 
-                Assert.Equal(1, destinationData[0]);
-                Assert.Equal(0, destinationData[1]);
-                Assert.Equal(2, destinationData[boundary]);
-                Assert.Equal(0, destinationData[boundary + 1]);
-                Assert.Equal(4, destinationData[unchecked((nint)int.MaxValue + 1)]);
-                Assert.Equal(3, destinationData[sourceLength - 64]);
-                if (destinationLength > sourceLength)
-                {
-                    Assert.Equal(0, destinationData[sourceLength]);
-                    Assert.Equal(0, destinationData[destinationLength - 1]);
+                    Assert.Equal(1, destinationData[0]);
+                    Assert.Equal(0, destinationData[1]);
+                    Assert.Equal(2, destinationData[boundary]);
+                    Assert.Equal(0, destinationData[boundary + 1]);
+                    Assert.Equal(4, destinationData[unchecked((nint)int.MaxValue + 1)]);
+                    Assert.Equal(3, destinationData[sourceLength - 64]);
+                    if (destinationLength > sourceLength)
+                    {
+                        Assert.Equal(0, destinationData[sourceLength]);
+                        Assert.Equal(0, destinationData[destinationLength - 1]);
+                    }
+                    Assert.Equal(byte.MaxValue, backing[0]);
+                    Assert.Equal(byte.MaxValue, backing[sourceLength + 127]);
                 }
-                Assert.Equal(byte.MaxValue, backing[0]);
-                Assert.Equal(byte.MaxValue, backing[sourceLength + 127]);
             }
             finally
             {
@@ -4303,7 +4509,7 @@ namespace System.Numerics.Tensors.Tests
 
         }
 
-        internal static unsafe void TensorClearAndFillDenseLongerThanSpan(bool singletonDimensions)
+        internal static void TensorClearAndFillDenseLongerThanSpan(bool singletonDimensions)
         {
             nint length = int.MaxValue;
             length += 65;
@@ -4312,33 +4518,58 @@ namespace System.Numerics.Tensors.Tests
                 return;
             }
 
-            byte* backing = (byte*)AllocateNativeMemory((nuint)(length + 2), zeroInitialize: true);
+            byte* backing;
+            // SAFETY: To be audited
+            unsafe
+            {
+                backing = (byte*)AllocateNativeMemory((nuint)(length + 2), zeroInitialize: true);
+            }
             try
             {
-                backing[0] = byte.MaxValue;
-                backing[length + 1] = byte.MaxValue;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    backing[0] = byte.MaxValue;
+                    backing[length + 1] = byte.MaxValue;
+                }
                 nint[] markers = [0, 4095, 4096, int.MaxValue - 1, int.MaxValue, length - 1];
                 foreach (nint marker in markers)
                 {
-                    backing[marker + 1] = byte.MaxValue;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        backing[marker + 1] = byte.MaxValue;
+                    }
                 }
 
-                TensorSpan<byte> destination = new TensorSpan<byte>(backing + 1, length, singletonDimensions ? [1, length, 1] : [length]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    TensorSpan<byte> destination = new TensorSpan<byte>(backing + 1, length, singletonDimensions ? [1, length, 1] : [length]);
 
-                destination.Fill(7);
-                Verify(7);
-                destination.Clear();
+                    destination.Fill(7);
+                    Verify(7);
+                    destination.Clear();
+                }
                 Verify(0);
 
                 void Verify(byte expected)
                 {
                     foreach (nint marker in markers)
                     {
-                        Assert.Equal(expected, backing[marker + 1]);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Assert.Equal(expected, backing[marker + 1]);
+                        }
                     }
 
-                    Assert.Equal(byte.MaxValue, backing[0]);
-                    Assert.Equal(byte.MaxValue, backing[length + 1]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal(byte.MaxValue, backing[0]);
+                        Assert.Equal(byte.MaxValue, backing[length + 1]);
+                    }
                 }
             }
             finally
@@ -5376,7 +5607,7 @@ namespace System.Numerics.Tensors.Tests
             }
         }
 
-        internal static unsafe void TensorConcatenateDenseDestinationLongerThanSpan(int dimension)
+        internal static void TensorConcatenateDenseDestinationLongerThanSpan(int dimension)
         {
             int rowLength = int.MaxValue / 2 + 33;
             nint length = (nint)rowLength * 2 + (dimension == -1 ? 34 : 0);
@@ -5385,11 +5616,22 @@ namespace System.Numerics.Tensors.Tests
                 return;
             }
 
-            byte* backing = (byte*)AllocateNativeMemory((nuint)(length + 2), zeroInitialize: true);
+            byte* backing;
+            // SAFETY: To be audited
+            unsafe
+            {
+                backing = (byte*)AllocateNativeMemory((nuint)(length + 2), zeroInitialize: true);
+            }
             try
             {
-                byte[] firstData = GC.AllocateUninitializedArray<byte>(rowLength);
-                byte[] secondData = GC.AllocateUninitializedArray<byte>(rowLength);
+                byte[] firstData;
+                byte[] secondData;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    firstData = GC.AllocateUninitializedArray<byte>(rowLength);
+                    secondData = GC.AllocateUninitializedArray<byte>(rowLength);
+                }
                 firstData[0] = 1;
                 firstData[rowLength / 2] = 11;
                 firstData[^1] = 12;
@@ -5398,31 +5640,39 @@ namespace System.Numerics.Tensors.Tests
                 secondData[^1] = 23;
                 Tensor<byte> first = Tensor.Create(firstData, [1, rowLength]);
                 Tensor<byte> second = Tensor.Create(secondData, [1, rowLength]);
-                backing[0] = byte.MaxValue;
-                backing[length + 1] = byte.MaxValue;
-                TensorSpan<byte> destination = new TensorSpan<byte>(backing + 1, length, dimension == -1 ? [length] : [2, rowLength]);
-                byte[] thirdData = new byte[33];
-                thirdData.AsSpan().Fill(3);
-                Tensor<byte>[] sources = dimension == -1
-                    ? [first, second, Tensor.Create(thirdData), Tensor.Create<byte>(new byte[] { 4 })]
-                    : [first, second];
-
-                Tensor.ConcatenateOnDimension(dimension, sources, destination);
-
-                Assert.Equal(1, backing[1]);
-                Assert.Equal(11, backing[rowLength / 2 + 1]);
-                Assert.Equal(12, backing[rowLength]);
-                Assert.Equal(2, backing[rowLength + 1]);
-                Assert.Equal(22, backing[rowLength + rowLength / 2 + 1]);
-                Assert.Equal(23, backing[(nint)rowLength * 2]);
-                if (dimension == -1)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Assert.Equal(3, backing[(nint)rowLength * 2 + 1]);
-                    Assert.Equal(3, backing[(nint)rowLength * 2 + 33]);
-                    Assert.Equal(4, backing[length]);
+                    backing[0] = byte.MaxValue;
+                    backing[length + 1] = byte.MaxValue;
+                    TensorSpan<byte> destination = new TensorSpan<byte>(backing + 1, length, dimension == -1 ? [length] : [2, rowLength]);
+                    byte[] thirdData = new byte[33];
+                    thirdData.AsSpan().Fill(3);
+                    Tensor<byte>[] sources = dimension == -1
+                        ? [first, second, Tensor.Create(thirdData), Tensor.Create<byte>(new byte[] { 4 })]
+                        : [first, second];
+
+                    Tensor.ConcatenateOnDimension(dimension, sources, destination);
                 }
-                Assert.Equal(byte.MaxValue, backing[0]);
-                Assert.Equal(byte.MaxValue, backing[length + 1]);
+
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(1, backing[1]);
+                    Assert.Equal(11, backing[rowLength / 2 + 1]);
+                    Assert.Equal(12, backing[rowLength]);
+                    Assert.Equal(2, backing[rowLength + 1]);
+                    Assert.Equal(22, backing[rowLength + rowLength / 2 + 1]);
+                    Assert.Equal(23, backing[(nint)rowLength * 2]);
+                    if (dimension == -1)
+                    {
+                        Assert.Equal(3, backing[(nint)rowLength * 2 + 1]);
+                        Assert.Equal(3, backing[(nint)rowLength * 2 + 33]);
+                        Assert.Equal(4, backing[length]);
+                    }
+                    Assert.Equal(byte.MaxValue, backing[0]);
+                    Assert.Equal(byte.MaxValue, backing[length + 1]);
+                }
             }
             finally
             {
@@ -5430,7 +5680,7 @@ namespace System.Numerics.Tensors.Tests
             }
         }
 
-        internal static unsafe void TensorLargeDenseJoinInnerBlocks(bool stack)
+        internal static void TensorLargeDenseJoinInnerBlocks(bool stack)
         {
             int rows = int.MaxValue / 2 + 33;
             nint length = (nint)rows * 2;
@@ -5439,11 +5689,22 @@ namespace System.Numerics.Tensors.Tests
                 return;
             }
 
-            byte* backing = (byte*)AllocateNativeMemory((nuint)(length + 2), zeroInitialize: true);
+            byte* backing;
+            // SAFETY: To be audited
+            unsafe
+            {
+                backing = (byte*)AllocateNativeMemory((nuint)(length + 2), zeroInitialize: true);
+            }
             try
             {
-                byte[] firstData = GC.AllocateUninitializedArray<byte>(rows);
-                byte[] secondData = GC.AllocateUninitializedArray<byte>(rows);
+                byte[] firstData;
+                byte[] secondData;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    firstData = GC.AllocateUninitializedArray<byte>(rows);
+                    secondData = GC.AllocateUninitializedArray<byte>(rows);
+                }
                 firstData[0] = 1;
                 firstData[rows / 2] = 11;
                 firstData[^1] = 12;
@@ -5455,25 +5716,29 @@ namespace System.Numerics.Tensors.Tests
                     Tensor.Create(firstData, stack ? [rows] : [rows, 1]),
                     Tensor.Create(secondData, stack ? [rows] : [rows, 1]),
                 ];
-                backing[0] = byte.MaxValue;
-                backing[length + 1] = byte.MaxValue;
-                TensorSpan<byte> destination = new TensorSpan<byte>(backing + 1, length, [rows, 2]);
-                if (stack)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Tensor.StackAlongDimension(sources, destination, 1);
+                    backing[0] = byte.MaxValue;
+                    backing[length + 1] = byte.MaxValue;
+                    TensorSpan<byte> destination = new TensorSpan<byte>(backing + 1, length, [rows, 2]);
+                    if (stack)
+                    {
+                        Tensor.StackAlongDimension(sources, destination, 1);
+                    }
+                    else
+                    {
+                        Tensor.ConcatenateOnDimension(1, sources, destination);
+                    }
+                    Assert.Equal(1, backing[1]);
+                    Assert.Equal(2, backing[2]);
+                    Assert.Equal(11, backing[(nint)rows + 1]);
+                    Assert.Equal(22, backing[(nint)rows + 2]);
+                    Assert.Equal(12, backing[length - 1]);
+                    Assert.Equal(23, backing[length]);
+                    Assert.Equal(byte.MaxValue, backing[0]);
+                    Assert.Equal(byte.MaxValue, backing[length + 1]);
                 }
-                else
-                {
-                    Tensor.ConcatenateOnDimension(1, sources, destination);
-                }
-                Assert.Equal(1, backing[1]);
-                Assert.Equal(2, backing[2]);
-                Assert.Equal(11, backing[(nint)rows + 1]);
-                Assert.Equal(22, backing[(nint)rows + 2]);
-                Assert.Equal(12, backing[length - 1]);
-                Assert.Equal(23, backing[length]);
-                Assert.Equal(byte.MaxValue, backing[0]);
-                Assert.Equal(byte.MaxValue, backing[length + 1]);
             }
             finally
             {
@@ -7814,6 +8079,7 @@ namespace System.Numerics.Tensors.Tests
             Tensor<int> tensor = Tensor.Create<int>(new int[] { 1, 2, 3, 4 }, new nint[] { 2, 2 });
 
             using MemoryHandle handle = tensor.GetPinnedHandle();
+            // SAFETY: To be audited
             unsafe
             {
                 int* ptr = (int*)handle.Pointer;
@@ -7827,7 +8093,7 @@ namespace System.Numerics.Tensors.Tests
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
-        public unsafe void TensorSlicePinningStartsAtSlice(bool useRanges)
+        public void TensorSlicePinningStartsAtSlice(bool useRanges)
         {
             Tensor<int> parent = Tensor.Create([91, 92, 11, 12, 21, 22], [3, 2]);
             Tensor<int> slice = useRanges
@@ -7838,7 +8104,11 @@ namespace System.Numerics.Tensors.Tests
             Assert.Equal(11, slice.AsTensorSpan().GetPinnableReference());
 
             using MemoryHandle handle = slice.GetPinnedHandle();
-            Assert.Equal([11, 12, 21, 22], new ReadOnlySpan<int>(handle.Pointer, 4).ToArray());
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal([11, 12, 21, 22], new ReadOnlySpan<int>(handle.Pointer, 4).ToArray());
+            }
         }
 
         [Theory]

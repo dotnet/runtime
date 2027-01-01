@@ -135,10 +135,10 @@ namespace System.Reflection
         #region EventInfo Overrides
         public override MethodInfo[] GetOtherMethods(bool nonPublic)
         {
-            List<MethodInfo> ret = new List<MethodInfo>();
-
             if (m_otherMethod is null)
                 return [];
+
+            List<MethodInfo> ret = new List<MethodInfo>();
 
             for (int i = 0; i < m_otherMethod.Length; i++)
             {

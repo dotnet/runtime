@@ -13,7 +13,7 @@ namespace System.IO.Tests
         private IntPtr _memory;
         private bool _isDisposed;
 
-        public unsafe UmsManager(FileAccess access, int capacity)
+        public UmsManager(FileAccess access, int capacity)
         {
             int memorySizeInBytes = capacity;
             _memory = Marshal.AllocHGlobal(memorySizeInBytes);
@@ -21,22 +21,38 @@ namespace System.IO.Tests
             byte* currentByte = bytes;
             for (int index = 0; index < memorySizeInBytes; index++)
             {
-                *currentByte = 0;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    *currentByte = 0;
+                }
                 currentByte++;
             }
-            _stream = new UnmanagedMemoryStream(bytes, memorySizeInBytes, memorySizeInBytes, access);
+            // SAFETY: To be audited
+            unsafe
+            {
+                _stream = new UnmanagedMemoryStream(bytes, memorySizeInBytes, memorySizeInBytes, access);
+            }
         }
 
-        public unsafe UmsManager(FileAccess access, byte[] seedData)
+        public UmsManager(FileAccess access, byte[] seedData)
         {
             int memorySizeInBytes = seedData.Length;
             _memory = Marshal.AllocHGlobal(memorySizeInBytes);
             byte* destination = (byte*)_memory.ToPointer();
             fixed (byte* source = seedData)
             {
-                Buffer.MemoryCopy(source, destination, memorySizeInBytes, memorySizeInBytes);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Buffer.MemoryCopy(source, destination, memorySizeInBytes, memorySizeInBytes);
+                }
             }
-            _stream = new UnmanagedMemoryStream(destination, memorySizeInBytes, memorySizeInBytes, access);
+            // SAFETY: To be audited
+            unsafe
+            {
+                _stream = new UnmanagedMemoryStream(destination, memorySizeInBytes, memorySizeInBytes, access);
+            }
         }
 
         public UnmanagedMemoryStream Stream
@@ -51,6 +67,7 @@ namespace System.IO.Tests
         {
             long count = _stream.Length;
             var array = new byte[count];
+            // SAFETY: To be audited
             unsafe
             {
                 byte* source = (byte*)_memory.ToPointer();
@@ -70,7 +87,11 @@ namespace System.IO.Tests
             {
                 _stream.Dispose();
             }
-            Marshal.FreeHGlobal(_memory);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.FreeHGlobal(_memory);
+            }
         }
 
         public void Dispose()

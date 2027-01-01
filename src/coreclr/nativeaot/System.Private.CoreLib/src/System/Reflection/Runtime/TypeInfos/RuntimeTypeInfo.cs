@@ -186,7 +186,7 @@ namespace System.Reflection.Runtime.TypeInfos
             // restrictions and known limitations compared to CoreCLR:
             // - only interface.GetMethods() reflection visible interface methods are returned
             // - all visible members of the interface must be reflection invokeable
-            // - this type and ifaceType must not be an open generic type
+            // - interfaces with methods cannot be mapped on a type that contains generic parameters
             // - if this type and the method implementing the interface method are abstract, an exception is thrown
 
             if (IsGenericParameter)
@@ -197,16 +197,14 @@ namespace System.Reflection.Runtime.TypeInfos
             if (!(interfaceType is RuntimeType))
                 throw new ArgumentException(SR.Argument_MustBeRuntimeType, nameof(interfaceType));
 
-            RuntimeTypeHandle typeHandle = TypeHandle;
-            RuntimeTypeHandle interfaceTypeHandle = interfaceType.TypeHandle;
-
-            if (RuntimeAugments.IsInterface(typeHandle))
+            Type type = this.ToType();
+            if (type.IsInterface)
                 throw new ArgumentException(SR.Argument_InterfaceMap);
 
-            if (!RuntimeAugments.IsInterface(interfaceTypeHandle))
+            if (!interfaceType.IsInterface)
                 throw new ArgumentException(SR.Arg_MustBeInterface);
 
-            if (!RuntimeAugments.IsAssignableFrom(interfaceTypeHandle, typeHandle))
+            if (!interfaceType.IsAssignableFrom(type))
                 throw new ArgumentException(SR.Arg_NotFoundIFace);
 
             // SZArrays implement the methods on IList`1, IEnumerable`1, and ICollection`1 with
@@ -214,11 +212,11 @@ namespace System.Reflection.Runtime.TypeInfos
             if (IsSZArray && interfaceType.IsGenericType)
                 throw new ArgumentException(SR.Argument_ArrayGetInterfaceMap);
 
-            ReflectionCoreExecution.ExecutionEnvironment.GetInterfaceMap(this.ToType(), interfaceType, out MethodInfo[] interfaceMethods, out MethodInfo[] targetMethods);
+            ReflectionCoreExecution.ExecutionEnvironment.GetInterfaceMap(type, interfaceType, out MethodInfo[] interfaceMethods, out MethodInfo[] targetMethods);
 
             InterfaceMapping im;
             im.InterfaceType = interfaceType;
-            im.TargetType = this.ToType();
+            im.TargetType = type;
             im.InterfaceMethods = interfaceMethods;
             im.TargetMethods = targetMethods;
 

@@ -9,7 +9,7 @@ namespace System.Runtime.InteropServices.JavaScript
 {
     public static partial class CancelablePromise
     {
-        public static unsafe void CancelPromise(Task promise)
+        public static void CancelPromise(Task promise)
         {
             // this check makes sure that promiseGCHandle is still valid handle
             if (promise.IsCompleted)
@@ -24,7 +24,11 @@ namespace System.Runtime.InteropServices.JavaScript
             {
                 return;
             }
-            Interop.Runtime.CancelPromise(holder.GCHandle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Runtime.CancelPromise(holder.GCHandle);
+            }
 #else
             lock (holder.ProxyContext)
             {
@@ -33,14 +37,22 @@ namespace System.Runtime.InteropServices.JavaScript
                     return;
                 }
 
-                if (Interlocked.CompareExchange(ref (*holder.State).IsResolving, 1, 0) != 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    return;
+                    if (Interlocked.CompareExchange(ref (*holder.State).IsResolving, 1, 0) != 0)
+                    {
+                        return;
+                    }
                 }
 
                 if (holder.ProxyContext.IsCurrentThread())
                 {
-                    Interop.Runtime.CancelPromise(holder.GCHandle);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Runtime.CancelPromise(holder.GCHandle);
+                    }
                 }
                 else
                 {

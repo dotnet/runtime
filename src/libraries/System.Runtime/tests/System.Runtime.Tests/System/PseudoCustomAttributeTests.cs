@@ -154,12 +154,12 @@ namespace System.Tests
             [FieldOffsetAttribute(120)]
             [NonSerializedAttribute]
             [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 100)]
-            public string _testField;
+            public unsafe string _testField;
 
             [PreserveSigAttribute]
             [return: MarshalAsAttribute(UnmanagedType.Bool)]
             [DllImportAttribute("nonexistent", CallingConvention = CallingConvention.Winapi, CharSet = CharSet.Unicode, SetLastError = true, PreserveSig = true, EntryPoint = "MyEntryPoint")]
-            public static extern bool TestMethod([MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.I4), In, Out, Optional] int[] x);
+            public static extern unsafe bool TestMethod([MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.I4), In, Out, Optional] int[] x);
         }
 
         public class TestTypeWithoutAttributes

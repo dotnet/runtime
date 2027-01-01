@@ -22,13 +22,21 @@ namespace System.Runtime.InteropServices.Tests.Common
             ComWrappers.GetIUnknownImpl(out fpQueryInterface, out fpAddRef, out fpRelease);
 
             var vtblRaw = (IntPtr*)RuntimeHelpers.AllocateTypeAssociatedMemory(typeof(ComWrappersImpl), IntPtr.Size * 3);
-            vtblRaw[0] = fpQueryInterface;
-            vtblRaw[1] = fpAddRef;
-            vtblRaw[2] = fpRelease;
+            // SAFETY: To be audited
+            unsafe
+            {
+                vtblRaw[0] = fpQueryInterface;
+                vtblRaw[1] = fpAddRef;
+                vtblRaw[2] = fpRelease;
+            }
 
             var entryRaw = (ComInterfaceEntry*)RuntimeHelpers.AllocateTypeAssociatedMemory(typeof(ComWrappersImpl), sizeof(ComInterfaceEntry));
-            entryRaw->IID = new Guid(IID_TestQueryInterface);
-            entryRaw->Vtable = (IntPtr)vtblRaw;
+            // SAFETY: To be audited
+            unsafe
+            {
+                entryRaw->IID = new Guid(IID_TestQueryInterface);
+                entryRaw->Vtable = (IntPtr)vtblRaw;
+            }
 
             count = 1;
             return entryRaw;

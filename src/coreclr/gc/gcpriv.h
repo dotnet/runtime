@@ -144,16 +144,13 @@ inline void FATAL_GC_ERROR()
 // This means any empty regions can be freely used for any generation. For
 // Server GC we will balance regions between heaps.
 // For now disable regions for standalone GC builds
-// For SunOS or illumos this is temporary, until we can add MAP_PRIVATE
-// to the mmap() calls in unix/gcenv.unix.cpp  More details here:
-//    https://github.com/dotnet/runtime/issues/104211
 // Apple non-macOS platforms (such as iOS, tvOS, and Mac Catalyst) disallow
 // the large virtual address space reservations that GC regions require.
 // WebAssembly has no reserve-only memory: a reservation grows linear memory,
 // which can never be returned, so wasm64 uses segments like wasm32.
-#if defined (HOST_64BIT) && !defined (BUILD_AS_STANDALONE) && !defined(__sun) && (!defined(HOST_APPLE) || defined(HOST_OSX)) && !defined(HOST_WASMARCH)
+#if defined (HOST_64BIT) && !defined (BUILD_AS_STANDALONE) && (!defined(HOST_APPLE) || defined(HOST_OSX)) && !defined(HOST_WASMARCH)
 #define USE_REGIONS
-#endif //HOST_64BIT && !BUILD_AS_STANDALONE && !__sun && (!HOST_APPLE || HOST_OSX) && !HOST_WASMARCH
+#endif //HOST_64BIT && !BUILD_AS_STANDALONE && (!HOST_APPLE || HOST_OSX) && !HOST_WASMARCH
 
 //#define SPINLOCK_HISTORY
 //#define RECORD_LOH_STATE
@@ -6217,7 +6214,8 @@ class heap_segment
 public:
     // For regions allocated is used to indicate whether this is a valid segment
     // or not, ie, if it's 0 it means it's freed; else it's either a valid value
-    // or a negative value which means it's in a large region.
+    // or an encoded distance (see encode_basic_region_distance) which means it's
+    // in a large region.
     uint8_t*        allocated;
     uint8_t*        committed;
     // For regions This could be obtained from region_allocator as each

@@ -67,7 +67,11 @@ namespace System.Runtime.Caching
                 // which will cause AVs and various concurrency issues under stress.
                 // We revert to using normal references after disposing the GC handle
                 _t = (T?)_handle.Target;
-                _handle.Free();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _handle.Free();
+                }
             }
         }
     }

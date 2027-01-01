@@ -24,11 +24,19 @@ namespace System.Runtime.InteropServices.Tests
             try
             {
                 Assert.NotEqual(IntPtr.Zero, ptr);
-                Assert.Equal(s, Marshal.PtrToStringBSTR(ptr));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(s, Marshal.PtrToStringBSTR(ptr));
+                }
             }
             finally
             {
-                Marshal.ZeroFreeBSTR(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.ZeroFreeBSTR(ptr);
+                }
             }
         }
 

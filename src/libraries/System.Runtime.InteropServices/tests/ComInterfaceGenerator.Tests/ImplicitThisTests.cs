@@ -11,23 +11,27 @@ using Xunit;
 
 namespace ComInterfaceGenerator.Tests
 {
-    internal unsafe partial class NativeExportsNE
+    internal partial class NativeExportsNE
     {
         internal partial class ImplicitThis
         {
             [UnmanagedObjectUnwrapperAttribute<VTableGCHandlePair<INativeObject>>]
             internal partial interface INativeObject : IUnmanagedInterfaceType
             {
-                private static void** s_vtable = (void**)RuntimeHelpers.AllocateTypeAssociatedMemory(typeof(INativeObject), sizeof(void*) * 6);
-                static void* IUnmanagedInterfaceType.VirtualMethodTableManagedImplementation
+                private static unsafe void** s_vtable = (void**)RuntimeHelpers.AllocateTypeAssociatedMemory(typeof(INativeObject), sizeof(void*) * 6);
+                static unsafe void* IUnmanagedInterfaceType.VirtualMethodTableManagedImplementation
                 {
                     get
                     {
-                        if (s_vtable[0] == null)
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            Native.PopulateUnmanagedVirtualMethodTable(s_vtable);
+                            if (s_vtable[0] == null)
+                            {
+                                Native.PopulateUnmanagedVirtualMethodTable(s_vtable);
+                            }
+                            return s_vtable;
                         }
-                        return s_vtable;
                     }
                 }
 
@@ -56,42 +60,61 @@ namespace ComInterfaceGenerator.Tests
             [NativeMarshalling(typeof(NativeObjectMarshaller))]
             public class NativeObject : INativeObject.Native, IUnmanagedVirtualMethodTableProvider, IDisposable
             {
-                private readonly void* _pointer;
+                private readonly unsafe void* _pointer;
 
-                public NativeObject(void* pointer)
+                public unsafe NativeObject(void* pointer)
                 {
-                    _pointer = pointer;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        _pointer = pointer;
+                    }
                 }
 
                 public VirtualMethodTableInfo GetVirtualMethodTableInfoForKey(Type type)
                 {
                     Assert.Equal(typeof(INativeObject), type);
-                    return new VirtualMethodTableInfo(_pointer, *(void***)_pointer);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return new VirtualMethodTableInfo(_pointer, *(void***)_pointer);
+                    }
                 }
 
                 public void Dispose()
                 {
-                    DeleteNativeObject(_pointer);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        DeleteNativeObject(_pointer);
+                    }
                 }
             }
 
             [CustomMarshaller(typeof(NativeObject), MarshalMode.ManagedToUnmanagedOut, typeof(NativeObjectMarshaller))]
             static class NativeObjectMarshaller
             {
-                public static NativeObject ConvertToManaged(void* value) => new NativeObject(value);
+                public static unsafe NativeObject ConvertToManaged(void* value)
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return new NativeObject(value);
+                    }
+                }
             }
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "new_native_object")]
-            public static partial NativeObject NewNativeObject();
+            public static unsafe partial NativeObject NewNativeObject();
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "delete_native_object")]
-            public static partial void DeleteNativeObject(void* obj);
+            public static unsafe partial void DeleteNativeObject(void* obj);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "set_native_object_data")]
-            public static partial void SetNativeObjectData(void* obj, int data);
+            public static unsafe partial void SetNativeObjectData(void* obj, int data);
 
             [LibraryImport(NativeExportsNE_Binary, EntryPoint = "get_native_object_data")]
-            public static partial int GetNativeObjectData(void* obj);
+            public static unsafe partial int GetNativeObjectData(void* obj);
         }
     }
 
@@ -102,36 +125,53 @@ namespace ComInterfaceGenerator.Tests
         {
             const int value = 42;
 
-            using NativeExportsNE.ImplicitThis.NativeObject obj = NativeExportsNE.ImplicitThis.NewNativeObject();
+            // SAFETY: To be audited
+            unsafe
+            {
+                using NativeExportsNE.ImplicitThis.NativeObject obj = NativeExportsNE.ImplicitThis.NewNativeObject();
 
-            NativeExportsNE.ImplicitThis.INativeObject nativeObjInterface = obj;
+                NativeExportsNE.ImplicitThis.INativeObject nativeObjInterface = obj;
 
-            nativeObjInterface.SetData(value);
+                nativeObjInterface.SetData(value);
 
-            Assert.Equal(value, nativeObjInterface.GetData());
+                Assert.Equal(value, nativeObjInterface.GetData());
+            }
         }
 
         [Fact]
-        public unsafe void ValidateImplicitThisUnmanagedToManagedFunctionCallsSucceed()
+        public void ValidateImplicitThisUnmanagedToManagedFunctionCallsSucceed()
         {
             const int startingValue = 13;
             const int newValue = 42;
 
             ManagedObjectImplementation impl = new ManagedObjectImplementation(startingValue);
 
-            void* wrapper = VTableGCHandlePair<NativeExportsNE.ImplicitThis.INativeObject>.Allocate(impl);
+            void* wrapper;
+            // SAFETY: To be audited
+            unsafe
+            {
+                wrapper = VTableGCHandlePair<NativeExportsNE.ImplicitThis.INativeObject>.Allocate(impl);
+            }
 
             try
             {
-                Assert.Equal(startingValue, NativeExportsNE.ImplicitThis.GetNativeObjectData(wrapper));
-                NativeExportsNE.ImplicitThis.SetNativeObjectData(wrapper, newValue);
-                Assert.Equal(newValue, NativeExportsNE.ImplicitThis.GetNativeObjectData(wrapper));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(startingValue, NativeExportsNE.ImplicitThis.GetNativeObjectData(wrapper));
+                    NativeExportsNE.ImplicitThis.SetNativeObjectData(wrapper, newValue);
+                    Assert.Equal(newValue, NativeExportsNE.ImplicitThis.GetNativeObjectData(wrapper));
+                }
                 // Verify that we actually updated the managed instance.
                 Assert.Equal(newValue, impl.GetData());
             }
             finally
             {
-                VTableGCHandlePair<NativeExportsNE.ImplicitThis.INativeObject>.Free(wrapper);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    VTableGCHandlePair<NativeExportsNE.ImplicitThis.INativeObject>.Free(wrapper);
+                }
             }
         }
 

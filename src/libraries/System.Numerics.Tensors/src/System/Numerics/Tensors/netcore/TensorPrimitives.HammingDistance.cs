@@ -51,9 +51,13 @@ namespace System.Numerics.Tensors
             {
                 // Special-case char, as it's reasonable for someone to want to use HammingDistance on strings,
                 // and we want that accelerated. This can be removed if/when VectorXx<T> supports char.
-                return CountUnequalElements<ushort>(
-                    MemoryMarshal.CreateReadOnlySpan(ref Unsafe.As<T, ushort>(ref MemoryMarshal.GetReference(x)), x.Length),
-                    MemoryMarshal.CreateReadOnlySpan(ref Unsafe.As<T, ushort>(ref MemoryMarshal.GetReference(y)), y.Length));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return CountUnequalElements<ushort>(
+                        MemoryMarshal.CreateReadOnlySpan(ref Unsafe.As<T, ushort>(ref MemoryMarshal.GetReference(x)), x.Length),
+                        MemoryMarshal.CreateReadOnlySpan(ref Unsafe.As<T, ushort>(ref MemoryMarshal.GetReference(y)), y.Length));
+                }
             }
 
             return CountUnequalElements(x, y);
@@ -78,98 +82,110 @@ namespace System.Numerics.Tensors
                 {
                     if (Vector512.IsHardwareAccelerated && Vector512<T>.IsSupported && x.Length >= Vector512<T>.Count)
                     {
-                        ref T xRef = ref MemoryMarshal.GetReference(x);
-                        ref T yRef = ref MemoryMarshal.GetReference(y);
-
-                        int oneVectorFromEnd = x.Length - Vector512<T>.Count;
-                        int i = 0;
-                        do
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            Vector512<T> xVec = Vector512.LoadUnsafe(ref xRef, (uint)i);
-                            Vector512<T> yVec = Vector512.LoadUnsafe(ref yRef, (uint)i);
+                            ref T xRef = ref MemoryMarshal.GetReference(x);
+                            ref T yRef = ref MemoryMarshal.GetReference(y);
 
-                            count += BitOperations.PopCount((~Vector512.Equals(xVec, yVec)).ExtractMostSignificantBits());
+                            int oneVectorFromEnd = x.Length - Vector512<T>.Count;
+                            int i = 0;
+                            do
+                            {
+                                Vector512<T> xVec = Vector512.LoadUnsafe(ref xRef, (uint)i);
+                                Vector512<T> yVec = Vector512.LoadUnsafe(ref yRef, (uint)i);
 
-                            i += Vector512<T>.Count;
-                        }
-                        while (i <= oneVectorFromEnd);
+                                count += BitOperations.PopCount((~Vector512.Equals(xVec, yVec)).ExtractMostSignificantBits());
 
-                        // Process the last vector in the span, masking off elements already processed.
-                        if (i != x.Length)
-                        {
-                            Vector512<T> xVec = Vector512.LoadUnsafe(ref xRef, (uint)(x.Length - Vector512<T>.Count));
-                            Vector512<T> yVec = Vector512.LoadUnsafe(ref yRef, (uint)(x.Length - Vector512<T>.Count));
+                                i += Vector512<T>.Count;
+                            }
+                            while (i <= oneVectorFromEnd);
 
-                            Vector512<T> remainderMask = CreateRemainderMaskVector512<T>(x.Length - i);
-                            xVec &= remainderMask;
-                            yVec &= remainderMask;
+                            // Process the last vector in the span, masking off elements already processed.
+                            if (i != x.Length)
+                            {
+                                Vector512<T> xVec = Vector512.LoadUnsafe(ref xRef, (uint)(x.Length - Vector512<T>.Count));
+                                Vector512<T> yVec = Vector512.LoadUnsafe(ref yRef, (uint)(x.Length - Vector512<T>.Count));
 
-                            count += BitOperations.PopCount((~Vector512.Equals(xVec, yVec)).ExtractMostSignificantBits());
+                                Vector512<T> remainderMask = CreateRemainderMaskVector512<T>(x.Length - i);
+                                xVec &= remainderMask;
+                                yVec &= remainderMask;
+
+                                count += BitOperations.PopCount((~Vector512.Equals(xVec, yVec)).ExtractMostSignificantBits());
+                            }
                         }
                     }
                     else
                     {
-                        ref T xRef = ref MemoryMarshal.GetReference(x);
-                        ref T yRef = ref MemoryMarshal.GetReference(y);
-
-                        // Process vectors, summing their dot products and squares, as long as there's a vector's worth remaining.
-                        int oneVectorFromEnd = x.Length - Vector256<T>.Count;
-                        int i = 0;
-                        do
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            Vector256<T> xVec = Vector256.LoadUnsafe(ref xRef, (uint)i);
-                            Vector256<T> yVec = Vector256.LoadUnsafe(ref yRef, (uint)i);
+                            ref T xRef = ref MemoryMarshal.GetReference(x);
+                            ref T yRef = ref MemoryMarshal.GetReference(y);
 
-                            count += BitOperations.PopCount((~Vector256.Equals(xVec, yVec)).ExtractMostSignificantBits());
+                            // Process vectors, summing their dot products and squares, as long as there's a vector's worth remaining.
+                            int oneVectorFromEnd = x.Length - Vector256<T>.Count;
+                            int i = 0;
+                            do
+                            {
+                                Vector256<T> xVec = Vector256.LoadUnsafe(ref xRef, (uint)i);
+                                Vector256<T> yVec = Vector256.LoadUnsafe(ref yRef, (uint)i);
 
-                            i += Vector256<T>.Count;
-                        }
-                        while (i <= oneVectorFromEnd);
+                                count += BitOperations.PopCount((~Vector256.Equals(xVec, yVec)).ExtractMostSignificantBits());
 
-                        // Process the last vector in the span, masking off elements already processed.
-                        if (i != x.Length)
-                        {
-                            Vector256<T> xVec = Vector256.LoadUnsafe(ref xRef, (uint)(x.Length - Vector256<T>.Count));
-                            Vector256<T> yVec = Vector256.LoadUnsafe(ref yRef, (uint)(x.Length - Vector256<T>.Count));
+                                i += Vector256<T>.Count;
+                            }
+                            while (i <= oneVectorFromEnd);
 
-                            Vector256<T> remainderMask = CreateRemainderMaskVector256<T>(x.Length - i);
-                            xVec &= remainderMask;
-                            yVec &= remainderMask;
+                            // Process the last vector in the span, masking off elements already processed.
+                            if (i != x.Length)
+                            {
+                                Vector256<T> xVec = Vector256.LoadUnsafe(ref xRef, (uint)(x.Length - Vector256<T>.Count));
+                                Vector256<T> yVec = Vector256.LoadUnsafe(ref yRef, (uint)(x.Length - Vector256<T>.Count));
 
-                            count += BitOperations.PopCount((~Vector256.Equals(xVec, yVec)).ExtractMostSignificantBits());
+                                Vector256<T> remainderMask = CreateRemainderMaskVector256<T>(x.Length - i);
+                                xVec &= remainderMask;
+                                yVec &= remainderMask;
+
+                                count += BitOperations.PopCount((~Vector256.Equals(xVec, yVec)).ExtractMostSignificantBits());
+                            }
                         }
                     }
                 }
                 else
                 {
-                    ref T xRef = ref MemoryMarshal.GetReference(x);
-                    ref T yRef = ref MemoryMarshal.GetReference(y);
-
-                    // Process vectors, summing their dot products and squares, as long as there's a vector's worth remaining.
-                    int oneVectorFromEnd = x.Length - Vector128<T>.Count;
-                    int i = 0;
-                    do
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        Vector128<T> xVec = Vector128.LoadUnsafe(ref xRef, (uint)i);
-                        Vector128<T> yVec = Vector128.LoadUnsafe(ref yRef, (uint)i);
+                        ref T xRef = ref MemoryMarshal.GetReference(x);
+                        ref T yRef = ref MemoryMarshal.GetReference(y);
 
-                        count += BitOperations.PopCount((~Vector128.Equals(xVec, yVec)).ExtractMostSignificantBits());
+                        // Process vectors, summing their dot products and squares, as long as there's a vector's worth remaining.
+                        int oneVectorFromEnd = x.Length - Vector128<T>.Count;
+                        int i = 0;
+                        do
+                        {
+                            Vector128<T> xVec = Vector128.LoadUnsafe(ref xRef, (uint)i);
+                            Vector128<T> yVec = Vector128.LoadUnsafe(ref yRef, (uint)i);
 
-                        i += Vector128<T>.Count;
-                    }
-                    while (i <= oneVectorFromEnd);
+                            count += BitOperations.PopCount((~Vector128.Equals(xVec, yVec)).ExtractMostSignificantBits());
 
-                    // Process the last vector in the span, masking off elements already processed.
-                    if (i != x.Length)
-                    {
-                        Vector128<T> xVec = Vector128.LoadUnsafe(ref xRef, (uint)(x.Length - Vector128<T>.Count));
-                        Vector128<T> yVec = Vector128.LoadUnsafe(ref yRef, (uint)(x.Length - Vector128<T>.Count));
+                            i += Vector128<T>.Count;
+                        }
+                        while (i <= oneVectorFromEnd);
 
-                        Vector128<T> remainderMask = CreateRemainderMaskVector128<T>(x.Length - i);
-                        xVec &= remainderMask;
-                        yVec &= remainderMask;
+                        // Process the last vector in the span, masking off elements already processed.
+                        if (i != x.Length)
+                        {
+                            Vector128<T> xVec = Vector128.LoadUnsafe(ref xRef, (uint)(x.Length - Vector128<T>.Count));
+                            Vector128<T> yVec = Vector128.LoadUnsafe(ref yRef, (uint)(x.Length - Vector128<T>.Count));
 
-                        count += BitOperations.PopCount((~Vector128.Equals(xVec, yVec)).ExtractMostSignificantBits());
+                            Vector128<T> remainderMask = CreateRemainderMaskVector128<T>(x.Length - i);
+                            xVec &= remainderMask;
+                            yVec &= remainderMask;
+
+                            count += BitOperations.PopCount((~Vector128.Equals(xVec, yVec)).ExtractMostSignificantBits());
+                        }
                     }
                 }
             }
