@@ -170,7 +170,7 @@ set( JIT_SOURCES
   morph.cpp
   morphblock.cpp
   objectalloc.cpp
-  optcse.cpp
+  optimization/cse/optcse.cpp
   optimizebools.cpp
   optimizemaskconversions.cpp
   optimizer.cpp
