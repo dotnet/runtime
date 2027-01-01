@@ -1647,7 +1647,7 @@ bool StrengthReductionContext::TryStrengthReduce()
         JITDUMP("  All uses of primary IV V%02u are used to compute a %d-derived IV ", primaryIVLcl->GetLclNum(),
                 derivedLevel);
         DBEXEC(VERBOSE, currentIV->Dump(m_compiler));
-        JITDUMP("\\n");
+        JITDUMP("\n");
 
         if (!StressProfitability())
         {
@@ -1656,7 +1656,7 @@ bool StrengthReductionContext::TryStrengthReduce()
             // focused on candidates that replace at least two use sites.
             if (cursors->Height() < 2)
             {
-                JITDUMP("    Skipping: Candidate has fewer than two uses\\n");
+                JITDUMP("    Skipping: Candidate has fewer than two uses\n");
                 continue;
             }
 
@@ -1675,13 +1675,13 @@ bool StrengthReductionContext::TryStrengthReduce()
 
             if (requiresPerUseScaling)
             {
-                JITDUMP("    Skipping: Replacing uses requires per-use IV scaling\\n");
+                JITDUMP("    Skipping: Replacing uses requires per-use IV scaling\n");
                 continue;
             }
 
             if (Scev::Equals(currentIV->Step, primaryIV->Step))
             {
-                JITDUMP("    Skipping: Candidate has same step as primary IV\\n");
+                JITDUMP("    Skipping: Candidate has same step as primary IV\n");
                 continue;
             }
 
@@ -1693,7 +1693,7 @@ bool StrengthReductionContext::TryStrengthReduce()
                 primaryIV->Step->GetConstantValue(m_compiler, &primaryIVStep) &&
                 (int32_t)newIVStep == (int32_t)primaryIVStep)
             {
-                JITDUMP("    Skipping: Candidate has same widened step as primary IV\\n");
+                JITDUMP("    Skipping: Candidate has same widened step as primary IV\n");
                 continue;
             }
         }
