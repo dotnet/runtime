@@ -8,26 +8,33 @@ using System.IO;
 using System.Reflection.PortableExecutable;
 using System.Text;
 
-namespace ILDisassembler;
+namespace Microsoft.DotNet.ILDisassembler;
 
 /// <summary>
 /// Saves the resources embedded in the image as files next to the output: the managed resources as the manifest lists
-/// them, and the Win32 resources as a .res file at the end of the output. The files are created by the caller.
+/// them, and the Win32 resources as a .res file at the end of the output.
 /// </summary>
-internal sealed class ResourceExtractor : IMetadataDisassembler
+public sealed class ResourceExtractor : MetadataDisassembler
 {
     private readonly string _outputFilePath;
     private readonly Func<string, Stream> _createFile;
 
+    /// <summary>Saves the resources next to the output file (/OUT).</summary>
+    /// <param name="outputFilePath">The path of the output file; the resource files are named after it and saved next to it.</param>
+    public ResourceExtractor(string outputFilePath)
+        : this(outputFilePath, path => new FileStream(path, FileMode.Create, FileAccess.Write))
+    {
+    }
+
     /// <param name="outputFilePath">The path of the output file; the resource files are named after it and saved next to it.</param>
     /// <param name="createFile">Creates the file at a path for writing.</param>
-    public ResourceExtractor(string outputFilePath, Func<string, Stream> createFile)
+    internal ResourceExtractor(string outputFilePath, Func<string, Stream> createFile)
     {
         _outputFilePath = outputFilePath;
         _createFile = createFile;
     }
 
-    public DisassemblyPhase Phase => DisassemblyPhase.End;
+    internal override DisassemblyPhase Phase => DisassemblyPhase.End;
 
     // The PE resource directory format (IMAGE_RESOURCE_DIRECTORY, IMAGE_RESOURCE_DIRECTORY_ENTRY and
     // IMAGE_RESOURCE_DATA_ENTRY in the PE/COFF specification).
@@ -68,7 +75,7 @@ internal sealed class ResourceExtractor : IMetadataDisassembler
     }
 
     /// <summary>Saves the Win32 resources as a .res file next to the output.</summary>
-    public void Disassemble(Dasm dasm)
+    internal override void Disassemble(Dasm dasm)
     {
         // Whatever follows the last '.' of the whole path is replaced.
         int dot = _outputFilePath.LastIndexOf('.');
