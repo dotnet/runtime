@@ -54,7 +54,7 @@
 //
 
 #include "jitpch.h"
-#include "scev.h"
+#include "analysis/scev/scev.h"
 
 // Data structure that keeps track of per-loop info, like occurrences and suspension-points inside loops.
 class PerLoopInfo
