@@ -36,13 +36,14 @@ namespace System.Formats.Cbor
                 return;
             }
 
-            if (value.Length <= 256)
+            // Only transcode directly when the worst-case encoding already fits in the buffer,
+            // so that the buffer is never grown for an encoding that would have fit.
+            if (value.Length <= 256 && _buffer.Length - _offset >= 3 + value.Length * 3)
             {
                 int predictedHeaderLength = value.Length < (byte)CborAdditionalInfo.Additional8BitData
                     ? 1
                     : (value.Length <= byte.MaxValue ? 2 : 3);
                 int maxByteCount = value.Length * 3;
-                EnsureWriteCapacity(3 + maxByteCount);
 
                 int payloadStart = _offset + predictedHeaderLength;
                 OperationStatus status = Ascii.FromUtf16(value, _buffer.AsSpan(payloadStart, value.Length), out int asciiBytesWritten);
@@ -67,7 +68,7 @@ namespace System.Formats.Cbor
                 return;
             }
 
-            WriteLargeTextString(value);
+            WriteTextStringIncremental(value);
         }
 
         private void WriteNonAsciiSmallTextString(ReadOnlySpan<char> value, int asciiBytesWritten, int predictedHeaderLength, int maxByteCount)
@@ -103,7 +104,7 @@ namespace System.Formats.Cbor
             AdvanceDataItemCounters();
         }
 
-        private void WriteLargeTextString(ReadOnlySpan<char> value)
+        private void WriteTextStringIncremental(ReadOnlySpan<char> value)
         {
             int predictedHeaderLength = GetIntegerEncodingLength((ulong)value.Length);
             EnsureWriteCapacity(checked(predictedHeaderLength + value.Length));

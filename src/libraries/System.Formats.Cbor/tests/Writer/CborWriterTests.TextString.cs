@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Reflection;
 using Test.Cryptography;
 using Xunit;
 
@@ -284,6 +285,25 @@ namespace System.Formats.Cbor.Tests
             var reader = new CborReader(writer.Encode());
             Assert.Equal(input, reader.ReadTextString());
             Assert.Equal(0, reader.BytesRemaining);
+        }
+
+        [Theory]
+        [InlineData("", 1)]
+        [InlineData("displayName", 12)]
+        [InlineData("aaaaaaaaaaaaaaaaaaaaaaaa", 26)] // 24 bytes, 2-byte header
+        [InlineData("\u00e9\u00e9\u00e9", 7)]
+        [InlineData("\u6c34\u6c34\u6c34\u6c34\u6c34\u6c34\u6c34\u6c34", 26)] // header grows from 1 to 2 bytes
+        public static void WriteTextString_ExactInitialCapacity_DoesNotReallocate(string value, int encodedLength)
+        {
+            var writer = new CborWriter(initialCapacity: encodedLength);
+            FieldInfo bufferField = typeof(CborWriter).GetField("_buffer", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            object? initialBuffer = bufferField.GetValue(writer);
+
+            writer.WriteTextString(value);
+
+            Assert.Equal(encodedLength, writer.BytesWritten);
+            Assert.Same(initialBuffer, bufferField.GetValue(writer));
+            Assert.Equal(value, new CborReader(writer.Encode()).ReadTextString());
         }
     }
 }
