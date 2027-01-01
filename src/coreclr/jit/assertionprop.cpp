@@ -11,7 +11,7 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 */
 
 #include "jitpch.h"
-#include "rangecheck.h"
+#include "optimization/range-checking/rangecheck.h"
 #include "analysis/known-bits/knownbitsanalysis.h"
 #ifdef _MSC_VER
 #pragma hdrstop
