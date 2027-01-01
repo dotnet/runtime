@@ -185,7 +185,7 @@ set( JIT_SOURCES
   redundantbranchopts.cpp
   regalloc.cpp
   regset.cpp
-  scev.cpp
+  analysis/scev/scev.cpp
   scopeinfo.cpp
   segmentlist.cpp
   sideeffects.cpp
