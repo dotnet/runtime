@@ -9,6 +9,7 @@ translation units, build registration, and include dependencies can be updated t
 | Module | Responsibility | Current contents |
 | --- | --- | --- |
 | `core/cfg` | Control-flow graph algorithms and graph-level compiler infrastructure | `flowgraph.cpp` |
+| `core/ir` | Shared IR metadata used by GenTree and value-number annotations | `valuenumtype.h` |
 | `core/ssa` | SSA construction, SSA numbering, and rename state | `ssabuilder.h/.cpp`, `ssarenamestate.h/.cpp` |
 | `analysis/dataflow` | Liveness and data-flow state computation | `liveness.cpp` |
 | `analysis/known-bits` | Known-bit primitives and analysis | `knownbits.h`, `knownbitsanalysis.h/.cpp` |
