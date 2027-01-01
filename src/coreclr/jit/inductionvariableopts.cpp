@@ -1644,6 +1644,15 @@ bool StrengthReductionContext::TryStrengthReduce()
             continue;
         }
 
+        // A single use cannot amortize the initialization and per-iteration
+        // update of a newly introduced primary IV. Keep strength reduction
+        // focused on candidates that replace at least two use sites.
+        if (cursors->Height() < 2)
+        {
+            JITDUMP("    Skipping: Candidate has fewer than two uses\\n");
+            continue;
+        }
+
         JITDUMP("  All uses of primary IV V%02u are used to compute a %d-derived IV ", primaryIVLcl->GetLclNum(),
                 derivedLevel);
         DBEXEC(VERBOSE, currentIV->Dump(m_compiler));
