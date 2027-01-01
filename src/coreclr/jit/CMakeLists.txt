@@ -417,9 +417,9 @@ set( JIT_HEADERS
   smallhash.h
   smcommon.h
   smopenum.h
-  ssabuilder.h
+  core/ssa/ssabuilder.h
   ssaconfig.h
-  ssarenamestate.h
+  core/ssa/ssarenamestate.h
   stacklevelsetter.h
   target.h
   targetcommon.h
