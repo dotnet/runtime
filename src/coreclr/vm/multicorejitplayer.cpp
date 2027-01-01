@@ -480,6 +480,25 @@ bool MulticoreJitManager::IsSupportedModule(Module * pModule, bool fMethodJit)
 
 
 // static
+// The player can't find modules of other load contexts by name, and they can be copies of modules that are supported
+bool MulticoreJitManager::IsSupportedLoadContext(Module * pModule, AssemblyBinder * pProfileBinder)
+{
+    STANDARD_VM_CONTRACT;
+
+    return IsInDefaultContext(pModule) || pModule->GetPEAssembly()->GetAssemblyBinder() == pProfileBinder;
+}
+
+
+// static
+bool MulticoreJitManager::IsInDefaultContext(Module * pModule)
+{
+    STANDARD_VM_CONTRACT;
+
+    return pModule->GetPEAssembly()->GetAssemblyBinder() == GetAppDomain()->GetDefaultBinder();
+}
+
+
+// static
 Module * MulticoreJitManager::DecodeModuleFromIndex(void * pModuleContext, DWORD ix)
 {
     STANDARD_VM_CONTRACT
@@ -627,8 +646,8 @@ HRESULT MulticoreJitProfilePlayer::OnModule(Module * pModule)
 
     HRESULT hr = S_OK;
 
-    // Methods of collectible modules are not played back, and the module can be unloaded during playback
-    if (pModule->IsCollectible())
+    // A collectible module can be unloaded while the player has a pointer to it.
+    if (pModule->IsCollectible() || !MulticoreJitManager::IsSupportedLoadContext(pModule, m_pBinder))
     {
         return hr;
     }
@@ -646,10 +665,12 @@ HRESULT MulticoreJitProfilePlayer::OnModule(Module * pModule)
 
     bool gotVersion = false;
 
-    // Match with simple name, and then version/flag/guid
+    bool isInDefaultContext = MulticoreJitManager::IsInDefaultContext(pModule);
+
+    // Match with load context, simple name, and then version/flag/guid
     for (unsigned i = 0; i < m_moduleCount; i ++)
     {
-        if (m_pModules[i].MatchWith(version, gotVersion, pModule))
+        if (m_pModules[i].m_pRecord->IsInDefaultContext() == isInDefaultContext && m_pModules[i].MatchWith(version, gotVersion, pModule))
         {
             m_nLoadedModuleCount ++;
             return hr;
@@ -790,7 +811,7 @@ HRESULT MulticoreJitProfilePlayer::HandleModuleInfoRecord(unsigned moduleTo, uns
                 assemblyName.SetASCII(mod.m_pRecord->GetAssemblyName(), mod.m_pRecord->AssemblyNameLen());
 
                 // Load the assembly.
-                Assembly * pAssembly = LoadAssembly(assemblyName);
+                Assembly * pAssembly = LoadAssembly(assemblyName, mod.m_pRecord->IsInDefaultContext());
 
                 if (pAssembly)
                 {
@@ -829,7 +850,7 @@ HRESULT MulticoreJitProfilePlayer::HandleModuleInfoRecord(unsigned moduleTo, uns
     return hr;
 }
 
-Assembly * MulticoreJitProfilePlayer::LoadAssembly(SString & assemblyName)
+Assembly * MulticoreJitProfilePlayer::LoadAssembly(SString & assemblyName, bool isInDefaultContext)
 {
     STANDARD_VM_CONTRACT;
 
@@ -842,8 +863,8 @@ Assembly * MulticoreJitProfilePlayer::LoadAssembly(SString & assemblyName)
         return NULL;
     }
 
-    // Set the binding context to the assembly load context.
-    if (m_pBinder != NULL)
+    // Set the binding context to the load context of the recorded module. Without a binder, that is the default load context.
+    if (m_pBinder != NULL && !isInDefaultContext)
     {
         spec.SetBinder(m_pBinder);
     }

@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.DotNet.RemoteExecutor;
+using Microsoft.DotNet.XUnitExtensions;
 using Xunit;
 using Xunit.Abstractions;
 using Xunit.Sdk;
@@ -1538,16 +1539,27 @@ namespace System.Net.Sockets.Tests
             }
         }
 
-        [Theory]
-        [InlineData(false)]
-        [InlineData(true)]
-        public async Task ReceiveAsync_CanceledDuringOperation_Throws(bool ipv6)
+        [ConditionalTheory]
+        [InlineData(false, true)]
+        [InlineData(false, false)]
+        [InlineData(true, true)]
+        [InlineData(true, false)]
+        public async Task ReceiveAsync_CanceledDuringOperation_Throws(bool ipv6, bool zeroByteFirst)
         {
+            if (zeroByteFirst && PlatformDetection.IsWasi)
+            {
+                // Wasmtime can report a newly accepted socket as readable before any data arrives, which
+                // completes a zero-byte receive. Without MSG_PEEK that can't be detected; a real receive
+                // that would block clears the readiness, which the zeroByteFirst: false case relies on.
+                throw new SkipTestException("WASI can report a newly accepted socket as readable before data arrives");
+            }
+
             (Socket client, Socket server) = await SocketTestExtensions.CreateConnectedSocketPairAsync(ipv6);
             using (client)
             using (server)
             {
-                for (int len = 0; len < 2; len++)
+                int[] lengths = zeroByteFirst ? [0, 1] : [1, 0];
+                foreach (int len in lengths)
                 {
                     CancellationTokenSource cts = new CancellationTokenSource();
                     ValueTask<int> vt = server.ReceiveAsync((Memory<byte>)new byte[len], SocketFlags.None, cts.Token);
