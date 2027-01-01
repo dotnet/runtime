@@ -179,8 +179,8 @@ set( JIT_SOURCES
   promotion.cpp
   promotiondecomposition.cpp
   promotionliveness.cpp
-  rangecheck.cpp
-  rangecheckcloning.cpp
+  optimization/range-checking/rangecheck.cpp
+  optimization/range-checking/rangecheckcloning.cpp
   rationalize.cpp
   redundantbranchopts.cpp
   regalloc.cpp
@@ -402,8 +402,8 @@ set( JIT_HEADERS
   phase.h
   priorityqueue.h
   promotion.h
-  rangecheck.h
-  rangecheckcloning.h
+  optimization/range-checking/rangecheck.h
+  optimization/range-checking/rangecheckcloning.h
   rationalize.h
   regalloc.h
   regallocimpl.h
