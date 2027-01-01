@@ -40,7 +40,7 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 #include "priorityqueue.h"
 #include "hashbv.h"
 #include "jitexpandarray.h"
-#include "valuenum.h"
+#include "analysis/value-numbering/valuenum.h"
 #include "namedintrinsiclist.h"
 #include "segmentlist.h"
 #ifdef LATE_DISASM
