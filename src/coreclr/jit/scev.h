@@ -285,6 +285,7 @@ class ScalarEvolutionContext
 
 public:
     ScalarEvolutionContext(Compiler* comp);
+    ~ScalarEvolutionContext();
 
     void ResetForLoop(FlowGraphNaturalLoop* loop);
 
