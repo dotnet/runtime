@@ -1457,6 +1457,7 @@ VirtualQuery(
 {
     PCMI     pEntry = NULL;
     UINT_PTR StartBoundary = 0;
+    bool     searchFileMaps = false;
     CPalThread * pthrCurrent;
 
     PERF_ENTRY(VirtualQuery);
@@ -1514,20 +1515,8 @@ VirtualQuery(
     if ( !pEntry )
     {
         /* Can't find a match, or no list present. */
-        /* Next, looking for this region in file maps */
-        if (!MAPGetRegionInfo((LPVOID)StartBoundary, lpBuffer))
-        {
-            // When all else fails, call vm_region() if it's available.
-
-            // Initialize the State to be MEM_FREE, in which case AllocationBase, AllocationProtect,
-            // Protect, and Type are all undefined.
-            lpBuffer->BaseAddress = (LPVOID)StartBoundary;
-            lpBuffer->RegionSize = 0;
-            lpBuffer->State = MEM_FREE;
-#if HAVE_VM_ALLOCATE
-            VM_ALLOCATE_VirtualQuery(lpAddress, lpBuffer);
-#endif
-        }
+        /* The file maps are searched below, once virtual_critsec has been released. */
+        searchFileMaps = true;
     }
     else
     {
@@ -1546,6 +1535,26 @@ VirtualQuery(
 ExitVirtualQuery:
 
     minipal_mutex_leave(&virtual_critsec);
+
+    // MAPGetRegionInfo enters mapping_critsec. MAPMapPEFile enters virtual_critsec while holding
+    // mapping_critsec, so calling MAPGetRegionInfo with virtual_critsec held can deadlock.
+    if (searchFileMaps)
+    {
+        /* Next, looking for this region in file maps */
+        if (!MAPGetRegionInfo((LPVOID)StartBoundary, lpBuffer))
+        {
+            // When all else fails, call vm_region() if it's available.
+
+            // Initialize the State to be MEM_FREE, in which case AllocationBase, AllocationProtect,
+            // Protect, and Type are all undefined.
+            lpBuffer->BaseAddress = (LPVOID)StartBoundary;
+            lpBuffer->RegionSize = 0;
+            lpBuffer->State = MEM_FREE;
+#if HAVE_VM_ALLOCATE
+            VM_ALLOCATE_VirtualQuery(lpAddress, lpBuffer);
+#endif
+        }
+    }
 
     LOGEXIT( "VirtualQuery returning %d.\n", sizeof( *lpBuffer ) );
     PERF_EXIT(VirtualQuery);
