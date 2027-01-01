@@ -150,7 +150,7 @@ set( JIT_SOURCES
   importercalls.cpp
   importervectorization.cpp
   indirectcalltransformer.cpp
-  inductionvariableopts.cpp
+  optimization/loops/inductionvariableopts.cpp
   inline.cpp
   inlinepolicy.cpp
   instr.cpp
