@@ -14,7 +14,7 @@ parameters:
   # Default matches the fast interpreter lane. The R2R lane trims and crossgen2-publishes
   # every test app, which is substantially slower, so its callers raise this.
   timeoutInMinutes: 240
-  useHelixMonitor: false
+  useHelixMonitor: true
 
 jobs:
 

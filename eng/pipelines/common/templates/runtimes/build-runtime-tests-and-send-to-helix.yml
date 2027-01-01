@@ -18,7 +18,7 @@ parameters:
   largeVersionBubble: false
   nativeAotTest: false
   runtimeVariant: ''
-  useHelixMonitor: false
+  useHelixMonitor: true
   scenarios: []
   variables: {}
   pool: ''

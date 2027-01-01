@@ -12,9 +12,9 @@ namespace ManagedTests.DynamicCSharp.conformance.dynamic.unsfe.context.class01.c
     // </Description>
     //<Expects Status=success></Expects>
     // <Code>
-    public unsafe class C
+    public class C
     {
-        public static int* p;
+        public static unsafe int* p;
     }
 
     public class Test
@@ -37,7 +37,7 @@ namespace ManagedTests.DynamicCSharp.conformance.dynamic.unsfe.context.class01.c
 
 namespace ManagedTests.DynamicCSharp.conformance.dynamic.unsfe.context.codeblock01.codeblock01
 {
-    public unsafe class Test
+    public class Test
     {
         [Fact]
         public static void DynamicCSharpRunTest()
@@ -47,6 +47,7 @@ namespace ManagedTests.DynamicCSharp.conformance.dynamic.unsfe.context.codeblock
 
         public static int MainMethod(string[] args)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 dynamic d = 1;
@@ -70,9 +71,9 @@ namespace ManagedTests.DynamicCSharp.conformance.dynamic.unsfe.context.freach01.
     // </Description>
     //<Expects Status=success></Expects>
     // <Code>
-    public unsafe class C
+    public class C
     {
-        public static int* p;
+        public static unsafe int* p;
     }
 
     public class Test
@@ -115,9 +116,9 @@ namespace ManagedTests.DynamicCSharp.conformance.dynamic.unsfe.context.freach02.
     // </Description>
     //<Expects Status=success></Expects>
     // <Code>
-    public unsafe class C
+    public class C
     {
-        public static int* p;
+        public static unsafe int* p;
     }
 
     public class Test
@@ -198,9 +199,9 @@ namespace ManagedTests.DynamicCSharp.conformance.dynamic.unsfe.context.strct01.s
     // </Description>
     //<Expects Status=success></Expects>
     // <Code>
-    public unsafe struct S
+    public struct S
     {
-        public static int* p;
+        public static unsafe int* p;
     }
 
     public class Test
@@ -231,9 +232,9 @@ namespace ManagedTests.DynamicCSharp.conformance.dynamic.unsfe.context.while01.w
     // </Description>
     //<Expects Status=success></Expects>
     // <Code>
-    public unsafe class C
+    public class C
     {
-        public static int* p;
+        public static unsafe int* p;
     }
 
     public class Test
@@ -246,6 +247,7 @@ namespace ManagedTests.DynamicCSharp.conformance.dynamic.unsfe.context.while01.w
 
         public static int MainMethod(string[] args)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 int index = 5;

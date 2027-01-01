@@ -44,18 +44,22 @@ namespace BigIntTools
             // When a const field is passed to the in argument, a local
             // variable reference is implicitly passed to the in argument
             // so that the original const field value is never rewritten.
-            ref int reference = ref Unsafe.AsRef(in field);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ref int reference = ref Unsafe.AsRef(in field);
 
-            try
-            {
-                reference = value;
-                if (field != value)
-                    return; // In release build, the test will be skipped.
-                action();
-            }
-            finally
-            {
-                reference = lastValue;
+                try
+                {
+                    reference = value;
+                    if (field != value)
+                        return; // In release build, the test will be skipped.
+                    action();
+                }
+                finally
+                {
+                    reference = lastValue;
+                }
             }
         }
     }

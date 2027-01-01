@@ -231,7 +231,7 @@ public class ReadAndWrite
         Assert.Equal("ABC", line);
     }
 
-    private static unsafe void ValidateConsoleEncoding(Encoding encoding)
+    private static void ValidateConsoleEncoding(Encoding encoding)
     {
         Assert.NotNull(encoding);
 
@@ -268,12 +268,20 @@ public class ReadAndWrite
 
             fixed (char* charsPtr = outputArr)
             {
-                len = encoding.GetChars(bytesPtr, strAsBytes.Length, charsPtr, outputArr.Length);
-                Assert.Equal(str, new string(charsPtr, 0, len));
-                Assert.Equal(len, encoding.GetCharCount(bytesPtr, strAsBytes.Length));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    len = encoding.GetChars(bytesPtr, strAsBytes.Length, charsPtr, outputArr.Length);
+                    Assert.Equal(str, new string(charsPtr, 0, len));
+                    Assert.Equal(len, encoding.GetCharCount(bytesPtr, strAsBytes.Length));
+                }
             }
 
-            Assert.Equal(str, encoding.GetString(bytesPtr, strAsBytes.Length));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(str, encoding.GetString(bytesPtr, strAsBytes.Length));
+            }
         }
 
         Assert.Equal(strAsBytes, encoding.GetBytes(strAsChars));
@@ -282,13 +290,21 @@ public class ReadAndWrite
         Assert.Equal(strAsBytes.Length, encoding.GetByteCount(strAsChars, 0, strAsChars.Length));
         fixed (char* charsPtr = strAsChars)
         {
-            Assert.Equal(strAsBytes.Length, encoding.GetByteCount(charsPtr, strAsChars.Length));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(strAsBytes.Length, encoding.GetByteCount(charsPtr, strAsChars.Length));
+            }
 
             byte[] outputArr = new byte[encoding.GetMaxByteCount(strAsChars.Length)];
             Assert.Equal(strAsBytes.Length, encoding.GetBytes(strAsChars, 0, strAsChars.Length, outputArr, 0));
             fixed (byte* bytesPtr = outputArr)
             {
-                Assert.Equal(strAsBytes.Length, encoding.GetBytes(charsPtr, strAsChars.Length, bytesPtr, outputArr.Length));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(strAsBytes.Length, encoding.GetBytes(charsPtr, strAsChars.Length, bytesPtr, outputArr.Length));
+                }
             }
             Assert.Equal(strAsBytes.Length, encoding.GetBytes(str, 0, str.Length, outputArr, 0));
         }
@@ -296,7 +312,7 @@ public class ReadAndWrite
 
     [Fact]
     [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.iOS | TestPlatforms.MacCatalyst | TestPlatforms.tvOS, "Not supported on Browser, iOS, MacCatalyst, or tvOS.")]
-    public static unsafe void OutputEncodingPreamble()
+    public static void OutputEncodingPreamble()
     {
         Encoding curEncoding = Console.OutputEncoding;
 
@@ -319,7 +335,7 @@ public class ReadAndWrite
 
     [Fact]
     [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.iOS | TestPlatforms.MacCatalyst | TestPlatforms.tvOS, "Not supported on Browser, iOS, MacCatalyst, or tvOS.")]
-    public static unsafe void OutputEncoding()
+    public static void OutputEncoding()
     {
         Encoding curEncoding = Console.OutputEncoding;
 

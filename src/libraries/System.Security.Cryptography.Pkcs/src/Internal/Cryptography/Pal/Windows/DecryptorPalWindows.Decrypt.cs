@@ -16,7 +16,7 @@ namespace Internal.Cryptography.Pal.Windows
 {
     internal sealed partial class DecryptorPalWindows : DecryptorPal
     {
-        public sealed override unsafe ContentInfo? TryDecrypt(
+        public sealed override ContentInfo? TryDecrypt(
             RecipientInfo recipientInfo,
             X509Certificate2? cert,
             EnvelopedCmsKey privateKey,
@@ -129,24 +129,33 @@ namespace Internal.Cryptography.Pal.Windows
             {
                 int cbSize = 0;
 
-                if (Interop.Crypt32.CertGetCertificateContextProperty(
-                    hCertContext,
-                    CertContextPropId.CERT_NCRYPT_KEY_HANDLE_PROP_ID,
-                    null,
-                    ref cbSize))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    keySpec = CryptKeySpec.CERT_NCRYPT_KEY_SPEC;
-                    return null;
+                    if (Interop.Crypt32.CertGetCertificateContextProperty(
+                        hCertContext,
+                        CertContextPropId.CERT_NCRYPT_KEY_HANDLE_PROP_ID,
+                        null,
+                        ref cbSize))
+                    {
+                        keySpec = CryptKeySpec.CERT_NCRYPT_KEY_SPEC;
+                        return null;
+                    }
                 }
 
-                if (!Interop.Crypt32.CertGetCertificateContextProperty(hCertContext, CertContextPropId.CERT_KEY_PROV_INFO_PROP_ID, null, ref cbSize))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    ErrorCode errorCode = (ErrorCode)(Marshal.GetLastPInvokeError());
-                    keySpec = default(CryptKeySpec);
-                    return errorCode.ToCryptographicException();
+                    if (!Interop.Crypt32.CertGetCertificateContextProperty(hCertContext, CertContextPropId.CERT_KEY_PROV_INFO_PROP_ID, null, ref cbSize))
+                    {
+                        ErrorCode errorCode = (ErrorCode)(Marshal.GetLastPInvokeError());
+                        keySpec = default(CryptKeySpec);
+                        return errorCode.ToCryptographicException();
+                    }
                 }
 
                 byte[] pData = new byte[cbSize];
+                // SAFETY: To be audited
                 unsafe
                 {
                     fixed (byte* pvData = pData)
@@ -166,7 +175,7 @@ namespace Internal.Cryptography.Pal.Windows
             }
         }
 
-        private unsafe CryptographicException? TryDecryptTrans(KeyTransRecipientInfo recipientInfo, SafeProvOrNCryptKeyHandle hKey, CryptKeySpec keySpec)
+        private CryptographicException? TryDecryptTrans(KeyTransRecipientInfo recipientInfo, SafeProvOrNCryptKeyHandle hKey, CryptKeySpec keySpec)
         {
             KeyTransRecipientInfoPalWindows pal = (KeyTransRecipientInfoPalWindows)(recipientInfo.Pal);
 
@@ -181,7 +190,12 @@ namespace Internal.Cryptography.Pal.Windows
                 decryptPara.dwKeySpec = keySpec;
                 decryptPara.dwRecipientIndex = pal.Index;
 
-                bool success = Interop.Crypt32.CryptMsgControl(_hCryptMsg, 0, MsgControlType.CMSG_CTRL_DECRYPT, ref decryptPara);
+                bool success;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    success = Interop.Crypt32.CryptMsgControl(_hCryptMsg, 0, MsgControlType.CMSG_CTRL_DECRYPT, ref decryptPara);
+                }
                 if (!success)
                     return Marshal.GetHRForLastWin32Error().ToCryptographicException();
 
@@ -198,6 +212,7 @@ namespace Internal.Cryptography.Pal.Windows
 
         private Exception? TryDecryptAgree(KeyAgreeRecipientInfo keyAgreeRecipientInfo, SafeProvOrNCryptKeyHandle hKey, CryptKeySpec keySpec, X509Certificate2Collection originatorCerts, X509Certificate2Collection extraStore)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 KeyAgreeRecipientInfoPalWindows pal = (KeyAgreeRecipientInfoPalWindows)(keyAgreeRecipientInfo.Pal);
@@ -263,10 +278,14 @@ namespace Internal.Cryptography.Pal.Windows
 
         private CryptographicException? TryExecuteDecryptAgree(ref CMSG_CTRL_KEY_AGREE_DECRYPT_PARA decryptPara)
         {
-            if (!Interop.Crypt32.CryptMsgControl(_hCryptMsg, 0, MsgControlType.CMSG_CTRL_KEY_AGREE_DECRYPT, ref decryptPara))
+            // SAFETY: To be audited
+            unsafe
             {
-                ErrorCode errorCode = (ErrorCode)(Marshal.GetHRForLastWin32Error());
-                return errorCode.ToCryptographicException();
+                if (!Interop.Crypt32.CryptMsgControl(_hCryptMsg, 0, MsgControlType.CMSG_CTRL_KEY_AGREE_DECRYPT, ref decryptPara))
+                {
+                    ErrorCode errorCode = (ErrorCode)(Marshal.GetHRForLastWin32Error());
+                    return errorCode.ToCryptographicException();
+                }
             }
             return null;
         }

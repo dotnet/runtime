@@ -53,7 +53,7 @@ namespace System.Runtime.CompilerServices.Tests
         }
 
         [Fact]
-        public static unsafe void GetObjectValue()
+        public static void GetObjectValue()
         {
             // Object RuntimeHelpers.GetObjectValue(Object)
             TestStruct t = new TestStruct() { i1 = 2, i2 = 4 };
@@ -139,8 +139,9 @@ namespace System.Runtime.CompilerServices.Tests
         [Guid("00000000-0000-0000-0000-000000000000")]
         class ComClass : ComInterface
         {
+            // SAFETY: To be audited
             [MethodImpl(MethodImplOptions.InternalCall)]
-            public extern void Func();
+            public extern safe void Func();
         }
 
         [Fact]
@@ -285,7 +286,7 @@ namespace System.Runtime.CompilerServices.Tests
             yield return new[] { typeof(int).MakeByRefType(), typeof(ArgumentException) }; // byref
 
             yield return new[] { FunctionPointerType(), typeof(ArgumentException) }; // function pointer
-            static unsafe Type FunctionPointerType() => typeof(delegate*<void>);
+            static Type FunctionPointerType() => typeof(delegate*<void>);
 
             yield return new[] { typeof(ReadOnlySpan<int>), typeof(NotSupportedException) }; // byref-like type
             yield return new[] { typeof(ArgIterator), typeof(NotSupportedException) }; // byref-like type
@@ -443,7 +444,7 @@ namespace System.Runtime.CompilerServices.Tests
         }
 
         [Fact]
-        public static unsafe void AllocateTypeAssociatedMemoryValidArguments()
+        public static void AllocateTypeAssociatedMemoryValidArguments()
         {
             IntPtr memory = RuntimeHelpers.AllocateTypeAssociatedMemory(typeof(RuntimeHelpersTests), 32);
 
@@ -451,7 +452,11 @@ namespace System.Runtime.CompilerServices.Tests
             Assert.NotEqual(memory, IntPtr.Zero);
 
             // Validate that the memory is zeroed out
-            Assert.True(new Span<byte>((void*)memory, 32).SequenceEqual(new byte[32]));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(new Span<byte>((void*)memory, 32).SequenceEqual(new byte[32]));
+            }
         }
 
         [Fact]
@@ -477,7 +482,7 @@ namespace System.Runtime.CompilerServices.Tests
         [InlineData(16384)]  // less typical disk sector and page size
         [InlineData(65536)]  // typical texture and buffer alignment for GPU
         [InlineData(262144)] // typical non-temporal chunk alignment
-        public static unsafe void AllocateTypeAssociatedMemoryAlignedValidArguments(int alignment)
+        public static void AllocateTypeAssociatedMemoryAlignedValidArguments(int alignment)
         {
             IntPtr memory = RuntimeHelpers.AllocateTypeAssociatedMemory(typeof(RuntimeHelpersTests), 32, alignment);
 
@@ -485,7 +490,11 @@ namespace System.Runtime.CompilerServices.Tests
             Assert.NotEqual(memory, IntPtr.Zero);
 
             // Validate that the memory is zeroed out
-            Assert.True(new Span<byte>((void*)memory, 32).SequenceEqual(new byte[32]));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.True(new Span<byte>((void*)memory, 32).SequenceEqual(new byte[32]));
+            }
 
             // Validate that the memory is aligned
             Assert.True((memory % alignment) == 0);
@@ -556,7 +565,7 @@ namespace System.Runtime.CompilerServices.Tests
         }
 
         [Fact]
-        public static unsafe void SizeOf()
+        public static void SizeOf()
         {
             Assert.Equal(1, RuntimeHelpers.SizeOf(typeof(sbyte).TypeHandle));
             Assert.Equal(1, RuntimeHelpers.SizeOf(typeof(byte).TypeHandle));
@@ -599,7 +608,12 @@ namespace System.Runtime.CompilerServices.Tests
         public static void BoxPrimitive()
         {
             int value = 4;
-            object result = RuntimeHelpers.Box(ref Unsafe.As<int, byte>(ref value), typeof(int).TypeHandle);
+            object result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = RuntimeHelpers.Box(ref Unsafe.As<int, byte>(ref value), typeof(int).TypeHandle);
+            }
             Assert.Equal(value, Assert.IsType<int>(result));
         }
 
@@ -609,7 +623,11 @@ namespace System.Runtime.CompilerServices.Tests
             Assert.Throws<ArgumentException>(() =>
             {
                 nint value = 3;
-                object result = RuntimeHelpers.Box(ref Unsafe.As<nint, byte>(ref value), typeof(void*).TypeHandle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    object result = RuntimeHelpers.Box(ref Unsafe.As<nint, byte>(ref value), typeof(void*).TypeHandle);
+                }
             });
         }
 
@@ -625,7 +643,11 @@ namespace System.Runtime.CompilerServices.Tests
             Assert.Throws<NotSupportedException>(() =>
             {
                 int value = 3;
-                object result = RuntimeHelpers.Box(ref Unsafe.As<int, byte>(ref value), typeof(ByRefLikeType).TypeHandle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    object result = RuntimeHelpers.Box(ref Unsafe.As<int, byte>(ref value), typeof(ByRefLikeType).TypeHandle);
+                }
             });
         }
 
@@ -639,7 +661,12 @@ namespace System.Runtime.CompilerServices.Tests
                 b = buffer[1],
                 c = buffer[2]
             };
-            object result = RuntimeHelpers.Box(ref MemoryMarshal.AsBytes(buffer)[0], typeof(StructWithoutReferences).TypeHandle);
+            object result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = RuntimeHelpers.Box(ref MemoryMarshal.AsBytes(buffer)[0], typeof(StructWithoutReferences).TypeHandle);
+            }
 
             Assert.Equal(expected, Assert.IsType<StructWithoutReferences>(result));
         }
@@ -654,7 +681,12 @@ namespace System.Runtime.CompilerServices.Tests
         public static void BoxUnmanagedGenericStruct()
         {
             int value = 3;
-            object result = RuntimeHelpers.Box(ref Unsafe.As<int, byte>(ref value), typeof(GenericStruct<int>).TypeHandle);
+            object result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = RuntimeHelpers.Box(ref Unsafe.As<int, byte>(ref value), typeof(GenericStruct<int>).TypeHandle);
+            }
 
             Assert.Equal(value, Assert.IsType<GenericStruct<int>>(result).data);
         }
@@ -663,7 +695,12 @@ namespace System.Runtime.CompilerServices.Tests
         public static void BoxManagedGenericStruct()
         {
             object value = new();
-            object result = RuntimeHelpers.Box(ref Unsafe.As<object, byte>(ref value), typeof(GenericStruct<object>).TypeHandle);
+            object result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = RuntimeHelpers.Box(ref Unsafe.As<object, byte>(ref value), typeof(GenericStruct<object>).TypeHandle);
+            }
 
             Assert.Same(value, Assert.IsType<GenericStruct<object>>(result).data);
         }
@@ -672,7 +709,12 @@ namespace System.Runtime.CompilerServices.Tests
         public static void BoxNullable()
         {
             float? value = 3.14f;
-            object result = RuntimeHelpers.Box(ref Unsafe.As<float?, byte>(ref value), typeof(float?).TypeHandle);
+            object result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = RuntimeHelpers.Box(ref Unsafe.As<float?, byte>(ref value), typeof(float?).TypeHandle);
+            }
             Assert.Equal(value, Assert.IsType<float>(result));
         }
 
@@ -680,14 +722,26 @@ namespace System.Runtime.CompilerServices.Tests
         public static void BoxNullNullable()
         {
             float? value = null;
-            object? result = RuntimeHelpers.Box(ref Unsafe.As<float?, byte>(ref value), typeof(float?).TypeHandle);
+            object? result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = RuntimeHelpers.Box(ref Unsafe.As<float?, byte>(ref value), typeof(float?).TypeHandle);
+            }
             Assert.Null(result);
         }
 
         [Fact]
         public static void NullBox()
         {
-            Assert.Throws<NullReferenceException>(() => RuntimeHelpers.Box(ref Unsafe.NullRef<byte>(), typeof(byte).TypeHandle));
+            Assert.Throws<NullReferenceException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return RuntimeHelpers.Box(ref Unsafe.NullRef<byte>(), typeof(byte).TypeHandle);
+                }
+            });
         }
 
         [Fact]
@@ -696,7 +750,11 @@ namespace System.Runtime.CompilerServices.Tests
             Assert.Throws<ArgumentNullException>(() =>
             {
                 byte value = 3;
-                RuntimeHelpers.Box(ref value, default(RuntimeTypeHandle));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    RuntimeHelpers.Box(ref value, default(RuntimeTypeHandle));
+                }
             });
         }
 
@@ -704,14 +762,22 @@ namespace System.Runtime.CompilerServices.Tests
         public static void BoxReferenceType()
         {
             string str = "ABC";
-            Assert.Same(str, RuntimeHelpers.Box(ref Unsafe.As<string, byte>(ref str), typeof(string).TypeHandle));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Same(str, RuntimeHelpers.Box(ref Unsafe.As<string, byte>(ref str), typeof(string).TypeHandle));
+            }
         }
 
         [Fact]
         public static void BoxArrayType()
         {
             string[] arr = ["a", "b", "c"];
-            Assert.Same(arr, RuntimeHelpers.Box(ref Unsafe.As<string[], byte>(ref arr), typeof(string[]).TypeHandle));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Same(arr, RuntimeHelpers.Box(ref Unsafe.As<string[], byte>(ref arr), typeof(string[]).TypeHandle));
+            }
         }
 
         // We can't even get a RuntimeTypeHandle for a generic parameter type on NativeAOT,
@@ -724,7 +790,11 @@ namespace System.Runtime.CompilerServices.Tests
             Assert.Throws<ArgumentException>(() =>
             {
                 byte value = 3;
-                RuntimeHelpers.Box(ref value, t.TypeHandle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    RuntimeHelpers.Box(ref value, t.TypeHandle);
+                }
             });
         }
 
@@ -738,7 +808,11 @@ namespace System.Runtime.CompilerServices.Tests
             Assert.Throws<ArgumentException>(() =>
             {
                 byte value = 3;
-                RuntimeHelpers.Box(ref value, t.TypeHandle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    RuntimeHelpers.Box(ref value, t.TypeHandle);
+                }
             });
         }
 
@@ -748,7 +822,11 @@ namespace System.Runtime.CompilerServices.Tests
             Assert.Throws<ArgumentException>(() =>
             {
                 byte value = 3;
-                RuntimeHelpers.Box(ref value, typeof(List<>).TypeHandle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    RuntimeHelpers.Box(ref value, typeof(List<>).TypeHandle);
+                }
             });
         }
 
@@ -758,7 +836,11 @@ namespace System.Runtime.CompilerServices.Tests
             Assert.Throws<ArgumentException>(() =>
             {
                 byte value = 3;
-                RuntimeHelpers.Box(ref value, typeof(void).TypeHandle);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    RuntimeHelpers.Box(ref value, typeof(void).TypeHandle);
+                }
             });
         }
 
@@ -805,7 +887,7 @@ namespace System.Runtime.CompilerServices.Tests
         [FixedAddressValueType]
         public static Age FixedAge;
 
-        public static unsafe IntPtr AddressOfFixedAge()
+        public static IntPtr AddressOfFixedAge()
         {
             fixed (Age* pointer = &FixedAge)
             {

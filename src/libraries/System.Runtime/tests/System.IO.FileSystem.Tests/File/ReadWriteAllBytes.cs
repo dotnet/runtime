@@ -218,7 +218,11 @@ namespace System.IO.Tests
         public async Task ReadAllBytes_NonSeekableFileStream_InUnix()
         {
             string fifoPath = GetTestFilePath();
-            Assert.Equal(0, mkfifo(fifoPath, 438 /* 666 in octal */ ));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(0, mkfifo(fifoPath, 438 /* 666 in octal */ ));
+            }
 
             var contentBytes = new byte[] { 1, 2, 3 };
 

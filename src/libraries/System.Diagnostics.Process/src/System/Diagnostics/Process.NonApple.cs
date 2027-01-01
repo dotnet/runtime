@@ -178,7 +178,11 @@ namespace System.Diagnostics
 
             if (OperatingSystem.IsFreeBSD() || OperatingSystem.IsOpenBSD())
             {
-                return Interop.Sys.Stat("/usr/local/bin/open", out _) == 0 ? "/usr/local/bin/open" : null;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Interop.Sys.Stat("/usr/local/bin/open", out _) == 0 ? "/usr/local/bin/open" : null;
+                }
             }
 
             if (OperatingSystem.IsIllumos() || OperatingSystem.IsSolaris())
@@ -235,9 +239,13 @@ namespace System.Diagnostics
                 EnsureState(State.HaveNonExitedId);
 
                 IntPtr set;
-                if (Interop.Sys.SchedGetAffinity(_processId, out set) != 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw new Win32Exception(); // match Windows exception
+                    if (Interop.Sys.SchedGetAffinity(_processId, out set) != 0)
+                    {
+                        throw new Win32Exception(); // match Windows exception
+                    }
                 }
 
                 return set;
@@ -251,9 +259,13 @@ namespace System.Diagnostics
 
                 EnsureState(State.HaveNonExitedId);
 
-                if (Interop.Sys.SchedSetAffinity(_processId, ref value) != 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw new Win32Exception(); // match Windows exception
+                    if (Interop.Sys.SchedSetAffinity(_processId, ref value) != 0)
+                    {
+                        throw new Win32Exception(); // match Windows exception
+                    }
                 }
             }
         }

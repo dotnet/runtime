@@ -24,7 +24,7 @@ namespace System.Tests
         }
     }
 
-    public static unsafe class DelegateTests
+    public static class DelegateTests
     {
         public struct TestStruct
         {
@@ -137,8 +137,8 @@ namespace System.Tests
             public static object Identity(T value) => value;
         }
 
-        public static object ClosedStaticPointer(int* value) => null;
-        public static object ClosedStaticFunctionPointer(delegate*<int> value) => null;
+        public static unsafe object ClosedStaticPointer(int* value) => null;
+        public static unsafe object ClosedStaticFunctionPointer(delegate*<int> value) => null;
         public static object ClosedStaticByRef(ref int value) => null;
         public static object ClosedStaticByRefLike(Span<int> value) => null;
         public static object ClosedStaticTypedReference(TypedReference value) => null;

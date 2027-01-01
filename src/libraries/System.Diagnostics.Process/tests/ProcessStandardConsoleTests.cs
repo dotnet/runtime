@@ -29,17 +29,21 @@ namespace System.Diagnostics.Tests
             RemoteExecutor.Invoke(static () =>
             {
                 // Remote processes inherit the runner's console; allocate a private one before changing its code pages.
-                if (Interop.FreeConsole() == 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw new Win32Exception();
-                }
-                if (Interop.AllocConsole() == 0)
-                {
-                    throw new Win32Exception();
-                }
-                if (Interop.SetConsoleCP(ConsoleEncoding) == 0 || Interop.SetConsoleOutputCP(ConsoleEncoding) == 0)
-                {
-                    throw new Win32Exception();
+                    if (Interop.FreeConsole() == 0)
+                    {
+                        throw new Win32Exception();
+                    }
+                    if (Interop.AllocConsole() == 0)
+                    {
+                        throw new Win32Exception();
+                    }
+                    if (Interop.SetConsoleCP(ConsoleEncoding) == 0 || Interop.SetConsoleOutputCP(ConsoleEncoding) == 0)
+                    {
+                        throw new Win32Exception();
+                    }
                 }
 
                 using var tests = new ProcessStandardConsoleTests();

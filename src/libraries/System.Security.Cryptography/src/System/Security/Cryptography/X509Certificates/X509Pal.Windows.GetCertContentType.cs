@@ -16,6 +16,7 @@ namespace System.Security.Cryptography.X509Certificates
         {
             Interop.Crypt32.ContentType contentType;
 
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (byte* pRawData = rawData)
@@ -46,6 +47,7 @@ namespace System.Security.Cryptography.X509Certificates
         {
             Interop.Crypt32.ContentType contentType;
 
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (char* pFileName = fileName)

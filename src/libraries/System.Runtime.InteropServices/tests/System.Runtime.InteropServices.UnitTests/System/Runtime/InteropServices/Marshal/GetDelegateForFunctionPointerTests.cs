@@ -24,7 +24,12 @@ namespace System.Runtime.InteropServices.Tests
             Delegate d = targetMethod.CreateDelegate(typeof(NonGenericDelegate));
             IntPtr ptr = Marshal.GetFunctionPointerForDelegate(d);
 
-            Delegate functionDelegate = Marshal.GetDelegateForFunctionPointer(ptr, t);
+            Delegate functionDelegate;
+            // SAFETY: To be audited
+            unsafe
+            {
+                functionDelegate = Marshal.GetDelegateForFunctionPointer(ptr, t);
+            }
             GC.KeepAlive(d);
             VerifyDelegate(functionDelegate, targetMethod);
         }
@@ -47,7 +52,12 @@ namespace System.Runtime.InteropServices.Tests
 
             Type type = typeBuilder.CreateType();
 
-            Delegate functionDelegate = Marshal.GetDelegateForFunctionPointer(ptr, type);
+            Delegate functionDelegate;
+            // SAFETY: To be audited
+            unsafe
+            {
+                functionDelegate = Marshal.GetDelegateForFunctionPointer(ptr, type);
+            }
             GC.KeepAlive(d);
             VerifyDelegate(functionDelegate, targetMethod);
         }
@@ -59,7 +69,12 @@ namespace System.Runtime.InteropServices.Tests
             Delegate d = targetMethod.CreateDelegate(typeof(NonGenericDelegate));
             IntPtr ptr = Marshal.GetFunctionPointerForDelegate(d);
 
-            Delegate functionDelegate = Marshal.GetDelegateForFunctionPointer<NonGenericDelegate>(ptr);
+            Delegate functionDelegate;
+            // SAFETY: To be audited
+            unsafe
+            {
+                functionDelegate = Marshal.GetDelegateForFunctionPointer<NonGenericDelegate>(ptr);
+            }
             GC.KeepAlive(d);
             VerifyDelegate(functionDelegate, targetMethod);
         }
@@ -71,7 +86,12 @@ namespace System.Runtime.InteropServices.Tests
             Delegate d = targetMethod.CreateDelegate(typeof(NonGenericDelegate));
             IntPtr ptr = Marshal.GetFunctionPointerForDelegate(d);
 
-            Delegate functionDelegate = Marshal.GetDelegateForFunctionPointer<MulticastDelegate>(ptr);
+            Delegate functionDelegate;
+            // SAFETY: To be audited
+            unsafe
+            {
+                functionDelegate = Marshal.GetDelegateForFunctionPointer<MulticastDelegate>(ptr);
+            }
             GC.KeepAlive(d);
             VerifyDelegate(functionDelegate, targetMethod);
         }
@@ -80,9 +100,27 @@ namespace System.Runtime.InteropServices.Tests
         public void GetDelegateForFunctionPointer_MulticastDelegate_ThrowsMustBeDelegate()
         {
             IntPtr ptr = Marshal.AllocHGlobal(16);
-            AssertExtensions.Throws<ArgumentException>("t", () => Marshal.GetDelegateForFunctionPointer(ptr, typeof(MulticastDelegate)));
-            AssertExtensions.Throws<ArgumentException>("t", () => Marshal.GetDelegateForFunctionPointer<MulticastDelegate>(ptr));
-            Marshal.FreeHGlobal(ptr);
+            AssertExtensions.Throws<ArgumentException>("t", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.GetDelegateForFunctionPointer(ptr, typeof(MulticastDelegate));
+                }
+            });
+            AssertExtensions.Throws<ArgumentException>("t", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.GetDelegateForFunctionPointer<MulticastDelegate>(ptr);
+                }
+            });
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.FreeHGlobal(ptr);
+            }
         }
 
         private static void VerifyDelegate(Delegate d, MethodInfo expectedMethod)
@@ -95,14 +133,35 @@ namespace System.Runtime.InteropServices.Tests
         [Fact]
         public void GetDelegateForFunctionPointer_ZeroPointer_ThrowsArgumentNullException()
         {
-            AssertExtensions.Throws<ArgumentNullException>("ptr", () => Marshal.GetDelegateForFunctionPointer(IntPtr.Zero, typeof(NonGenericDelegate)));
-            AssertExtensions.Throws<ArgumentNullException>("ptr", () => Marshal.GetDelegateForFunctionPointer<string>(IntPtr.Zero));
+            AssertExtensions.Throws<ArgumentNullException>("ptr", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.GetDelegateForFunctionPointer(IntPtr.Zero, typeof(NonGenericDelegate));
+                }
+            });
+            AssertExtensions.Throws<ArgumentNullException>("ptr", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.GetDelegateForFunctionPointer<string>(IntPtr.Zero);
+                }
+            });
         }
 
         [Fact]
         public void GetDelegateForFunctionPointer_NullType_ThrowsArgumentNullException()
         {
-            AssertExtensions.Throws<ArgumentNullException>("t", () => Marshal.GetDelegateForFunctionPointer((IntPtr)1, null));
+            AssertExtensions.Throws<ArgumentNullException>("t", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.GetDelegateForFunctionPointer((IntPtr)1, null);
+                }
+            });
         }
 
         public static IEnumerable<object[]> GetDelegateForFunctionPointer_InvalidType_TestData()
@@ -139,7 +198,14 @@ namespace System.Runtime.InteropServices.Tests
         [MemberData(nameof(GetDelegateForFunctionPointer_InvalidType_TestData))]
         public void GetDelegateForFunctionPointer_InvalidType_ThrowsArgumentException(Type t)
         {
-            AssertExtensions.Throws<ArgumentException>("t", () => Marshal.GetDelegateForFunctionPointer((IntPtr)1, t));
+            AssertExtensions.Throws<ArgumentException>("t", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.GetDelegateForFunctionPointer((IntPtr)1, t);
+                }
+            });
         }
 
         [Fact]
@@ -149,7 +215,14 @@ namespace System.Runtime.InteropServices.Tests
             Delegate d = targetMethod.CreateDelegate(typeof(NonGenericDelegate));
             IntPtr ptr = Marshal.GetFunctionPointerForDelegate(d);
 
-            Assert.Throws<InvalidCastException>(() => Marshal.GetDelegateForFunctionPointer<OtherNonGenericDelegate>(ptr));
+            Assert.Throws<InvalidCastException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.GetDelegateForFunctionPointer<OtherNonGenericDelegate>(ptr);
+                }
+            });
             GC.KeepAlive(d);
         }
 
@@ -167,7 +240,11 @@ namespace System.Runtime.InteropServices.Tests
                 }
             }
 
-            handle.Free();
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle.Free();
+            }
 
             [MethodImpl(MethodImplOptions.NoInlining)]
             static GCHandle Alloc()
@@ -203,7 +280,11 @@ namespace System.Runtime.InteropServices.Tests
 
             ~FreachableObject()
             {
-                Assert.Same(Marshal.GetDelegateForFunctionPointer<Action>(_fnptr), _del);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Same(Marshal.GetDelegateForFunctionPointer<Action>(_fnptr), _del);
+                }
 
                 if (_count++ < 3)
                 {

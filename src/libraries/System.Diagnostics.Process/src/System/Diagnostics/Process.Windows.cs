@@ -246,9 +246,13 @@ namespace System.Diagnostics
                 using (SafeProcessHandle handle = GetProcessHandle(Interop.Advapi32.ProcessOptions.PROCESS_QUERY_INFORMATION))
                 {
                     bool disabled;
-                    if (!Interop.Kernel32.GetProcessPriorityBoost(handle, out disabled))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        throw new Win32Exception();
+                        if (!Interop.Kernel32.GetProcessPriorityBoost(handle, out disabled))
+                        {
+                            throw new Win32Exception();
+                        }
                     }
                     return !disabled;
                 }
@@ -257,8 +261,12 @@ namespace System.Diagnostics
             {
                 using (SafeProcessHandle handle = GetProcessHandle(Interop.Advapi32.ProcessOptions.PROCESS_SET_INFORMATION))
                 {
-                    if (!Interop.Kernel32.SetProcessPriorityBoost(handle, !value))
-                        throw new Win32Exception();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (!Interop.Kernel32.SetProcessPriorityBoost(handle, !value))
+                            throw new Win32Exception();
+                    }
                 }
             }
         }
@@ -272,7 +280,12 @@ namespace System.Diagnostics
             {
                 using (SafeProcessHandle handle = GetProcessHandle(Interop.Advapi32.ProcessOptions.PROCESS_QUERY_INFORMATION))
                 {
-                    int value = Interop.Kernel32.GetPriorityClass(handle);
+                    int value;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        value = Interop.Kernel32.GetPriorityClass(handle);
+                    }
                     if (value == 0)
                     {
                         throw new Win32Exception();
@@ -284,8 +297,12 @@ namespace System.Diagnostics
             {
                 using (SafeProcessHandle handle = GetProcessHandle(Interop.Advapi32.ProcessOptions.PROCESS_SET_INFORMATION))
                 {
-                    if (!Interop.Kernel32.SetPriorityClass(handle, (int)value))
-                        throw new Win32Exception();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (!Interop.Kernel32.SetPriorityClass(handle, (int)value))
+                            throw new Win32Exception();
+                    }
                 }
             }
         }
@@ -300,8 +317,12 @@ namespace System.Diagnostics
                 using (SafeProcessHandle handle = GetProcessHandle(Interop.Advapi32.ProcessOptions.PROCESS_QUERY_INFORMATION))
                 {
                     IntPtr processAffinity, systemAffinity;
-                    if (!Interop.Kernel32.GetProcessAffinityMask(handle, out processAffinity, out systemAffinity))
-                        throw new Win32Exception();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (!Interop.Kernel32.GetProcessAffinityMask(handle, out processAffinity, out systemAffinity))
+                            throw new Win32Exception();
+                    }
                     return processAffinity;
                 }
             }
@@ -309,8 +330,12 @@ namespace System.Diagnostics
             {
                 using (SafeProcessHandle handle = GetProcessHandle(Interop.Advapi32.ProcessOptions.PROCESS_SET_INFORMATION))
                 {
-                    if (!Interop.Kernel32.SetProcessAffinityMask(handle, value))
-                        throw new Win32Exception();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (!Interop.Kernel32.SetProcessAffinityMask(handle, value))
+                            throw new Win32Exception();
+                    }
                 }
             }
         }
@@ -330,8 +355,12 @@ namespace System.Diagnostics
             using (SafeProcessHandle handle = GetProcessHandle(Interop.Advapi32.ProcessOptions.PROCESS_QUERY_INFORMATION))
             {
                 int ignoredFlags;
-                if (!Interop.Kernel32.GetProcessWorkingSetSizeEx(handle, out minWorkingSet, out maxWorkingSet, out ignoredFlags))
-                    throw new Win32Exception();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    if (!Interop.Kernel32.GetProcessWorkingSetSizeEx(handle, out minWorkingSet, out maxWorkingSet, out ignoredFlags))
+                        throw new Win32Exception();
+                }
             }
         }
 
@@ -346,9 +375,13 @@ namespace System.Diagnostics
             {
                 IntPtr min, max;
                 int ignoredFlags;
-                if (!Interop.Kernel32.GetProcessWorkingSetSizeEx(handle, out min, out max, out ignoredFlags))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw new Win32Exception();
+                    if (!Interop.Kernel32.GetProcessWorkingSetSizeEx(handle, out min, out max, out ignoredFlags))
+                    {
+                        throw new Win32Exception();
+                    }
                 }
 
                 if (newMin.HasValue)
@@ -375,15 +408,19 @@ namespace System.Diagnostics
                 // We use SetProcessWorkingSetSizeEx which gives an option to follow
                 // the max and min value even in low-memory and abundant-memory situations.
                 // However, we do not use these flags to emulate the existing behavior
-                if (!Interop.Kernel32.SetProcessWorkingSetSizeEx(handle, min, max, 0))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw new Win32Exception();
-                }
+                    if (!Interop.Kernel32.SetProcessWorkingSetSizeEx(handle, min, max, 0))
+                    {
+                        throw new Win32Exception();
+                    }
 
-                // The value may be rounded/changed by the OS, so go get it
-                if (!Interop.Kernel32.GetProcessWorkingSetSizeEx(handle, out min, out max, out ignoredFlags))
-                {
-                    throw new Win32Exception();
+                    // The value may be rounded/changed by the OS, so go get it
+                    if (!Interop.Kernel32.GetProcessWorkingSetSizeEx(handle, out min, out max, out ignoredFlags))
+                    {
+                        throw new Win32Exception();
+                    }
                 }
 
                 resultingMin = min;
@@ -408,18 +445,22 @@ namespace System.Diagnostics
                 }
 
                 ProcessThreadTimes processTimes = new ProcessThreadTimes();
-                if (!Interop.Kernel32.GetProcessTimes(handle,
-                    out processTimes._create, out processTimes._exit,
-                    out processTimes._kernel, out processTimes._user))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw new Win32Exception();
+                    if (!Interop.Kernel32.GetProcessTimes(handle,
+                        out processTimes._create, out processTimes._exit,
+                        out processTimes._kernel, out processTimes._user))
+                    {
+                        throw new Win32Exception();
+                    }
                 }
 
                 return processTimes;
             }
         }
 
-        private static unsafe void SetPrivilege(string privilegeName, int attrib)
+        private static void SetPrivilege(string privilegeName, int attrib)
         {
             // this is only a "pseudo handle" to the current process - no need to close it later
             SafeTokenHandle? hToken = null;
@@ -428,14 +469,19 @@ namespace System.Diagnostics
             {
                 // get the process token so we can adjust the privilege on it.  We DO need to
                 // close the token when we're done with it.
-                if (!Interop.Advapi32.OpenProcessToken(Interop.Kernel32.GetCurrentProcess(), Interop.Kernel32.HandleOptions.TOKEN_ADJUST_PRIVILEGES, out hToken))
-                {
-                    throw new Win32Exception();
-                }
 
-                if (!Interop.Advapi32.LookupPrivilegeValue(null, privilegeName, out Interop.Advapi32.LUID luid))
+                Interop.Advapi32.LUID luid;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw new Win32Exception();
+                    if (!Interop.Advapi32.OpenProcessToken(Interop.Kernel32.GetCurrentProcess(), Interop.Kernel32.HandleOptions.TOKEN_ADJUST_PRIVILEGES, out hToken))
+                    {
+                        throw new Win32Exception();
+                    }
+                    if (!Interop.Advapi32.LookupPrivilegeValue(null, privilegeName, out luid))
+                    {
+                        throw new Win32Exception();
+                    }
                 }
 
                 Interop.Advapi32.TOKEN_PRIVILEGE tp;
@@ -443,7 +489,11 @@ namespace System.Diagnostics
                 tp.Privileges.Luid = luid;
                 tp.Privileges.Attributes = (uint)attrib;
 
-                Interop.Advapi32.AdjustTokenPrivileges(hToken, false, &tp, 0, null, null);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Advapi32.AdjustTokenPrivileges(hToken, false, &tp, 0, null, null);
+                }
 
                 // AdjustTokenPrivileges can return true even if it failed to
                 // set the privilege, so we need to use GetLastError
@@ -495,9 +545,13 @@ namespace System.Diagnostics
                 SafeProcessHandle handle = ProcessManager.OpenProcess(_processId, access, throwIfExited);
                 if (throwIfExited && (access & Interop.Advapi32.ProcessOptions.PROCESS_QUERY_INFORMATION) != 0)
                 {
-                    if (Interop.Kernel32.GetExitCodeProcess(handle, out _exitCode) && _exitCode != Interop.Kernel32.HandleOptions.STILL_ACTIVE)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        throw new InvalidOperationException(SR.Format(SR.ProcessHasExited, _processId.ToString()));
+                        if (Interop.Kernel32.GetExitCodeProcess(handle, out _exitCode) && _exitCode != Interop.Kernel32.HandleOptions.STILL_ACTIVE)
+                        {
+                            throw new InvalidOperationException(SR.Format(SR.ProcessHasExited, _processId.ToString()));
+                        }
                     }
                 }
                 return handle;
@@ -536,7 +590,12 @@ namespace System.Diagnostics
             if (handle == IntPtr.Zero)
                 return string.Empty;
 
-            int length = Interop.User32.GetWindowTextLengthW(handle);
+            int length;
+            // SAFETY: To be audited
+            unsafe
+            {
+                length = Interop.User32.GetWindowTextLengthW(handle);
+            }
 
             if (length == 0)
             {
@@ -550,6 +609,7 @@ namespace System.Diagnostics
 
             length++; // for null terminator, which GetWindowTextLengthW does not include in the length
             Span<char> title = length <= 256 ? stackalloc char[256] : new char[length];
+            // SAFETY: To be audited
             unsafe
             {
                 fixed (char* titlePtr = title)
@@ -595,13 +655,17 @@ namespace System.Diagnostics
                 return false;
             }
 
-            int style = Interop.User32.GetWindowLong(mainWindowHandle, GWL_STYLE);
-            if ((style & WS_DISABLED) != 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                return false;
-            }
+                int style = Interop.User32.GetWindowLong(mainWindowHandle, GWL_STYLE);
+                if ((style & WS_DISABLED) != 0)
+                {
+                    return false;
+                }
 
-            Interop.User32.PostMessageW(mainWindowHandle, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+                Interop.User32.PostMessageW(mainWindowHandle, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+            }
             return true;
         }
 
@@ -619,6 +683,7 @@ namespace System.Diagnostics
             }
 
             IntPtr result;
+            // SAFETY: To be audited
             unsafe
             {
                 return Interop.User32.SendMessageTimeout(mainWindow, WM_NULL, IntPtr.Zero, IntPtr.Zero, SMTO_ABORTIFHUNG, 5000, &result) != (IntPtr)0;
@@ -644,7 +709,12 @@ namespace System.Diagnostics
             bool idle;
             using (SafeProcessHandle handle = GetProcessHandle(Interop.Advapi32.ProcessOptions.SYNCHRONIZE | Interop.Advapi32.ProcessOptions.PROCESS_QUERY_INFORMATION))
             {
-                int ret = Interop.User32.WaitForInputIdle(handle, milliseconds);
+                int ret;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ret = Interop.User32.WaitForInputIdle(handle, milliseconds);
+                }
                 switch (ret)
                 {
                     case Interop.Kernel32.WAIT_OBJECT_0:
@@ -692,11 +762,15 @@ namespace System.Diagnostics
                 }
 
                 ProcessThreadTimes processTimes = new ProcessThreadTimes();
-                if (!Interop.Kernel32.GetProcessTimes(handle,
-                    out processTimes._create, out processTimes._exit,
-                    out processTimes._kernel, out processTimes._user))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    return false;
+                    if (!Interop.Kernel32.GetProcessTimes(handle,
+                        out processTimes._create, out processTimes._exit,
+                        out processTimes._kernel, out processTimes._user))
+                    {
+                        return false;
+                    }
                 }
 
                 startTime = processTimes.StartTime;
@@ -707,7 +781,7 @@ namespace System.Diagnostics
         /// <summary>
         /// Try to get the parent process ID without throwing exceptions.
         /// </summary>
-        private unsafe bool TryGetParentProcessId(out int parentProcessId)
+        private bool TryGetParentProcessId(out int parentProcessId)
         {
             parentProcessId = 0;
             using (SafeProcessHandle handle = GetProcessHandle(Interop.Advapi32.ProcessOptions.PROCESS_QUERY_LIMITED_INFORMATION, false))
@@ -718,9 +792,13 @@ namespace System.Diagnostics
                 }
 
                 Interop.NtDll.PROCESS_BASIC_INFORMATION info;
-                if (Interop.NtDll.NtQueryInformationProcess(handle, Interop.NtDll.ProcessBasicInformation, &info, (uint)sizeof(Interop.NtDll.PROCESS_BASIC_INFORMATION), out _) != 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    return false;
+                    if (Interop.NtDll.NtQueryInformationProcess(handle, Interop.NtDll.ProcessBasicInformation, &info, (uint)sizeof(Interop.NtDll.PROCESS_BASIC_INFORMATION), out _) != 0)
+                    {
+                        return false;
+                    }
                 }
 
                 parentProcessId = (int)info.InheritedFromUniqueProcessId;
@@ -731,7 +809,7 @@ namespace System.Diagnostics
         /// <summary>
         /// Get the process's parent process id.
         /// </summary>
-        private unsafe int ParentProcessId
+        private int ParentProcessId
         {
             get
             {
@@ -739,8 +817,12 @@ namespace System.Diagnostics
                 {
                     Interop.NtDll.PROCESS_BASIC_INFORMATION info;
 
-                    if (Interop.NtDll.NtQueryInformationProcess(handle, Interop.NtDll.ProcessBasicInformation, &info, (uint)sizeof(Interop.NtDll.PROCESS_BASIC_INFORMATION), out _) != 0)
-                        throw new Win32Exception(SR.ProcessInformationUnavailable);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        if (Interop.NtDll.NtQueryInformationProcess(handle, Interop.NtDll.ProcessBasicInformation, &info, (uint)sizeof(Interop.NtDll.PROCESS_BASIC_INFORMATION), out _) != 0)
+                            throw new Win32Exception(SR.ProcessInformationUnavailable);
+                    }
 
                     return (int)info.InheritedFromUniqueProcessId;
                 }

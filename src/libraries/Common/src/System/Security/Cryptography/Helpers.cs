@@ -80,7 +80,11 @@ namespace Internal.Cryptography
 
         internal static bool ContainsNull<T>(this ReadOnlySpan<T> span)
         {
-            return Unsafe.IsNullRef(ref MemoryMarshal.GetReference(span));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Unsafe.IsNullRef(ref MemoryMarshal.GetReference(span));
+            }
         }
 
 #if NETFRAMEWORK || (NETSTANDARD && !NETSTANDARD2_1_OR_GREATER)

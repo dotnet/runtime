@@ -19,7 +19,7 @@ namespace System.Runtime.InteropServices.Marshalling
     [UnsupportedOSPlatform("tvos")]
     [CLSCompliant(false)]
     [CustomMarshaller(typeof(CustomMarshallerAttribute.GenericPlaceholder), MarshalMode.Default, typeof(ComInterfaceMarshaller<>))]
-    public static unsafe class ComInterfaceMarshaller<T>
+    public static class ComInterfaceMarshaller<T>
     {
         private static readonly Guid? TargetInterfaceIID = StrategyBasedComWrappers.DefaultIUnknownInterfaceDetailsStrategy.GetIUnknownDerivedDetails(typeof(T).TypeHandle)?.Iid;
 
@@ -28,7 +28,7 @@ namespace System.Runtime.InteropServices.Marshalling
         /// </summary>
         /// <param name="managed">The managed object</param>
         /// <returns>The COM interface pointer</returns>
-        public static void* ConvertToUnmanaged(T? managed)
+        public static unsafe void* ConvertToUnmanaged(T? managed)
         {
             if (managed == null)
             {
@@ -38,7 +38,11 @@ namespace System.Runtime.InteropServices.Marshalling
             {
                 unknown = StrategyBasedComWrappers.DefaultMarshallingInstance.GetOrCreateComInterfaceForObject(managed, CreateComInterfaceFlags.None);
             }
-            return CastIUnknownToInterfaceType(unknown);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CastIUnknownToInterfaceType(unknown);
+            }
         }
 
         /// <summary>
@@ -48,7 +52,7 @@ namespace System.Runtime.InteropServices.Marshalling
         /// <remarks>
         /// If the passed in COM interface pointer wraps a managed object, this method returns the underlying object.
         /// </remarks>
-        public static T? ConvertToManaged(void* unmanaged)
+        public static unsafe T? ConvertToManaged(void* unmanaged)
         {
             if (unmanaged == null)
             {
@@ -61,7 +65,7 @@ namespace System.Runtime.InteropServices.Marshalling
         /// Release a reference to the COM interface pointer.
         /// </summary>
         /// <param name="unmanaged">A COM interface pointer.</param>
-        public static void Free(void* unmanaged)
+        public static unsafe void Free(void* unmanaged)
         {
             if (unmanaged != null)
             {
@@ -69,7 +73,7 @@ namespace System.Runtime.InteropServices.Marshalling
             }
         }
 
-        internal static void* CastIUnknownToInterfaceType(nint unknown)
+        internal static unsafe void* CastIUnknownToInterfaceType(nint unknown)
         {
             if (TargetInterfaceIID is null)
             {

@@ -10,13 +10,17 @@ namespace System.Runtime.Caching
 {
     internal sealed partial class PhysicalMemoryMonitor : MemoryMonitor
     {
-        protected override unsafe int GetCurrentPressure()
+        protected override int GetCurrentPressure()
         {
             Interop.Kernel32.MEMORYSTATUSEX memoryStatus = default;
             memoryStatus.dwLength = (uint)sizeof(Interop.Kernel32.MEMORYSTATUSEX);
-            if (Interop.Kernel32.GlobalMemoryStatusEx(&memoryStatus) == Interop.BOOL.FALSE)
+            // SAFETY: To be audited
+            unsafe
             {
-                return 0;
+                if (Interop.Kernel32.GlobalMemoryStatusEx(&memoryStatus) == Interop.BOOL.FALSE)
+                {
+                    return 0;
+                }
             }
 
             int memoryLoad = (int)memoryStatus.dwMemoryLoad;

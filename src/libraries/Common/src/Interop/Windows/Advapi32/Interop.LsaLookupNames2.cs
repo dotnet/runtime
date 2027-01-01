@@ -12,7 +12,7 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.Advapi32, EntryPoint = "LsaLookupNames2", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial uint LsaLookupNames2(
+        internal static unsafe partial uint LsaLookupNames2(
             SafeLsaPolicyHandle handle,
             int flags,
             int count,
@@ -37,7 +37,11 @@ internal static partial class Interop
                     MARSHALLED_UNICODE_STRING m;
                     m.Length = unmanaged.Length;
                     m.MaximumLength = unmanaged.MaximumLength;
-                    m.Buffer = Marshal.PtrToStringUni(unmanaged.Buffer)!;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        m.Buffer = Marshal.PtrToStringUni(unmanaged.Buffer)!;
+                    }
                     return m;
                 }
 
@@ -52,7 +56,11 @@ internal static partial class Interop
 
                 public static void Free(Native native)
                 {
-                    Marshal.FreeCoTaskMem(native.Buffer);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.FreeCoTaskMem(native.Buffer);
+                    }
                 }
 
                 public struct Native

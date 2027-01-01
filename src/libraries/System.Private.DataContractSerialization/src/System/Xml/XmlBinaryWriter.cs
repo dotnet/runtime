@@ -100,30 +100,38 @@ namespace System.Xml
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private unsafe void WriteTextNodeRaw<T>(XmlBinaryNodeType nodeType, T value)
+        private void WriteTextNodeRaw<T>(XmlBinaryNodeType nodeType, T value)
             where T : unmanaged
         {
             // GetTextNodeBuffer performs bounds checks and ensures returned buffer has size of at least (1 + sizeof(T))
             byte[] buffer = GetTextNodeBuffer(1 + sizeof(T), out int offset);
 
             Debug.Assert(offset >= 0 && offset + 1 + sizeof(T) <= buffer.Length, "WriteTextNodeRaw");
-            ref byte bytePtr = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(buffer), offset);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ref byte bytePtr = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(buffer), offset);
 
-            bytePtr = (byte)nodeType;
-            Unsafe.WriteUnaligned<T>(ref Unsafe.Add(ref bytePtr, 1), value);
+                bytePtr = (byte)nodeType;
+                Unsafe.WriteUnaligned<T>(ref Unsafe.Add(ref bytePtr, 1), value);
+            }
             Advance(1 + sizeof(T));
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private unsafe void WriteRaw<T>(T value)
+        private void WriteRaw<T>(T value)
             where T : unmanaged
         {
             // GetBuffer performs bounds checks and ensures returned buffer has size of at least (sizeof(T))
             byte[] buffer = GetBuffer(sizeof(T), out int offset);
 
             Debug.Assert(offset >= 0 && offset + sizeof(T) <= buffer.Length, "WriteRaw");
-            ref byte bytePtr = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(buffer), offset);
-            Unsafe.WriteUnaligned<T>(ref bytePtr, value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                ref byte bytePtr = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(buffer), offset);
+                Unsafe.WriteUnaligned<T>(ref bytePtr, value);
+            }
             Advance(sizeof(T));
         }
 
@@ -376,7 +384,7 @@ namespace System.Xml
             WriteMultiByteInt32(key);
         }
 
-        private unsafe void WriteName(string s)
+        private void WriteName(string s)
         {
             int length = s.Length;
             if (length == 0)
@@ -387,7 +395,11 @@ namespace System.Xml
             {
                 fixed (char* pch = s)
                 {
-                    UnsafeWriteName(pch, length);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        UnsafeWriteName(pch, length);
+                    }
                 }
             }
         }
@@ -402,16 +414,25 @@ namespace System.Xml
                 // 1 byte for the length
                 int offset;
                 byte[] buffer = GetBuffer(1 + charCount * maxBytesPerChar, out offset);
-                int length = UnsafeGetUTF8Chars(chars, charCount, buffer, offset + 1);
+                int length;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    length = UnsafeGetUTF8Chars(chars, charCount, buffer, offset + 1);
+                }
                 Debug.Assert(length < 128);
                 buffer[offset] = (byte)length;
                 Advance(1 + length);
             }
             else
             {
-                int byteCount = UnsafeGetUTF8Length(chars, charCount);
-                WriteMultiByteInt32(byteCount);
-                UnsafeWriteUTF8Chars(chars, charCount);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    int byteCount = UnsafeGetUTF8Length(chars, charCount);
+                    WriteMultiByteInt32(byteCount);
+                    UnsafeWriteUTF8Chars(chars, charCount);
+                }
             }
         }
 
@@ -574,7 +595,7 @@ namespace System.Xml
         // We need a separate implementation method which is not an override
         // so that overload resolution will call string based method instead of ReadOnlySpan
         // when called with a string argument
-        private unsafe void WriteTextImpl(string value)
+        private void WriteTextImpl(string value)
         {
             if (_inAttribute)
             {
@@ -586,7 +607,11 @@ namespace System.Xml
                 {
                     fixed (char* pch = value)
                     {
-                        UnsafeWriteText(pch, value.Length);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            UnsafeWriteText(pch, value.Length);
+                        }
                     }
                 }
                 else
@@ -596,7 +621,7 @@ namespace System.Xml
             }
         }
 
-        private unsafe void WriteTextImpl(ReadOnlySpan<char> chars)
+        private void WriteTextImpl(ReadOnlySpan<char> chars)
         {
             if (_inAttribute)
             {
@@ -606,9 +631,13 @@ namespace System.Xml
             {
                 if (chars.Length > 0)
                 {
-                    fixed (char* pch = &MemoryMarshal.GetReference(chars))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        UnsafeWriteText(pch, chars.Length);
+                        fixed (char* pch = &MemoryMarshal.GetReference(chars))
+                        {
+                            UnsafeWriteText(pch, chars.Length);
+                        }
                     }
                 }
                 else
@@ -631,7 +660,12 @@ namespace System.Xml
 
             if (charCount == 1)
             {
-                char ch = chars[0];
+                char ch;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ch = chars[0];
+                }
                 if (ch == '0')
                 {
                     WriteTextNode(XmlBinaryNodeType.ZeroText);
@@ -651,7 +685,12 @@ namespace System.Xml
 
                 int offset;
                 byte[] buffer = GetBuffer(1 + 1 + charCount * maxBytesPerChar, out offset);
-                int length = UnsafeGetUTF8Chars(chars, charCount, buffer, offset + 2);
+                int length;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    length = UnsafeGetUTF8Chars(chars, charCount, buffer, offset + 2);
+                }
 
                 if (length / 2 <= charCount)
                 {
@@ -660,7 +699,11 @@ namespace System.Xml
                 else
                 {
                     buffer[offset] = (byte)XmlBinaryNodeType.UnicodeChars8Text;
-                    length = UnsafeGetUnicodeChars(chars, charCount, buffer, offset + 2);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        length = UnsafeGetUnicodeChars(chars, charCount, buffer, offset + 2);
+                    }
                 }
                 _textNodeOffset = offset;
                 Debug.Assert(length <= byte.MaxValue);
@@ -669,16 +712,29 @@ namespace System.Xml
             }
             else
             {
-                int byteCount = UnsafeGetUTF8Length(chars, charCount);
+                int byteCount;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    byteCount = UnsafeGetUTF8Length(chars, charCount);
+                }
                 if (byteCount / 2 > charCount)
                 {
                     WriteTextNodeWithLength(XmlBinaryNodeType.UnicodeChars8Text, charCount * 2);
-                    UnsafeWriteUnicodeChars(chars, charCount);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        UnsafeWriteUnicodeChars(chars, charCount);
+                    }
                 }
                 else
                 {
                     WriteTextNodeWithLength(XmlBinaryNodeType.Chars8Text, byteCount);
-                    UnsafeWriteUTF8Chars(chars, charCount);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        UnsafeWriteUTF8Chars(chars, charCount);
+                    }
                 }
             }
         }
@@ -859,14 +915,22 @@ namespace System.Xml
 
         public void WriteBoolArray(ReadOnlySpan<bool> items)
         {
-            WriteArray(XmlBinaryNodeType.BoolTextWithEndElement, items.Length, MemoryMarshal.AsBytes(items));
+            // SAFETY: To be audited
+            unsafe
+            {
+                WriteArray(XmlBinaryNodeType.BoolTextWithEndElement, items.Length, MemoryMarshal.AsBytes(items));
+            }
         }
 
         public void WriteInt16Array(ReadOnlySpan<short> items)
         {
             if (BitConverter.IsLittleEndian)
             {
-                WriteArray(XmlBinaryNodeType.Int16TextWithEndElement, items.Length, MemoryMarshal.AsBytes(items));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    WriteArray(XmlBinaryNodeType.Int16TextWithEndElement, items.Length, MemoryMarshal.AsBytes(items));
+                }
             }
             else
             {
@@ -882,7 +946,11 @@ namespace System.Xml
         {
             if (BitConverter.IsLittleEndian)
             {
-                WriteArray(XmlBinaryNodeType.Int32TextWithEndElement, items.Length, MemoryMarshal.AsBytes(items));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    WriteArray(XmlBinaryNodeType.Int32TextWithEndElement, items.Length, MemoryMarshal.AsBytes(items));
+                }
             }
             else
             {
@@ -898,7 +966,11 @@ namespace System.Xml
         {
             if (BitConverter.IsLittleEndian)
             {
-                WriteArray(XmlBinaryNodeType.Int64TextWithEndElement, items.Length, MemoryMarshal.AsBytes(items));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    WriteArray(XmlBinaryNodeType.Int64TextWithEndElement, items.Length, MemoryMarshal.AsBytes(items));
+                }
             }
             else
             {
@@ -914,7 +986,11 @@ namespace System.Xml
         {
             if (BitConverter.IsLittleEndian)
             {
-                WriteArray(XmlBinaryNodeType.FloatTextWithEndElement, items.Length, MemoryMarshal.AsBytes(items));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    WriteArray(XmlBinaryNodeType.FloatTextWithEndElement, items.Length, MemoryMarshal.AsBytes(items));
+                }
             }
             else
             {
@@ -932,7 +1008,11 @@ namespace System.Xml
         {
             if (BitConverter.IsLittleEndian)
             {
-                WriteArray(XmlBinaryNodeType.DoubleTextWithEndElement, items.Length, MemoryMarshal.AsBytes(items));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    WriteArray(XmlBinaryNodeType.DoubleTextWithEndElement, items.Length, MemoryMarshal.AsBytes(items));
+                }
             }
             else
             {
@@ -950,7 +1030,11 @@ namespace System.Xml
         {
             if (BitConverter.IsLittleEndian)
             {
-                WriteArray(XmlBinaryNodeType.DecimalTextWithEndElement, items.Length, MemoryMarshal.AsBytes(items));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    WriteArray(XmlBinaryNodeType.DecimalTextWithEndElement, items.Length, MemoryMarshal.AsBytes(items));
+                }
             }
             else
             {
@@ -984,7 +1068,11 @@ namespace System.Xml
         {
             if (BitConverter.IsLittleEndian)
             {
-                WriteArray(XmlBinaryNodeType.GuidTextWithEndElement, items.Length, MemoryMarshal.AsBytes(items));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    WriteArray(XmlBinaryNodeType.GuidTextWithEndElement, items.Length, MemoryMarshal.AsBytes(items));
+                }
             }
             else
             {

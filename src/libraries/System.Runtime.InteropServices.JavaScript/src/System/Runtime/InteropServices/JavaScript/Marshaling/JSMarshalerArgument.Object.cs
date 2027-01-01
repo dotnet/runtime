@@ -29,7 +29,11 @@ namespace System.Runtime.InteropServices.JavaScript
             }
             else if (slot.Kind == MarshalerKind.Object)
             {
-                value = ((GCHandle)slot.Value.GCHandle.Value).Target;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    value = ((GCHandle)slot.Value.GCHandle.Value).Target;
+                }
             }
             else if (slot.Kind == MarshalerKind.Boolean)
             {
@@ -337,7 +341,11 @@ namespace System.Runtime.InteropServices.JavaScript
             {
                 slot.Kind = MarshalerKind.Object;
                 var ctx = ToJSContext;
-                slot.Value.GCHandle.Value = ctx.GetJSOwnedObjectGCHandle(value);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    slot.Value.GCHandle.Value = ctx.GetJSOwnedObjectGCHandle(value);
+                }
             }
         }
 
@@ -349,7 +357,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #if !DEBUG
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
 #endif
-        public unsafe void ToManaged(out object?[]? value)
+        public void ToManaged(out object?[]? value)
         {
             if (slot.Kind == MarshalerKind.None)
             {
@@ -358,15 +366,28 @@ namespace System.Runtime.InteropServices.JavaScript
             }
 
             value = new object?[slot.Length];
-            JSMarshalerArgument* payload = (JSMarshalerArgument*)slot.Value.IntPtrValue;
+            JSMarshalerArgument* payload;
+            // SAFETY: To be audited
+            unsafe
+            {
+                payload = (JSMarshalerArgument*)slot.Value.IntPtrValue;
+            }
             for (int i = 0; i < slot.Length; i++)
             {
-                ref JSMarshalerArgument arg = ref payload[i];
                 object? val;
-                arg.ToManaged(out val);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ref JSMarshalerArgument arg = ref payload[i];
+                    arg.ToManaged(out val);
+                }
                 value[i] = val;
             }
-            NativeMemory.Free((void*)slot.Value.IntPtrValue);
+            // SAFETY: To be audited
+            unsafe
+            {
+                NativeMemory.Free((void*)slot.Value.IntPtrValue);
+            }
         }
 
         /// <summary>
@@ -377,7 +398,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #if !DEBUG
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
 #endif
-        public unsafe void ToJS(object?[] value)
+        public void ToJS(object?[] value)
         {
             if (value == null)
             {
@@ -387,17 +408,31 @@ namespace System.Runtime.InteropServices.JavaScript
             slot.Length = value.Length;
             int bytes = checked(value.Length * sizeof(JSMarshalerArgument));
             slot.Kind = MarshalerKind.Array;
-            JSMarshalerArgument* payload = (JSMarshalerArgument*)NativeMemory.Alloc((nuint)bytes);
-            Unsafe.InitBlock(payload, 0, (uint)bytes);
+            JSMarshalerArgument* payload;
+            // SAFETY: To be audited
+            unsafe
+            {
+                payload = (JSMarshalerArgument*)NativeMemory.Alloc((nuint)bytes);
+                Unsafe.InitBlock(payload, 0, (uint)bytes);
+            }
             for (int i = 0; i < slot.Length; i++)
             {
-                ref JSMarshalerArgument arg = ref payload[i];
-                object? val = value[i];
-                arg.ToJS(val);
+                object? val;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ref JSMarshalerArgument arg = ref payload[i];
+                    val = value[i];
+                    arg.ToJS(val);
+                }
                 value[i] = val;
             }
             slot.ElementKind = MarshalerKind.Object;
-            slot.Value.IntPtrValue = (IntPtr)payload;
+            // SAFETY: To be audited
+            unsafe
+            {
+                slot.Value.IntPtrValue = (IntPtr)payload;
+            }
         }
     }
 }

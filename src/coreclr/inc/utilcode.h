@@ -1294,7 +1294,7 @@ inline ULONG HashiStringNKnownLower80(LPCWSTR szStr, DWORD count) {
     ULONG hash = 5381;
     int c;
     int mask = ~0x20;
-    while ((c = *szStr) !=0 && count--) {
+    while (count-- && (c = *szStr) != 0) {
         //If we have a lowercase character, ANDing off 0x20
         //(mask) will make it an uppercase character.
         if (c>='a' && c<='z') {

@@ -65,7 +65,7 @@ namespace System.Security.Cryptography
             return decryptedBytes;
         }
 
-        protected override unsafe int UncheckedTransformFinalBlock(ReadOnlySpan<byte> inputBuffer, Span<byte> outputBuffer)
+        protected override int UncheckedTransformFinalBlock(ReadOnlySpan<byte> inputBuffer, Span<byte> outputBuffer)
         {
             // We can't complete decryption on a partial block
             if (inputBuffer.Length % PaddingSizeBytes != 0)
@@ -130,7 +130,7 @@ namespace System.Security.Cryptography
             }
         }
 
-        protected override unsafe byte[] UncheckedTransformFinalBlock(byte[] inputBuffer, int inputOffset, int inputCount)
+        protected override byte[] UncheckedTransformFinalBlock(byte[] inputBuffer, int inputOffset, int inputCount)
         {
             if (SymmetricPadding.DepaddingRequired(PaddingMode))
             {
@@ -152,7 +152,12 @@ namespace System.Security.Cryptography
             }
             else
             {
-                byte[] buffer = GC.AllocateUninitializedArray<byte>(inputCount);
+                byte[] buffer;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    buffer = GC.AllocateUninitializedArray<byte>(inputCount);
+                }
                 int written = UncheckedTransformFinalBlock(inputBuffer.AsSpan(inputOffset, inputCount), buffer);
                 Debug.Assert(written == buffer.Length);
                 return buffer;
