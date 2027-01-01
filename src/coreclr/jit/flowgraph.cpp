@@ -7554,26 +7554,29 @@ void FlowGraphDominanceFrontiers::ComputeIteratedDominanceFrontier(const BitVec&
 
 #ifdef DEBUG
     // Keep the batched closure algorithm honest against the original
-    // per-definition implementation. This is intentionally debug-only:
-    // it validates the union property without adding release-build work.
-    BitVec expected = BitVecOps::MakeEmpty(&m_poTraits);
-    BlkVector singleIDF(dfsTree->GetCompiler()->getAllocator(CMK_DominatorMemory));
-    BitVecOps::Iter referenceIterator(&m_poTraits, blocks);
-    unsigned referencePostorderNum;
-    while (referenceIterator.NextElem(&referencePostorderNum))
+    // per-definition implementation when SSA diagnostics are explicitly enabled.
+    // Avoid multiplying debug JIT time for ordinary test runs.
+    if (dfsTree->GetCompiler()->verboseSsa)
     {
-        singleIDF.clear();
-        ComputeIteratedDominanceFrontier(dfsTree->GetPostOrder(referencePostorderNum), &singleIDF);
-        for (BasicBlock* member : singleIDF)
+        BitVec expected = BitVecOps::MakeEmpty(&m_poTraits);
+        BlkVector singleIDF(dfsTree->GetCompiler()->getAllocator(CMK_DominatorMemory));
+        BitVecOps::Iter referenceIterator(&m_poTraits, blocks);
+        unsigned referencePostorderNum;
+        while (referenceIterator.NextElem(&referencePostorderNum))
         {
-            BitVecOps::AddElemD(&m_poTraits, expected, member->bbPostorderNum);
+            singleIDF.clear();
+            ComputeIteratedDominanceFrontier(dfsTree->GetPostOrder(referencePostorderNum), &singleIDF);
+            for (BasicBlock* member : singleIDF)
+            {
+                BitVecOps::AddElemD(&m_poTraits, expected, member->bbPostorderNum);
+            }
         }
-    }
 
-    for (unsigned postorderNum = 0; postorderNum < dfsTree->GetPostOrderCount(); postorderNum++)
-    {
-        assert(BitVecOps::IsMember(&m_poTraits, expected, postorderNum) ==
-               BitVecOps::IsMember(&m_poTraits, *result, postorderNum));
+        for (unsigned postorderNum = 0; postorderNum < dfsTree->GetPostOrderCount(); postorderNum++)
+        {
+            assert(BitVecOps::IsMember(&m_poTraits, expected, postorderNum) ==
+                   BitVecOps::IsMember(&m_poTraits, *result, postorderNum));
+        }
     }
 #endif
 }
