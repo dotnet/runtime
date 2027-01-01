@@ -46,6 +46,9 @@ internal static class BitConverterPolyfills
             }
         }
 
+        public static double UInt64BitsToDouble(ulong value) =>
+            BitConverter.Int64BitsToDouble((long)value);
+
         // ---- ReadOnlySpan<byte> read overloads (host-endian, semantics match BCL net5+) ----
 
         public static char ToChar(ReadOnlySpan<byte> value) => MemoryMarshal.Read<char>(value);

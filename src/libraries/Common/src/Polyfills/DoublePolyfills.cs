@@ -18,6 +18,9 @@ internal static class DoublePolyfills
             return ((ulong)~bits & 0x7FF0_0000_0000_0000UL) != 0;
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool IsNegative(double d) => BitConverter.DoubleToInt64Bits(d) < 0;
+
         public static bool TryParse(ReadOnlySpan<char> s, NumberStyles style, IFormatProvider? provider, out double result) =>
             double.TryParse(s.ToString(), style, provider, out result);
     }

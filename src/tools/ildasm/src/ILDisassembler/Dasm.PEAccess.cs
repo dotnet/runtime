@@ -5,7 +5,7 @@ using System;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 
-namespace ILDisassembler;
+namespace Microsoft.DotNet.ILDisassembler;
 
 /// <summary>
 /// Access to the sections of the PE image.
