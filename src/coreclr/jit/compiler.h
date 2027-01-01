@@ -11969,6 +11969,7 @@ public:
         STRESS_MODE(NULL_OBJECT_CHECK)                                                          \
         STRESS_MODE(RANDOM_INLINE)                                                              \
         STRESS_MODE(ASYNC_INLINE) /* Randomly inline async callees that may suspend */          \
+        STRESS_MODE(INLINE_CATCH) /* Ignore the calls-in-catch-protected-try inline heuristic */ \
         STRESS_MODE(SWITCH_CMP_BR_EXPANSION)                                                    \
         STRESS_MODE(GENERIC_VARN)                                                               \
         STRESS_MODE(PROFILER_CALLBACKS) /* Will generate profiler hooks for ELT callbacks */    \
@@ -12037,6 +12038,13 @@ public:
     bool compRandomInlineStress()
     {
         return compStressCompile(STRESS_RANDOM_INLINE, 50);
+    }
+
+    // Should the inliner ignore the heuristic that rejects inlinees with
+    // calls in catch-protected try regions?
+    bool compInlineCatchStress()
+    {
+        return compStressCompile(STRESS_INLINE_CATCH, 50);
     }
 
     // Is general runtime async inlining being stressed, i.e. are async callees inlined
