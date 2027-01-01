@@ -1057,6 +1057,10 @@ Scev* ScalarEvolutionContext::AnalyzeNew(BasicBlock* block, GenTree* tree, int d
             //
             // This placeholder must remain unique; it is not a semantic constant.
             ScevConstant* symbolicAddRec = new (m_compiler, CMK_LoopIVOpts) ScevConstant(phi->TypeGet(), 0xdeadbeef);
+#ifdef DEBUG
+            m_nodeAllocations++;
+            m_nodePayloadBytes += sizeof(ScevConstant);
+#endif
             m_ephemeralCache.Emplace(phi, symbolicAddRec);
 
             Scev* result;
