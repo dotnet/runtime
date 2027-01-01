@@ -53,11 +53,12 @@ Rules:
 4. Target-specific register allocation, lowering, and code generation must remain behind explicit target boundaries.
 5. Build registration is part of a module move. A source file is not considered migrated until the CMake source manifest and all direct include paths are updated.
 6. Avoid broad umbrella headers between modules. Prefer forward declarations and narrow interfaces where practical.
+8. Module interfaces should include the allocator and IR primitives they actually use; they must not include `compiler.h` solely to obtain pointer declarations.
 7. Cache ownership and invalidation must be explicit whenever CFG, SSA, or IR mutation can invalidate an analysis result.
 
 ## Incremental migration plan
 
-1. Continue reducing the dependency surface of the shared `compiler.h` header; SCEV now uses a forward declaration, while ValueNumStore and range-check cloning still contribute direct dependencies.
+1. Continue reducing the dependency surface of the shared `compiler.h` header. SCEV now uses a forward declaration; Value Numbering no longer includes `compiler.h` from its own interface, and Range Check Cloning is included by its implementation rather than the global compiler header. The compiler still owns the ValueNumStore pointer and Value Numbering APIs, which need a separate state/API extraction.
 2. Complete analysis-module moves and identify remaining shared IR metadata that must stay in the core layer.
 3. Separate optimization passes by responsibility and make pass dependencies/invalidation explicit.
 4. Introduce a machine-independent backend boundary, then isolate target-specific lowering, LSRA, and code generation.
