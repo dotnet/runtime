@@ -244,7 +244,7 @@ namespace ILVerify
                     curInstTypeDef = curInstTypeDef.BaseType;
                 }
 
-                instanceType = ((MetadataType)instanceType.GetTypeDefinition()).ContainingType;
+                instanceType = (instanceType.GetTypeDefinition() as MetadataType)?.ContainingType;
             }
 
             return false;
