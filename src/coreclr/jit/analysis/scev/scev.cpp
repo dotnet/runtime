@@ -45,6 +45,7 @@
 //
 
 #include "jitpch.h"
+#include "analysis/scev/scev.h"
 
 ScevConstant::ScevConstant(var_types type, int64_t value)
     : Scev(ScevOper::Constant, type)
