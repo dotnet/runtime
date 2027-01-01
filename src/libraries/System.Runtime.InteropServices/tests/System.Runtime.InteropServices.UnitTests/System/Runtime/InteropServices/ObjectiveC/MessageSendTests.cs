@@ -15,7 +15,7 @@ using static System.Runtime.InteropServices.ObjectiveC.ObjectiveCMarshal;
 namespace System.Runtime.InteropServices.Tests
 {
     [PlatformSpecific(TestPlatforms.OSX)]
-    public unsafe class MessageSendTests
+    public class MessageSendTests
     {
         private static int s_count = 1;
         private static bool s_callbackInvoked = false;
@@ -27,13 +27,27 @@ namespace System.Runtime.InteropServices.Tests
         private static IntPtr ObjCMsgSendFpret(IntPtr inst, IntPtr sel) => ReturnPtr(MessageSendFunction.MsgSendFpret);
 
         [UnmanagedCallersOnly]
-        private static void ObjCMsgSendStret(IntPtr* ret, IntPtr inst, IntPtr sel) => *ret = ReturnPtr(MessageSendFunction.MsgSendStret);
+        private static unsafe void ObjCMsgSendStret(IntPtr* ret, IntPtr inst, IntPtr sel)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                *ret = ReturnPtr(MessageSendFunction.MsgSendStret);
+            }
+        }
 
         [UnmanagedCallersOnly]
         private static IntPtr ObjCMsgSendSuper(IntPtr inst, IntPtr sel) => ReturnPtr(MessageSendFunction.MsgSendSuper);
 
         [UnmanagedCallersOnly]
-        private static void ObjCMsgSendSuperStret(IntPtr* ret, IntPtr inst, IntPtr sel) => *ret = ReturnPtr(MessageSendFunction.MsgSendSuperStret);
+        private static unsafe void ObjCMsgSendSuperStret(IntPtr* ret, IntPtr inst, IntPtr sel)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                *ret = ReturnPtr(MessageSendFunction.MsgSendSuperStret);
+            }
+        }
 
         private static IntPtr ReturnPtr(MessageSendFunction msgSendFunc)
         {
@@ -45,21 +59,35 @@ namespace System.Runtime.InteropServices.Tests
         {
             (MessageSendFunction.MsgSend,           (IntPtr)(delegate* unmanaged<IntPtr, IntPtr, IntPtr>)&ObjCMsgSend),
             (MessageSendFunction.MsgSendFpret,      (IntPtr)(delegate* unmanaged<IntPtr, IntPtr, IntPtr>)&ObjCMsgSendFpret),
-            (MessageSendFunction.MsgSendStret,      (IntPtr)(delegate* unmanaged<IntPtr*, IntPtr, IntPtr, void>)&ObjCMsgSendStret),
+            (MessageSendFunction.MsgSendStret,      (IntPtr)/* SAFETY: To be audited */ unsafe((delegate* unmanaged<IntPtr*, IntPtr, IntPtr, void>)&ObjCMsgSendStret)),
             (MessageSendFunction.MsgSendSuper,      (IntPtr)(delegate* unmanaged<IntPtr, IntPtr, IntPtr>)&ObjCMsgSendSuper),
-            (MessageSendFunction.MsgSendSuperStret, (IntPtr)(delegate* unmanaged<IntPtr*, IntPtr, IntPtr, void>)&ObjCMsgSendSuperStret),
+            (MessageSendFunction.MsgSendSuperStret, (IntPtr)/* SAFETY: To be audited */ unsafe((delegate* unmanaged<IntPtr*, IntPtr, IntPtr, void>)&ObjCMsgSendSuperStret)),
         };
 
         [Fact]
         public void SetMessageSendCallback_NullCallback()
         {
-            Assert.Throws<ArgumentNullException>(() => ObjectiveCMarshal.SetMessageSendCallback(MessageSendFunction.MsgSend, IntPtr.Zero));
+            Assert.Throws<ArgumentNullException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ObjectiveCMarshal.SetMessageSendCallback(MessageSendFunction.MsgSend, IntPtr.Zero);
+                }
+            });
         }
 
         [Fact]
         public void SetMessageSendCallback_InvalidMessageSendFunction()
         {
-            Assert.Throws<ArgumentOutOfRangeException>(() => ObjectiveCMarshal.SetMessageSendCallback((MessageSendFunction)100, msgSendOverrides[0].Func));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ObjectiveCMarshal.SetMessageSendCallback((MessageSendFunction)100, msgSendOverrides[0].Func);
+                }
+            });
         }
 
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
@@ -68,8 +96,19 @@ namespace System.Runtime.InteropServices.Tests
             RemoteExecutor.Invoke(() =>
             {
                 var (msgSend, func) = msgSendOverrides[0];
-                ObjectiveCMarshal.SetMessageSendCallback(msgSend, func);
-                Assert.Throws<InvalidOperationException>(() => ObjectiveCMarshal.SetMessageSendCallback(msgSend, func));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ObjectiveCMarshal.SetMessageSendCallback(msgSend, func);
+                }
+                Assert.Throws<InvalidOperationException>(() =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ObjectiveCMarshal.SetMessageSendCallback(msgSend, func);
+                    }
+                });
             }).Dispose();
         }
 
@@ -116,7 +155,11 @@ namespace System.Runtime.InteropServices.Tests
                 if (shouldOverride)
                 {
                     // Override message send function
-                    ObjectiveCMarshal.SetMessageSendCallback(msgSend, func);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        ObjectiveCMarshal.SetMessageSendCallback(msgSend, func);
+                    }
                     expected = (IntPtr)(s_count + (int)msgSend);
                 }
                 else
@@ -124,13 +167,17 @@ namespace System.Runtime.InteropServices.Tests
                     if (msgSend == MessageSendFunction.MsgSendSuper || msgSend == MessageSendFunction.MsgSendSuperStret)
                     {
                         // Calling super message functions requires a valid superclass and selector
-                        var super = new LibObjC.objc_super()
+                        // SAFETY: To be audited
+                        unsafe
                         {
-                            receiver = IntPtr.Zero,
-                            super_class = LibObjC.objc_getClass("NSObject")
-                        };
-                        inst = (IntPtr)(&super);
-                        sel = LibObjC.sel_getUid("self");
+                            var super = new LibObjC.objc_super()
+                            {
+                                receiver = IntPtr.Zero,
+                                super_class = LibObjC.objc_getClass("NSObject")
+                            };
+                            inst = (IntPtr)(&super);
+                            sel = LibObjC.sel_getUid("self");
+                        }
                     }
 
                     // Sending message to nil should return nil

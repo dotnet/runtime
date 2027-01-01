@@ -34,65 +34,68 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Console.WriteLine(message);
         }
 
-        [JSImport("delay", "JavaScriptTestHelper")]
+        [JSImport("delay", Utils.TestHelperModule)]
         public static partial Task Delay(int ms);
 
-        [JSImport("reject", "JavaScriptTestHelper")]
+        [JSImport("reject", Utils.TestHelperModule)]
         public static partial Task Reject([JSMarshalAs<JSType.Any>] object what);
 
-        [JSImport("throwBeforePromise", "JavaScriptTestHelper")]
+        [JSImport("throwBeforePromise", Utils.TestHelperModule)]
         internal static partial Task ThrowBeforePromise();
 
-        [JSImport("throwValue", "JavaScriptTestHelper")]
+        [JSImport("throwValue", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial int ThrowValue(string kind);
 
-        [JSImport("throwValue", "JavaScriptTestHelper")]
+        [JSImport("throwValue", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
         internal static partial Task<int> ThrowValueBeforePromise(string kind);
 
-        [JSImport("rejectValue", "JavaScriptTestHelper")]
+        [JSImport("rejectValue", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
         internal static partial Task<int> RejectValue(string kind);
 
-        [JSImport("resolveValue", "JavaScriptTestHelper")]
+        [JSImport("resolveValue", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Any>>]
         internal static partial Task<object> ResolveValue(string kind);
 
-        [JSImport("resolveValue", "JavaScriptTestHelper")]
+        [JSImport("resolveValue", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Error>>]
         internal static partial Task<Exception> ResolveValueAsException(string kind);
 
-        [JSImport("throwingFunction", "JavaScriptTestHelper")]
+        [JSImport("throwingFunction", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Number>>]
         internal static partial Func<int> ThrowingFunction(string kind);
 
-        [JSImport("isThrownValue", "JavaScriptTestHelper")]
+        [JSImport("isThrownValue", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Boolean>]
         internal static partial bool IsThrownValue(string kind, [JSMarshalAs<JSType.Error>] Exception thrown);
 
-        [JSImport("createErrorFrame", "JavaScriptTestHelper")]
+        [JSImport("createErrorFrame", Utils.TestHelperModule)]
         internal static partial JSObject CreateErrorFrame();
 
-        [JSImport("removeErrorFrame", "JavaScriptTestHelper")]
+        [JSImport("removeErrorFrame", Utils.TestHelperModule)]
         internal static partial void RemoveErrorFrame(JSObject frame);
 
-        [JSImport("throwError", "JavaScriptTestHelper")]
+        [JSImport("createErrorWithCustomPrototype", Utils.TestHelperModule)]
+        internal static partial JSObject CreateErrorWithCustomPrototype();
+
+        [JSImport("throwError", Utils.TestHelperModule)]
         internal static partial void ThrowJSObject(JSObject error);
 
         [JSImport("globalThis.Object.is")]
         internal static partial bool IsSameError(JSObject original, [JSMarshalAs<JSType.Error>] Exception actual);
 
-        [JSImport("intentionallyMissingImport", "JavaScriptTestHelper")]
+        [JSImport("intentionallyMissingImport", Utils.TestHelperModule)]
         public static partial void IntentionallyMissingImport();
 
-        [JSImport("intentionallyMissingImportAsync", "JavaScriptTestHelper")]
+        [JSImport("intentionallyMissingImportAsync", Utils.TestHelperModule)]
         public static partial Task IntentionallyMissingImportAsync();
 
-        [JSImport("catch1toString", "JavaScriptTestHelper")]
+        [JSImport("catch1toString", Utils.TestHelperModule)]
         public static partial string catch1toString(string message, string functionName);
 
-        [JSImport("catch1stack", "JavaScriptTestHelper")]
+        [JSImport("catch1stack", Utils.TestHelperModule)]
         public static partial string catch1stack(string message, string functionName);
 
         [JSExport]
@@ -119,7 +122,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         {
             optimizedReached++;
         }
-        [JSImport("invoke0V", "JavaScriptTestHelper")]
+        [JSImport("invoke0V", Utils.TestHelperModule)]
         public static partial void invoke0V();
 
         [JSExport]
@@ -127,7 +130,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         {
             optimizedReached += a1;
         }
-        [JSImport("invoke1V", "JavaScriptTestHelper")]
+        [JSImport("invoke1V", Utils.TestHelperModule)]
         public static partial void invoke1V(int a1);
 
         [JSExport]
@@ -136,7 +139,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         {
             optimizedReached += a1;
         }
-        [JSImport("invoke1O", "JavaScriptTestHelper")]
+        [JSImport("invoke1O", Utils.TestHelperModule)]
         public static partial void invoke1O(int a1);
 
         [JSExport]
@@ -145,7 +148,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             optimizedReached += a1;
             return a1 + 1;
         }
-        [JSImport("invoke1R", "JavaScriptTestHelper")]
+        [JSImport("invoke1R", Utils.TestHelperModule)]
         public static partial int invoke1R(int a1);
 
         [JSExport]
@@ -154,28 +157,28 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             optimizedReached += a1 + a2;
             return a1 + a2 + 1;
         }
-        [JSImport("invoke2R", "JavaScriptTestHelper")]
+        [JSImport("invoke2R", Utils.TestHelperModule)]
         public static partial int invoke2R(int a1, int a2);
 
         #endregion
 
-        [JSImport("create_function", "JavaScriptTestHelper")]
+        [JSImport("create_function", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Number, JSType.Number, JSType.Number>>]
         public static partial Func<int, int, int> createMath([JSMarshalAs<JSType.String>] string a, [JSMarshalAs<JSType.String>] string b, [JSMarshalAs<JSType.String>] string code);
 
-        [JSImport("getType1", "JavaScriptTestHelper")]
+        [JSImport("getType1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.String>]
         internal static partial string getType1();
 
-        [JSImport("getClass1", "JavaScriptTestHelper")]
+        [JSImport("getClass1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.String>]
         internal static partial string getClass1();
 
-        [JSImport("throw0fn", "JavaScriptTestHelper")]
+        [JSImport("throw0fn", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Discard>]
         internal static partial void throw0();
 
-        [JSImport("throwRemembered", "JavaScriptTestHelper")]
+        [JSImport("throwRemembered", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Discard>]
         internal static partial void throwRemembered();
 
@@ -195,33 +198,33 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         }
 
         // reports how the promise settled, "same" when it rejected with the Error that throwRemembered threw
-        [JSImport("describeRejection", "JavaScriptTestHelper")]
+        [JSImport("describeRejection", Utils.TestHelperModule)]
         internal static partial Task<string> describeRejection([JSMarshalAs<JSType.Promise<JSType.Void>>] Task arg1);
 
-        [JSImport("describeRejection", "JavaScriptTestHelper")]
+        [JSImport("describeRejection", Utils.TestHelperModule)]
         internal static partial Task<string> describeRejection_TaskOfInt([JSMarshalAs<JSType.Promise<JSType.Number>>] Task<int> arg1);
 
-        [JSImport("describeRejection", "JavaScriptTestHelper")]
+        [JSImport("describeRejection", Utils.TestHelperModule)]
         internal static partial Task<string> describeRejection_Object([JSMarshalAs<JSType.Any>] object arg1);
 
-        [JSImport("returnError", "JavaScriptTestHelper")]
+        [JSImport("returnError", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Any>]
         internal static partial object returnError();
 
-        [JSImport("echo1", "JavaScriptTestHelper")]
+        [JSImport("echo1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Void>>]
         internal static partial Task echo1_Task([JSMarshalAs<JSType.Promise<JSType.Void>>] Task arg1);
 
-        [JSImport("createException", "JavaScriptTestHelper")]
+        [JSImport("createException", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Error>]
         internal static partial Exception createException([JSMarshalAs<JSType.String>] string name);
 
-        [JSImport("createData", "JavaScriptTestHelper")]
+        [JSImport("createData", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Object>]
         internal static partial JSObject createData([JSMarshalAs<JSType.String>] string name);
 
         #region relaxed
-        [JSImport("dummy", "JavaScriptTestHelper")]
+        [JSImport("dummy", Utils.TestHelperModule)]
         internal static partial void Relaxed(string a1, Exception ex,
             bool ab, double a6, byte a2, char a3, short a4, float a5, IntPtr a7,
             bool? nab, double? na6, byte? na2, char? na3, short? na4, float? na5, IntPtr? na7,
@@ -230,40 +233,40 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             string[] aa1, byte[] aab, double[] aad, int[] aai
             );
 
-        [JSImport("dummy", "JavaScriptTestHelper")]
+        [JSImport("dummy", Utils.TestHelperModule)]
         internal static partial double RelaxedDouble();
 
-        [JSImport("dummy", "JavaScriptTestHelper")]
+        [JSImport("dummy", Utils.TestHelperModule)]
         internal static partial string RelaxedString();
 
-        [JSImport("dummy", "JavaScriptTestHelper")]
+        [JSImport("dummy", Utils.TestHelperModule)]
         internal static partial string[] RelaxedStringArray();
 
-        [JSImport("dummy", "JavaScriptTestHelper")]
+        [JSImport("dummy", Utils.TestHelperModule)]
         internal static partial Exception RelaxedException();
 
-        [JSImport("dummy", "JavaScriptTestHelper")]
+        [JSImport("dummy", Utils.TestHelperModule)]
         internal static partial bool RelaxedBool();
 
-        [JSImport("dummy", "JavaScriptTestHelper")]
+        [JSImport("dummy", Utils.TestHelperModule)]
         internal static partial double? RelaxedNullableDouble();
 
-        [JSImport("dummy", "JavaScriptTestHelper")]
+        [JSImport("dummy", Utils.TestHelperModule)]
         internal static partial bool? RelaxedNullableBool();
 
-        [JSImport("dummy", "JavaScriptTestHelper")]
+        [JSImport("dummy", Utils.TestHelperModule)]
         internal static partial Task RelaxedTask();
 
-        [JSImport("dummy", "JavaScriptTestHelper")]
+        [JSImport("dummy", Utils.TestHelperModule)]
         internal static partial Task<double> RelaxedTaskDouble();
 
-        [JSImport("dummy", "JavaScriptTestHelper")]
+        [JSImport("dummy", Utils.TestHelperModule)]
         internal static partial Task<string> RelaxedTaskString();
 
-        [JSImport("dummy", "JavaScriptTestHelper")]
+        [JSImport("dummy", Utils.TestHelperModule)]
         internal static partial Task<Exception> RelaxedTaskException();
 
-        [JSImport("dummy", "JavaScriptTestHelper")]
+        [JSImport("dummy", Utils.TestHelperModule)]
         internal static partial Task<bool> RelaxedTaskBool();
 
 
@@ -271,74 +274,74 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         #region Arrays
 
-        [JSImport("echo1", "JavaScriptTestHelper")]
+        [JSImport("echo1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Array<JSType.Number>>]
         internal static partial byte[]? echo1_ByteArray([JSMarshalAs<JSType.Array<JSType.Number>>] byte[]? value);
 
-        [JSImport("storeAt", "JavaScriptTestHelper")]
+        [JSImport("storeAt", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial byte? store_ByteArray([JSMarshalAs<JSType.Array<JSType.Number>>] byte[]? value, [JSMarshalAs<JSType.Number>] int index);
 
-        [JSImport("echo1", "JavaScriptTestHelper")]
+        [JSImport("echo1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Array<JSType.Number>>]
         internal static partial int[]? echo1_Int32Array([JSMarshalAs<JSType.Array<JSType.Number>>] int[]? value);
 
-        [JSImport("storeAt", "JavaScriptTestHelper")]
+        [JSImport("storeAt", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial int? store_Int32Array([JSMarshalAs<JSType.Array<JSType.Number>>] int[]? value, [JSMarshalAs<JSType.Number>] int index);
 
-        [JSImport("echo1", "JavaScriptTestHelper")]
+        [JSImport("echo1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Array<JSType.Number>>]
         internal static partial double[]? echo1_DoubleArray([JSMarshalAs<JSType.Array<JSType.Number>>] double[]? value);
-        [JSImport("echo1", "JavaScriptTestHelper")]
+        [JSImport("echo1", Utils.TestHelperModule)]
         internal static partial double[]? echo1_DoubleArray_NoAttributes(double[]? value);
 
-        [JSImport("storeAt", "JavaScriptTestHelper")]
+        [JSImport("storeAt", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial double? store_DoubleArray([JSMarshalAs<JSType.Array<JSType.Number>>] double[]? value, [JSMarshalAs<JSType.Number>] int index);
 
-        [JSImport("storeAt", "JavaScriptTestHelper")]
+        [JSImport("storeAt", Utils.TestHelperModule)]
         internal static partial double? store_DoubleArray_NoAttributes(double[]? value, int index);
 
-        [JSImport("echo1", "JavaScriptTestHelper")]
+        [JSImport("echo1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Array<JSType.Number>>]
         internal static partial float[]? echo1_SingleArray([JSMarshalAs<JSType.Array<JSType.Number>>] float[]? value);
 
-        [JSImport("echo1", "JavaScriptTestHelper")]
+        [JSImport("echo1", Utils.TestHelperModule)]
         internal static partial float[]? echo1_SingleArray_NoAttributes(float[]? value);
 
-        [JSImport("storeAt", "JavaScriptTestHelper")]
+        [JSImport("storeAt", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial float? store_SingleArray([JSMarshalAs<JSType.Array<JSType.Number>>] float[]? value, [JSMarshalAs<JSType.Number>] int index);
 
-        [JSImport("storeAt", "JavaScriptTestHelper")]
+        [JSImport("storeAt", Utils.TestHelperModule)]
         internal static partial float? store_SingleArray_NoAttributes(float[]? value, int index);
 
-        [JSImport("echo1", "JavaScriptTestHelper")]
+        [JSImport("echo1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Array<JSType.String>>]
         internal static partial string[]? echo1_StringArray([JSMarshalAs<JSType.Array<JSType.String>>] string[]? value);
 
-        [JSImport("storeAt", "JavaScriptTestHelper")]
+        [JSImport("storeAt", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.String>]
         internal static partial string? store_StringArray([JSMarshalAs<JSType.Array<JSType.String>>] string[]? value, [JSMarshalAs<JSType.Number>] int index);
 
-        [JSImport("echo1", "JavaScriptTestHelper")]
+        [JSImport("echo1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Array<JSType.Any>>]
         internal static partial object[]? echo1_ObjectArray([JSMarshalAs<JSType.Array<JSType.Any>>] object[]? value);
 
-        [JSImport("storeAt", "JavaScriptTestHelper")]
+        [JSImport("storeAt", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Any>]
         internal static partial object? store_ObjectArray([JSMarshalAs<JSType.Array<JSType.Any>>] object[]? value, [JSMarshalAs<JSType.Number>] int index);
 
-        [JSImport("echo1", "JavaScriptTestHelper")]
+        [JSImport("echo1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Array<JSType.Object>>]
         internal static partial JSObject[]? echo1_JSObjectArray([JSMarshalAs<JSType.Array<JSType.Object>>] JSObject[]? value);
 
-        [JSImport("storeAt", "JavaScriptTestHelper")]
+        [JSImport("storeAt", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Object>]
         internal static partial JSObject? store_JSObjectArray([JSMarshalAs<JSType.Array<JSType.Object>>] JSObject[]? value, [JSMarshalAs<JSType.Number>] int index);
 
-        [JSImport("getInt32ArrayWithOutOfRangeValues", "JavaScriptTestHelper")]
+        [JSImport("getInt32ArrayWithOutOfRangeValues", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Array<JSType.Number>>]
         internal static partial int[] getInt32ArrayWithOutOfRangeValues();
 
@@ -346,75 +349,75 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         #region Views
 
-        [JSImport("getMemoryViewByteLength", "JavaScriptTestHelper")]
+        [JSImport("getMemoryViewByteLength", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial int GetMemoryViewByteLength([JSMarshalAs<JSType.MemoryView>] Span<byte> value);
 
-        [JSImport("getMemoryViewByteLength", "JavaScriptTestHelper")]
+        [JSImport("getMemoryViewByteLength", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial int GetMemoryViewByteLength([JSMarshalAs<JSType.MemoryView>] Span<int> value);
 
-        [JSImport("getMemoryViewByteLength", "JavaScriptTestHelper")]
+        [JSImport("getMemoryViewByteLength", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial int GetMemoryViewByteLength([JSMarshalAs<JSType.MemoryView>] Span<float> value);
 
-        [JSImport("getMemoryViewByteLength", "JavaScriptTestHelper")]
+        [JSImport("getMemoryViewByteLength", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial int GetMemoryViewByteLength([JSMarshalAs<JSType.MemoryView>] Span<double> value);
 
-        [JSImport("getArraySegmentByteLength", "JavaScriptTestHelper")]
+        [JSImport("getArraySegmentByteLength", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial int GetMemoryViewByteLength([JSMarshalAs<JSType.MemoryView>] ArraySegment<float> value);
 
-        [JSImport("echo1view", "JavaScriptTestHelper")]
+        [JSImport("echo1view", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.MemoryView>]
         internal static partial Span<byte> echo1_SpanOfByte([JSMarshalAs<JSType.MemoryView>] Span<byte> value, [JSMarshalAs<JSType.Boolean>] bool edit);
 
-        [JSImport("echo1view", "JavaScriptTestHelper")]
+        [JSImport("echo1view", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.MemoryView>]
         internal static partial Span<int> echo1_SpanOfInt32([JSMarshalAs<JSType.MemoryView>] Span<int> value, [JSMarshalAs<JSType.Boolean>] bool edit);
 
-        [JSImport("echo1view", "JavaScriptTestHelper")]
+        [JSImport("echo1view", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.MemoryView>]
         internal static partial Span<double> echo1_SpanOfDouble([JSMarshalAs<JSType.MemoryView>] Span<double> value, [JSMarshalAs<JSType.Boolean>] bool edit);
 
-        [JSImport("echo1view", "JavaScriptTestHelper")]
+        [JSImport("echo1view", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.MemoryView>]
         internal static partial Span<float> echo1_SpanOfSingle([JSMarshalAs<JSType.MemoryView>] Span<float> value, [JSMarshalAs<JSType.Boolean>] bool edit);
 
-        [JSImport("echo1view", "JavaScriptTestHelper")]
+        [JSImport("echo1view", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.MemoryView>]
         internal static partial ArraySegment<byte> echo1_ArraySegmentOfByte([JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> value, [JSMarshalAs<JSType.Boolean>] bool edit);
 
-        [JSImport("echo1view", "JavaScriptTestHelper")]
+        [JSImport("echo1view", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.MemoryView>]
         internal static partial ArraySegment<int> echo1_ArraySegmentOfInt32([JSMarshalAs<JSType.MemoryView>] ArraySegment<int> value, [JSMarshalAs<JSType.Boolean>] bool edit);
 
-        [JSImport("echo1view", "JavaScriptTestHelper")]
+        [JSImport("echo1view", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.MemoryView>]
         internal static partial ArraySegment<double> echo1_ArraySegmentOfDouble([JSMarshalAs<JSType.MemoryView>] ArraySegment<double> value, [JSMarshalAs<JSType.Boolean>] bool edit);
 
-        [JSImport("echo1view", "JavaScriptTestHelper")]
+        [JSImport("echo1view", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.MemoryView>]
         internal static partial ArraySegment<float> echo1_ArraySegmentOfSingle([JSMarshalAs<JSType.MemoryView>] ArraySegment<float> value, [JSMarshalAs<JSType.Boolean>] bool edit);
 
-        [JSImport("describeSegment", "JavaScriptTestHelper")]
+        [JSImport("describeSegment", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.String>]
         internal static partial string describeSegment_ArraySegmentOfByte([JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> value);
 
-        [JSImport("describeSegment", "JavaScriptTestHelper")]
+        [JSImport("describeSegment", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.String>]
         internal static partial string describeSegment_ArraySegmentOfInt32([JSMarshalAs<JSType.MemoryView>] ArraySegment<int> value);
 
-        [JSImport("describeSegment", "JavaScriptTestHelper")]
+        [JSImport("describeSegment", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.String>]
         internal static partial string describeSegment_ArraySegmentOfDouble([JSMarshalAs<JSType.MemoryView>] ArraySegment<double> value);
 
-        [JSImport("describeSegment", "JavaScriptTestHelper")]
+        [JSImport("describeSegment", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.String>]
         internal static partial string describeSegment_ArraySegmentOfSingle([JSMarshalAs<JSType.MemoryView>] ArraySegment<float> value);
 
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.MemoryView>]
         internal static partial ArraySegment<float> invoke1_ArraySegmentOfSingle([JSMarshalAs<JSType.MemoryView>] ArraySegment<float> value, [JSMarshalAs<JSType.String>] string name);
 
@@ -425,7 +428,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             return value;
         }
 
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.MemoryView>]
         internal static partial ArraySegment<double> invoke1_ArraySegmentOfDouble([JSMarshalAs<JSType.MemoryView>] ArraySegment<double> value, [JSMarshalAs<JSType.String>] string name);
 
@@ -436,7 +439,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             return value;
         }
 
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.MemoryView>]
         internal static partial Span<float> invoke1_SpanSingle([JSMarshalAs<JSType.MemoryView>] Span<float> value, [JSMarshalAs<JSType.String>] string name);
 
@@ -447,7 +450,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             return value;
         }
 
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.MemoryView>]
         internal static partial Span<double> invoke1_SpanDouble([JSMarshalAs<JSType.MemoryView>] Span<double> value, [JSMarshalAs<JSType.String>] string name);
 
@@ -460,33 +463,33 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         #endregion
 
         #region  Int32
-        [JSImport("echo1", "JavaScriptTestHelper")]
+        [JSImport("echo1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial int echo1_Int32([JSMarshalAs<JSType.Number>] int value);
-        [JSImport("getInteropMeasureCount", "JavaScriptTestHelper")]
+        [JSImport("getInteropMeasureCount", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial int getInteropMeasureCount();
-        [JSImport("isDevToolsInstrumentationEnabled", "JavaScriptTestHelper")]
+        [JSImport("isDevToolsInstrumentationEnabled", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Boolean>]
         internal static partial bool isDevToolsInstrumentationEnabled();
-        [JSImport("store1", "JavaScriptTestHelper")]
+        [JSImport("store1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Void>]
         internal static partial void store1_Int32([JSMarshalAs<JSType.Number>] int value);
 
-        [JSImport("store1", "JavaScriptTestHelper")]
+        [JSImport("store1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.DiscardNoWait>] // this means that the message will arrive out of order, especially across threads.
         internal static partial void store1DiscardNoWait_Int32([JSMarshalAs<JSType.Number>] int value);
 
-        [JSImport("retrieve1", "JavaScriptTestHelper")]
+        [JSImport("retrieve1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial int retrieve1_Int32();
-        [JSImport("identity1", "JavaScriptTestHelper")]
+        [JSImport("identity1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Boolean>]
         internal static partial bool identity1_Int32([JSMarshalAs<JSType.Number>] int value);
-        [JSImport("throw1fn", "JavaScriptTestHelper")]
+        [JSImport("throw1fn", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial int throw1_Int32([JSMarshalAs<JSType.Number>] int value);
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial int invoke1_Int32([JSMarshalAs<JSType.Number>] int value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
@@ -498,27 +501,27 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         #endregion Int32
 
         #region String
-        [JSImport("echo1", "JavaScriptTestHelper")]
+        [JSImport("echo1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.String>]
         internal static partial string echo1_String([JSMarshalAs<JSType.String>] string value);
-        [JSImport("store1", "JavaScriptTestHelper")]
+        [JSImport("store1", Utils.TestHelperModule)]
         internal static partial void store1_String([JSMarshalAs<JSType.String>] string value);
-        [JSImport("retrieve1", "JavaScriptTestHelper")]
+        [JSImport("retrieve1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.String>]
         internal static partial string retrieve1_String();
-        [JSImport("identity1", "JavaScriptTestHelper")]
+        [JSImport("identity1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Boolean>]
         internal static partial bool identity1_String([JSMarshalAs<JSType.String>] string value);
-        [JSImport("throw1fn", "JavaScriptTestHelper")]
+        [JSImport("throw1fn", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.String>]
         internal static partial string throw1_String([JSMarshalAs<JSType.String>] string value);
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.String>]
         internal static partial string invoke1_String([JSMarshalAs<JSType.String>] string value, [JSMarshalAs<JSType.String>] string name);
-        [JSImport("invoke2", "JavaScriptTestHelper")]
+        [JSImport("invoke2", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.String>]
         internal static partial string invoke2_String([JSMarshalAs<JSType.String>] string value, [JSMarshalAs<JSType.String>] string name);
-        [JSImport("invokeStructClassRecords", "JavaScriptTestHelper")]
+        [JSImport("invokeStructClassRecords", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Array<JSType.String>>]
         internal static partial string[] invokeStructClassRecords([JSMarshalAs<JSType.String>] string value);
         [JSExport]
@@ -528,27 +531,27 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             return arg1;
         }
 
-        [JSImport("echopromise", "JavaScriptTestHelper")]
+        [JSImport("echopromise", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.String>>]
         internal static partial Task<string> echopromise_String([JSMarshalAs<JSType.String>] string value);
         #endregion String
 
         #region Object
-        [JSImport("echo1", "JavaScriptTestHelper")]
+        [JSImport("echo1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Any>]
         internal static partial object echo1_Object([JSMarshalAs<JSType.Any>] object value);
-        [JSImport("store1", "JavaScriptTestHelper")]
+        [JSImport("store1", Utils.TestHelperModule)]
         internal static partial void store1_Object([JSMarshalAs<JSType.Any>] object value);
-        [JSImport("retrieve1", "JavaScriptTestHelper")]
+        [JSImport("retrieve1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Any>]
         internal static partial object retrieve1_Object();
-        [JSImport("identity1", "JavaScriptTestHelper")]
+        [JSImport("identity1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Boolean>]
         internal static partial bool identity1_Object([JSMarshalAs<JSType.Any>] object value);
-        [JSImport("throw1fn", "JavaScriptTestHelper")]
+        [JSImport("throw1fn", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Any>]
         internal static partial object throw1_Object([JSMarshalAs<JSType.Any>] object value);
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Any>]
         internal static partial object invoke1_Object([JSMarshalAs<JSType.Any>] object value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
@@ -558,27 +561,27 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             return arg1;
         }
 
-        [JSImport("echopromise", "JavaScriptTestHelper")]
+        [JSImport("echopromise", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Any>>]
         internal static partial Task<object> echopromise_Object([JSMarshalAs<JSType.Any>] object value);
         #endregion Object
 
         #region Exception
-        [JSImport("echo1", "JavaScriptTestHelper")]
+        [JSImport("echo1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Error>]
         internal static partial Exception echo1_Exception([JSMarshalAs<JSType.Error>] Exception value);
-        [JSImport("store1", "JavaScriptTestHelper")]
+        [JSImport("store1", Utils.TestHelperModule)]
         internal static partial void store1_Exception([JSMarshalAs<JSType.Error>] Exception value);
-        [JSImport("retrieve1", "JavaScriptTestHelper")]
+        [JSImport("retrieve1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Error>]
         internal static partial Exception retrieve1_Exception();
-        [JSImport("identity1", "JavaScriptTestHelper")]
+        [JSImport("identity1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Boolean>]
         internal static partial bool identity1_Exception([JSMarshalAs<JSType.Error>] Exception value);
-        [JSImport("throw1fn", "JavaScriptTestHelper")]
+        [JSImport("throw1fn", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Error>]
         internal static partial Exception throw1_Exception([JSMarshalAs<JSType.Error>] Exception value);
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Error>]
         internal static partial Exception invoke1_Exception([JSMarshalAs<JSType.Error>] Exception value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
@@ -587,112 +590,112 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         {
             return arg1;
         }
-        [JSImport("echopromise", "JavaScriptTestHelper")]
+        [JSImport("echopromise", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Error>>]
         internal static partial Task<Exception> echopromise_Exception([JSMarshalAs<JSType.Error>] Exception value);
         #endregion Exception
 
         #region Task
-        [JSImport("awaitvoid", "JavaScriptTestHelper")]
+        [JSImport("awaitvoid", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Void>>]
         internal static partial Task awaitvoid([JSMarshalAs<JSType.Promise<JSType.Void>>] Task arg1);
-        [JSImport("describeTaskResult", "JavaScriptTestHelper")]
+        [JSImport("describeTaskResult", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.String>>]
         internal static partial Task<string> describeTaskResult([JSMarshalAs<JSType.Promise<JSType.Void>>] Task task);
-        [JSImport("describeFirstTaskResult", "JavaScriptTestHelper")]
+        [JSImport("describeFirstTaskResult", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.String>>]
         internal static partial Task<string> describeFirstTaskResult([JSMarshalAs<JSType.Array<JSType.Any>>] object[] tasks);
-        [JSImport("sleep", "JavaScriptTestHelper")]
+        [JSImport("sleep", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Void>>]
         internal static partial Task sleep([JSMarshalAs<JSType.Number>] int ms);
-        [JSImport("forever", "JavaScriptTestHelper")]
+        [JSImport("forever", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Void>>]
         internal static partial Task forever();
-        [JSImport("sleep", "JavaScriptTestHelper")]
+        [JSImport("sleep", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
         internal static partial Task<int> sleep_Int([JSMarshalAs<JSType.Number>] int ms);
 
-        [JSImport("sleep", "JavaScriptTestHelper")]
+        [JSImport("sleep", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
         internal static partial Task<int>? sleepMaybe_Int([JSMarshalAs<JSType.Number>] int ms);
 
-        [JSImport("await2", "JavaScriptTestHelper")]
+        [JSImport("await2", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Void>>]
         internal static partial Task await2([JSMarshalAs<JSType.Promise<JSType.Void>>] Task arg1);
 
-        [JSImport("thenvoid", "JavaScriptTestHelper")]
+        [JSImport("thenvoid", Utils.TestHelperModule)]
         internal static partial void thenvoid([JSMarshalAs<JSType.Promise<JSType.Void>>] Task arg1);
 
-        [JSImport("await1", "JavaScriptTestHelper")]
+        [JSImport("await1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Any>>]
         internal static partial Task<object> await1([JSMarshalAs<JSType.Promise<JSType.Any>>] Task<object> arg1);
 
-        [JSImport("await1", "JavaScriptTestHelper")]
+        [JSImport("await1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Error>>]
         internal static partial Task<Exception> await1_TaskOfException([JSMarshalAs<JSType.Promise<JSType.Error>>] Task<Exception> arg1);
 
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Any>>]
         internal static partial Task<object> invoke1_TaskOfObject([JSMarshalAs<JSType.Promise<JSType.Any>>] Task<object> value, [JSMarshalAs<JSType.String>] string name);
 
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
         internal static partial Task<int> invoke1_TaskOfInt([JSMarshalAs<JSType.Promise<JSType.Number>>] Task<int> value, [JSMarshalAs<JSType.String>] string name);
 
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.BigInt>>]
         internal static partial Task<long> invoke1_TaskOfBigLong([JSMarshalAs<JSType.Promise<JSType.BigInt>>] Task<long> value, [JSMarshalAs<JSType.String>] string name);
 
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
         internal static partial Task<long> invoke1_TaskOfLong([JSMarshalAs<JSType.Promise<JSType.BigInt>>] Task<long> value, [JSMarshalAs<JSType.String>] string name);
 
-        [JSImport("invokeExportWithPromiseWithDateMaxValue", "JavaScriptTestHelper")]
+        [JSImport("invokeExportWithPromiseWithDateMaxValue", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Date>>]
         internal static partial Task<DateTime> invokeExportWithTaskOfMaxJSDateTime([JSMarshalAs<JSType.String>] string name);
 
-        [JSImport("invokeExportWithDateMaxValue", "JavaScriptTestHelper")]
+        [JSImport("invokeExportWithDateMaxValue", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Date>]
         internal static partial DateTime invokeExportWithMaxJSDateTime([JSMarshalAs<JSType.String>] string name);
 
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.String>>]
         internal static partial Task<string> invoke1_TaskOfLong_ExceptionReturnTypeAssert([JSMarshalAs<JSType.Promise<JSType.BigInt>>] Task<long> value, [JSMarshalAs<JSType.String>] string name);
 
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
         internal static partial Task<short> invoke1_TaskOfOutOfRangeShort([JSMarshalAs<JSType.Promise<JSType.Number>>] Task<int> value, [JSMarshalAs<JSType.String>] string name);
 
-        [JSImport("invokeDelegate_DateTimeWithOffset", "JavaScriptTestHelper")]
+        [JSImport("invokeDelegate_DateTimeWithOffset", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Date>]
         internal static partial DateTime invokeDelegateOfDateTime([JSMarshalAs<JSType.Function<JSType.Date, JSType.Date>>] Func<DateTime, DateTime> datetransformer, [JSMarshalAs<JSType.Date>] DateTime date, int offsetMilliseconds);
 
-        [JSImport("returnResolvedPromise", "JavaScriptTestHelper")]
+        [JSImport("returnResolvedPromise", Utils.TestHelperModule)]
         internal static partial Task ReturnResolvedPromise();
 
-        [JSImport("invokeReturnCompletedTask", "JavaScriptTestHelper")]
+        [JSImport("invokeReturnCompletedTask", Utils.TestHelperModule)]
         internal static partial Task<string> InvokeReturnCompletedTask();
 
-        [JSImport("returnResolvedPromiseWithIntMaxValue", "JavaScriptTestHelper")]
+        [JSImport("returnResolvedPromiseWithIntMaxValue", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
         internal static partial Task<short> ReturnResolvedPromiseWithIntMaxValue_AsShortToBeOutOfRange();
 
-        [JSImport("returnResolvedPromiseWithIntMaxValue", "JavaScriptTestHelper")]
+        [JSImport("returnResolvedPromiseWithIntMaxValue", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
         internal static partial Task<byte> ReturnResolvedPromiseWithIntMaxValue_AsByteToBeOutOfRange();
 
-        [JSImport("returnResolvedPromiseWithDateMaxValue", "JavaScriptTestHelper")]
+        [JSImport("returnResolvedPromiseWithDateMaxValue", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Date>>]
         internal static partial Task<DateTime> ReturnResolvedPromiseWithDateMaxValue();
 
         // A Task without a result must not marshal the value its promise resolves to, because C# never reads it.
-        [JSImport("resolvePromiseWith", "JavaScriptTestHelper")]
+        [JSImport("resolvePromiseWith", Utils.TestHelperModule)]
         internal static partial Task ResolveVoidTaskWith(string kind);
 
-        [JSImport("invokeExportWithPromiseResolvedWith", "JavaScriptTestHelper")]
+        [JSImport("invokeExportWithPromiseResolvedWith", Utils.TestHelperModule)]
         internal static partial Task InvokeExportWithPromiseResolvedWith(string exportName, string kind);
 
-        [JSImport("returnDateWithOffset", "JavaScriptTestHelper")]
+        [JSImport("returnDateWithOffset", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Date>]
         internal static partial DateTime ReturnDateTimeWithOffset([JSMarshalAs<JSType.Date>] DateTime date, int offsetMilliseconds);
 
@@ -853,52 +856,52 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         #region Action + Func
 
-        [JSImport("back3", "JavaScriptTestHelper")]
+        [JSImport("back3", Utils.TestHelperModule)]
         internal static partial void back3_Action([JSMarshalAs<JSType.Function>] Action action);
 
-        [JSImport("echo1", "JavaScriptTestHelper")]
+        [JSImport("echo1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function>]
         internal static partial Action echo1_ActionAction([JSMarshalAs<JSType.Function>] Action action);
 
-        [JSImport("echo1large", "JavaScriptTestHelper")]
+        [JSImport("echo1large", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function>]
         internal static partial Action echo1large_ActionAction([JSMarshalAs<JSType.Function>] Action action);
 
-        [JSImport("echo1", "JavaScriptTestHelper")]
+        [JSImport("echo1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Number>>]
         internal static partial Action<int> echo1_ActionIntActionInt([JSMarshalAs<JSType.Function<JSType.Number>>] Action<int> action);
 
-        [JSImport("backback", "JavaScriptTestHelper")]
+        [JSImport("backback", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>]
         internal static partial Func<int, int> backback_FuncIntFuncInt([JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>] Func<int, int> fun, [JSMarshalAs<JSType.Number>] int a);
 
-        [JSImport("backback", "JavaScriptTestHelper")]
+        [JSImport("backback", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Number, JSType.Number, JSType.Number>>]
         internal static partial Func<int, int, int> backback_FuncIntIntFuncIntInt([JSMarshalAs<JSType.Function<JSType.Number, JSType.Number, JSType.Number>>] Func<int, int, int> fun, [JSMarshalAs<JSType.Number>] int a, [JSMarshalAs<JSType.Number>] int b);
 
-        [JSImport("backbackAsync", "JavaScriptTestHelper")]
+        [JSImport("backbackAsync", Utils.TestHelperModule)]
         internal static partial Task<int> backback_FuncIntIntFuncIntIntAsync([JSMarshalAs<JSType.Function<JSType.Number, JSType.Number, JSType.Number>>] Func<int, int, int> fun, [JSMarshalAs<JSType.Number>] int a, [JSMarshalAs<JSType.Number>] int b);
 
-        [JSImport("back3", "JavaScriptTestHelper")]
+        [JSImport("back3", Utils.TestHelperModule)]
         internal static partial void back3_ActionInt([JSMarshalAs<JSType.Function<JSType.Number>>] Action<int>? action, [JSMarshalAs<JSType.Number>] int a);
 
-        [JSImport("back3", "JavaScriptTestHelper")]
+        [JSImport("back3", Utils.TestHelperModule)]
         internal static partial void back3_ActionIntInt([JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>] Action<int, int>? action, [JSMarshalAs<JSType.Number>] int a, [JSMarshalAs<JSType.Number>] int b);
 
-        [JSImport("back3", "JavaScriptTestHelper")]
+        [JSImport("back3", Utils.TestHelperModule)]
         internal static partial void back3_ActionLongLong([JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>] Action<long, long>? action, [JSMarshalAs<JSType.Number>] long a, [JSMarshalAs<JSType.Number>] long b);
 
-        [JSImport("back3", "JavaScriptTestHelper")]
+        [JSImport("back3", Utils.TestHelperModule)]
         internal static partial void back3_ActionIntLong([JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>] Action<int, long>? action, [JSMarshalAs<JSType.Number>] int a, [JSMarshalAs<JSType.Number>] long b);
 
-        [JSImport("back3", "JavaScriptTestHelper")]
+        [JSImport("back3", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial int back3_FunctionIntInt([JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>] Func<int, int>? fun, [JSMarshalAs<JSType.Number>] int a);
 
-        [JSImport("back4", "JavaScriptTestHelper")]
+        [JSImport("back4", Utils.TestHelperModule)]
         internal static partial void back4_ActionIntLongDouble([JSMarshalAs<JSType.Function<JSType.Number, JSType.Number, JSType.Number>>] Action<int, long, double>? action, [JSMarshalAs<JSType.Number>] int a, [JSMarshalAs<JSType.Number>] long b, [JSMarshalAs<JSType.Number>] double c);
 
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>]
         internal static partial Func<int, int> invoke1_FuncOfIntInt([JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>] Func<int, int> value, [JSMarshalAs<JSType.String>] string name);
 
@@ -912,7 +915,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             };
         }
 
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>]
         internal static partial Func<long, long> invoke1_FuncOfLongLong([JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>] Func<long, long> value, [JSMarshalAs<JSType.String>] string name);
 
@@ -926,53 +929,53 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             };
         }
 
-        [JSImport("invokeFuncWithOffset", "JavaScriptTestHelper")]
+        [JSImport("invokeFuncWithOffset", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial long invokeFuncOfLongLong([JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>] Func<long, long> fn, [JSMarshalAs<JSType.Number>] long value, [JSMarshalAs<JSType.Number>] int offset);
 
         // null delegates: C# passes them to JS (describe*), JS hands them to C# (returnNull*), [JSExport] returns them
 
-        [JSImport("describeDelegate", "JavaScriptTestHelper")]
+        [JSImport("describeDelegate", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.String>]
         internal static partial string describeDelegate_Action([JSMarshalAs<JSType.Function>] Action? callback);
 
-        [JSImport("describeDelegate", "JavaScriptTestHelper")]
+        [JSImport("describeDelegate", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.String>]
         internal static partial string describeDelegate_ActionOfInt([JSMarshalAs<JSType.Function<JSType.Number>>] Action<int>? callback);
 
-        [JSImport("describeDelegate", "JavaScriptTestHelper")]
+        [JSImport("describeDelegate", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.String>]
         internal static partial string describeDelegate_ActionOfIntInt([JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>] Action<int, int>? callback);
 
-        [JSImport("describeDelegate", "JavaScriptTestHelper")]
+        [JSImport("describeDelegate", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.String>]
         internal static partial string describeDelegate_ActionOfIntIntInt([JSMarshalAs<JSType.Function<JSType.Number, JSType.Number, JSType.Number>>] Action<int, int, int>? callback);
 
-        [JSImport("describeDelegate", "JavaScriptTestHelper")]
+        [JSImport("describeDelegate", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.String>]
         internal static partial string describeDelegate_FuncOfInt([JSMarshalAs<JSType.Function<JSType.Number>>] Func<int>? callback);
 
-        [JSImport("describeDelegate", "JavaScriptTestHelper")]
+        [JSImport("describeDelegate", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.String>]
         internal static partial string describeDelegate_FuncOfIntInt([JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>] Func<int, int>? callback);
 
-        [JSImport("describeDelegate", "JavaScriptTestHelper")]
+        [JSImport("describeDelegate", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.String>]
         internal static partial string describeDelegate_FuncOfIntIntInt([JSMarshalAs<JSType.Function<JSType.Number, JSType.Number, JSType.Number>>] Func<int, int, int>? callback);
 
-        [JSImport("describeDelegate", "JavaScriptTestHelper")]
+        [JSImport("describeDelegate", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.String>]
         internal static partial string describeDelegate_FuncOfIntIntIntInt([JSMarshalAs<JSType.Function<JSType.Number, JSType.Number, JSType.Number, JSType.Number>>] Func<int, int, int, int>? callback);
 
-        [JSImport("describeAndCallDelegate", "JavaScriptTestHelper")]
+        [JSImport("describeAndCallDelegate", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.String>]
         internal static partial string describeAndCallDelegate_FuncOfInt([JSMarshalAs<JSType.Function<JSType.Number>>] Func<int>? callback);
 
-        [JSImport("returnNull", "JavaScriptTestHelper")]
+        [JSImport("returnNull", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function>]
         internal static partial Action? returnNull_Action();
 
-        [JSImport("returnNull", "JavaScriptTestHelper")]
+        [JSImport("returnNull", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Function<JSType.Number>>]
         internal static partial Func<int>? returnNull_FuncOfInt();
 
@@ -983,32 +986,32 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             return null;
         }
 
-        [JSImport("describeExportResult", "JavaScriptTestHelper")]
+        [JSImport("describeExportResult", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.String>]
         internal static partial string describeExportResult([JSMarshalAs<JSType.String>] string name);
 
         #endregion
 
         #region Boolean
-        [JSImport("echo1", "JavaScriptTestHelper")]
+        [JSImport("echo1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Boolean>]
         internal static partial bool echo1_Boolean([JSMarshalAs<JSType.Boolean>] bool value);
-        [JSImport("store1", "JavaScriptTestHelper")]
+        [JSImport("store1", Utils.TestHelperModule)]
         internal static partial void store1_Boolean([JSMarshalAs<JSType.Boolean>] bool value);
-        [JSImport("retrieve1", "JavaScriptTestHelper")]
+        [JSImport("retrieve1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Boolean>]
         internal static partial bool retrieve1_Boolean();
-        [JSImport("identity1", "JavaScriptTestHelper")]
+        [JSImport("identity1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Boolean>]
         internal static partial bool identity1_Boolean([JSMarshalAs<JSType.Boolean>] bool value);
-        [JSImport("throw1fn", "JavaScriptTestHelper")]
+        [JSImport("throw1fn", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Boolean>]
         internal static partial bool throw1_Boolean([JSMarshalAs<JSType.Boolean>] bool value);
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Boolean>]
         internal static partial bool invoke1_Boolean([JSMarshalAs<JSType.Boolean>] bool value, [JSMarshalAs<JSType.String>] string name);
 
-        [JSImport("invoke1Async", "JavaScriptTestHelper")]
+        [JSImport("invoke1Async", Utils.TestHelperModule)]
         internal static partial Task<bool> invoke1_BooleanAsync(bool value, string name);
 
         [JSExport]
@@ -1020,22 +1023,22 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         #endregion Boolean
 
         #region Char
-        [JSImport("echo1", "JavaScriptTestHelper")]
+        [JSImport("echo1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.String>]
         internal static partial char echo1_Char([JSMarshalAs<JSType.String>] char value);
-        [JSImport("store1", "JavaScriptTestHelper")]
+        [JSImport("store1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Discard>]
         internal static partial void store1_Char([JSMarshalAs<JSType.String>] char value);
-        [JSImport("retrieve1", "JavaScriptTestHelper")]
+        [JSImport("retrieve1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.String>]
         internal static partial char retrieve1_Char();
-        [JSImport("identity1", "JavaScriptTestHelper")]
+        [JSImport("identity1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Boolean>]
         internal static partial bool identity1_Char([JSMarshalAs<JSType.String>] char value);
-        [JSImport("throw1fn", "JavaScriptTestHelper")]
+        [JSImport("throw1fn", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.String>]
         internal static partial char throw1_Char([JSMarshalAs<JSType.String>] char value);
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.String>]
         internal static partial char invoke1_Char([JSMarshalAs<JSType.String>] char value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
@@ -1047,21 +1050,21 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         #endregion Byte
 
         #region Byte
-        [JSImport("echo1", "JavaScriptTestHelper")]
+        [JSImport("echo1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial byte echo1_Byte([JSMarshalAs<JSType.Number>] byte value);
-        [JSImport("store1", "JavaScriptTestHelper")]
+        [JSImport("store1", Utils.TestHelperModule)]
         internal static partial void store1_Byte([JSMarshalAs<JSType.Number>] byte value);
-        [JSImport("retrieve1", "JavaScriptTestHelper")]
+        [JSImport("retrieve1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial byte retrieve1_Byte();
-        [JSImport("identity1", "JavaScriptTestHelper")]
+        [JSImport("identity1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Boolean>]
         internal static partial bool identity1_Byte([JSMarshalAs<JSType.Number>] byte value);
-        [JSImport("throw1fn", "JavaScriptTestHelper")]
+        [JSImport("throw1fn", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial byte throw1_Byte([JSMarshalAs<JSType.Number>] byte value);
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial byte invoke1_Byte([JSMarshalAs<JSType.Number>] byte value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
@@ -1073,21 +1076,21 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         #endregion Byte
 
         #region Int16
-        [JSImport("echo1", "JavaScriptTestHelper")]
+        [JSImport("echo1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial short echo1_Int16([JSMarshalAs<JSType.Number>] short value);
-        [JSImport("store1", "JavaScriptTestHelper")]
+        [JSImport("store1", Utils.TestHelperModule)]
         internal static partial void store1_Int16([JSMarshalAs<JSType.Number>] short value);
-        [JSImport("retrieve1", "JavaScriptTestHelper")]
+        [JSImport("retrieve1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial short retrieve1_Int16();
-        [JSImport("identity1", "JavaScriptTestHelper")]
+        [JSImport("identity1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Boolean>]
         internal static partial bool identity1_Int16([JSMarshalAs<JSType.Number>] short value);
-        [JSImport("throw1fn", "JavaScriptTestHelper")]
+        [JSImport("throw1fn", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial short throw1_Int16([JSMarshalAs<JSType.Number>] short value);
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial short invoke1_Int16([JSMarshalAs<JSType.Number>] short value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
@@ -1099,21 +1102,21 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         #endregion Int16
 
         #region Int52
-        [JSImport("echo1", "JavaScriptTestHelper")]
+        [JSImport("echo1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial long echo1_Int52([JSMarshalAs<JSType.Number>] long value);
-        [JSImport("store1", "JavaScriptTestHelper")]
+        [JSImport("store1", Utils.TestHelperModule)]
         internal static partial void store1_Int52([JSMarshalAs<JSType.Number>] long value);
-        [JSImport("retrieve1", "JavaScriptTestHelper")]
+        [JSImport("retrieve1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial long retrieve1_Int52();
-        [JSImport("identity1", "JavaScriptTestHelper")]
+        [JSImport("identity1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Boolean>]
         internal static partial bool identity1_Int52([JSMarshalAs<JSType.Number>] long value);
-        [JSImport("throw1fn", "JavaScriptTestHelper")]
+        [JSImport("throw1fn", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial long throw1_Int52([JSMarshalAs<JSType.Number>] long value);
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial long invoke1_Int52([JSMarshalAs<JSType.Number>] long value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
@@ -1125,21 +1128,21 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         #endregion Int52
 
         #region BigInt64
-        [JSImport("echo1", "JavaScriptTestHelper")]
+        [JSImport("echo1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.BigInt>]
         internal static partial long echo1_BigInt64([JSMarshalAs<JSType.BigInt>] long value);
-        [JSImport("store1", "JavaScriptTestHelper")]
+        [JSImport("store1", Utils.TestHelperModule)]
         internal static partial void store1_BigInt64([JSMarshalAs<JSType.BigInt>] long value);
-        [JSImport("retrieve1", "JavaScriptTestHelper")]
+        [JSImport("retrieve1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.BigInt>]
         internal static partial long retrieve1_BigInt64();
-        [JSImport("identity1", "JavaScriptTestHelper")]
+        [JSImport("identity1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Boolean>]
         internal static partial bool identity1_BigInt64([JSMarshalAs<JSType.BigInt>] long value);
-        [JSImport("throw1fn", "JavaScriptTestHelper")]
+        [JSImport("throw1fn", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.BigInt>]
         internal static partial long throw1_BigInt64([JSMarshalAs<JSType.BigInt>] long value);
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.BigInt>]
         internal static partial long invoke1_BigInt64([JSMarshalAs<JSType.BigInt>] long value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
@@ -1151,21 +1154,21 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         #endregion BigInt64
 
         #region Double
-        [JSImport("echo1", "JavaScriptTestHelper")]
+        [JSImport("echo1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial double echo1_Double([JSMarshalAs<JSType.Number>] double value);
-        [JSImport("store1", "JavaScriptTestHelper")]
+        [JSImport("store1", Utils.TestHelperModule)]
         internal static partial void store1_Double([JSMarshalAs<JSType.Number>] double value);
-        [JSImport("retrieve1", "JavaScriptTestHelper")]
+        [JSImport("retrieve1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial double retrieve1_Double();
-        [JSImport("identity1", "JavaScriptTestHelper")]
+        [JSImport("identity1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Boolean>]
         internal static partial bool identity1_Double([JSMarshalAs<JSType.Number>] double value);
-        [JSImport("throw1fn", "JavaScriptTestHelper")]
+        [JSImport("throw1fn", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial double throw1_Double([JSMarshalAs<JSType.Number>] double value);
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial double invoke1_Double([JSMarshalAs<JSType.Number>] double value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
@@ -1177,21 +1180,21 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         #endregion Double
 
         #region Single
-        [JSImport("echo1", "JavaScriptTestHelper")]
+        [JSImport("echo1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial float echo1_Single([JSMarshalAs<JSType.Number>] float value);
-        [JSImport("store1", "JavaScriptTestHelper")]
+        [JSImport("store1", Utils.TestHelperModule)]
         internal static partial void store1_Single([JSMarshalAs<JSType.Number>] float value);
-        [JSImport("retrieve1", "JavaScriptTestHelper")]
+        [JSImport("retrieve1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial float retrieve1_Single();
-        [JSImport("identity1", "JavaScriptTestHelper")]
+        [JSImport("identity1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Boolean>]
         internal static partial bool identity1_Single([JSMarshalAs<JSType.Number>] float value);
-        [JSImport("throw1fn", "JavaScriptTestHelper")]
+        [JSImport("throw1fn", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial float throw1_Single([JSMarshalAs<JSType.Number>] float value);
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial float invoke1_Single([JSMarshalAs<JSType.Number>] float value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
@@ -1203,21 +1206,21 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         #endregion Single
 
         #region IntPtr
-        [JSImport("echo1", "JavaScriptTestHelper")]
+        [JSImport("echo1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial IntPtr echo1_IntPtr([JSMarshalAs<JSType.Number>] IntPtr value);
-        [JSImport("store1", "JavaScriptTestHelper")]
+        [JSImport("store1", Utils.TestHelperModule)]
         internal static partial void store1_IntPtr([JSMarshalAs<JSType.Number>] IntPtr value);
-        [JSImport("retrieve1", "JavaScriptTestHelper")]
+        [JSImport("retrieve1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial IntPtr retrieve1_IntPtr();
-        [JSImport("identity1", "JavaScriptTestHelper")]
+        [JSImport("identity1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Boolean>]
         internal static partial bool identity1_IntPtr([JSMarshalAs<JSType.Number>] IntPtr value);
-        [JSImport("throw1fn", "JavaScriptTestHelper")]
+        [JSImport("throw1fn", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial IntPtr throw1_IntPtr([JSMarshalAs<JSType.Number>] IntPtr value);
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial IntPtr invoke1_IntPtr([JSMarshalAs<JSType.Number>] IntPtr value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
@@ -1230,21 +1233,21 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         #region VoidPtr
 
-        [JSImport("echo1", "JavaScriptTestHelper")]
+        [JSImport("echo1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal unsafe static partial void* echo1_VoidPtr([JSMarshalAs<JSType.Number>] void* value);
-        [JSImport("store1", "JavaScriptTestHelper")]
+        [JSImport("store1", Utils.TestHelperModule)]
         internal unsafe static partial void store1_VoidPtr([JSMarshalAs<JSType.Number>] void* value);
-        [JSImport("retrieve1", "JavaScriptTestHelper")]
+        [JSImport("retrieve1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal unsafe static partial void* retrieve1_VoidPtr();
-        [JSImport("identity1", "JavaScriptTestHelper")]
+        [JSImport("identity1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Boolean>]
         internal unsafe static partial bool identity1_VoidPtr([JSMarshalAs<JSType.Number>] void* value);
-        [JSImport("throw1fn", "JavaScriptTestHelper")]
+        [JSImport("throw1fn", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal unsafe static partial void* throw1_VoidPtr([JSMarshalAs<JSType.Number>] void* value);
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal unsafe static partial void* invoke1_VoidPtr([JSMarshalAs<JSType.Number>] void* value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
@@ -1256,21 +1259,21 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         #endregion VoidPtr
 
         #region DateTime
-        [JSImport("echo1", "JavaScriptTestHelper")]
+        [JSImport("echo1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Date>]
         internal static partial DateTime echo1_DateTime([JSMarshalAs<JSType.Date>] DateTime value);
-        [JSImport("store1", "JavaScriptTestHelper")]
+        [JSImport("store1", Utils.TestHelperModule)]
         internal static partial void store1_DateTime([JSMarshalAs<JSType.Date>] DateTime value);
-        [JSImport("retrieve1", "JavaScriptTestHelper")]
+        [JSImport("retrieve1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Date>]
         internal static partial DateTime retrieve1_DateTime();
-        [JSImport("identity1", "JavaScriptTestHelper")]
+        [JSImport("identity1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Boolean>]
         internal static partial bool identity1_DateTime([JSMarshalAs<JSType.Date>] DateTime value);
-        [JSImport("throw1fn", "JavaScriptTestHelper")]
+        [JSImport("throw1fn", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Date>]
         internal static partial DateTime throw1_DateTime([JSMarshalAs<JSType.Date>] DateTime value);
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Date>]
         internal static partial DateTime invoke1_DateTime([JSMarshalAs<JSType.Date>] DateTime value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
@@ -1282,21 +1285,21 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         #endregion DateTime
 
         #region DateTimeOffset
-        [JSImport("echo1", "JavaScriptTestHelper")]
+        [JSImport("echo1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Date>]
         internal static partial DateTimeOffset echo1_DateTimeOffset([JSMarshalAs<JSType.Date>] DateTimeOffset value);
-        [JSImport("store1", "JavaScriptTestHelper")]
+        [JSImport("store1", Utils.TestHelperModule)]
         internal static partial void store1_DateTimeOffset([JSMarshalAs<JSType.Date>] DateTimeOffset value);
-        [JSImport("retrieve1", "JavaScriptTestHelper")]
+        [JSImport("retrieve1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Date>]
         internal static partial DateTimeOffset retrieve1_DateTimeOffset();
-        [JSImport("identity1", "JavaScriptTestHelper")]
+        [JSImport("identity1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Boolean>]
         internal static partial bool identity1_DateTimeOffset([JSMarshalAs<JSType.Date>] DateTimeOffset value);
-        [JSImport("throw1fn", "JavaScriptTestHelper")]
+        [JSImport("throw1fn", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Date>]
         internal static partial DateTimeOffset throw1_DateTimeOffset([JSMarshalAs<JSType.Date>] DateTimeOffset value);
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Date>]
         internal static partial DateTimeOffset invoke1_DateTimeOffset([JSMarshalAs<JSType.Date>] DateTimeOffset value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
@@ -1309,21 +1312,21 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         #region NullableBoolean
 
-        [JSImport("echo1", "JavaScriptTestHelper")]
+        [JSImport("echo1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Boolean>]
         internal static partial bool? echo1_NullableBoolean([JSMarshalAs<JSType.Boolean>] bool? value);
-        [JSImport("store1", "JavaScriptTestHelper")]
+        [JSImport("store1", Utils.TestHelperModule)]
         internal static partial void store1_NullableBoolean([JSMarshalAs<JSType.Boolean>] bool? value);
-        [JSImport("retrieve1", "JavaScriptTestHelper")]
+        [JSImport("retrieve1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Boolean>]
         internal static partial bool? retrieve1_NullableBoolean();
-        [JSImport("identity1", "JavaScriptTestHelper")]
+        [JSImport("identity1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Boolean>]
         internal static partial bool identity1_NullableBoolean([JSMarshalAs<JSType.Boolean>] bool? value);
-        [JSImport("throw1fn", "JavaScriptTestHelper")]
+        [JSImport("throw1fn", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Boolean>]
         internal static partial bool? throw1_NullableBoolean([JSMarshalAs<JSType.Boolean>] bool? value);
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Boolean>]
         internal static partial bool? invoke1_NullableBoolean([JSMarshalAs<JSType.Boolean>] bool? value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
@@ -1336,21 +1339,21 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         #region NullableInt32
 
-        [JSImport("echo1", "JavaScriptTestHelper")]
+        [JSImport("echo1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial int? echo1_NullableInt32([JSMarshalAs<JSType.Number>] int? value);
-        [JSImport("store1", "JavaScriptTestHelper")]
+        [JSImport("store1", Utils.TestHelperModule)]
         internal static partial void store1_NullableInt32([JSMarshalAs<JSType.Number>] int? value);
-        [JSImport("retrieve1", "JavaScriptTestHelper")]
+        [JSImport("retrieve1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial int? retrieve1_NullableInt32();
-        [JSImport("identity1", "JavaScriptTestHelper")]
+        [JSImport("identity1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Boolean>]
         internal static partial bool identity1_NullableInt32([JSMarshalAs<JSType.Number>] int? value);
-        [JSImport("throw1fn", "JavaScriptTestHelper")]
+        [JSImport("throw1fn", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial int? throw1_NullableInt32([JSMarshalAs<JSType.Number>] int? value);
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial int? invoke1_NullableInt32([JSMarshalAs<JSType.Number>] int? value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
@@ -1363,21 +1366,21 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         #region NullableBigInt64
 
-        [JSImport("echo1", "JavaScriptTestHelper")]
+        [JSImport("echo1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.BigInt>]
         internal static partial long? echo1_NullableBigInt64([JSMarshalAs<JSType.BigInt>] long? value);
-        [JSImport("store1", "JavaScriptTestHelper")]
+        [JSImport("store1", Utils.TestHelperModule)]
         internal static partial void store1_NullableBigInt64([JSMarshalAs<JSType.BigInt>] long? value);
-        [JSImport("retrieve1", "JavaScriptTestHelper")]
+        [JSImport("retrieve1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.BigInt>]
         internal static partial long? retrieve1_NullableBigInt64();
-        [JSImport("identity1", "JavaScriptTestHelper")]
+        [JSImport("identity1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Boolean>]
         internal static partial bool identity1_NullableBigInt64([JSMarshalAs<JSType.BigInt>] long? value);
-        [JSImport("throw1fn", "JavaScriptTestHelper")]
+        [JSImport("throw1fn", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.BigInt>]
         internal static partial long? throw1_NullableBigInt64([JSMarshalAs<JSType.BigInt>] long? value);
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.BigInt>]
         internal static partial long? invoke1_NullableBigInt64([JSMarshalAs<JSType.BigInt>] long? value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
@@ -1390,21 +1393,21 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         #region NullableIntPtr
 
-        [JSImport("echo1", "JavaScriptTestHelper")]
+        [JSImport("echo1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial IntPtr? echo1_NullableIntPtr([JSMarshalAs<JSType.Number>] IntPtr? value);
-        [JSImport("store1", "JavaScriptTestHelper")]
+        [JSImport("store1", Utils.TestHelperModule)]
         internal static partial void store1_NullableIntPtr([JSMarshalAs<JSType.Number>] IntPtr? value);
-        [JSImport("retrieve1", "JavaScriptTestHelper")]
+        [JSImport("retrieve1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial IntPtr? retrieve1_NullableIntPtr();
-        [JSImport("identity1", "JavaScriptTestHelper")]
+        [JSImport("identity1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Boolean>]
         internal static partial bool identity1_NullableIntPtr([JSMarshalAs<JSType.Number>] IntPtr? value);
-        [JSImport("throw1fn", "JavaScriptTestHelper")]
+        [JSImport("throw1fn", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial IntPtr? throw1_NullableIntPtr([JSMarshalAs<JSType.Number>] IntPtr? value);
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial IntPtr? invoke1_NullableIntPtr([JSMarshalAs<JSType.Number>] IntPtr? value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
@@ -1417,21 +1420,21 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         #region NullableDouble
 
-        [JSImport("echo1", "JavaScriptTestHelper")]
+        [JSImport("echo1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial double? echo1_NullableDouble([JSMarshalAs<JSType.Number>] double? value);
-        [JSImport("store1", "JavaScriptTestHelper")]
+        [JSImport("store1", Utils.TestHelperModule)]
         internal static partial void store1_NullableDouble([JSMarshalAs<JSType.Number>] double? value);
-        [JSImport("retrieve1", "JavaScriptTestHelper")]
+        [JSImport("retrieve1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial double? retrieve1_NullableDouble();
-        [JSImport("identity1", "JavaScriptTestHelper")]
+        [JSImport("identity1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Boolean>]
         internal static partial bool identity1_NullableDouble([JSMarshalAs<JSType.Number>] double? value);
-        [JSImport("throw1fn", "JavaScriptTestHelper")]
+        [JSImport("throw1fn", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial double? throw1_NullableDouble([JSMarshalAs<JSType.Number>] double? value);
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial double? invoke1_NullableDouble([JSMarshalAs<JSType.Number>] double? value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
@@ -1444,21 +1447,21 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         #region NullableDateTime
 
-        [JSImport("echo1", "JavaScriptTestHelper")]
+        [JSImport("echo1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Date>]
         internal static partial DateTime? echo1_NullableDateTime([JSMarshalAs<JSType.Date>] DateTime? value);
-        [JSImport("store1", "JavaScriptTestHelper")]
+        [JSImport("store1", Utils.TestHelperModule)]
         internal static partial void store1_NullableDateTime([JSMarshalAs<JSType.Date>] DateTime? value);
-        [JSImport("retrieve1", "JavaScriptTestHelper")]
+        [JSImport("retrieve1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Date>]
         internal static partial DateTime? retrieve1_NullableDateTime();
-        [JSImport("identity1", "JavaScriptTestHelper")]
+        [JSImport("identity1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Boolean>]
         internal static partial bool identity1_NullableDateTime([JSMarshalAs<JSType.Date>] DateTime? value);
-        [JSImport("throw1fn", "JavaScriptTestHelper")]
+        [JSImport("throw1fn", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Date>]
         internal static partial DateTime? throw1_NullableDateTime([JSMarshalAs<JSType.Date>] DateTime? value);
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Date>]
         internal static partial DateTime? invoke1_NullableDateTime([JSMarshalAs<JSType.Date>] DateTime? value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
@@ -1470,21 +1473,21 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         #endregion NullableDateTime
 
         #region JSObject
-        [JSImport("echo1", "JavaScriptTestHelper")]
+        [JSImport("echo1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Object>]
         internal static partial JSObject echo1_JSObject([JSMarshalAs<JSType.Object>] JSObject value);
-        [JSImport("store1", "JavaScriptTestHelper")]
+        [JSImport("store1", Utils.TestHelperModule)]
         internal static partial void store1_JSObject([JSMarshalAs<JSType.Object>] JSObject value);
-        [JSImport("retrieve1", "JavaScriptTestHelper")]
+        [JSImport("retrieve1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Object>]
         internal static partial JSObject retrieve1_JSObject();
-        [JSImport("identity1", "JavaScriptTestHelper")]
+        [JSImport("identity1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Boolean>]
         internal static partial bool identity1_JSObject([JSMarshalAs<JSType.Object>] JSObject value);
-        [JSImport("throw1fn", "JavaScriptTestHelper")]
+        [JSImport("throw1fn", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Object>]
         internal static partial JSObject throw1_JSObject([JSMarshalAs<JSType.Object>] JSObject value);
-        [JSImport("invoke1", "JavaScriptTestHelper")]
+        [JSImport("invoke1", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Object>]
         internal static partial JSObject invoke1_JSObject([JSMarshalAs<JSType.Object>] JSObject value, [JSMarshalAs<JSType.String>] string name);
         [JSExport]
@@ -1494,24 +1497,24 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             return arg1;
         }
         
-        [JSImport("beforeYield", "JavaScriptTestHelper")]
+        [JSImport("beforeYield", Utils.TestHelperModule)]
         public static partial void BeforeYield();
 
-        [JSImport("isSetTimeoutHit", "JavaScriptTestHelper")]
+        [JSImport("isSetTimeoutHit", Utils.TestHelperModule)]
         public static partial bool IsSetTimeoutHit();
 
-        [JSImport("isPromiseThenHit", "JavaScriptTestHelper")]
+        [JSImport("isPromiseThenHit", Utils.TestHelperModule)]
         public static partial bool IsPromiseThenHit();
 
-        [JSImport("callJavaScriptLibrary", "JavaScriptTestHelper")]
+        [JSImport("callJavaScriptLibrary", Utils.TestHelperModule)]
         public static partial Task<int> callJavaScriptLibrary(int a, int b);
 
-        [JSImport("echopromise", "JavaScriptTestHelper")]
+        [JSImport("echopromise", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.Promise<JSType.Object>>]
         internal static partial Task<JSObject> echopromise_JSObject([JSMarshalAs<JSType.Object>] JSObject value);
         #endregion JSObject
 
-        [JSImport("setup", "JavaScriptTestHelper")]
+        [JSImport("setup", Utils.TestHelperModule)]
         internal static partial Task Setup();
 
         [JSImport("INTERNAL.forceDisposeProxies")]
@@ -1521,24 +1524,24 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [JSImport("INTERNAL.getProxyCounts")]
         internal static partial int[] GetProxyCounts();
 
-        [JSImport("forceJsGc", "JavaScriptTestHelper")]
+        [JSImport("forceJsGc", Utils.TestHelperModule)]
         internal static partial void ForceJsGc();
 
         // mode is "await", "catch" or "drop"
-        [JSImport("invokeExportAsyncNTimes", "JavaScriptTestHelper")]
+        [JSImport("invokeExportAsyncNTimes", Utils.TestHelperModule)]
         internal static partial Task InvokeExportAsyncNTimes(string exportName, int count, string mode);
 
         // reports how the promise returned by the export settled, "same" when it rejected with the Error that throwRemembered threw
-        [JSImport("invokeExportDescribeRejection", "JavaScriptTestHelper")]
+        [JSImport("invokeExportDescribeRejection", Utils.TestHelperModule)]
         internal static partial Task<string> InvokeExportDescribeRejection(string exportName);
 
-        [JSImport("invokeExportWithPromiseNTimes", "JavaScriptTestHelper")]
+        [JSImport("invokeExportWithPromiseNTimes", Utils.TestHelperModule)]
         internal static partial Task InvokeExportWithPromiseNTimes(string exportName, int count, bool settled);
 
-        [JSImport("dropArg", "JavaScriptTestHelper")]
+        [JSImport("dropArg", Utils.TestHelperModule)]
         internal static partial void DropTask([JSMarshalAs<JSType.Promise<JSType.Void>>] Task arg1);
 
-        [JSImport("tryGetAssemblyExports", "JavaScriptTestHelper")]
+        [JSImport("tryGetAssemblyExports", Utils.TestHelperModule)]
         internal static partial Task<string> TryGetAssemblyExports(string assemblyName);
 
         static JSObject _module;
@@ -1546,7 +1549,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         {
             if (_module == null)
             {
-                _module = await JSHost.ImportAsync("JavaScriptTestHelper", "../JavaScriptTestHelper.mjs"); ;
+                _module = await JSHost.ImportAsync(Utils.TestHelperModule, "../JavaScriptTestHelper.mjs"); ;
                 await Setup();
             }
 

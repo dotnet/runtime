@@ -31,16 +31,28 @@ namespace System.Runtime.InteropServices.Tests
                 // Make sure the native memory is correctly laid out.
                 for (int i = 0; i < s.Length; i++)
                 {
-                    Assert.Equal(s[i], (char)Marshal.ReadInt16(IntPtr.Add(ptr, i << 1)));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal(s[i], (char)Marshal.ReadInt16(IntPtr.Add(ptr, i << 1)));
+                    }
                 }
 
                 // Make sure the native memory roundtrips.
-                Assert.Equal(expected, Marshal.PtrToStringUni(ptr));
-                Assert.Equal(s, Marshal.PtrToStringUni(ptr, s.Length));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(expected, Marshal.PtrToStringUni(ptr));
+                    Assert.Equal(s, Marshal.PtrToStringUni(ptr, s.Length));
+                }
             }
             finally
             {
-                Marshal.ZeroFreeCoTaskMemUnicode(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.ZeroFreeCoTaskMemUnicode(ptr);
+                }
             }
         }
 

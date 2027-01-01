@@ -15,29 +15,33 @@ namespace System.IO.Tests
         [Theory]
         [InlineData(true)]
         [InlineData(false)]
-        public unsafe void GetFileType_Directory(bool usePublicAPI)
+        public void GetFileType_Directory(bool usePublicAPI)
         {
             string path = GetTestFilePath();
             Directory.CreateDirectory(path);
 
-            using SafeFileHandle handle = usePublicAPI
-                ? File.OpenHandle(
-                    path,
-                    FileMode.Open,
-                    FileAccess.Read,
-                    FileShare.ReadWrite,
-                    (FileOptions)Interop.Kernel32.FileOperations.FILE_FLAG_BACKUP_SEMANTICS)
-                : Interop.Kernel32.CreateFile(
-                    path,
-                    Interop.Kernel32.GenericOperations.GENERIC_READ,
-                    FileShare.ReadWrite,
-                    null,
-                    FileMode.Open,
-                    Interop.Kernel32.FileOperations.FILE_FLAG_BACKUP_SEMANTICS,
-                    IntPtr.Zero);
+            // SAFETY: To be audited
+            unsafe
+            {
+                using SafeFileHandle handle = usePublicAPI
+                    ? File.OpenHandle(
+                        path,
+                        FileMode.Open,
+                        FileAccess.Read,
+                        FileShare.ReadWrite,
+                        (FileOptions)Interop.Kernel32.FileOperations.FILE_FLAG_BACKUP_SEMANTICS)
+                    : Interop.Kernel32.CreateFile(
+                        path,
+                        Interop.Kernel32.GenericOperations.GENERIC_READ,
+                        FileShare.ReadWrite,
+                        null,
+                        FileMode.Open,
+                        Interop.Kernel32.FileOperations.FILE_FLAG_BACKUP_SEMANTICS,
+                        IntPtr.Zero);
 
-            Assert.False(handle.IsInvalid);
-            Assert.Equal(FileHandleType.Directory, handle.Type);
+                Assert.False(handle.IsInvalid);
+                Assert.Equal(FileHandleType.Directory, handle.Type);
+            }
         }
 
         [Fact]
@@ -71,20 +75,24 @@ namespace System.IO.Tests
             }
 
             Interop.Kernel32.SECURITY_ATTRIBUTES securityAttributes = Interop.Kernel32.SECURITY_ATTRIBUTES.Create();
-            using SafeFileHandle handle = Interop.Kernel32.CreateNamedPipeFileHandle(
-                $@"\\.\pipe\{Guid.NewGuid():N}",
-                openMode,
-                pipeMode: (int)Interop.Kernel32.PipeOptions.PIPE_TYPE_BYTE,
-                maxInstances: 1,
-                outBufferSize: 0,
-                inBufferSize: 0,
-                defaultTimeout: 0,
-                ref securityAttributes);
-            Assert.False(handle.IsInvalid);
+            // SAFETY: To be audited
+            unsafe
+            {
+                using SafeFileHandle handle = Interop.Kernel32.CreateNamedPipeFileHandle(
+                    $@"\\.\pipe\{Guid.NewGuid():N}",
+                    openMode,
+                    pipeMode: (int)Interop.Kernel32.PipeOptions.PIPE_TYPE_BYTE,
+                    maxInstances: 1,
+                    outBufferSize: 0,
+                    inBufferSize: 0,
+                    defaultTimeout: 0,
+                    ref securityAttributes);
+                Assert.False(handle.IsInvalid);
 
-            using FileStream stream = new(handle, FileAccess.Write, bufferSize: 4096, isAsync);
-            Assert.False(stream.CanSeek);
-            Assert.Equal(isAsync, stream.IsAsync);
+                using FileStream stream = new(handle, FileAccess.Write, bufferSize: 4096, isAsync);
+                Assert.False(stream.CanSeek);
+                Assert.Equal(isAsync, stream.IsAsync);
+            }
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotWindowsNanoServer))]
@@ -104,32 +112,36 @@ namespace System.IO.Tests
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsPrivilegedProcess))]
-        public unsafe void GetFileType_SymbolicLink()
+        public void GetFileType_SymbolicLink()
         {
             string targetPath = GetTestFilePath();
             string linkPath = GetTestFilePath();
             File.WriteAllText(targetPath, "test");
             File.CreateSymbolicLink(linkPath, targetPath);
 
-            using SafeFileHandle handle = Interop.Kernel32.CreateFile(
-                linkPath,
-                Interop.Kernel32.GenericOperations.GENERIC_READ,
-                FileShare.ReadWrite,
-                null,
-                FileMode.Open,
-                Interop.Kernel32.FileOperations.FILE_FLAG_OPEN_REPARSE_POINT | Interop.Kernel32.FileOperations.FILE_FLAG_BACKUP_SEMANTICS,
-                IntPtr.Zero);
-
-            if (!handle.IsInvalid)
+            // SAFETY: To be audited
+            unsafe
             {
-                Assert.Equal(FileHandleType.SymbolicLink, handle.Type);
+                using SafeFileHandle handle = Interop.Kernel32.CreateFile(
+                    linkPath,
+                    Interop.Kernel32.GenericOperations.GENERIC_READ,
+                    FileShare.ReadWrite,
+                    null,
+                    FileMode.Open,
+                    Interop.Kernel32.FileOperations.FILE_FLAG_OPEN_REPARSE_POINT | Interop.Kernel32.FileOperations.FILE_FLAG_BACKUP_SEMANTICS,
+                    IntPtr.Zero);
+
+                if (!handle.IsInvalid)
+                {
+                    Assert.Equal(FileHandleType.SymbolicLink, handle.Type);
+                }
             }
         }
 
         [ConditionalTheory(typeof(MountHelper), nameof(MountHelper.CanCreateSymbolicLinks))]
         [InlineData(true)]
         [InlineData(false)]
-        public unsafe void FileStream_SymbolicLink_CanSeek_IsNotAffectedByType(bool accessTypeFirst)
+        public void FileStream_SymbolicLink_CanSeek_IsNotAffectedByType(bool accessTypeFirst)
         {
             string targetPath = GetTestFilePath();
             string linkPath = GetTestFilePath();
@@ -148,16 +160,21 @@ namespace System.IO.Tests
             Assert.True(stream.CanSeek);
         }
 
-        private static unsafe SafeFileHandle OpenSymbolicLink(string path)
+        private static SafeFileHandle OpenSymbolicLink(string path)
         {
-            SafeFileHandle handle = Interop.Kernel32.CreateFile(
-                path,
-                Interop.Kernel32.GenericOperations.GENERIC_READ,
-                FileShare.ReadWrite,
-                null,
-                FileMode.Open,
-                Interop.Kernel32.FileOperations.FILE_FLAG_OPEN_REPARSE_POINT | Interop.Kernel32.FileOperations.FILE_FLAG_BACKUP_SEMANTICS,
-                IntPtr.Zero);
+            SafeFileHandle handle;
+            // SAFETY: To be audited
+            unsafe
+            {
+                handle = Interop.Kernel32.CreateFile(
+                    path,
+                    Interop.Kernel32.GenericOperations.GENERIC_READ,
+                    FileShare.ReadWrite,
+                    null,
+                    FileMode.Open,
+                    Interop.Kernel32.FileOperations.FILE_FLAG_OPEN_REPARSE_POINT | Interop.Kernel32.FileOperations.FILE_FLAG_BACKUP_SEMANTICS,
+                    IntPtr.Zero);
+            }
 
             Assert.False(handle.IsInvalid);
             return handle;

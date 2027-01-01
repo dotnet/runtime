@@ -1870,27 +1870,41 @@ void InterpCompiler::BuildEHInfo()
 
     INTERP_DUMP("EH info:\n");
 
-    unsigned int nativeEHCount = 0;
+    // The runtime expects the clauses of a try region with multiple catch / filter handlers to be contiguous. In the IL,
+    // the clauses of a try that is nested in one of these handlers can be between them, so move each clause next to the
+    // previous clause of the same try region. The order of other clauses doesn't change.
+    TArray<CORINFO_EH_CLAUSE, MemPoolAllocator> clauses(GetMemPoolAllocator(IMK_EHClause));
     for (unsigned int i = 0; i < getEHcount(m_methodInfo); i++)
     {
         CORINFO_EH_CLAUSE clause;
-
         getEHinfo(m_methodInfo, i, &clause);
-        if (m_ppOffsetToBB[clause.TryOffset] != NULL)
+
+        if (m_ppOffsetToBB[clause.TryOffset] == NULL)
         {
-            nativeEHCount++;
+            INTERP_DUMP("  Unreachable try region at IL offset %x\n", clause.TryOffset);
+            continue;
         }
+
+        int32_t index = clauses.GetSize();
+        for (int32_t j = clauses.GetSize() - 1; j >= 0; j--)
+        {
+            const CORINFO_EH_CLAUSE& other = clauses.GetUnderlyingArray()[j];
+            if ((other.TryOffset == clause.TryOffset) && (other.TryLength == clause.TryLength))
+            {
+                index = j + 1;
+                break;
+            }
+        }
+        clauses.InsertAt(index, clause);
     }
 
-    if (nativeEHCount == 0)
+    if (clauses.GetSize() == 0)
     {
         INTERP_DUMP("  None\n");
         return;
     }
 
-    m_compHnd->setEHcount(nativeEHCount);
-
-    unsigned int nativeEHIndex = 0;
+    m_compHnd->setEHcount(clauses.GetSize());
 
 #ifdef DEBUG
     INTERP_DUMP("   BB overlapping EH clause counts:\n");
@@ -1903,18 +1917,10 @@ void InterpCompiler::BuildEHInfo()
     }
 #endif
 
-    for (unsigned int i = 0; i < getEHcount(m_methodInfo); i++)
+    for (int32_t i = 0; i < clauses.GetSize(); i++)
     {
-        CORINFO_EH_CLAUSE clause;
+        CORINFO_EH_CLAUSE clause = clauses.Get(i);
         CORINFO_EH_CLAUSE nativeClause;
-
-        getEHinfo(m_methodInfo, i, &clause);
-
-        if (m_ppOffsetToBB[clause.TryOffset] == NULL)
-        {
-            INTERP_DUMP("  Unreachable try region at IL offset %x\n", clause.TryOffset);
-            continue;
-        }
 
         int32_t tryStartNativeOffset;
         int32_t tryEndNativeOffset;
@@ -1953,7 +1959,7 @@ void InterpCompiler::BuildEHInfo()
         lastTryILOffset = clause.TryOffset;
         lastTryILLength = clause.TryLength;
 
-        m_compHnd->setEHinfo(nativeEHIndex++, &nativeClause);
+        m_compHnd->setEHinfo(i, &nativeClause);
 
         INTERP_DUMP("  try [IR_%04x(%x), IR_%04x(%x)) ", tryStartNativeOffset, clause.TryOffset, tryEndNativeOffset, clause.TryOffset + clause.TryLength);
         if (clause.Flags == CORINFO_EH_CLAUSE_FILTER)

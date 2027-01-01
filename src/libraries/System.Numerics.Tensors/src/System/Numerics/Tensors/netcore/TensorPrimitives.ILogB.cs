@@ -23,7 +23,11 @@ namespace System.Numerics.Tensors
             if (typeof(T) == typeof(double))
             {
                 // Special-case double as the only vectorizable floating-point type whose size != sizeof(int).
-                InvokeSpanIntoSpan_2to1<double, int, ILogBDoubleOperator>(Rename<T, double>(x), destination);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    InvokeSpanIntoSpan_2to1<double, int, ILogBDoubleOperator>(Rename<T, double>(x), destination);
+                }
             }
             else
             {

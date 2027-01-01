@@ -14,14 +14,22 @@ namespace System.Runtime.InteropServices.Tests
             using (SecureString secureString = ToSecureString("hello"))
             {
                 IntPtr ptr = Marshal.SecureStringToCoTaskMemAnsi(secureString);
-                Marshal.ZeroFreeCoTaskMemAnsi(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.ZeroFreeCoTaskMemAnsi(ptr);
+                }
             }
         }
 
         [Fact]
         public void ZeroFreeCoTaskMemAnsi_Zero_Nop()
         {
-            Marshal.ZeroFreeCoTaskMemAnsi(IntPtr.Zero);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.ZeroFreeCoTaskMemAnsi(IntPtr.Zero);
+            }
         }
 
         private static SecureString ToSecureString(string data)

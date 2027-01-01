@@ -25,9 +25,19 @@ namespace System
 
         private static nuint[]? s_cachedPowersOf1e9;
 
-        private static ReadOnlySpan<nuint> UInt32PowersOfTen => nint.Size == 8
-            ? MemoryMarshal.Cast<ulong, nuint>(UInt64PowersOfTen)
-            : MemoryMarshal.Cast<uint, nuint>(UInt32PowersOfTenCore);
+        private static ReadOnlySpan<nuint> UInt32PowersOfTen
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return nint.Size == 8
+                ? MemoryMarshal.Cast<ulong, nuint>(UInt64PowersOfTen)
+                : MemoryMarshal.Cast<uint, nuint>(UInt32PowersOfTenCore);
+                }
+            }
+        }
 
         private static ReadOnlySpan<uint> UInt32PowersOfTenCore => [1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000, 1000000000];
         private static ReadOnlySpan<ulong> UInt64PowersOfTen => [1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000, 1000000000];
@@ -921,7 +931,11 @@ namespace System
                     strResult = string.Create(strLength, state, static (span, state) =>
                     {
                         CopyNegativeSign(state.sNegative.AsSpan(), span);
-                        BigIntegerToDecChars(Unsafe.BitCast<Span<char>, Span<Utf16Char>>(span.Slice(state.sNegative.Length)), state.base1E9Value, state.digits);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            BigIntegerToDecChars(Unsafe.BitCast<Span<char>, Span<Utf16Char>>(span.Slice(state.sNegative.Length)), state.base1E9Value, state.digits);
+                        }
                     });
                 }
             }
@@ -932,7 +946,11 @@ namespace System
                     stackalloc byte[valueDigits + 1] :
                     (numberBufferToReturn = ArrayPool<byte>.Shared.Rent(valueDigits + 1));
                 scoped NumberBuffer number = new NumberBuffer(NumberBufferKind.Integer, numberBuffer.Slice(0, valueDigits + 1));
-                BigIntegerToDecChars(Unsafe.BitCast<Span<byte>, Span<Utf8Char>>(number.Digits.Slice(0, valueDigits)), base1E9Value, valueDigits);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    BigIntegerToDecChars(Unsafe.BitCast<Span<byte>, Span<Utf8Char>>(number.Digits.Slice(0, valueDigits)), base1E9Value, valueDigits);
+                }
                 number.Digits[^1] = 0;
                 number.DigitsCount = valueDigits;
                 number.Scale = valueDigits;
@@ -1011,23 +1029,39 @@ namespace System
         {
             if (typeof(TChar) == typeof(Utf8Char))
             {
-                return value.TryFormat(Unsafe.BitCast<Span<TChar>, Span<byte>>(destination), out charsWritten, format, provider);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return value.TryFormat(Unsafe.BitCast<Span<TChar>, Span<byte>>(destination), out charsWritten, format, provider);
+                }
             }
 
             Debug.Assert(typeof(TChar) == typeof(Utf16Char));
-            return value.TryFormat(Unsafe.BitCast<Span<TChar>, Span<char>>(destination), out charsWritten, format, provider);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return value.TryFormat(Unsafe.BitCast<Span<TChar>, Span<char>>(destination), out charsWritten, format, provider);
+            }
         }
 
         private static string Utf8CharsToString<TChar>(ReadOnlySpan<TChar> value)
             where TChar : unmanaged, IUtfChar<TChar>
         {
-            return Encoding.UTF8.GetString(Unsafe.BitCast<ReadOnlySpan<TChar>, ReadOnlySpan<byte>>(value));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return Encoding.UTF8.GetString(Unsafe.BitCast<ReadOnlySpan<TChar>, ReadOnlySpan<byte>>(value));
+            }
         }
 
         private static string Utf16CharsToString<TChar>(ReadOnlySpan<TChar> value)
             where TChar : unmanaged, IUtfChar<TChar>
         {
-            return new string(Unsafe.BitCast<ReadOnlySpan<TChar>, ReadOnlySpan<char>>(value));
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new string(Unsafe.BitCast<ReadOnlySpan<TChar>, ReadOnlySpan<char>>(value));
+            }
         }
 
         public
@@ -1278,9 +1312,19 @@ namespace System
             /// Pre-computed leading powers of 10^9 for small exponents. Entries up to
             /// <c>1000000000^(1&lt;&lt;5)</c> are stored directly because their low limb is never zero.
             /// </summary>
-            private static ReadOnlySpan<nuint> LeadingPowers1E9 => nint.Size == 8
-                ? MemoryMarshal.Cast<ulong, nuint>(LeadingPowers1E9_64)
-                : MemoryMarshal.Cast<uint, nuint>(LeadingPowers1E9_32);
+            private static ReadOnlySpan<nuint> LeadingPowers1E9
+            {
+                get
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return nint.Size == 8
+                    ? MemoryMarshal.Cast<ulong, nuint>(LeadingPowers1E9_64)
+                    : MemoryMarshal.Cast<uint, nuint>(LeadingPowers1E9_32);
+                    }
+                }
+            }
 
             private static ReadOnlySpan<uint> LeadingPowers1E9_32 =>
             [
@@ -1586,12 +1630,20 @@ namespace System
         {
             if (typeof(TChar) == typeof(Utf8Char))
             {
-                return nuint.TryParse(Unsafe.BitCast<ReadOnlySpan<TChar>, ReadOnlySpan<byte>>(input), TParser.BlockNumberStyle, null, out result);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return nuint.TryParse(Unsafe.BitCast<ReadOnlySpan<TChar>, ReadOnlySpan<byte>>(input), TParser.BlockNumberStyle, null, out result);
+                }
             }
             else
             {
                 Debug.Assert(typeof(TChar) == typeof(Utf16Char));
-                return nuint.TryParse(Unsafe.BitCast<ReadOnlySpan<TChar>, ReadOnlySpan<char>>(input), TParser.BlockNumberStyle, null, out result);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return nuint.TryParse(Unsafe.BitCast<ReadOnlySpan<TChar>, ReadOnlySpan<char>>(input), TParser.BlockNumberStyle, null, out result);
+                }
             }
         }
 
@@ -1632,21 +1684,25 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static bool TryParseWholeBlocks(ReadOnlySpan<TChar> input, Span<nuint> destination)
         {
-            Span<byte> bytes = MemoryMarshal.AsBytes(destination);
-            if ((typeof(TChar) == typeof(Utf8Char))
-                ? (Convert.FromHexString(Unsafe.BitCast<ReadOnlySpan<TChar>, ReadOnlySpan<byte>>(input), bytes, out _, out _) != OperationStatus.Done)
-                : (Convert.FromHexString(Unsafe.BitCast<ReadOnlySpan<TChar>, ReadOnlySpan<char>>(input), bytes, out _, out _) != OperationStatus.Done))
+            // SAFETY: To be audited
+            unsafe
             {
-                return false;
-            }
+                Span<byte> bytes = MemoryMarshal.AsBytes(destination);
+                if ((typeof(TChar) == typeof(Utf8Char))
+                    ? (Convert.FromHexString(Unsafe.BitCast<ReadOnlySpan<TChar>, ReadOnlySpan<byte>>(input), bytes, out _, out _) != OperationStatus.Done)
+                    : (Convert.FromHexString(Unsafe.BitCast<ReadOnlySpan<TChar>, ReadOnlySpan<char>>(input), bytes, out _, out _) != OperationStatus.Done))
+                {
+                    return false;
+                }
 
-            if (BitConverter.IsLittleEndian)
-            {
-                bytes.Reverse();
-            }
-            else
-            {
-                destination.Reverse();
+                if (BitConverter.IsLittleEndian)
+                {
+                    bytes.Reverse();
+                }
+                else
+                {
+                    destination.Reverse();
+                }
             }
 
             return true;
