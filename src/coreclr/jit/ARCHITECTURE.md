@@ -10,7 +10,11 @@ translation units, build registration, and include dependencies can be updated t
 | --- | --- | --- |
 | `core/cfg` | Control-flow graph algorithms and graph-level compiler infrastructure | `flowgraph.cpp` |
 | `core/ssa` | SSA construction, SSA numbering, and rename state | `ssabuilder.cpp`, `ssarenamestate.cpp` |
+| `analysis/dataflow` | Liveness and data-flow state computation | `liveness.cpp` |
+| `analysis/known-bits` | Known-bit facts used by optimization and lowering | `knownbitsanalysis.cpp` |
 | `analysis/scev` | Scalar-evolution representation, analysis, simplification, and interning | `scev.h`, `scev.cpp` |
+| `analysis/value-numbering` | Value-number computation and value-numbering support | `valuenum.cpp` |
+| `optimization/cse` | Common-subexpression elimination and its optimization heuristics | `optcse.cpp` |
 | `optimization/loops` | Loop transformations built on CFG, SSA, and analysis results | `inductionvariableopts.cpp` |
 
 The remaining JIT translation units are still in the legacy directory. Their presence there is
