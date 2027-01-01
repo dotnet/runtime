@@ -1653,6 +1653,25 @@ bool StrengthReductionContext::TryStrengthReduce()
             continue;
         }
 
+        // Rephrasing a use through a different-step IV adds a scale operation
+        // at that use. Avoid trading the original expression for a new IV plus
+        // per-use multiply/shift operations in this conservative phase.
+        bool requiresPerUseScaling = false;
+        for (CursorInfo& cursor : cursors->BottomUpOrder())
+        {
+            if ((cursor.IV == nullptr) || !Scev::Equals(cursor.IV->Step, currentIV->Step))
+            {
+                requiresPerUseScaling = true;
+                break;
+            }
+        }
+
+        if (requiresPerUseScaling)
+        {
+            JITDUMP("    Skipping: Replacing uses requires per-use IV scaling\\n");
+            continue;
+        }
+
         JITDUMP("  All uses of primary IV V%02u are used to compute a %d-derived IV ", primaryIVLcl->GetLclNum(),
                 derivedLevel);
         DBEXEC(VERBOSE, currentIV->Dump(m_compiler));
