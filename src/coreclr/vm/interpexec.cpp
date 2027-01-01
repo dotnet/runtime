@@ -898,10 +898,23 @@ static void InterpBreakpoint(const int32_t *ip, const InterpMethodContextFrame *
 
 // Helper that saves the current IP into the frame before throwing.
 // This ensures EH and GC can unwind the interpreter frame correctly.
+// The exception is dispatched directly, like in INTOP_THROW, so managed handlers run before any native frame is unwound.
+// Callers must run directly under InterpExecMethod, in cooperative mode, with no holders or explicit frames.
 NOINLINE static void InterpThrow(InterpMethodContextFrame* pFrame, const int32_t* ip, RuntimeExceptionKind exType)
 {
     pFrame->ip = ip;
-    COMPlusThrow(exType);
+
+    OBJECTREF throwable;
+    {
+        EEException ex(exType);
+        throwable = ex.CreateThrowable();
+    }
+
+    Frame* pTopFrame = GetThread()->GetFrame();
+    _ASSERTE((pTopFrame != FRAME_TOP) && (pTopFrame->GetFrameIdentifier() == FrameIdentifier::InterpreterFrame));
+    // The ip is that of the throwing instruction, not a return address
+    static_cast<InterpreterFrame*>(pTopFrame)->SetIsFaulting(true);
+    DispatchManagedException(throwable);
 }
 
 NOINLINE static void InterpHandleThreadTrap()
