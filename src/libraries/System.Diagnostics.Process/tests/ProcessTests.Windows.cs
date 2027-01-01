@@ -6,7 +6,6 @@ using System.ComponentModel;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
-using System.Threading.Tasks;
 using Microsoft.DotNet.RemoteExecutor;
 using Microsoft.DotNet.XUnitExtensions;
 using Xunit;
@@ -15,6 +14,8 @@ namespace System.Diagnostics.Tests
 {
     public partial class ProcessTests
     {
+        private const uint GW_OWNER = 4;
+
         private static bool IsNotNanoServerNotServerCoreAndRemoteExecutorSupported =>
             PlatformDetection.IsNotWindowsNanoServer &&
             PlatformDetection.IsNotWindowsServerCore &&
@@ -26,44 +27,49 @@ namespace System.Diagnostics.Tests
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         private static extern IntPtr FindWindowW(string? lpClassName, string? lpWindowName);
 
-        // Creates a visible top-level window with a known title.
-        // Shows a MessageBox on a background thread, waits until the window is visible via FindWindowW,
-        // then signals the parent via stdout and blocks until killed by the parent.
-        private static int CreateMainWindowWithTitle()
+        [DllImport("user32.dll", ExactSpelling = true)]
+        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out int processId);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        private static extern IntPtr GetWindow(IntPtr hWnd, uint command);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool IsWindowVisible(IntPtr hWnd);
+
+        private static int CreateMainWindowWithTitle(string title)
         {
-            // MessageBoxW blocks the current thread until the user closes the message box
-            Thread t = new Thread(() => MessageBoxW(IntPtr.Zero, string.Empty, "Test Main Window", 0 /* MB_OK */));
-            t.IsBackground = true;
-            t.Start();
-
-            // Spin until the MessageBox window is actually visible before signaling the parent.
-            SpinWait.SpinUntil(() => FindWindowW(null, "Test Main Window") != IntPtr.Zero);
-
-            // Signal the parent that the window is ready.
-            Console.WriteLine("ready");
-
-            // Block until the parent kills this process.
-            Thread.Sleep(Timeout.Infinite);
+            MessageBoxW(IntPtr.Zero, string.Empty, title, 0 /* MB_OK */);
             return RemoteExecutor.SuccessExitCode;
         }
 
         [ConditionalFact(typeof(ProcessTests), nameof(IsNotNanoServerNotServerCoreAndRemoteExecutorSupported))]
         [OuterLoop("Pops UI")]
         [PlatformSpecific(TestPlatforms.Windows)]
-        public async Task MainWindowHandle_And_Title_GetWithGui_ShouldRefresh_Windows()
+        public void MainWindowHandle_And_Title_GetWithGui_ShouldRefresh_Windows()
         {
-            using Process process = CreateProcess(CreateMainWindowWithTitle);
-            process.StartInfo.RedirectStandardOutput = true;
+            string title = $"Test Main Window {Guid.NewGuid():N}";
+            using Process process = CreateProcess(CreateMainWindowWithTitle, title);
             process.Start();
 
             try
             {
-                // Wait for child to signal that its window is ready.
-                Assert.Equal("ready", await process.StandardOutput.ReadLineAsync());
+                int processId = process.Id;
+                // FindWindowW can return a hidden window. Wait until the child's window meets
+                // the visibility and ownership requirements for MainWindowHandle.
+                Assert.True(SpinWait.SpinUntil(() =>
+                {
+                    IntPtr window = FindWindowW(null, title);
+                    return window != IntPtr.Zero &&
+                        GetWindowThreadProcessId(window, out int windowProcessId) != 0 &&
+                        windowProcessId == processId &&
+                        IsWindowVisible(window) &&
+                        GetWindow(window, GW_OWNER) == IntPtr.Zero;
+                }, WaitInMS), "The child process did not create its main window in time.");
 
                 process.Refresh();
                 Assert.NotEqual(IntPtr.Zero, process.MainWindowHandle);
-                Assert.Equal("Test Main Window", process.MainWindowTitle);
+                Assert.Equal(title, process.MainWindowTitle);
             }
             finally
             {
