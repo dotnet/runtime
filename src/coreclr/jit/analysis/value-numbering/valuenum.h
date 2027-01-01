@@ -156,7 +156,9 @@
 // Defines the type ValueNum.
 #include "core/ir/valuenumtype.h"
 // Defines the type SmallHashTable.
-#include "compiler.h"
+#include "alloc.h"
+
+class Compiler;
 #include "smallhash.h"
 #include "simd.h"
 
