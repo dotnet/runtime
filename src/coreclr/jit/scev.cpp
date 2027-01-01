@@ -546,7 +546,12 @@ Scev* ScalarEvolutionContext::FindInterned(Scev* scev)
     }
 
     Scev* existing;
-    return m_nodeCache.Lookup(scev, &existing) ? existing : nullptr;
+    const bool found = m_nodeCache.Lookup(scev, &existing);
+#ifdef DEBUG
+    m_nodeCacheLookups++;
+    m_nodeCacheHits += found ? 1 : 0;
+#endif
+    return found ? existing : nullptr;
 }
 
 //------------------------------------------------------------------------
@@ -554,9 +559,40 @@ Scev* ScalarEvolutionContext::FindInterned(Scev* scev)
 //------------------------------------------------------------------------
 Scev* ScalarEvolutionContext::Intern(Scev* scev)
 {
+#ifdef DEBUG
+    m_nodeAllocations++;
+    switch (scev->Oper)
+    {
+        case ScevOper::Constant:
+            m_nodePayloadBytes += sizeof(ScevConstant);
+            break;
+        case ScevOper::Local:
+            m_nodePayloadBytes += sizeof(ScevLocal);
+            break;
+        case ScevOper::ZeroExtend:
+        case ScevOper::SignExtend:
+            m_nodePayloadBytes += sizeof(ScevUnop);
+            break;
+        case ScevOper::Add:
+        case ScevOper::Sub:
+        case ScevOper::Mul:
+        case ScevOper::Lsh:
+            m_nodePayloadBytes += sizeof(ScevBinop);
+            break;
+        case ScevOper::AddRec:
+            m_nodePayloadBytes += sizeof(ScevAddRec);
+            break;
+        default:
+            unreached();
+    }
+#endif
+
     if (!m_usingEphemeralCache)
     {
         m_nodeCache.Set(scev, scev);
+#ifdef DEBUG
+        m_internedNodeCount++;
+#endif
     }
 
     return scev;
@@ -1326,7 +1362,16 @@ const int SCALAR_EVOLUTION_ANALYSIS_MAX_DEPTH = 64;
 Scev* ScalarEvolutionContext::Analyze(BasicBlock* block, GenTree* tree, int depth)
 {
     Scev* result;
-    if (!m_cache.Lookup(tree, &result) && (!m_usingEphemeralCache || !m_ephemeralCache.Lookup(tree, &result)))
+    bool  found = m_cache.Lookup(tree, &result);
+    if (!found && m_usingEphemeralCache)
+    {
+        found = m_ephemeralCache.Lookup(tree, &result);
+    }
+#ifdef DEBUG
+    m_analysisLookups++;
+    m_analysisCacheHits += found ? 1 : 0;
+#endif
+    if (!found)
     {
         if (depth >= SCALAR_EVOLUTION_ANALYSIS_MAX_DEPTH)
         {
@@ -1414,7 +1459,12 @@ Scev* ScalarEvolutionContext::Simplify(Scev* scev, const SimplificationAssumptio
     if (canCache)
     {
         Scev* cached;
-        if (m_simplifyCache.Lookup(scev, &cached))
+        const bool found = m_simplifyCache.Lookup(scev, &cached);
+#ifdef DEBUG
+        m_simplifyLookups++;
+        m_simplifyCacheHits += found ? 1 : 0;
+#endif
+        if (found)
         {
             return cached;
         }
