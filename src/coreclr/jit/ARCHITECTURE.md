@@ -17,6 +17,7 @@ translation units, build registration, and include dependencies can be updated t
 | `analysis/value-numbering` | Value-number types, function table, and value-number computation | `valuenum.h`, `valuenumfuncs.h`, `valuenum.cpp` |
 | `optimization/cse` | Common-subexpression elimination and its optimization heuristics | `optcse.h`, `optcse.cpp` |
 | `optimization/loops` | Loop transformations built on CFG, SSA, and analysis results | `inductionvariableopts.cpp` |
+| `optimization/range-checking` | Range-check elimination and range-check cloning | `rangecheck.h/.cpp`, `rangecheckcloning.h/.cpp` |
 
 The remaining JIT translation units are still in the legacy directory. Their presence there is
 intentional until their dependencies and build registration are migrated.
