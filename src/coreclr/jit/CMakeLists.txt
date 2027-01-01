@@ -409,7 +409,7 @@ set( JIT_HEADERS
   regallocimpl.h
   register.h
   regset.h
-  scev.h
+  analysis/scev/scev.h
   segmentlist.h
   sideeffects.h
   simd.h
