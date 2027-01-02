@@ -262,6 +262,414 @@ namespace System.Numerics
             left.CopyTo(result);
         }
 
+        public static bool ModInverse(ReadOnlySpan<nuint> value, ReadOnlySpan<nuint> modulus, Span<nuint> result)
+        {
+            Debug.Assert(value.Length >= 1);
+            Debug.Assert(modulus.Length >= 1);
+            Debug.Assert(ActualLength(value) >= 1);
+            Debug.Assert(CompareActual(value, modulus) < 0);
+            Debug.Assert(result.Length == modulus.Length);
+
+            // Extended Euclid, with the same Lehmer guess and Jebelean termination as Gcd
+            // so most iterations advance several steps at once.
+            //
+            // Next to the remainders r[0] = modulus, r[1] = value it keeps cofactor magnitudes
+            //
+            //     t[0] = 0, t[1] = 1, t[i+1] = t[i-1] + q[i] * t[i]
+            //
+            // with the invariant
+            //
+            //     r[i] == (-1)^(i+1) * t[i] * value   (mod modulus)
+            //
+            // The recurrence only adds, so cofactors stay unsigned like the rest of the
+            // calculator and the sign is just the parity of i. From
+            //
+            //     t[i] * r[i-1] + t[i-1] * r[i] == modulus
+            //
+            // every cofactor is at most the modulus, so one spare limb is enough, also
+            // while one is being accumulated.
+
+            int limbCount = modulus.Length;
+            int cofactorLength = limbCount + 1;
+
+            Span<nuint> x = BigInteger.RentedBuffer.Create(limbCount, out BigInteger.RentedBuffer xBuffer);
+            Span<nuint> y = BigInteger.RentedBuffer.Create(limbCount, out BigInteger.RentedBuffer yBuffer);
+            Span<nuint> u = BigInteger.RentedBuffer.Create(cofactorLength, out BigInteger.RentedBuffer uBuffer);
+            Span<nuint> v = BigInteger.RentedBuffer.Create(cofactorLength, out BigInteger.RentedBuffer vBuffer);
+            Span<nuint> cofactorLow = BigInteger.RentedBuffer.Create(cofactorLength, out BigInteger.RentedBuffer cofactorLowBuffer);
+            Span<nuint> cofactorHigh = BigInteger.RentedBuffer.Create(cofactorLength, out BigInteger.RentedBuffer cofactorHighBuffer);
+            Span<nuint> quotient = BigInteger.RentedBuffer.Create(limbCount, out BigInteger.RentedBuffer quotientBuffer);
+            Span<nuint> remainder = BigInteger.RentedBuffer.Create(limbCount, out BigInteger.RentedBuffer remainderBuffer);
+            Span<nuint> product = BigInteger.RentedBuffer.Create(limbCount + cofactorLength, out BigInteger.RentedBuffer productBuffer);
+
+            modulus.CopyTo(x);
+            value.CopyTo(y.Slice(0, value.Length));
+
+            int xLength = ActualLength(x);
+            int yLength = ActualLength(y);
+
+            v[0] = 1;
+
+            // Parity of i, the index of x within the remainder sequence. x starts as
+            // r[0] = modulus, so the index starts even.
+            bool oddIndex = false;
+
+            // Lehmer's guess needs the leading limbs that ExtractDigits reads.
+            int lehmerMinimum = nint.Size == 4 ? 3 : 2;
+
+            while (yLength > 0)
+            {
+                if (xLength >= lehmerMinimum && yLength >= lehmerMinimum)
+                {
+                    ExtractDigits(x.Slice(0, xLength), y.Slice(0, yLength), out ulong xDigits, out ulong yDigits);
+
+                    uint a = 1U, b = 0U;
+                    uint c = 0U, d = 1U;
+
+                    int iteration = 0;
+
+                    // Lehmer's guessing: use top digits to compute a 2x2 matrix (a,b,c,d)
+                    // that approximates several GCD steps. Stop when the quotient or
+                    // matrix entries would overflow, or when the Jebelean termination
+                    // condition (t < s || t + r > y - c) indicates the guess may be wrong.
+                    while (yDigits != 0)
+                    {
+                        ulong q, r, s, t;
+
+                        // Odd iteration
+                        q = xDigits / yDigits;
+
+                        if (q > 0xFFFFFFFF)
+                        {
+                            break;
+                        }
+
+                        r = a + q * c;
+                        s = b + q * d;
+                        t = xDigits - q * yDigits;
+
+                        if (r > 0x7FFFFFFF || s > 0x7FFFFFFF || t < s || t + r > yDigits - c)
+                        {
+                            break;
+                        }
+
+                        a = (uint)r;
+                        b = (uint)s;
+                        xDigits = t;
+
+                        ++iteration;
+                        if (xDigits == b)
+                        {
+                            break;
+                        }
+
+                        // Even iteration
+                        q = yDigits / xDigits;
+
+                        if (q > 0xFFFFFFFF)
+                        {
+                            break;
+                        }
+
+                        r = d + q * b;
+                        s = c + q * a;
+                        t = yDigits - q * xDigits;
+
+                        if (r > 0x7FFFFFFF || s > 0x7FFFFFFF || t < s || t + r > xDigits - b)
+                        {
+                            break;
+                        }
+
+                        d = (uint)r;
+                        c = (uint)s;
+                        yDigits = t;
+
+                        ++iteration;
+                        if (yDigits == c)
+                        {
+                            break;
+                        }
+                    }
+
+                    if (b != 0)
+                    {
+                        // Lehmer's step. Cofactors get the remainders' matrix without the
+                        // signs, since the cofactors' alternating signs cancel both
+                        // subtractions.
+                        int count = LehmerCore(x.Slice(0, xLength), y.Slice(0, yLength), a, b, c, d);
+                        xLength = Refresh(x.Slice(0, xLength), count);
+                        yLength = Refresh(y.Slice(0, yLength), count);
+
+                        CombineCofactors(u, v, a, b, cofactorLow);
+                        CombineCofactors(u, v, c, d, cofactorHigh);
+                        cofactorLow.CopyTo(u);
+                        cofactorHigh.CopyTo(v);
+
+                        if ((iteration & 1) != 0)
+                        {
+                            // An odd number of steps leaves the later remainder in x. Swap
+                            // back and flip the parity with it.
+                            Span<nuint> swapRemainder = x;
+                            x = y;
+                            y = swapRemainder;
+
+                            Span<nuint> swapCofactor = u;
+                            u = v;
+                            v = swapCofactor;
+
+                            (xLength, yLength) = (yLength, xLength);
+                            oddIndex = !oddIndex;
+                        }
+
+                        continue;
+                    }
+                }
+
+                // Euclid's step. Also the fallback when the operands are too short
+                // for Lehmer's guess.
+                Span<nuint> stepQuotient = quotient.Slice(0, xLength - yLength + 1);
+                Span<nuint> stepRemainder = remainder.Slice(0, xLength);
+
+                Divide(x.Slice(0, xLength), y.Slice(0, yLength), stepQuotient, stepRemainder);
+
+                int quotientLength = ActualLength(stepQuotient);
+                Debug.Assert(quotientLength >= 1, "x >= y, so the quotient is at least one.");
+
+                // v' = u + q * v, computed before the buffers are rotated.
+                if (quotientLength == 1)
+                {
+                    AddScaled(u, v, stepQuotient[0], cofactorLow);
+                }
+                else
+                {
+                    // Multiply wants trimmed operands and an exact-width destination.
+                    int vLength = ActualLength(v);
+                    Span<nuint> stepProduct = product.Slice(0, quotientLength + vLength);
+                    stepProduct.Clear();
+                    Multiply(stepQuotient.Slice(0, quotientLength), v.Slice(0, vLength), stepProduct);
+
+                    u.CopyTo(cofactorLow);
+                    AddSelf(cofactorLow, stepProduct.Slice(0, ActualLength(stepProduct)));
+                }
+
+                // (x, y) <- (y, x mod y) and (u, v) <- (v, u + q * v)
+                stepRemainder.Slice(0, yLength).CopyTo(x);
+                x.Slice(yLength).Clear();
+                xLength = yLength;
+
+                Span<nuint> stepTemp = x;
+                x = y;
+                y = stepTemp;
+
+                (xLength, yLength) = (yLength, xLength);
+                xLength = ActualLength(x.Slice(0, xLength));
+                yLength = ActualLength(y.Slice(0, yLength));
+
+                v.CopyTo(u);
+                cofactorLow.CopyTo(v);
+
+                oddIndex = !oddIndex;
+            }
+
+            // The last non-zero remainder is the greatest common divisor.
+            bool coprime = xLength == 1 && x[0] == 1;
+
+            if (coprime)
+            {
+                // r[k] == 1 == (-1)^(k+1) * t[k] * value, so the inverse is t[k] when k is
+                // odd and modulus - t[k] when k is even.
+                int cofactorActualLength = ActualLength(u);
+                Debug.Assert(cofactorActualLength >= 1 && cofactorActualLength <= limbCount);
+
+                if (oddIndex)
+                {
+                    u.Slice(0, cofactorActualLength).CopyTo(result);
+                    result.Slice(cofactorActualLength).Clear();
+                }
+                else
+                {
+                    modulus.CopyTo(result);
+                    SubtractSelf(result, u.Slice(0, cofactorActualLength));
+                }
+            }
+
+            productBuffer.Dispose();
+            remainderBuffer.Dispose();
+            quotientBuffer.Dispose();
+            cofactorHighBuffer.Dispose();
+            cofactorLowBuffer.Dispose();
+            vBuffer.Dispose();
+            uBuffer.Dispose();
+            yBuffer.Dispose();
+            xBuffer.Dispose();
+
+            return coprime;
+        }
+
+        public static void ModInversePowerOfTwo(ReadOnlySpan<nuint> value, int exponent, Span<nuint> result)
+        {
+            Debug.Assert(value.Length >= 1);
+            Debug.Assert((value[0] & 1) != 0);
+            Debug.Assert(exponent >= 1);
+            Debug.Assert(result.Length == (exponent + BitsPerLimb - 1) / BitsPerLimb);
+            Debug.Assert(ActualLength(value) <= result.Length);
+
+            // Hensel lifting (Newton iteration) on the 2-adic inverse.
+            //
+            // If value * x == 1 (mod 2^m), then x' = x * (2 - value * x) satisfies
+            // value * x' == 1 (mod 2^2m): writing value * x = 1 + e * 2^m gives
+            //
+            //     value * x' = (1 + e * 2^m) * (1 - e * 2^m) = 1 - e^2 * 2^2m
+            //
+            // so each step doubles the correct bits. The caller already checked that value
+            // is odd.
+
+            int limbCount = result.Length;
+
+            result.Clear();
+
+            // Seed with the inverse mod one limb. ComputeMontgomeryInverse returns it
+            // negated, since that's what Montgomery reduction wants, so negate it back.
+            result[0] = (nuint)0 - ComputeMontgomeryInverse(value[0]);
+
+            if (limbCount > 1)
+            {
+                Span<nuint> factor = BigInteger.RentedBuffer.Create(limbCount, out BigInteger.RentedBuffer factorBuffer);
+                Span<nuint> product = BigInteger.RentedBuffer.Create(limbCount * 2, out BigInteger.RentedBuffer productBuffer);
+
+                int valueLength = ActualLength(value);
+
+                // Starts correct to one limb and doubles each step, so this runs
+                // ceil(log2(limbCount)) times and ends with correctLimbs == limbCount.
+                int correctLimbs = 1;
+
+                while (correctLimbs < limbCount)
+                {
+                    int nextLimbs = Math.Min(correctLimbs * 2, limbCount);
+                    int resultLength = ActualLength(result.Slice(0, correctLimbs));
+
+                    // Truncating can leave zero top limbs, and Multiply wants trimmed operands.
+                    int valueFactorLength = ActualLength(value.Slice(0, Math.Min(valueLength, nextLimbs)));
+
+                    // factor = 2 - value * result mod B^nextLimbs. Dropping limbs above
+                    // nextLimbs from either operand is the mod reduction. Multiply wants an
+                    // exact-width destination, so each call gets its own slice, and a
+                    // narrower product leaves the cleared high limbs alone.
+                    int lowWidth = valueFactorLength + resultLength;
+                    Span<nuint> lowProduct = product.Slice(0, lowWidth);
+                    lowProduct.Clear();
+
+                    Multiply(value.Slice(0, valueFactorLength), result.Slice(0, resultLength), lowProduct);
+
+                    factor.Slice(0, nextLimbs).Clear();
+                    lowProduct.Slice(0, Math.Min(lowWidth, nextLimbs)).CopyTo(factor);
+                    SubtractFromTwo(factor.Slice(0, nextLimbs));
+
+                    // result = result * factor mod B^nextLimbs.
+                    // factor is often 1 + k * B^correctLimbs, so its top limbs can be zero.
+                    int factorLength = ActualLength(factor.Slice(0, nextLimbs));
+                    int highWidth = factorLength + resultLength;
+                    Span<nuint> highProduct = product.Slice(0, highWidth);
+                    highProduct.Clear();
+
+                    Multiply(factor.Slice(0, factorLength), result.Slice(0, resultLength), highProduct);
+
+                    int copied = Math.Min(highWidth, nextLimbs);
+                    highProduct.Slice(0, copied).CopyTo(result);
+                    result.Slice(copied, nextLimbs - copied).Clear();
+
+                    correctLimbs = nextLimbs;
+                }
+
+                Debug.Assert(correctLimbs == limbCount);
+
+                productBuffer.Dispose();
+                factorBuffer.Dispose();
+            }
+
+            // The lift works in whole limbs, so mask the top limb down to exponent bits.
+            // That's safe because 2^exponent divides B^limbCount.
+            int topBits = exponent - ((limbCount - 1) * BitsPerLimb);
+            Debug.Assert(topBits >= 1 && topBits <= BitsPerLimb);
+
+            if (topBits < BitsPerLimb)
+            {
+                result[limbCount - 1] &= ((nuint)1 << topBits) - 1;
+            }
+
+            // The inverse of an odd value is odd, so it is never zero.
+            Debug.Assert((result[0] & 1) != 0);
+        }
+
+        private static void SubtractFromTwo(Span<nuint> bits)
+        {
+            // 2 - bits mod B^bits.Length. -t is ~t + 1, so 2 - t is ~t + 3. Dropping the
+            // carry out of the top limb is the mod reduction.
+
+            nuint carry = 3;
+
+            for (int i = 0; i < bits.Length; i++)
+            {
+                nuint complement = ~bits[i];
+                nuint digit = complement + carry;
+
+                // The add wrapped iff the sum is below an addend.
+                carry = digit < complement ? 1U : 0U;
+                bits[i] = digit;
+            }
+        }
+
+        private static void CombineCofactors(ReadOnlySpan<nuint> left, ReadOnlySpan<nuint> right,
+                                             nuint leftMultiplier, nuint rightMultiplier,
+                                             Span<nuint> destination)
+        {
+            Debug.Assert(left.Length == right.Length);
+            Debug.Assert(destination.Length == left.Length);
+            Debug.Assert(leftMultiplier <= 0x7FFFFFFF);
+            Debug.Assert(rightMultiplier <= 0x7FFFFFFF);
+
+            // leftMultiplier * left + rightMultiplier * right. UInt128 is wider than a
+            // limb on both 32-bit and 64-bit, and with both multipliers below 2^31 the
+            // carry stays below 2^32.
+
+            UInt128 carry = 0;
+
+            for (int i = 0; i < left.Length; i++)
+            {
+                UInt128 digit = ((UInt128)leftMultiplier * left[i]) + ((UInt128)rightMultiplier * right[i]) + carry;
+                destination[i] = (nuint)digit;
+                carry = digit >> BitsPerLimb;
+            }
+
+            // The result is another cofactor, so it's bounded by the modulus and fits in
+            // the spare limb.
+            Debug.Assert(carry == 0);
+        }
+
+        private static void AddScaled(ReadOnlySpan<nuint> addend, ReadOnlySpan<nuint> left,
+                                      nuint multiplier, Span<nuint> destination)
+        {
+            Debug.Assert(addend.Length == left.Length);
+            Debug.Assert(destination.Length == left.Length);
+
+            // addend + multiplier * left for a full-width multiplier. With L the limb
+            // radix each term is at most (L-1) + (L-1)^2 + (L-1) == L^2 - 1, so the carry
+            // stays below L and the accumulator within two limbs. A second full-width
+            // multiplier wouldn't fit, which is why CombineCofactors only takes Lehmer's
+            // 31-bit entries.
+
+            UInt128 carry = 0;
+
+            for (int i = 0; i < left.Length; i++)
+            {
+                UInt128 digit = addend[i] + ((UInt128)multiplier * left[i]) + carry;
+                destination[i] = (nuint)digit;
+                carry = digit >> BitsPerLimb;
+            }
+
+            Debug.Assert(carry == 0);
+        }
+
         private static int Overwrite(Span<nuint> buffer, ulong value)
         {
             if (nint.Size == 4)
