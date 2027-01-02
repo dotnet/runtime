@@ -2933,21 +2933,42 @@ PCODE DynamicHelpers::CreateDictionaryLookupHelper(LoaderAllocator * pAllocator,
 #endif // FEATURE_STUBPRECODE_DYNAMIC_HELPERS
 
 #ifdef TARGET_WASMARCH
-// Decode a ULEB128-encoded value that must fit in a UINT32.
-// Advances *ppData past the encoded bytes. Asserts if the value overflows 32 bits.
-UINT32 DecodeULEB128AsU32(PTR_BYTE* ppData)
+static bool TryDecodeULEB128AsU64(PTR_BYTE* ppData, UINT64* pValue)
 {
-    UINT32 result = 0;
-    int shift = 0;
-    BYTE b;
-    do
+    LIMITED_METHOD_CONTRACT;
+
+    UINT64 result = 0;
+    for (int shift = 0; shift < 64; shift += 7)
     {
-        b = *(*ppData)++;
-        _ASSERTE(shift < 35); // A valid u32 ULEB128 is at most 5 bytes
-        result |= (UINT32)(b & 0x7F) << shift;
-        shift += 7;
-    } while (b & 0x80);
-    return result;
+        BYTE b = *(*ppData)++;
+        if (shift == 63 && b > 1)
+            return false;
+        result |= static_cast<UINT64>(b & 0x7F) << shift;
+        if ((b & 0x80) == 0)
+        {
+            *pValue = result;
+            return true;
+        }
+    }
+    return false;
+}
+
+UINT64 ReadWasmUnwindData(PTR_BYTE* ppData)
+{
+    LIMITED_METHOD_CONTRACT;
+
+    UINT64 encoded;
+    if (!TryDecodeULEB128AsU64(ppData, &encoded))
+    {
+#ifdef DACCESS_COMPILE
+        DacError_NoRet(CORDBG_E_TARGET_INCONSISTENT);
+#else
+        // GC and stack walking cannot proceed without valid unwind data.
+        EEPOLICY_HANDLE_FATAL_ERROR_WITH_MESSAGE(COR_E_BADIMAGEFORMAT, W("Invalid Wasm unwind data."));
+        UNREACHABLE();
+#endif
+    }
+    return encoded;
 }
 
 static bool TryDecodeULEB128AsU32(PTR_BYTE* ppData, PTR_BYTE pEnd, UINT32* pValue)
@@ -3070,11 +3091,14 @@ void ReadyToRunInfo::RegisterVirtualIPRange(Module* pModule)
         }
         UINT32 lastEntryVirtualIPIndex = RUNTIME_FUNCTION__BeginAddress(pLastEntry);
 
-        // Decode the virtual IP count from the last entry's unwind data.
-        // Unwind format: ULEB128(frameSize) ULEB128(virtualIPCount)
         PTR_BYTE pUnwindData = dac_cast<PTR_BYTE>(GetGCInfoBase() + RUNTIME_FUNCTION__GetUnwindDataOffset(pLastEntry));
-        DecodeULEB128AsU32(&pUnwindData); // skip frame size
-        UINT32 lastEntryVIPCount = DecodeULEB128AsU32(&pUnwindData) * 2; // Multiply by 2 to force all virtual IPs to be an even number.
+        UINT64 encoded;
+        if (!TryDecodeULEB128AsU64(&pUnwindData, &encoded))
+            COMPlusThrowHR(COR_E_BADIMAGEFORMAT);
+
+        UINT32 frameSize;
+        UINT32 lastEntryVIPCount;
+        DecodeWasmUnwindInfo(encoded, frameSize, lastEntryVIPCount);
 
         UINT32 totalVirtualIPs = lastEntryVirtualIPIndex + lastEntryVIPCount;
 

@@ -2,12 +2,12 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Text;
+using Internal.Runtime;
 
 namespace ILCompiler.Reflection.ReadyToRun.Wasm32
 {
     /// Parses the WASM unwind info blob used by ReadyToRun.
-    /// The blob format is two unsigned LEB128 values in order:
-    /// <c>BytesUnwind</c> (frame size), followed by <c>VirtualIPCount</c> (virtual IP span / 2).
+    /// The blob is one ULEB128 value interleaving frame size / 16 and virtual IP span / 2.
     /// <see cref="BaseUnwindInfo.Size"/> is the number of bytes consumed while decoding those fields.
     public class UnwindInfo : BaseUnwindInfo
     {
@@ -20,8 +20,9 @@ namespace ILCompiler.Reflection.ReadyToRun.Wasm32
         public UnwindInfo(NativeReader imageReader, int offset)
         {
             uint startOffset = (uint)offset;
-            BytesUnwind = imageReader.ReadULEB128(ref offset);
-            VirtualIPCount = imageReader.ReadULEB128(ref offset) * 2;
+            ulong encoded = imageReader.ReadULEB128(ref offset);
+            BytesUnwind = WasmUnwindData.GetFrameSize(encoded);
+            VirtualIPCount = WasmUnwindData.GetVirtualIPCount(encoded);
             Size = offset - (int)startOffset;
         }
 

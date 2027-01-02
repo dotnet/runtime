@@ -21,22 +21,29 @@ public class GcInfoRegressionTests
     [InlineData(Machine.Arm64, 5, 29u, "X29", 4)]
     [InlineData(Machine.LoongArch64, 5, 22u, "Fp", 4)]
     [InlineData(Machine.RiscV64, 5, 8u, "Fp", 2)]
-    [InlineData(WasmMachine.Wasm32, 5, 0u, "0", 1)]
+    [InlineData(WasmMachine.Wasm32, 6, 2u, "2", 1)]
     public void SlimHeaderDenormalizesFrameRegister(
         Machine machine, int version, uint expectedRegister, string registerName, int instructionSize)
     {
-        int codeLengthEncoding = machine switch
+        if (machine == WasmMachine.Wasm32)
         {
-            Machine.ArmThumb2 => 7,
-            WasmMachine.Wasm32 => 6,
-            _ => 8,
-        };
-        int safePointCountEncoding = machine switch
-        {
-            Machine.Amd64 => 2,
-            WasmMachine.Wasm32 => 4,
-            _ => 3,
-        };
+            BitWriter writer = new();
+            writer.Write(0, 1); // Slim header.
+            writer.WriteUnsigned(8, 5); // Code length.
+            writer.Write(0, 1); // No stack slots.
+
+            CdacGcInfo info = Assert.IsType<CdacGcInfo>(DecodeCdac(writer, machine, version));
+            Assert.Equal(expectedRegister, info.StackBaseRegister);
+            Assert.Equal(8 * instructionSize, info.CodeLength);
+            Assert.Empty(info.SafePoints);
+            Assert.Empty(info.Slots);
+            Assert.Equal(writer.ByteCount, info.Size);
+            Assert.Contains($"StackBaseRegister: {registerName}", info.ToString());
+            return;
+        }
+
+        int codeLengthEncoding = machine == Machine.ArmThumb2 ? 7 : 8;
+        int safePointCountEncoding = machine == Machine.Amd64 ? 2 : 3;
 
         foreach (bool hasStackBaseRegister in new[] { false, true })
         {
@@ -440,6 +447,7 @@ public class GcInfoRegressionTests
     [InlineData(1)]
     [InlineData(3)]
     [InlineData(5)]
+    [InlineData(6)]
     public void CdacX86TrackedEbpSlotsUseSignedOffsets(int version)
     {
         // One VarPtr entry: EBP-8, live in [2, 6).

@@ -28,10 +28,11 @@
     <Compile Include="..\..\Common\Compiler\ObjectWriter\Dwarf\DwarfHelper.cs" Link="Common\DwarfHelper.cs" />
     <Compile Include="..\..\Common\MachO\**\*.cs" Link="MachO\%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="..\..\Common\Pgo\PgoFormat.cs" Link="Common\PgoFormat.cs" />
+    <Compile Include="..\..\Common\Wasm\WasmUnwindData.cs" Link="Common\WasmUnwindData.cs" />
     <Compile Include="..\..\Common\Wasm\Webcil.cs" Link="Webcil\Webcil.cs" />
   </ItemGroup>
 
-  <!-- GC info decoders shared with the cDAC (GC info version 4 and later). See Cdac\CdacTarget.cs. -->
+  <!-- GC info decoders shared with the cDAC. See Cdac\CdacTarget.cs. -->
   <PropertyGroup>
     <CdacAbstractionsDir>$(RepoRoot)src\native\managed\cdac\Microsoft.Diagnostics.DataContractReader.Abstractions\</CdacAbstractionsDir>
     <CdacContractsDir>$(RepoRoot)src\native\managed\cdac\Microsoft.Diagnostics.DataContractReader.Contracts\</CdacContractsDir>
