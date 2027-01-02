@@ -180,7 +180,14 @@ namespace System.Text.Json
 
             if (jsonTypeInfo?.Type != type)
             {
-                _lastTypeInfo = jsonTypeInfo = GetTypeInfoInternal(type, fallBackToNearestAncestorType: fallBackToNearestAncestorType);
+                jsonTypeInfo = GetTypeInfoInternal(type, fallBackToNearestAncestorType: fallBackToNearestAncestorType);
+
+#if NET
+                if (!jsonTypeInfo.Type.IsCollectible)
+#endif
+                {
+                    _lastTypeInfo = jsonTypeInfo;
+                }
             }
 
             return jsonTypeInfo;
@@ -228,6 +235,38 @@ namespace System.Text.Json
             _objectTypeInfo = null;
         }
 
+#if NET
+        internal bool IsCollectibleTypeCopyInFamilyOf(JsonSerializerOptions options)
+        {
+            return _cachingContext is { IsCollectibleTypeContext: true } context
+                && options._cachingContext is { } other
+                && other.Options == options
+                && other.ConfigurationLock == context.ConfigurationLock;
+        }
+
+        private JsonSerializerOptions CreateCopyForCollectibleTypes(CachingContext context)
+        {
+            Debug.Assert(IsReadOnly);
+
+            var copy = new JsonSerializerOptions(this)
+            {
+                _effectiveJsonTypeInfoResolver = _effectiveJsonTypeInfoResolver,
+                _cachingContext = context,
+            };
+
+            if (copy._typeInfoResolver is OptionsBoundJsonTypeInfoResolverChain)
+            {
+                var chain = new OptionsBoundJsonTypeInfoResolverChain(copy);
+                copy._typeInfoResolver = chain;
+                copy._typeInfoResolverChain = chain;
+            }
+
+            copy._isReadOnly = true;
+            copy._isConfiguredForJsonSerializer = _isConfiguredForJsonSerializer;
+            return copy;
+        }
+#endif
+
         /// <summary>
         /// Stores and manages all reflection caches for one or more <see cref="JsonSerializerOptions"/> instances.
         /// NB the type encapsulates the original options instance and only consults that one when building new types;
@@ -237,7 +276,11 @@ namespace System.Text.Json
         internal sealed class CachingContext
         {
             private readonly ConcurrentDictionary<Type, CacheEntry> _cache = new();
-#if !NET
+#if NET
+            private CollectibleTypeContext? _collectibleTypeContext;
+
+            private readonly WeakReference<ConditionalWeakTable<Type, CacheEntry>>? _collectibleTypeCache;
+#else
             private readonly Func<Type, CacheEntry> _cacheEntryFactory;
 #endif
 
@@ -245,20 +288,71 @@ namespace System.Text.Json
             {
                 Options = options;
                 HashCode = hashCode;
+                ConfigurationLock = new object();
 #if !NET
                 _cacheEntryFactory = type => CreateCacheEntry(type, this);
 #endif
             }
 
+#if NET
+            private CachingContext(JsonSerializerOptions sourceOptions, object configurationLock, ConditionalWeakTable<Type, CacheEntry> collectibleTypeCache)
+            {
+                ConfigurationLock = configurationLock;
+                _collectibleTypeCache = new(collectibleTypeCache);
+                Options = sourceOptions.CreateCopyForCollectibleTypes(this);
+                HashCode = -1;
+            }
+
+            public bool IsCollectibleTypeContext => _collectibleTypeCache is not null;
+#endif
+
             public JsonSerializerOptions Options { get; }
             public int HashCode { get; }
+            public object ConfigurationLock { get; }
             // Property only accessed by reflection in testing -- do not remove.
             // If changing please ensure that src/ILLink.Descriptors.LibraryBuild.xml is up-to-date.
-            public int Count => _cache.Count;
+            public int Count
+            {
+                get
+                {
+                    int count = _cache.Count;
+#if NET
+                    count += CountCollectibleCacheEntries();
+
+                    if (_collectibleTypeContext is { } collectibleTypeContext)
+                    {
+                        count += collectibleTypeContext.Context.CountCollectibleCacheEntries();
+                    }
+#endif
+                    return count;
+                }
+            }
 
             public JsonTypeInfo? GetOrAddTypeInfo(Type type, bool fallBackToNearestAncestorType = false)
             {
+#if NET
+                CacheEntry? entry;
+                if (_collectibleTypeCache is not null && type.IsCollectible)
+                {
+                    if (!_collectibleTypeCache.TryGetTarget(out ConditionalWeakTable<Type, CacheEntry>? collectibleTypeCache))
+                    {
+                        return GetOrCreateCollectibleTypeContext().GetOrAddTypeInfo(type, fallBackToNearestAncestorType);
+                    }
+
+                    entry = collectibleTypeCache.GetOrAdd(type, CreateCacheEntry, this);
+                }
+                else if (!_cache.TryGetValue(type, out entry))
+                {
+                    if (type.IsCollectible)
+                    {
+                        return GetOrCreateCollectibleTypeContext().GetOrAddTypeInfo(type, fallBackToNearestAncestorType);
+                    }
+
+                    entry = _cache.GetOrAdd(type, CreateCacheEntry, this);
+                }
+#else
                 CacheEntry entry = GetOrAddCacheEntry(type);
+#endif
                 return fallBackToNearestAncestorType && !entry.HasResult
                     ? FallBackToNearestAncestor(type, entry)
                     : entry.GetResult();
@@ -266,7 +360,23 @@ namespace System.Text.Json
 
             public bool TryGetTypeInfo(Type type, [NotNullWhen(true)] out JsonTypeInfo? typeInfo)
             {
-                _cache.TryGetValue(type, out CacheEntry? entry);
+                if (!_cache.TryGetValue(type, out CacheEntry? entry))
+                {
+#if NET
+                    if (type.IsCollectible)
+                    {
+                        if (TryGetCollectibleTypeCache(out ConditionalWeakTable<Type, CacheEntry>? collectibleTypeCache))
+                        {
+                            collectibleTypeCache.TryGetValue(type, out entry);
+                        }
+                        else if (_collectibleTypeContext is { } collectibleTypeContext)
+                        {
+                            return collectibleTypeContext.Context.TryGetTypeInfo(type, out typeInfo);
+                        }
+                    }
+#endif
+                }
+
                 typeInfo = entry?.TypeInfo;
                 return typeInfo is not null;
             }
@@ -274,16 +384,92 @@ namespace System.Text.Json
             public void Clear()
             {
                 _cache.Clear();
+#if NET
+                if (Interlocked.Exchange(ref _collectibleTypeContext, null) is { } collectibleTypeContext)
+                {
+                    collectibleTypeContext.Cache.Clear();
+                }
+
+                if (TryGetCollectibleTypeCache(out ConditionalWeakTable<Type, CacheEntry>? collectibleTypeCache))
+                {
+                    collectibleTypeCache.Clear();
+                }
+#endif
             }
 
             private CacheEntry GetOrAddCacheEntry(Type type)
             {
 #if NET
+                if (_collectibleTypeCache is not null && type.IsCollectible)
+                {
+                    return _collectibleTypeCache.TryGetTarget(out ConditionalWeakTable<Type, CacheEntry>? collectibleTypeCache)
+                        ? collectibleTypeCache.GetOrAdd(type, CreateCacheEntry, this)
+                        : GetOrCreateCollectibleTypeContext().GetOrAddCacheEntry(type);
+                }
+
+                if (_cache.TryGetValue(type, out CacheEntry? entry))
+                {
+                    return entry;
+                }
+
+                if (type.IsCollectible)
+                {
+                    return GetOrCreateCollectibleTypeContext().GetOrAddCacheEntry(type);
+                }
+
                 return _cache.GetOrAdd(type, CreateCacheEntry, this);
 #else
                 return _cache.GetOrAdd(type, _cacheEntryFactory);
 #endif
             }
+
+#if NET
+            private bool TryGetCollectibleTypeCache([NotNullWhen(true)] out ConditionalWeakTable<Type, CacheEntry>? collectibleTypeCache)
+            {
+                collectibleTypeCache = null;
+                return _collectibleTypeCache?.TryGetTarget(out collectibleTypeCache) is true;
+            }
+
+            private int CountCollectibleCacheEntries()
+            {
+                int count = 0;
+
+                if (TryGetCollectibleTypeCache(out ConditionalWeakTable<Type, CacheEntry>? collectibleTypeCache))
+                {
+                    foreach (KeyValuePair<Type, CacheEntry> _ in collectibleTypeCache)
+                    {
+                        count++;
+                    }
+                }
+
+                return count;
+            }
+
+            private CachingContext GetOrCreateCollectibleTypeContext()
+            {
+                Debug.Assert(!TryGetCollectibleTypeCache(out _));
+                return _collectibleTypeContext?.Context ?? Create();
+
+                CachingContext Create()
+                {
+                    ConditionalWeakTable<Type, CacheEntry> cache = new();
+                    CollectibleTypeContext candidate = new(new CachingContext(Options, ConfigurationLock, cache), cache);
+                    return (Interlocked.CompareExchange(ref _collectibleTypeContext, candidate, null) ?? candidate).Context;
+                }
+            }
+
+            private sealed class CollectibleTypeContext
+            {
+                public CollectibleTypeContext(CachingContext context, ConditionalWeakTable<Type, CacheEntry> cache)
+                {
+                    Context = context;
+                    Cache = cache;
+                }
+
+                public CachingContext Context { get; }
+                public ConditionalWeakTable<Type, CacheEntry> Cache { get; }
+            }
+#endif
 
             private static CacheEntry CreateCacheEntry(Type type, CachingContext context)
             {

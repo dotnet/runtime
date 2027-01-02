@@ -952,7 +952,7 @@ namespace System.Text.Json.Serialization.Metadata
 
                 _cachedConfigureError?.Throw();
 
-                lock (Options.CacheContext)
+                lock (Options.CacheContext.ConfigurationLock)
                 {
                     if (_configurationState != ConfigurationState.NotConfigured)
                     {
@@ -983,7 +983,7 @@ namespace System.Text.Json.Serialization.Metadata
 
         private void Configure()
         {
-            Debug.Assert(Monitor.IsEntered(Options.CacheContext), "Configure called directly, use EnsureConfigured which synchronizes access to this method");
+            Debug.Assert(Monitor.IsEntered(Options.CacheContext.ConfigurationLock), "Configure called directly, use EnsureConfigured which synchronizes access to this method");
             Debug.Assert(Options.IsReadOnly);
             Debug.Assert(IsReadOnly);
 

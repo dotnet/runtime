@@ -109,7 +109,11 @@ namespace System.Text.Json.Serialization
 
         JsonTypeInfo? IJsonTypeInfoResolver.GetTypeInfo(Type type, JsonSerializerOptions options)
         {
-            if (options is not null && options != _options)
+            if (options is not null && options != _options
+#if NET
+                && !(_options is not null && options.IsCollectibleTypeCopyInFamilyOf(_options))
+#endif
+                )
             {
                 ThrowHelper.ThrowInvalidOperationException_ResolverTypeInfoOptionsNotCompatible();
             }

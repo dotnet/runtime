@@ -1066,7 +1066,11 @@ namespace System.Text.Json
                     ThrowHelper.ThrowInvalidOperationException_ResolverTypeNotCompatible(type, info.Type);
                 }
 
-                if (info.Options != this)
+                if (info.Options != this
+#if NET
+                    && !IsCollectibleTypeCopyInFamilyOf(info.Options)
+#endif
+                    )
                 {
                     ThrowHelper.ThrowInvalidOperationException_ResolverTypeInfoOptionsNotCompatible();
                 }
