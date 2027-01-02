@@ -2197,7 +2197,8 @@ inline bool GenTree::gtOverflow() const
 
     if ((gtFlags & GTF_OVERFLOW) != 0)
     {
-        assert(varTypeIsIntegral(TypeGet()));
+        // ECMA-335 Table III.7 allows unsigned checked addition and subtraction to produce a byref.
+        assert(varTypeIsIntegral(TypeGet()) || (TypeIs(TYP_BYREF) && OperIs(GT_ADD, GT_SUB) && IsUnsigned()));
 
         return true;
     }
