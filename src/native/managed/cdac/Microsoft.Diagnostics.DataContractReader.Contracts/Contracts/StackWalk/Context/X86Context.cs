@@ -2,8 +2,9 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
-using System.Runtime.InteropServices;
 using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Microsoft.Diagnostics.DataContractReader.Contracts.StackWalkHelpers.X86;
 
 namespace Microsoft.Diagnostics.DataContractReader.Contracts.StackWalkHelpers;
@@ -458,7 +459,13 @@ public struct X86Context : IPlatformContext
 
     [Register(RegisterType.Extended)]
     [FieldOffset(0xcc)]
-    public unsafe fixed byte ExtendedRegisters[512];
+    public ExtendedRegistersBuffer ExtendedRegisters;
+
+    [InlineArray(512)]
+    public struct ExtendedRegistersBuffer
+    {
+        private byte _element0;
+    }
 }
 
 /// <summary>

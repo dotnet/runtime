@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Microsoft.Diagnostics.DataContractReader.Contracts.StackWalkHelpers.LoongArch64;
 
@@ -426,7 +427,7 @@ internal struct LoongArch64Context : IPlatformContext
 
     [Register(RegisterType.FloatingPoint)]
     [FieldOffset(0x110)]
-    public unsafe fixed ulong F[4 * 32];
+    public FloatingPointRegisterBuffer F;
 
     [Register(RegisterType.FloatingPoint)]
     [FieldOffset(0x510)]
@@ -437,4 +438,10 @@ internal struct LoongArch64Context : IPlatformContext
     public uint Fcsr;
 
     #endregion
+
+    [InlineArray(4 * 32)]
+    internal struct FloatingPointRegisterBuffer
+    {
+        private ulong _element0;
+    }
 }

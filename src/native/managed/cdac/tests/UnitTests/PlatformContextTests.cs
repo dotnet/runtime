@@ -68,12 +68,11 @@ public class PlatformContextTests
     [Theory]
     [InlineData(33, 0)]  // V0 -> V[0]
     [InlineData(64, 62)] // V31 -> V[62]
-    public unsafe void ARM64_VectorRegisterNumber_ReadUsesLow64Bits(int regNum, int vIndex)
+    public void ARM64_VectorRegisterNumber_ReadUsesLow64Bits(int regNum, int vIndex)
     {
         var ctx = new ARM64Context();
-        ulong* registers = ctx.V;
-        registers[vIndex] = 0x1122334455667788UL;      // low 64 bits
-        registers[vIndex + 1] = 0x8877665544332211UL;  // high 64 bits (must be ignored)
+        ctx.V[vIndex] = 0x1122334455667788UL;      // low 64 bits
+        ctx.V[vIndex + 1] = 0x8877665544332211UL;  // high 64 bits (must be ignored)
 
         Assert.True(ctx.TryReadRegister(regNum, out TargetNUInt value));
         Assert.Equal(0x1122334455667788UL, value.Value);

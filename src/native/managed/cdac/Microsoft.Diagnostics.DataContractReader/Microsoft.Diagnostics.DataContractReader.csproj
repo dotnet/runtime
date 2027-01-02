@@ -4,7 +4,6 @@
     <TargetFramework>$(CDacTfm)</TargetFramework>
     <RootNamespace>Microsoft.Diagnostics.DataContractReader</RootNamespace>
     <Nullable>enable</Nullable>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- Do not produce a public package. This ships as part of the runtime -->
     <IsShipping>false</IsShipping>
     <IsPackable>true</IsPackable>

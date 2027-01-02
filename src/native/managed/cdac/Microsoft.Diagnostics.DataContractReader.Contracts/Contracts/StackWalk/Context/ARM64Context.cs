@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Microsoft.Diagnostics.DataContractReader.Contracts.StackWalkHelpers.ARM64;
 
@@ -289,7 +290,7 @@ internal struct ARM64Context : IPlatformContext
         }
     }
 
-    private readonly unsafe TargetNUInt ReadVectorRegister(int index)
+    private readonly TargetNUInt ReadVectorRegister(int index)
     {
         // V indexes into the low 64 bits of each 128-bit register, so double the index.
         return new TargetNUInt(V[index * 2]);
@@ -448,7 +449,7 @@ internal struct ARM64Context : IPlatformContext
 
     [Register(RegisterType.FloatingPoint)]
     [FieldOffset(0x110)]
-    public unsafe fixed ulong V[32 * 2];
+    public VectorRegisterBuffer V;
 
     [Register(RegisterType.FloatingPoint)]
     [FieldOffset(0x310)]
@@ -469,19 +470,49 @@ internal struct ARM64Context : IPlatformContext
 
     [Register(RegisterType.Debug)]
     [FieldOffset(0x318)]
-    public unsafe fixed uint Bcr[ARM64_MAX_BREAKPOINTS];
+    public BcrBuffer Bcr;
 
     [Register(RegisterType.Debug)]
     [FieldOffset(0x338)]
-    public unsafe fixed ulong Bvr[ARM64_MAX_BREAKPOINTS];
+    public BvrBuffer Bvr;
 
     [Register(RegisterType.Debug)]
     [FieldOffset(0x378)]
-    public unsafe fixed uint Wcr[ARM64_MAX_WATCHPOINTS];
+    public WcrBuffer Wcr;
 
     [Register(RegisterType.Debug)]
     [FieldOffset(0x380)]
-    public unsafe fixed ulong Wvr[ARM64_MAX_WATCHPOINTS];
+    public WvrBuffer Wvr;
 
     #endregion
+
+    [InlineArray(32 * 2)]
+    internal struct VectorRegisterBuffer
+    {
+        private ulong _element0;
+    }
+
+    [InlineArray(ARM64_MAX_BREAKPOINTS)]
+    internal struct BcrBuffer
+    {
+        private uint _element0;
+    }
+
+    [InlineArray(ARM64_MAX_BREAKPOINTS)]
+    internal struct BvrBuffer
+    {
+        private ulong _element0;
+    }
+
+    [InlineArray(ARM64_MAX_WATCHPOINTS)]
+    internal struct WcrBuffer
+    {
+        private uint _element0;
+    }
+
+    [InlineArray(ARM64_MAX_WATCHPOINTS)]
+    internal struct WvrBuffer
+    {
+        private ulong _element0;
+    }
 }

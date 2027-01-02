@@ -25,12 +25,12 @@ internal sealed class TargetStream(Target target, ulong startPosition, long size
 
     public override long Position { get => _offset; set => _offset = value; }
 
-    public override unsafe int Read(byte[] buffer, int offset, int count)
+    public override int Read(byte[] buffer, int offset, int count)
     {
         Span<byte> span = buffer;
         return Read(span.Slice(start: offset, length: count));
     }
-    public override unsafe int Read(Span<byte> buffer)
+    public override int Read(Span<byte> buffer)
     {
         _target.ReadBuffer(GlobalPosition, buffer);
         _offset += buffer.Length;
