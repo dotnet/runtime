@@ -2215,12 +2215,7 @@ namespace System.Diagnostics.Tracing
                     Level = level
                 };
 
-                [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:RequiresUnreferencedCode",
-                    Justification = "The call to TraceLoggingEventTypes with the below parameter values are trim safe")]
-                static TraceLoggingEventTypes GetTrimSafeTraceLoggingEventTypes() =>
-                    new TraceLoggingEventTypes(EventName, EventTags.None, new Type[] { typeof(string) });
-
-                var tlet = GetTrimSafeTraceLoggingEventTypes();
+                var tlet = TraceLoggingEventTypes.CreateForEventSourceMessage(EventName);
                 WriteMultiMergeInner(EventName, ref opt, tlet, null, null, msgString);
             }
             else

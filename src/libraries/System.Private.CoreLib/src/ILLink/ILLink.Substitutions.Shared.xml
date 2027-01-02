@@ -7,9 +7,16 @@
       <method signature="System.Boolean IsEnabled(System.Diagnostics.Tracing.EventLevel,System.Diagnostics.Tracing.EventKeywords,System.Diagnostics.Tracing.EventChannel)" body="stub" value="false" />
       <!-- Reflection can keep private EventSource methods even when none of their call sites run. -->
       <method signature="System.Void Initialize(System.Guid,System.String,System.String[])" body="stub" />
+      <method signature="System.Void EnsureDescriptorsInitialized()" body="stub" />
+      <method signature="System.Void SendManifest(System.Byte[])" body="stub" />
+      <method signature="System.Void AddProviderEnumKind(System.Diagnostics.Tracing.ManifestBuilder,System.Reflection.FieldInfo,System.String)" body="stub" />
+      <method signature="System.Void DebugCheckEvent(System.Collections.Generic.Dictionary`2&lt;System.String,System.String&gt;&amp;,System.Collections.Generic.Dictionary`2&lt;System.Int32,System.Diagnostics.Tracing.EventSource/EventMetadata&gt;,System.Reflection.MethodInfo,System.Diagnostics.Tracing.EventAttribute,System.Diagnostics.Tracing.ManifestBuilder,System.Diagnostics.Tracing.EventManifestOptions)" body="stub" />
       <method signature="System.Void WriteEventString(System.String)" body="stub" />
       <method signature="System.Void WriteImpl(System.String,System.Diagnostics.Tracing.EventSourceOptions&amp;,System.Object,System.Guid*,System.Guid*,System.Diagnostics.Tracing.TraceLoggingEventTypes)" body="stub" />
       <method signature="System.Void WriteMultiMergeInner(System.String,System.Diagnostics.Tracing.EventSourceOptions&amp;,System.Diagnostics.Tracing.TraceLoggingEventTypes,System.Guid*,System.Guid*,System.Object[])" body="stub" />
+      <method signature="System.Object[] SerializeEventArgs(System.Int32,System.Object[])" body="stub" />
+      <method signature="System.Void WriteToAllListeners(System.Diagnostics.Tracing.EventWrittenEventArgs,System.Int32,System.Diagnostics.Tracing.EventSource/EventData*)" body="stub" />
+      <method signature="System.Void WriteToAllListeners(System.String,System.Diagnostics.Tracing.EventDescriptor&amp;,System.Diagnostics.Tracing.EventTags,System.Guid*,System.Guid*,System.Diagnostics.Tracing.EventPayload)" body="stub" />
     </type>
     <!-- Note: Invariant=true and Invariant=false are substituted at different levels. This allows for the whole Settings nested class
          to be trimmed when Invariant=true, and allows for the Settings static cctor (on Unix) to be preserved when Invariant=false. -->

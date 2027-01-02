@@ -12,6 +12,10 @@ namespace System.Diagnostics.Tracing
     /// </summary>
     internal sealed class TraceLoggingEventTypes
     {
+        [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The only payload type is string, which is trim safe.")]
+        internal static TraceLoggingEventTypes CreateForEventSourceMessage(string eventName) =>
+            new TraceLoggingEventTypes(eventName, EventTags.None, new Type[] { typeof(string) });
+
         internal readonly TraceLoggingTypeInfo[] typeInfos;
         internal readonly string[]? paramNames;
         internal readonly string name;

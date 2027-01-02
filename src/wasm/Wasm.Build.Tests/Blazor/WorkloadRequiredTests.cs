@@ -116,6 +116,10 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
             .ToArray();
         Assert.DoesNotContain("EventPipeMetadataGenerator", tracingTypes);
         Assert.DoesNotContain("TraceLoggingEventHandleTable", tracingTypes);
+        Assert.DoesNotContain("ActivityTracker", tracingTypes);
+        Assert.DoesNotContain("TypeAnalysis", tracingTypes);
+        Assert.DoesNotContain(metadata.MethodDefinitions, handle =>
+            metadata.StringComparer.Equals(metadata.GetMethodDefinition(handle).Name, "CreateManifestString"));
 
         bool received = false;
         bool receivedDynamic = false;

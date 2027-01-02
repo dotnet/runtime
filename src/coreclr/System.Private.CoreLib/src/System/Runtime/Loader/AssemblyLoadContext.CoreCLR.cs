@@ -216,12 +216,20 @@ namespace System.Runtime.Loader
         // The native binder can trace assembly loads even when the managed provider is disabled.
         private static string AssemblyLoadProviderName => EventSource.IsSupported ? NativeRuntimeEventSource.Log.Name : string.Empty;
 
+        // Only the Browser Production linker substitutes false: that native binder has no tracing.
+        private static bool IsAssemblyLoadTracingSupported => true;
+
         /// <summary>
         /// Called by the runtime to start an assembly load activity for tracing
         /// </summary>
         [UnmanagedCallersOnly]
         private static unsafe void StartAssemblyLoad(Guid* activityId, Guid* relatedActivityId, Exception* pException)
         {
+            if (!IsAssemblyLoadTracingSupported)
+            {
+                return;
+            }
+
             try
             {
                 // Make sure ActivityTracker is enabled
@@ -242,6 +250,11 @@ namespace System.Runtime.Loader
         [UnmanagedCallersOnly]
         private static unsafe void StopAssemblyLoad(Guid* activityId, Exception* pException)
         {
+            if (!IsAssemblyLoadTracingSupported)
+            {
+                return;
+            }
+
             try
             {
                 // Don't use trace to TPL event source in ActivityTracker - that event source is a singleton and its instantiation may have triggered the load.
