@@ -8375,6 +8375,7 @@ void CEEInfo::getEHinfo(
 
     JIT_TO_EE_TRANSITION();
 
+    clause->CatchType = nullptr;
     MethodDesc * ftn          = GetMethod(ftnHnd);
 
     if (IsDynamicMethodHandle(ftnHnd))
@@ -13015,7 +13016,15 @@ void CEECodeGenInfo::setEHinfoWorker(
     LOG((LF_EH, LL_INFO1000000, "    ClassToken    : 0x%08x  ->  0x%08x\n",            clause->ClassToken,    pEHClause->ClassToken));
     LOG((LF_EH, LL_INFO1000000, "    FilterOffset  : 0x%08x  ->  0x%08x\n",            clause->FilterOffset,  pEHClause->FilterOffset));
 
-    if (IsDynamicScope(m_MethodInfo.scope) &&
+    if (clause->CatchType != nullptr)
+    {
+        _ASSERTE(IsTypedHandler(pEHClause));
+        TypeHandle type = TypeHandle::FromPtr(clause->CatchType);
+        m_pMethodBeingCompiled->GetLoaderAllocator()->EnsureReference(type.GetLoaderAllocator());
+        pEHClause->TypeHandle = type.AsPtr();
+        SetHasCachedTypeHandle(pEHClause);
+    }
+    else if (IsDynamicScope(m_MethodInfo.scope) &&
         ((pEHClause->Flags & (COR_ILEXCEPTION_CLAUSE_FILTER | COR_ILEXCEPTION_CLAUSE_FINALLY | COR_ILEXCEPTION_CLAUSE_FAULT)) == 0) &&
         (clause->ClassToken != mdTokenNil))
     {
@@ -13053,6 +13062,7 @@ void CEECodeGenInfo::getEHinfo(
 
     JIT_TO_EE_TRANSITION();
 
+    clause->CatchType = nullptr;
     MethodDesc* pMD = GetMethod(ftn);
 
     bool isMethodBeingCompiled = pMD == m_pMethodBeingCompiled;

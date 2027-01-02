@@ -400,6 +400,11 @@ internal sealed unsafe class NearDiffer : IDisposable
                 Logger.LogVerbose($"EH class tokens don't match {eh1.ClassToken}!={eh2.ClassToken}");
                 return false;
             }
+            if (eh1.CatchType != eh2.CatchType)
+            {
+                Logger.LogVerbose($"EH catch types don't match {eh1.CatchType:X}!={eh2.CatchType:X}");
+                return false;
+            }
         }
 
         return true;

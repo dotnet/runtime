@@ -470,6 +470,7 @@ public struct Agnostic_CORINFO_EH_CLAUSE
     public uint HandlerOffset;
     public uint HandlerLength;
     public uint ClassToken;
+    public ulong CatchType;
 }
 
 [StructLayout(LayoutKind.Sequential, Pack = 1)]

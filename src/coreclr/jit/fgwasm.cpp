@@ -4426,7 +4426,9 @@ PhaseStatus Compiler::fgWasmVirtualIP()
             EHblkDsc* const dsc = ehGetDsc(XTnum);
 
             CORINFO_EH_CLAUSE clause;
-            clause.ClassToken    = dsc->HasFilter() ? 0 : dsc->ebdTyp;
+            clause.FilterOffset = 0;
+            clause.CatchType    = (dsc->ebdHandlerType == EH_HANDLER_CATCH) ? dsc->ebdCatchType : nullptr;
+            assert((dsc->ebdHandlerType != EH_HANDLER_CATCH) || (clause.CatchType != nullptr));
             clause.Flags         = ToCORINFO_EH_CLAUSE_FLAGS(dsc->ebdHandlerType);
             clause.TryOffset     = 0;
             clause.TryLength     = 0;

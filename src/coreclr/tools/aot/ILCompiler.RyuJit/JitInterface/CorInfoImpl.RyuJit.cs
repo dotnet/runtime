@@ -935,9 +935,7 @@ namespace Internal.JitInterface
                         {
                             builder.EmitCompressedUInt(clause.HandlerOffset);
 
-                            var methodIL = (MethodIL)HandleToObject((void*)_methodScope);
-                            var type = (TypeDesc)methodIL.GetObject((int)clause.ClassTokenOrOffset);
-
+                            TypeDesc type = HandleToObject(clause.CatchType);
                             var typeSymbol = _compilation.NecessaryTypeSymbolIfPossible(type);
 
                             RelocType rel = (_compilation.NodeFactory.Target.IsWindows) ?

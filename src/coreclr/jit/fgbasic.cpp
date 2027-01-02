@@ -1097,9 +1097,10 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
                     break;
                 }
 
-                CORINFO_METHOD_HANDLE methodHnd   = nullptr;
-                bool                  isIntrinsic = false;
-                NamedIntrinsic        ni          = NI_Illegal;
+                CORINFO_METHOD_HANDLE methodHnd         = nullptr;
+                bool                  isIntrinsic       = false;
+                bool                  expandedIntrinsic = false;
+                NamedIntrinsic        ni                = NI_Illegal;
 
                 if (resolveTokens)
                 {
@@ -1514,7 +1515,8 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
                     else if (foldableIntrinsic)
                     {
                         compInlineResult->Note(InlineObservation::CALLSITE_FOLDABLE_INTRINSIC);
-                        handled = true;
+                        handled           = true;
+                        expandedIntrinsic = true;
                     }
                     else if (ni != NI_Illegal)
                     {
@@ -1524,7 +1526,21 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
                         {
                             compInlineResult->Note(InlineObservation::CALLEE_INTRINSIC);
                         }
+
+                        // Only count intrinsics that never become calls as expanded.
+                        expandedIntrinsic = ((ni > NI_SRCS_UNSAFE_START) && (ni < NI_SRCS_UNSAFE_END)) ||
+                                            ((ni > NI_PRIMITIVE_START) && (ni < NI_PRIMITIVE_END)) ||
+                                            (IsMathIntrinsic(ni) && IsTargetIntrinsic(ni)) ||
+                                            (ni == NI_System_Span_get_Item) || (ni == NI_System_ReadOnlySpan_get_Item);
+#ifdef FEATURE_HW_INTRINSICS
+                        expandedIntrinsic |= (ni > NI_HW_INTRINSIC_START) && (ni < NI_HW_INTRINSIC_END);
+#endif // FEATURE_HW_INTRINSICS
                     }
+                }
+
+                if (isInlining && !expandedIntrinsic)
+                {
+                    fgNoteInlineeCall((IL_OFFSET)(codeAddr - codeBegp - 1));
                 }
 
                 if ((ni != NI_Throw_PlatformNotSupportedException) && (codeAddr < codeEndp - sz) &&
@@ -1543,6 +1559,16 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
                 }
             }
             break;
+
+            case CEE_NEWOBJ:
+            case CEE_CALLI:
+            {
+                if (isInlining)
+                {
+                    fgNoteInlineeCall((IL_OFFSET)(codeAddr - codeBegp - 1));
+                }
+                break;
+            }
 
             case CEE_LDIND_I1:
             case CEE_LDIND_U1:
@@ -3427,6 +3453,78 @@ void Compiler::fgMakeBasicBlocks(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
 }
 
 //------------------------------------------------------------------------
+// fgNoteInlineeCall: record the IL offset of a call in an inlinee that has
+//   EH, so calls inside catch-protected try regions can be screened later.
+//
+// Arguments:
+//   offset - IL offset of the call opcode
+//
+// Notes:
+//   Called during the IL prescan, so offsets are recorded in increasing order.
+//   Calls expected to be expanded as intrinsics are not recorded.
+//
+void Compiler::fgNoteInlineeCall(IL_OFFSET offset)
+{
+    assert(compIsForInlining());
+
+    if ((info.compXcptnsCount == 0) || !opts.compInlineMethodsWithCatch)
+    {
+        return;
+    }
+
+    ArrayStack<IL_OFFSET>*& offsets = impInlineInfo->inlineeCallOffsets;
+
+    if (offsets == nullptr)
+    {
+        offsets = new (this, CMK_Inlining) ArrayStack<IL_OFFSET>(getAllocator(CMK_Inlining));
+    }
+
+    assert((offsets->Height() == 0) || (offsets->Top() < offset));
+    offsets->Push(offset);
+}
+
+//------------------------------------------------------------------------
+// fgInlineeHasCallInILRange: see if the IL prescan recorded a call in a
+//   range of inlinee IL.
+//
+// Arguments:
+//   beginOffset - start of the range
+//   endOffset   - end of the range (exclusive)
+//
+// Returns:
+//   true if a recorded call offset lies in [beginOffset, endOffset).
+//
+bool Compiler::fgInlineeHasCallInILRange(IL_OFFSET beginOffset, IL_OFFSET endOffset)
+{
+    assert(compIsForInlining());
+
+    ArrayStack<IL_OFFSET>* const offsets = impInlineInfo->inlineeCallOffsets;
+
+    if (offsets == nullptr)
+    {
+        return false;
+    }
+
+    // Find the first recorded offset >= beginOffset.
+    int lo = 0;
+    int hi = offsets->Height();
+    while (lo < hi)
+    {
+        const int mid = lo + (hi - lo) / 2;
+        if (offsets->Bottom(mid) < beginOffset)
+        {
+            lo = mid + 1;
+        }
+        else
+        {
+            hi = mid;
+        }
+    }
+
+    return (lo < offsets->Height()) && (offsets->Bottom(lo) < endOffset);
+}
+
+//------------------------------------------------------------------------
 // fgFindBasicBlocks: Main entry point to discover the basic blocks for
 //    the current function.
 //
@@ -3489,32 +3587,39 @@ void Compiler::fgFindBasicBlocks()
 
         // Check and mark all the exception handlers
         //
+        bool hasCallInCatchTry = false;
+
         for (XTnum = 0; XTnum < info.compXcptnsCount; XTnum++)
         {
             CORINFO_EH_CLAUSE clause;
             info.compCompHnd->getEHinfo(info.compMethodHnd, XTnum, &clause);
             noway_assert(clause.HandlerLength != (unsigned)-1);
 
-            // If we're inlining, and the inlinee has a catch clause, we are currently
-            // unable to convey the type of the catch properly, as it is represented
-            // by a token. So, abandon inlining.
-            //
-            // TODO: if inlining methods with catches is rare, consider
-            // transforming class catches into runtime filters like we do in
-            // fgCreateFiltersForGenericExceptions
-            //
-            if (compIsForInlining())
+            if (compIsForInlining() && ((clause.Flags & (CORINFO_EH_CLAUSE_FINALLY | CORINFO_EH_CLAUSE_FAULT)) == 0))
             {
-                const bool isFinallyFaultOrFilter =
-                    (clause.Flags & (CORINFO_EH_CLAUSE_FINALLY | CORINFO_EH_CLAUSE_FAULT | CORINFO_EH_CLAUSE_FILTER)) !=
-                    0;
-
-                if (!isFinallyFaultOrFilter)
+                if ((clause.Flags & CORINFO_EH_CLAUSE_FILTER) == 0)
                 {
-                    JITDUMP("Inlinee EH clause %u is a catch; we can't inline these (yet)\n", XTnum);
-                    compInlineResult->NoteFatal(InlineObservation::CALLEE_HAS_EH);
-                    return;
+                    if (impInlineInfo->inlineeCatchCount == 0)
+                    {
+                        impInlineRoot()->Metrics.InlineeCatchCandidates++;
+                    }
+
+                    impInlineInfo->inlineeCatchCount++;
+
+                    if (fgInlineeHasCallInILRange(clause.TryOffset, clause.TryOffset + clause.TryLength))
+                    {
+                        hasCallInCatchTry = true;
+                    }
+
+                    if (!opts.compInlineMethodsWithCatch)
+                    {
+                        JITDUMP("Inlinee EH clause %u is a catch; inlining methods with catches is disabled\n", XTnum);
+                        compInlineResult->NoteFatal(InlineObservation::CALLEE_HAS_EH);
+                        return;
+                    }
                 }
+
+                impInlineInfo->inlineeHasCatchOrFilter = true;
             }
 
             if (clause.TryLength <= 0)
@@ -3555,6 +3660,16 @@ void Compiler::fgFindBasicBlocks()
                     BADCODE("filter offset >= codesize");
                 }
                 jumpTarget->bitVectSet(clause.FilterOffset);
+            }
+        }
+
+        if (hasCallInCatchTry)
+        {
+            JITDUMP("Inlinee has a call in a try protected by a catch\n");
+            compInlineResult->NoteBool(InlineObservation::CALLEE_HAS_CALL_IN_CATCH_TRY, true);
+            if (compInlineResult->IsFailure())
+            {
+                return;
             }
         }
     }
@@ -3833,7 +3948,29 @@ void Compiler::fgFindBasicBlocks()
                     }
 
                     hndBegBB->SetCatchType(clause.ClassToken);
-                    HBtab->ebdTyp = clause.ClassToken;
+                    HBtab->ebdTyp       = clause.ClassToken;
+                    HBtab->ebdCatchType = nullptr;
+
+                    // Resolve the catch in the inlinee's scope before copying the clause into the root.
+                    if (compIsForInlining())
+                    {
+                        CORINFO_RESOLVED_TOKEN resolvedToken;
+                        resolvedToken.tokenContext = impTokenLookupContextHandle;
+                        resolvedToken.tokenScope   = info.compScopeHnd;
+                        resolvedToken.token        = clause.ClassToken;
+                        resolvedToken.tokenType    = CORINFO_TOKENKIND_Casting;
+                        info.compCompHnd->resolveToken(&resolvedToken);
+
+                        CORINFO_GENERICHANDLE_RESULT embedInfo;
+                        info.compCompHnd->embedGenericHandle(&resolvedToken, true, info.compMethodHnd, &embedInfo);
+                        if (embedInfo.lookup.lookupKind.needsRuntimeLookup)
+                        {
+                            compInlineResult->NoteFatal(InlineObservation::CALLSITE_EH_RUNTIME_LOOKUP);
+                            return;
+                        }
+
+                        HBtab->ebdCatchType = resolvedToken.hClass;
+                    }
 
                     noway_assert(clause.ClassToken != BBCT_FAULT);
                     noway_assert(clause.ClassToken != BBCT_FINALLY);

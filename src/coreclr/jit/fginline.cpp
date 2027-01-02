@@ -1408,15 +1408,18 @@ void Compiler::fgInvokeInlineeCompiler(GenTreeCall* call, InlineResult* inlineRe
     InlineInfo            inlineInfo{};
     CORINFO_METHOD_HANDLE fncHandle = call->gtCallMethHnd;
 
-    inlineInfo.fncHandle              = fncHandle;
-    inlineInfo.iciCall                = call;
-    inlineInfo.iciStmt                = fgMorphStmt;
-    inlineInfo.iciBlock               = compCurBB;
-    inlineInfo.thisDereferencedFirst  = false;
-    inlineInfo.retExprClassHnd        = nullptr;
-    inlineInfo.retExprClassHndIsExact = false;
-    inlineInfo.inlineResult           = inlineResult;
-    inlineInfo.inlInstParamArgInfo    = nullptr;
+    inlineInfo.fncHandle               = fncHandle;
+    inlineInfo.iciCall                 = call;
+    inlineInfo.iciStmt                 = fgMorphStmt;
+    inlineInfo.iciBlock                = compCurBB;
+    inlineInfo.thisDereferencedFirst   = false;
+    inlineInfo.inlineeHasCatchOrFilter = false;
+    inlineInfo.inlineeCatchCount       = 0;
+    inlineInfo.inlineeCallOffsets      = nullptr;
+    inlineInfo.retExprClassHnd         = nullptr;
+    inlineInfo.retExprClassHndIsExact  = false;
+    inlineInfo.inlineResult            = inlineResult;
+    inlineInfo.inlInstParamArgInfo     = nullptr;
 #ifdef FEATURE_SIMD
     inlineInfo.hasSIMDTypeArgLocalOrReturn = false;
 #endif // FEATURE_SIMD
@@ -1855,6 +1858,8 @@ void Compiler::fgInsertInlineeBlocks(InlineInfo* pInlineInfo)
             EHblkDsc* const outermostEbd =
                 fgTryAddEHTableEntries(insertBeforeIndex, inlineeRegionCount, /* deferAdding */ false);
             assert(outermostEbd != nullptr);
+
+            Metrics.InlinedCatches += (int)pInlineInfo->inlineeCatchCount;
 
             // fgTryAddEHTableEntries has adjusted the indices of all root method blocks and EH clauses
             // to accommodate the new entries. No other changes to those are needed.
@@ -2405,7 +2410,9 @@ Statement* Compiler::fgInlinePrependStatements(InlineInfo* inlineInfo)
     //
     GenTree* nullcheck = nullptr;
 
-    if ((call->gtFlags & GTF_CALL_NULLCHECK) && (!inlineInfo->thisDereferencedFirst || useInitClassHelper))
+    // An inlinee catch or filter must not see the exception from a null callvirt receiver.
+    if ((call->gtFlags & GTF_CALL_NULLCHECK) &&
+        (!inlineInfo->thisDereferencedFirst || useInitClassHelper || inlineInfo->inlineeHasCatchOrFilter))
     {
         // Call impInlineFetchArg to "reserve" a temp for the "this" pointer.
         GenTree* thisOp = impInlineFetchArg(inlArgInfo[0], lclVarInfo[0]);

@@ -82,6 +82,8 @@ const unsigned int MAX_INL_LCLS = 32;
 // Forward declarations
 
 class InlineStrategy;
+template <class T>
+class ArrayStack;
 
 // InlineCallsiteFrequency gives a rough classification of how
 // often a call site will be executed at runtime.
@@ -720,7 +722,13 @@ struct InlineInfo
         return numberOfGcRefLocals > 0;
     }
 
-    bool thisDereferencedFirst;
+    bool     thisDereferencedFirst;
+    bool     inlineeHasCatchOrFilter; // Inlinee has an EH clause that can stop an exception from propagating
+    unsigned inlineeCatchCount;       // Number of typed catch clauses in the inlinee
+
+    // IL offsets (in increasing order) of calls in an inlinee with EH that are not
+    // expected to be expanded as intrinsics. Recorded during the IL prescan.
+    ArrayStack<IL_OFFSET>* inlineeCallOffsets;
 
 #ifdef FEATURE_SIMD
     bool hasSIMDTypeArgLocalOrReturn;

@@ -606,12 +606,17 @@ struct READYTORUN_EXCEPTION_CLAUSE
     DWORD               HandlerEndPC;
     union {
         mdToken         ClassToken;
+        DWORD           TypeImportRVA;
         DWORD           FilterOffset;
     };
 };
 ```
 
-Same encoding is as used by NGen.
+Same encoding is as used by NGen, except for typed catch clauses. Starting with V35, a typed catch
+clause sets `COR_ILEXCEPTION_CLAUSE_R2R_TYPE_IMPORT` (0x40) in `Flags`, and `TypeImportRVA` is the RVA
+of a type handle import cell for the catch type. The method's fixups ensure the cell is resolved
+before the method runs. This allows the catch clause of a method inlined from another module to
+refer to its type, which a metadata token in the scope of the outer method can't do.
 
 ## ReadyToRunSectionType.DebugInfo
 

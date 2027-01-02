@@ -322,6 +322,9 @@ internal partial class ExecutionManagerCore<T> : IExecutionManager
             => rangeSection.IsVirtualIP ? r2rInfo.LoadedImageBase : rangeSection.Data!.RangeBegin;
         #endregion
 
+        public TargetPointer ReadCatchTypeImport(RangeSection range, uint rva)
+            => Target.ReadPointer(GetLoadedImageBase(range, GetReadyToRunInfo(range)) + rva);
+
         private void GetExceptionClauses(TargetPointer exceptionLookupTableAddr, uint count, TargetPointer rangeStart, uint methodRVA, out TargetPointer startExInfoRVA, out TargetPointer endExInfoRVA)
         {
             startExInfoRVA = TargetPointer.Null;

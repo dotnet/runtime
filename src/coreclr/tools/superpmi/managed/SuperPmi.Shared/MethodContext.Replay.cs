@@ -655,6 +655,7 @@ public sealed unsafe partial class MethodContext
         clause.HandlerOffset = value.HandlerOffset;
         clause.HandlerLength = value.HandlerLength;
         clause.ClassTokenOrOffset = value.ClassToken;
+        clause.CatchType = null;
     }
 
     public void repGetMethodVTableOffset(CORINFO_METHOD_STRUCT_* method, ref uint offsetOfIndirection, ref uint offsetAfterIndirection, ref bool isRelative)

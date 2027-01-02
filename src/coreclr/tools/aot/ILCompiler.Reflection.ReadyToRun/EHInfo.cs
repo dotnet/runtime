@@ -28,6 +28,7 @@ namespace ILCompiler.Reflection.ReadyToRun
         COR_ILEXCEPTION_CLAUSE_DUPLICATED = 0x0008,     // duplicated clause. This clause was duplicated to a funclet which was pulled out of line
         COR_ILEXCEPTION_CLAUSE_SAMETRY = 0x0010,        // This clause covers same try block as the previous one
         COR_ILEXCEPTION_CLAUSE_R2R_SYSTEM_EXCEPTION = 0x0020, // R2R only: This clause catches System.Exception
+        COR_ILEXCEPTION_CLAUSE_R2R_TYPE_IMPORT = 0x0040, // R2R only: The class token field contains the type import RVA
 
         COR_ILEXCEPTION_CLAUSE_KIND_MASK = COR_ILEXCEPTION_CLAUSE_FILTER | COR_ILEXCEPTION_CLAUSE_FINALLY | COR_ILEXCEPTION_CLAUSE_FAULT,
     }
@@ -70,7 +71,7 @@ namespace ILCompiler.Reflection.ReadyToRun
         public uint HandlerEnd;
 
         /// <summary>
-        /// For type-based exception handlers, this is the type token.
+        /// For type-based exception handlers, this is the type import RVA or a legacy type token.
         /// For filter-based exception handlers, this is the filter offset.
         /// </summary>
         public uint ClassTokenOrFilterOffset;
@@ -99,6 +100,12 @@ namespace ILCompiler.Reflection.ReadyToRun
                 if ((Flags & CorExceptionFlag.COR_ILEXCEPTION_CLAUSE_R2R_SYSTEM_EXCEPTION) != 0)
                 {
                     ClassName = "System.Exception";
+                }
+                else if ((Flags & CorExceptionFlag.COR_ILEXCEPTION_CLAUSE_R2R_TYPE_IMPORT) != 0)
+                {
+                    ClassName = reader.ImportSignatures.TryGetValue((int)ClassTokenOrFilterOffset, out ReadyToRunSignature signature)
+                        ? signature.ToString(new SignatureFormattingOptions())
+                        : $"type import RVA 0x{ClassTokenOrFilterOffset:X}";
                 }
                 else if (reader.Composite)
                 {

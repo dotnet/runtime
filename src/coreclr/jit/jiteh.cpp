@@ -2535,7 +2535,7 @@ bool Compiler::fgCreateFiltersForGenericExceptions()
     for (unsigned ehNum = 0; ehNum < compHndBBtabCount; ehNum++)
     {
         EHblkDsc* eh = ehGetDsc(ehNum);
-        if (eh->ebdHandlerType == EH_HANDLER_CATCH)
+        if ((eh->ebdHandlerType == EH_HANDLER_CATCH) && (eh->ebdCatchType == nullptr))
         {
             // Resolve Exception type and check if it needs a runtime lookup
             CORINFO_RESOLVED_TOKEN resolvedToken;
@@ -2546,12 +2546,11 @@ bool Compiler::fgCreateFiltersForGenericExceptions()
             info.compCompHnd->resolveToken(&resolvedToken);
 
             CORINFO_GENERICHANDLE_RESULT embedInfo;
-            // NOTE: inlining is done at this point, so we don't know which method contained this token.
-            // It's fine because currently this is never used for something that belongs to an inlinee.
+            // Inlined catches already have their type resolved.
             info.compCompHnd->embedGenericHandle(&resolvedToken, true, info.compMethodHnd, &embedInfo);
             if (!embedInfo.lookup.lookupKind.needsRuntimeLookup)
             {
-                // Exception type does not need runtime lookup
+                eh->ebdCatchType = resolvedToken.hClass;
                 continue;
             }
 
@@ -2691,7 +2690,7 @@ void Compiler::dispOutgoingEHClause(unsigned num, const CORINFO_EH_CLAUSE& claus
     switch (clause.Flags & CORINFO_EH_CLAUSE_TYPE_MASK)
     {
         case CORINFO_EH_CLAUSE_NONE:
-            printf("(class: %04X)", clause.ClassToken);
+            printf("(class: %s)", eeGetClassName(clause.CatchType));
             break;
         case CORINFO_EH_CLAUSE_FILTER:
             if (opts.dspDiffable)

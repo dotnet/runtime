@@ -1920,7 +1920,7 @@ void InterpCompiler::BuildEHInfo()
     for (int32_t i = 0; i < clauses.GetSize(); i++)
     {
         CORINFO_EH_CLAUSE clause = clauses.Get(i);
-        CORINFO_EH_CLAUSE nativeClause;
+        CORINFO_EH_CLAUSE nativeClause{};
 
         int32_t tryStartNativeOffset;
         int32_t tryEndNativeOffset;

@@ -2491,7 +2491,8 @@ void Compiler::compInitOptions(JitFlags* jitFlags)
     enableInliningMethodsWithEH &= inRange;
 #endif
 
-    opts.compInlineMethodsWithEH = enableInliningMethodsWithEH;
+    opts.compInlineMethodsWithEH    = enableInliningMethodsWithEH;
+    opts.compInlineMethodsWithCatch = enableInliningMethodsWithEH && (JitConfig.JitInlineMethodsWithCatch() > 0);
 
     if (compIsForInlining())
     {

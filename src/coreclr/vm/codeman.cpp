@@ -7031,6 +7031,12 @@ TypeHandle ReadyToRunJitManager::ResolveEHClause(EE_ILEXCEPTION_CLAUSE* pEHClaus
         return TypeHandle(g_pExceptionClass);
     }
 
+    if (pEHClause->Flags & COR_ILEXCEPTION_CLAUSE_R2R_TYPE_IMPORT)
+    {
+        TADDR imageBase = JitTokenToModuleRVABase(pCf->GetMethodToken());
+        return TypeHandle::FromPtr(*reinterpret_cast<void**>(imageBase + pEHClause->ClassToken));
+    }
+
     MethodDesc *pMD = PTR_MethodDesc(pCf->GetFunction());
 
     _ASSERTE(pMD != NULL);
