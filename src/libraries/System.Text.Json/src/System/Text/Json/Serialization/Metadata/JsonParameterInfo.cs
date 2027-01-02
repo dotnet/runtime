@@ -122,7 +122,7 @@ namespace System.Text.Json.Serialization.Metadata
         internal byte[] JsonNameAsUtf8Bytes => MatchingProperty.NameAsUtf8Bytes;
         internal JsonNumberHandling? NumberHandling => MatchingProperty.EffectiveNumberHandling;
         internal JsonTypeInfo JsonTypeInfo => MatchingProperty.JsonTypeInfo;
-        internal bool ShouldDeserialize => !MatchingProperty.IsIgnored;
+        internal bool ShouldDeserialize => !MatchingProperty.IsIgnored && !MatchingProperty.IsIgnoredWhenReading;
         internal bool IsRequiredParameter => !HasDefaultValue && !IsMemberInitializer;
     }
 }
