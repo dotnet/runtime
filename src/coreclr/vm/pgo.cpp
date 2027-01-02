@@ -409,7 +409,7 @@ void PgoManager::ReadPgoData()
 
     FILE* pgoDataFile = NULL;
 
-    if (fopen_lp(&pgoDataFile, fileName,  W("wb")) != 0)
+    if (fopen_lp(&pgoDataFile, fileName, W("rb")) != 0)
     {
         return;
     }
