@@ -72,6 +72,9 @@ namespace Microsoft.NET.HostModel.AppHost
             bool disableCetCompat = false,
             DotNetSearchOptions dotNetSearchOptions = null)
         {
+            if (appHostDestinationFilePath == null)
+                throw new ArgumentNullException(nameof(appHostDestinationFilePath));
+
             byte[] appPathBytes = Encoding.UTF8.GetBytes(appBinaryFilePath);
             if (appPathBytes.Length > MaxAppBinaryPathSizeInBytes)
             {

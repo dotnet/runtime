@@ -90,6 +90,24 @@ namespace Microsoft.NET.HostModel.AppHost.Tests
             }
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void NullDestinationPath_Fails(bool enableMacOSCodeSign)
+        {
+            using (TestArtifact artifact = CreateTestDirectory())
+            {
+                string sourceAppHostMock = PrepareAppHostMockFile(artifact.Location);
+
+                Assert.Throws<ArgumentNullException>("appHostDestinationFilePath", () =>
+                    HostWriter.CreateAppHost(
+                        sourceAppHostMock,
+                        appHostDestinationFilePath: null,
+                        appBinaryFilePath: "app.dll",
+                        enableMacOSCodeSign: enableMacOSCodeSign));
+            }
+        }
+
         [Fact]
         public void AppBinaryPathTooLong_Fails()
         {
