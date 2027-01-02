@@ -535,7 +535,7 @@ namespace System.Formats.Tar
                 }
             }
 
-            return childFullPath.StartsWith(parentFullPath, PathInternal.StringComparison);
+            return childFullPath.StartsWith(parentFullPath, StringComparison.Ordinal);
 
             // We don't need to check for AltDirectorySeparatorChar, full paths are normalized to DirectorySeparatorChar.
             static bool IsDirectorySeparatorChar(char c)
@@ -613,8 +613,9 @@ namespace System.Formats.Tar
         {
             Debug.Assert(fullPath[^1] == Path.DirectorySeparatorChar);
 
-            return nestedFullPath.StartsWith(fullPath, PathInternal.StringComparison)
-                || string.Equals(nestedFullPath, fullPath.TrimEnd(Path.DirectorySeparatorChar), PathInternal.StringComparison);
+            // Windows supports per-directory case sensitivity, so containment checks must use ordinal comparisons.
+            return nestedFullPath.StartsWith(fullPath, StringComparison.Ordinal)
+                || string.Equals(nestedFullPath, fullPath.TrimEnd(Path.DirectorySeparatorChar), StringComparison.Ordinal);
         }
 
         // Resolves the targets of deferred (pending) symbolic links produced during extraction, ensuring none of them
