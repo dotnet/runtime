@@ -661,7 +661,9 @@ namespace ILCompiler
                                 ctorParameters[0] = instance;
                             }
 
-                            if (((DefType)owningType).ContainsGCPointers)
+                            // Value types are not allocated in the frozen region. The places that could copy one there
+                            // (boxing, arrays, fields of reference types) have their own checks.
+                            if (!owningType.IsValueType && ((DefType)owningType).ContainsGCPointers)
                             {
                                 // We don't want to end up with GC pointers in the frozen region
                                 // because write barriers can't handle that.
@@ -744,7 +746,8 @@ namespace ILCompiler
                         Value value = stack.PopIntoLocation(field.FieldType);
                         StackEntry instance = stack.Pop();
 
-                        if (field.FieldType.IsGCPointer && value != null)
+                        if (field.FieldType.IsGCPointer && value != null
+                            && instance.Value is not StructWithReferencesValue.StructReferenceValue)
                         {
                             return Status.Fail(methodIL.OwningMethod, opcode, "Reference field");
                         }
@@ -766,13 +769,18 @@ namespace ILCompiler
                     {
                         FieldDesc field = (FieldDesc)methodIL.GetObject(reader.ReadILToken());
 
-                        if (field.FieldType.IsGCPointer
-                            || field.IsStatic)
+                        if (field.IsStatic)
                         {
                             return Status.Fail(methodIL.OwningMethod, opcode);
                         }
 
                         StackEntry instance = stack.Pop();
+
+                        if (field.FieldType.IsGCPointer
+                            && instance.Value is not StructWithReferencesValue.StructReferenceValue)
+                        {
+                            return Status.Fail(methodIL.OwningMethod, opcode);
+                        }
 
                         var loadableInstance = instance.Value as IHasInstanceFields;
                         if (loadableInstance == null)
@@ -1880,6 +1888,10 @@ namespace ILCompiler
             {
                 return new ComInterfaceEntryArrayValue(locationType, comInterfaceEntryType);
             }
+            else if (StructWithReferencesValue.IsCompatible(locationType))
+            {
+                return new StructWithReferencesValue((MetadataType)locationType);
+            }
             else
             {
                 Debug.Assert(locationType.IsValueType || locationType.IsPointer || locationType.IsFunctionPointer);
@@ -2225,6 +2237,17 @@ namespace ILCompiler
             void WriteFieldData(ref ObjectDataBuilder builder, NodeFactory factory);
 
             bool GetRawData(NodeFactory factory, out object data);
+        }
+
+        /// <summary>
+        /// Represents a struct whose fields need to be accessed individually because some of them are references.
+        /// </summary>
+        public interface ISerializableStruct : ISerializableValue
+        {
+            /// <summary>
+            /// Finds the field that fully contains the specified range and makes the offset relative to it.
+            /// </summary>
+            bool TryGetFieldValue(ref int offset, int size, out ISerializableValue value);
         }
 
         /// <summary>
@@ -2806,6 +2829,253 @@ namespace ILCompiler
                         _parent._methods[i] = null;
 
                     return true;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Represents a value type with reference type fields. The references can't be represented as bytes, so
+        /// each field is tracked separately.
+        /// </summary>
+        private sealed class StructWithReferencesValue : BaseValueTypeValue, IAssignableValue, ISerializableStruct
+        {
+            private readonly MetadataType _type;
+            private readonly FieldDesc[] _fields; // Sorted by offset
+            private readonly Value[] _values;
+
+            public StructWithReferencesValue(MetadataType type)
+            {
+                Debug.Assert(IsCompatible(type));
+
+                var fields = new List<FieldDesc>();
+                foreach (FieldDesc field in type.GetFields())
+                {
+                    if (!field.IsStatic)
+                        fields.Add(field);
+                }
+                fields.Sort((x, y) => x.Offset.AsInt.CompareTo(y.Offset.AsInt));
+
+                _type = type;
+                _fields = fields.ToArray();
+                _values = new Value[_fields.Length];
+                for (int i = 0; i < _fields.Length; i++)
+                    _values[i] = NewUninitializedLocationValue(_fields[i].FieldType, fieldThatOwnsMemory: null);
+            }
+
+            private StructWithReferencesValue(MetadataType type, FieldDesc[] fields, Value[] values)
+                => (_type, _fields, _values) = (type, fields, values);
+
+            public override int Size => _type.InstanceFieldSize.AsInt;
+
+            public static bool IsCompatible(TypeDesc type)
+            {
+                if (!type.IsValueType
+                    || type is not MetadataType mdType
+                    || !mdType.ContainsGCPointers
+                    || mdType.IsByRefLike
+                    || mdType.IsExplicitLayout
+                    || mdType.IsExtendedLayout
+                    || mdType.IsInlineArray)
+                {
+                    return false;
+                }
+
+                foreach (FieldDesc field in type.GetFields())
+                {
+                    if (field.IsStatic || !field.FieldType.IsValueType)
+                        continue;
+
+                    if (((DefType)field.FieldType).ContainsGCPointers
+                        ? !IsCompatible(field.FieldType)
+                        : ComInterfaceEntryArrayValue.IsCompatible(field.FieldType, out _))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+
+            private int GetFieldIndex(FieldDesc field)
+            {
+                int index = Array.IndexOf(_fields, field);
+
+                // Not actually invalid program, just difficult to model
+                if (index < 0)
+                    ThrowHelper.ThrowInvalidProgramException();
+
+                return index;
+            }
+
+            private bool TrySetValue(int index, Value value)
+            {
+                if (value is IInternalModelingOnlyValue)
+                    return false;
+
+                if (_fields[index].FieldType.IsGCPointer)
+                {
+                    if (value is not (null or ReferenceTypeValue))
+                        return false;
+
+                    _values[index] = value;
+                    return true;
+                }
+
+                // Assign in place: there could be byrefs to the field
+                return value is BaseValueTypeValue
+                    && _values[index] is IAssignableValue assignable
+                    && assignable.TryAssign(value);
+            }
+
+            bool IAssignableValue.TryAssign(Value value)
+            {
+                if (value is not StructWithReferencesValue other || other._type != _type)
+                    return false;
+
+                for (int i = 0; i < _values.Length; i++)
+                {
+                    if (!TrySetValue(i, other._values[i]))
+                        return false;
+                }
+
+                return true;
+            }
+
+            public override Value Clone()
+            {
+                var values = new Value[_values.Length];
+                for (int i = 0; i < values.Length; i++)
+                    values[i] = _fields[i].FieldType.IsGCPointer ? _values[i] : _values[i].Clone();
+
+                return new StructWithReferencesValue(_type, _fields, values);
+            }
+
+            public StructWithReferencesValue ToForeignValue(int baseInstructionCounter, TypePreinit preinitContext)
+            {
+                var result = (StructWithReferencesValue)Clone();
+                for (int i = 0; i < result._values.Length; i++)
+                {
+                    result._values[i] = result._values[i] switch
+                    {
+                        ReferenceTypeValue reference => reference.ToForeignInstance(baseInstructionCounter, preinitContext),
+                        StructWithReferencesValue nested => nested.ToForeignValue(baseInstructionCounter, preinitContext),
+                        Value other => other,
+                        null => null,
+                    };
+                }
+
+                return result;
+            }
+
+            public override bool TryCreateByRef(out Value value)
+            {
+                value = new StructReferenceValue(this);
+                return true;
+            }
+
+            public override bool TryCompareEquality(Value value, out bool result)
+            {
+                result = false;
+                return false;
+            }
+
+            public override void WriteFieldData(ref ObjectDataBuilder builder, NodeFactory factory)
+            {
+                int initialOffset = builder.CountBytes;
+                for (int i = 0; i < _fields.Length; i++)
+                {
+                    int padding = _fields[i].Offset.AsInt - (builder.CountBytes - initialOffset);
+                    Debug.Assert(padding >= 0);
+                    builder.EmitZeros(padding);
+
+                    if (_values[i] is null)
+                        builder.EmitZeroPointer();
+                    else
+                        _values[i].WriteFieldData(ref builder, factory);
+                }
+
+                builder.EmitZeros(Size - (builder.CountBytes - initialOffset));
+            }
+
+            public override bool GetRawData(NodeFactory factory, out object data)
+            {
+                data = null;
+                return false;
+            }
+
+            public bool TryGetFieldValue(ref int offset, int size, out ISerializableValue value)
+            {
+                for (int i = 0; i < _fields.Length; i++)
+                {
+                    int fieldOffset = _fields[i].Offset.AsInt;
+                    if (offset >= fieldOffset
+                        && offset - fieldOffset <= _fields[i].FieldType.GetElementSize().AsInt - size)
+                    {
+                        offset -= fieldOffset;
+                        value = _values[i];
+                        return true;
+                    }
+                }
+
+                value = null;
+                return false;
+            }
+
+            public sealed class StructReferenceValue : ByRefValueBase, IHasInstanceFields
+            {
+                private readonly StructWithReferencesValue _parent;
+
+                public StructReferenceValue(StructWithReferencesValue parent) => _parent = parent;
+
+                public override bool TryCompareEquality(Value value, out bool result)
+                {
+                    result = false;
+                    return false;
+                }
+
+                public override bool GetRawData(NodeFactory factory, out object data)
+                {
+                    data = null;
+                    return false;
+                }
+
+                public override void WriteFieldData(ref ObjectDataBuilder builder, NodeFactory factory)
+                {
+                    throw new NotSupportedException();
+                }
+
+                public override Value Clone() => this; // The reference is immutable
+
+                public override bool TryStore(Value value) => ((IAssignableValue)_parent).TryAssign(value);
+
+                public override bool TryLoad(TypeDesc type, out Value value)
+                {
+                    value = type == _parent._type ? _parent.Clone() : null;
+                    return value != null;
+                }
+
+                public override bool TryInitialize(int size)
+                {
+                    return size == _parent.Size
+                        && ((IAssignableValue)_parent).TryAssign(new StructWithReferencesValue(_parent._type));
+                }
+
+                bool IHasInstanceFields.TrySetField(FieldDesc field, Value value)
+                    => _parent.TrySetValue(_parent.GetFieldIndex(field), value);
+
+                Value IHasInstanceFields.GetField(FieldDesc field)
+                {
+                    Value value = _parent._values[_parent.GetFieldIndex(field)];
+                    return field.FieldType.IsGCPointer ? value : value.Clone();
+                }
+
+                ByRefValueBase IHasInstanceFields.GetFieldAddress(FieldDesc field)
+                {
+                    // Not actually invalid program, just difficult to model
+                    if (!_parent._values[_parent.GetFieldIndex(field)].TryCreateByRef(out Value byRef))
+                        ThrowHelper.ThrowInvalidProgramException();
+
+                    return (ByRefValueBase)byRef;
                 }
             }
         }
@@ -3758,6 +4028,11 @@ namespace ILCompiler
                 if (fieldValue is ReferenceTypeValue referenceType)
                 {
                     value = referenceType.ToForeignInstance(_baseInstructionCounter, context);
+                    return true;
+                }
+                else if (fieldValue is StructWithReferencesValue structWithReferences)
+                {
+                    value = structWithReferences.ToForeignValue(_baseInstructionCounter, context);
                     return true;
                 }
                 else if (fieldValue is BaseValueTypeValue)
