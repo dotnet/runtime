@@ -1,0 +1,10 @@
+<linker>
+  <assembly fullname="test, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null">
+    <type fullname="Mono.Linker.Tests.Cases.Substitutions.StubBodyUnsupported">
+      <method signature="System.Boolean TryGetValue(System.Int32&amp;)" body="stub" value="false" />
+    </type>
+    <type fullname="Mono.Linker.Tests.Cases.Substitutions.StubBodyUnsupported/Derived">
+      <method signature="System.Void .ctor()" body="stub" />
+    </type>
+  </assembly>
+</linker>

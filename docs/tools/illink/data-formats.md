@@ -229,6 +229,9 @@ Substitutions XML can be specified on the command line via the [`--substitutions
 
 The `value` attribute is optional and only required when the method should be hardcoded to return a non-default value and the return type is not `void`.
 
+ILLink reports a warning and ignores the `stub` entry if the method has an `out` parameter
+or if a class constructor's base type has no parameterless instance constructor.
+
 ```xml
 <linker>
   <assembly fullname="Assembly">

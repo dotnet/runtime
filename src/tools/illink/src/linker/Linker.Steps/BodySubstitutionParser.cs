@@ -69,6 +69,20 @@ namespace Mono.Linker.Steps
                     _substitutionInfo.SetMethodAction(method, MethodAction.ConvertToThrow);
                     return;
                 case "stub":
+                    if (method.HasOutParameters())
+                    {
+                        LogWarning(methodNav, DiagnosticId.XmlCannotStubMethodWithOutParameter, method.GetDisplayName());
+                        return;
+                    }
+
+                    if (method.IsInstanceConstructor() && !type.IsValueType &&
+                        _context.TryResolve(type.BaseType) is TypeDefinition baseType &&
+                        !baseType.HasDefaultConstructor(_context))
+                    {
+                        LogWarning(methodNav, DiagnosticId.XmlCannotStubConstructorWithoutBaseDefaultConstructor, method.GetDisplayName(), baseType.GetDisplayName());
+                        return;
+                    }
+
                     string value = GetAttribute(methodNav, "value");
                     if (!string.IsNullOrEmpty(value))
                     {
