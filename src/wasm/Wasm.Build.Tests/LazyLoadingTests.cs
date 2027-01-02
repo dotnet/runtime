@@ -195,7 +195,7 @@ public class LazyLoadingTests : WasmTemplateTestsBase
         ProjectInfo info = CopyTestAsset(config, false, TestAsset.WasmBasicTestApp, $"r2r_lazy_reference_{bundle}_{loadLazyAssembly}");
         ReplaceFile("LazyLoadingTest.cs", Path.Combine(BuildEnvironment.TestAssetsPath, "EntryPoints", "CompositeLazyLayoutTest.cs"));
         string args = $"{GetR2RBuildArgs(config, composite: true)} -p:TestLazyLoading=true -p:PublishReadyToRun=true -p:PublishReadyToRunComposite=true -p:PublishTrimmed=false -p:WasmBundleCompositeComponents={bundle.ToString().ToLowerInvariant()} -p:WasmBuildNative=false";
-        PublishProject(info, config, new PublishOptions(UseCache: false, ExtraMSBuildArgs: args));
+        PublishProject(info, config, new PublishOptions(UseCache: false, ExtraMSBuildArgs: args) { ExpectUntrimmed = true });
 
         string frameworkDir = GetBinFrameworkDir(config, forPublish: true);
         WasmSdkBasedProjectProvider provider = GetProvider<WasmSdkBasedProjectProvider>();

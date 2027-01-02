@@ -184,39 +184,40 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
     }
 
     [Theory, TestCategory("no-workload")]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    public void CoreClrPrelinkedNoBuildPublishSwitchesNativeAssets(bool publishWithDiagnostics, bool requestHotReload)
+    [InlineData(false, false, true)]
+    [InlineData(false, false, false)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    public void CoreClrPrelinkedNoBuildPublishSwitchesNativeAssets(bool publishWithDiagnostics, bool requestHotReload, bool trim)
     {
         const string diagnosticPorts = "ws://localhost:9000,connect,nosuspend";
         const Configuration config = Configuration.Debug;
-        string buildFlavor = publishWithDiagnostics ? "Production" : "Development";
-        string publishFlavor = publishWithDiagnostics ? "Development" : "Production";
+        string publishFlavor = trim ? "Production" : "Development";
         ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, $"coreclr_publish_{publishFlavor}",
             extraProperties: $"""
                 <WasmTestSupport>false</WasmTestSupport>
-                <PublishTrimmed>false</PublishTrimmed>
+                <PublishTrimmed>{trim}</PublishTrimmed>
+                <WasmBuildNative>false</WasmBuildNative>
                 <PublishReadyToRun>false</PublishReadyToRun>
                 <DiagnosticPorts>{diagnosticPorts}</DiagnosticPorts>
                 """);
 
         (_, string buildOutput) = BlazorBuild(info, config, new BuildOptions(AssertAppBundle: false,
-            ExtraMSBuildArgs: $"-p:WasmNativeFlavor={buildFlavor} -p:EventSourceSupport={!publishWithDiagnostics} -p:WasmEmitSymbolMap={!publishWithDiagnostics}"));
+            ExtraMSBuildArgs: $"-p:EventSourceSupport={!publishWithDiagnostics} -p:WasmEmitSymbolMap={!publishWithDiagnostics}"));
         string objDir = GetBuildPaths(config, forPublish: false).ObjDir;
         using JsonDocument manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(objDir, "staticwebassets.build.json")));
         string nativeJs = Assert.Single(manifest.RootElement.GetProperty("Assets").EnumerateArray()
             .Select(asset => asset.GetProperty("Identity").GetString()!)
             .Where(path => Path.GetFileName(path) == "dotnet.native.js"));
         AssertPrelinkedNativeAssets(buildOutput, Path.GetDirectoryName(nativeJs)!,
-            expectDiagnostics: !publishWithDiagnostics, expectSymbolMap: !publishWithDiagnostics);
+            expectDiagnostics: true, expectSymbolMap: !publishWithDiagnostics);
 
-        string publishProperty = requestHotReload ? "-p:MetadataUpdaterSupport=true" : $"-p:WasmNativeFlavor={publishFlavor}";
+        string publishProperty = requestHotReload ? "-p:MetadataUpdaterSupport=true" : "";
         (_, string publishOutput) = BlazorPublish(info, config, new PublishOptions(AssertAppBundle: false, UseCache: false,
             ExtraMSBuildArgs: $"--no-build {publishProperty} -p:EventSourceSupport={publishWithDiagnostics} -p:WasmEmitSymbolMap={publishWithDiagnostics}"));
         string frameworkDir = GetBuildPaths(config, forPublish: true).BinFrameworkDir;
         Assert.DoesNotContain("Linking browser WASM", publishOutput);
-        AssertPrelinkedNativeAssets(buildOutput, frameworkDir, publishWithDiagnostics || requestHotReload, publishWithDiagnostics);
+        AssertPrelinkedNativeAssets(buildOutput, frameworkDir, !trim, publishWithDiagnostics);
         Assert.Empty(Directory.GetFiles(Path.Combine(frameworkDir, "..", ".."), "dotnet.diagnostics*"));
         Assert.Empty(Directory.GetFiles(Path.Combine(frameworkDir, "..", ".."), "dotnet.native*.js.symbols"));
         Assert.Equal(publishWithDiagnostics ? 1 : 0, Directory.GetFiles(frameworkDir, "dotnet.diagnostics*.js").Length);
@@ -239,13 +240,24 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
         string? publishedDiagnosticPorts = null;
         bootConfig.environmentVariables?.TryGetValue("DOTNET_DiagnosticPorts", out publishedDiagnosticPorts);
         Assert.Equal(publishWithDiagnostics ? diagnosticPorts : null, publishedDiagnosticPorts);
+
+        if (trim)
+        {
+            string selectionStamp = Path.Combine(objDir, "linked.semaphore.wasm-corelib");
+            Assert.EndsWith(Path.Combine("data", "native-flavors", "production", "System.Private.CoreLib.dll"), File.ReadAllText(selectionStamp).Trim());
+            (_, string developmentOutput) = BlazorPublish(info, config, new PublishOptions(AssertAppBundle: false, UseCache: false,
+                ExtraMSBuildArgs: "--no-build -p:WasmNativeFlavor=Development -p:EventSourceSupport=false"));
+            Assert.Contains("Optimizing assemblies for size. This process might take a while.", developmentOutput);
+            AssertPrelinkedNativeAssets(buildOutput, frameworkDir, expectDiagnostics: true, expectSymbolMap: false);
+        }
     }
 
     [Theory, TestCategory("no-workload")]
     [InlineData(false, "MetadataUpdaterSupport", "MetadataUpdater")]
     [InlineData(true, "MetadataUpdaterSupport", "MetadataUpdater")]
     [InlineData(true, "EventSourceSupport", "EventSourceSupport=true")]
-    public void CoreClrPrelinkRejectsUnsupportedProductionFeature(bool publish, string property, string feature)
+    [InlineData(true, null, "The Production native prelink requires a trimmed publish.")]
+    public void CoreClrPrelinkRejectsUnsupportedProductionFeature(bool publish, string? property, string expectedError)
     {
         const Configuration config = Configuration.Release;
         ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, "coreclr_hotreload_conflict",
@@ -253,8 +265,13 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
                 <PublishTrimmed>false</PublishTrimmed>
                 <PublishReadyToRun>false</PublishReadyToRun>
                 """);
-        string args = $"-p:{property}=true -p:WasmNativeFlavor=Production";
-        if (property == "MetadataUpdaterSupport")
+        string args = "-p:WasmNativeFlavor=Production";
+        if (property is not null)
+        {
+            args += $" -p:{property}=true";
+            expectedError += " requires the Development native prelink.";
+        }
+        if (property != "EventSourceSupport")
             args += " -p:EventSourceSupport=false";
         string output;
         if (publish)
@@ -269,7 +286,7 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
                 ExtraMSBuildArgs: args));
         }
 
-        Assert.Contains($"{feature} requires the Development native prelink.", output);
+        Assert.Contains(expectedError, output);
     }
 
     [Theory, TestCategory("no-workload")]
@@ -311,7 +328,6 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
         const Configuration config = Configuration.Debug;
         ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, $"coreclr_metadata_updater_{nativeFlavor}",
             extraProperties: $"""
-                <WasmNativeFlavor>{nativeFlavor}</WasmNativeFlavor>
                 <EventSourceSupport>false</EventSourceSupport>
                 <PublishReadyToRun>false</PublishReadyToRun>
                 """,
@@ -326,7 +342,13 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
         (_, string buildOutput) = BlazorBuild(info, config, new BuildOptions(AssertAppBundle: false));
         Assert.DoesNotContain("Linking browser WASM", buildOutput);
 
-        RunResult result = await RunForBuildWithDotnetRun(new BlazorRunOptions(config));
+        (_, string publishOutput) = BlazorPublish(info, config, new PublishOptions(AssertAppBundle: false,
+            UseCache: false,
+            ExtraMSBuildArgs: $"--no-build -p:PublishTrimmed={!expectSupported} -p:WasmBuildNative=false -p:WasmNativeFlavor={nativeFlavor}"));
+        AssertPrelinkedNativeAssets(buildOutput, GetBuildPaths(config, forPublish: true).BinFrameworkDir,
+            expectDiagnostics: expectSupported, expectSymbolMap: false);
+        Assert.DoesNotContain("Linking browser WASM", publishOutput);
+        RunResult result = await RunForPublishWithWebServer(new BlazorRunOptions(config));
         Assert.Contains(result.TestOutput, m => m.Contains($"MetadataUpdater.IsSupported: {expectSupported}"));
         if (!expectSupported)
         {

@@ -612,12 +612,8 @@ Copyright (c) .NET Foundation. All rights reserved.
       <Output TaskParameter="Assets" ItemName="_WasmFrameworkAssets" />
     </DefineStaticWebAssets>
 
-    <!-- Materialization only replaces a destination when its source is newer. Use a separate
-         directory for Production native assets so a flavor switch can't reuse the other bytes. -->
     <ItemGroup>
       <_WasmFrameworkAssets Update="@(_WasmFrameworkAssets)" MaterializationPath="$(IntermediateOutputPath)" />
-      <_WasmFrameworkAssets Update="@(_WasmPrelinkedNativeAsset)" Condition="'$(_WasmCoreClrPrelinkedBuildFlavor)' == 'production'"
-                            MaterializationPath="$([MSBuild]::NormalizeDirectory('$(IntermediateOutputPath)', 'wasm', 'production'))" />
     </ItemGroup>
 
     <!-- Let the SDK task handle materialization: copies assets to obj/fx/{SourceId}/, updates

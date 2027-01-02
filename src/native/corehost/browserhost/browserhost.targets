@@ -3,7 +3,6 @@
     <IsBrowserWasmProject>false</IsBrowserWasmProject>
     <RequiresCrossgen2Pack>false</RequiresCrossgen2Pack>
     <IntermediateOutputPath>$([MSBuild]::NormalizeDirectory('$(ArtifactsObjDir)', 'browserhost', '$(TargetOS).$(TargetArchitecture).$(Configuration)', '$(BrowserHostNativeFlavor)'))</IntermediateOutputPath>
-    <IntermediateOutputPath Condition="'$(BrowserHostUseTrimmedCoreLib)' == 'true'">$(IntermediateOutputPath)production-trimmed\</IntermediateOutputPath>
     <MicrosoftNetCoreAppRuntimePackRidNativeDir>$([MSBuild]::NormalizeDirectory('$(IntermediateOutputPath)', 'native'))</MicrosoftNetCoreAppRuntimePackRidNativeDir>
     <WasmNativeDebugSymbols Condition="'$(WasmNativeDebugSymbols)' == '' and '$(Configuration)' == 'Debug'">true</WasmNativeDebugSymbols>
     <EmccLinkOptimizationFlag Condition="'$(EmccLinkOptimizationFlag)' == '' and '$(Configuration)' == 'Checked'">-O2</EmccLinkOptimizationFlag>
@@ -31,20 +30,17 @@
           DependsOnTargets="ResolveRuntimeFilesFromLocalBuild;ResolveLibrariesRuntimeFilesFromLocalBuild;BuildBrowserProductionRuntime">
     <Error Condition="'$(TargetOS)' != 'browser' or '$(TargetsWasmArch)' != 'true'"
            Text="The prebuilt browserhost requires browser-wasm or browser-wasm64." />
-    <Error Condition="'$(BrowserHostUseTrimmedCoreLib)' == 'true' and '$(BrowserHostNativeFlavor)' != 'production'"
-           Text="BrowserHostUseTrimmedCoreLib requires a Production prelink." />
-    <MSBuild Condition="'$(BrowserHostUseTrimmedCoreLib)' == 'true'"
+    <MSBuild Condition="'$(BrowserHostNativeFlavor)' == 'production'"
              Projects="$(CoreClrProjectRoot)System.Private.CoreLib\System.Private.CoreLib.csproj"
              Targets="BuildBrowserProductionCoreLib"
-             Properties="Configuration=$(CoreCLRConfiguration)"
-             RemoveProperties="BrowserHostUseTrimmedCoreLib">
+             Properties="Configuration=$(CoreCLRConfiguration)">
       <Output TaskParameter="TargetOutputs" ItemName="_BrowserHostTrimmedCoreLib" />
     </MSBuild>
     <ItemGroup>
       <WasmAssembliesToBundle Include="@(RuntimeFiles->WithMetadataValue('IsNative', ''));@(LibrariesRuntimeFiles->WithMetadataValue('IsNative', ''))"
                               Condition="'%(Extension)' == '.dll'" />
       <WasmAssembliesToBundle Remove="@(WasmAssembliesToBundle->WithMetadataValue('Filename', 'System.Private.CoreLib'))"
-                              Condition="'$(BrowserHostUseTrimmedCoreLib)' == 'true'" />
+                              Condition="'$(BrowserHostNativeFlavor)' == 'production'" />
       <WasmAssembliesToBundle Include="@(_BrowserHostTrimmedCoreLib)" />
       <_BrowserHostNativeFile Include="@(RuntimeFiles->WithMetadataValue('IsNative', 'true'));@(LibrariesRuntimeFiles->WithMetadataValue('IsNative', 'true'))"
                               Exclude="$(LibrariesSharedFrameworkDir)dotnet.native.js;$(LibrariesSharedFrameworkDir)native-flavors\**\*"
@@ -82,11 +78,16 @@
     <PropertyGroup>
       <BrowserHostNativeOutputDir Condition="'$(BrowserHostNativeFlavor)' == 'production'">$(LibrariesSharedFrameworkDir)</BrowserHostNativeOutputDir>
       <BrowserHostNativeOutputDir Condition="'$(BrowserHostNativeFlavor)' != 'production'">$([MSBuild]::NormalizeDirectory('$(LibrariesSharedFrameworkDir)', 'native-flavors', '$(BrowserHostNativeFlavor)'))</BrowserHostNativeOutputDir>
-      <BrowserHostNativeOutputDir Condition="'$(BrowserHostUseTrimmedCoreLib)' == 'true'">$(IntermediateOutputPath)prelink\</BrowserHostNativeOutputDir>
     </PropertyGroup>
-    <Copy SourceFiles="@(WasmNativeAsset);@(_BrowserHostTrimmedCoreLib)"
+    <Copy SourceFiles="@(WasmNativeAsset)"
           DestinationFolder="$(BrowserHostNativeOutputDir)"
           SkipUnchangedFiles="true">
+      <Output TaskParameter="CopiedFiles" ItemName="FileWrites" />
+    </Copy>
+    <Copy SourceFiles="@(_BrowserHostTrimmedCoreLib)"
+          DestinationFolder="$(LibrariesSharedFrameworkDir)..\browser-production"
+          SkipUnchangedFiles="true"
+          Condition="'$(BrowserHostNativeFlavor)' == 'production'">
       <Output TaskParameter="CopiedFiles" ItemName="FileWrites" />
     </Copy>
   </Target>

@@ -10,6 +10,7 @@ namespace Wasm.Build.Tests;
 public record PublishOptions : MSBuildOptions
 {
     public bool ExpectRelinkDirWhenPublishing { get; init; }
+    public bool ExpectUntrimmed { get; init; }
 
     public PublishOptions(
         bool IsPublish                                              = true,

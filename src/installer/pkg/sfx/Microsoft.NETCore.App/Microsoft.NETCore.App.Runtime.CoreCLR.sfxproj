@@ -103,6 +103,11 @@
   <Import Project="Microsoft.NETCore.App.Runtime.props" />
   <Import Project="$(RepositoryEngineeringDir)WasmRuntimePack.targets" Condition="'$(TargetOS)' == 'browser'" />
 
+  <PropertyGroup Condition="'$(TargetOS)' == 'browser'">
+    <!-- The Production CoreLib is an SDK-selected publish input, not a runtime pack reference. -->
+    <NoWarn>$(NoWarn);NU5100</NoWarn>
+  </PropertyGroup>
+
   <Target Name="BuildBrowserHost"
           BeforeTargets="ResolveLibrariesNativeRuntimeFilesFromLocalBuild"
           Condition="'$(TargetOS)' == 'browser'">
@@ -120,6 +125,9 @@
                       TargetPath="data/native-flavors/diagnostics/dotnet.native.js.symbols" />
       <FilesToPackage Include="$(LibrariesSharedFrameworkDir)native-flavors\diagnostics\dotnet.native.wasm"
                       TargetPath="data/native-flavors/diagnostics/dotnet.native.wasm" />
+      <FilesToPackage Include="$(LibrariesSharedFrameworkDir)..\browser-production\System.Private.CoreLib.dll"
+                      TargetPath="data/native-flavors/production/System.Private.CoreLib.dll"
+                      ExcludeFromValidation="true" />
     </ItemGroup>
   </Target>
 

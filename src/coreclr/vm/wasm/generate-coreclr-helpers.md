@@ -14,14 +14,13 @@ and [`WasiApp.CoreCLR.targets`](../../../wasm/wasi/build/WasiApp.CoreCLR.targets
 Runtime tests that link a private corerun supply helpers generated over the framework and
 test assemblies instead. The shipping WASI host is always relinked per application.
 
-CoreLib's library-build ILLink pass runs before the host scans it. With
-`BrowserHostUseTrimmedCoreLib=true`, the Browser Production host reuses the
+CoreLib's library-build ILLink pass runs before the host scans it. The Browser Production host reuses the
 original CoreLib compilation and runs ILLink with the Production feature switches
 (`EventSource.IsSupported` and `MetadataUpdater.IsSupported` disabled) before
 generating call helpers. Guarding references to `NativeRuntimeEventSource` with
 `EventSource.IsSupported` lets ILLink remove the provider along with its QCalls.
-The matching CoreLib and native
-prelink are staged together under `production-trimmed`.
+The runtime pack carries the trimmed CoreLib as a separate Production publish input
+under `data/native-flavors/production`; it does not replace the shared CoreLib.
 
 The generator lives in
 [`ILCompiler.ReadyToRun/PortableCallHelpers`](../../tools/aot/ILCompiler.ReadyToRun/PortableCallHelpers)

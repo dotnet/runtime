@@ -82,6 +82,9 @@
     <Copy SourceFiles="@(_BrowserHostNativeFlavorAsset)"
           DestinationFolder="$(_BrowserHostNativeFlavorDir)"
           SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(LibrariesSharedFrameworkDir)..\browser-production\System.Private.CoreLib.dll"
+          DestinationFolder="$(MicrosoftNetCoreAppRuntimePackDir)data\native-flavors\production"
+          SkipUnchangedFiles="true" />
   </Target>
 
   <Target Name="BuildCoreRun"

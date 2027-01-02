@@ -270,16 +270,19 @@ For questions or advanced scenarios, see the [WebAssembly build instructions](..
 
 ## Native runtime flavor
 
-Published CoreCLR browser apps use the Production prelink unless a requested
-feature needs the Development prelink. `EventSourceSupport` controls both
-managed EventSource and native EventPipe, and whether `DiagnosticPorts` is
-applied. Ordinary builds enable tracing by default; publish uses the SDK's
-publish diagnostics policy. These defaults are independent of `Configuration`.
+Trimmed CoreCLR browser publishes use the Production prelink and its matching
+CoreLib unless a requested feature needs Development. Ordinary builds and
+untrimmed publishes use the Development prelink. Using that prelink does not
+enable managed tracing: `EventSourceSupport` controls managed EventSource,
+native EventPipe for relinks, and whether `DiagnosticPorts` is applied.
+Ordinary builds enable tracing by default; publish uses the SDK's publish
+diagnostics policy. These defaults are independent of `Configuration`.
 
 The Production prelink also omits `MetadataUpdater`, a runtime capability
 required by Hot Reload. `MetadataUpdaterSupport=true` can select Development
 even with tracing disabled. `WasmNativeFlavor` pins the prelink without changing
-the feature switches. A pinned prelink must support the requested features.
+the feature switches. A pinned prelink must support the requested features,
+and pinning Production requires a trimmed publish.
 Changing only the tracing switch does not require the native workload.
 
 The Production prelink omits native VM event tracing as well as native EventPipe.
