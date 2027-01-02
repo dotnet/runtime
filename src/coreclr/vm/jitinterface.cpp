@@ -14500,9 +14500,10 @@ BOOL LoadDynamicInfoEntry(Module *currentModule,
 
             DWORD stubRVA = GET_UNALIGNED_VAL32(pBlob);
 #ifdef TARGET_WASMARCH
-            // Wasm code is a function-table index, not imageBase+RVA; resolve like a method entry point.
+            // Wasm code is a function-table index relative to the image's table base, not imageBase+RVA;
+            // resolve like a method entry point.
             //
-            PCODE stubEntryPoint = pR2RInfo->GetMinFunctionTableIndex() + stubRVA;
+            PCODE stubEntryPoint = pR2RInfo->GetAbsoluteTableIndex(stubRVA);
 #else
             PCODE stubEntryPoint = dac_cast<TADDR>(pR2RInfo->GetImage()->GetBase()) + stubRVA;
 #endif // TARGET_WASMARCH
@@ -14526,8 +14527,10 @@ BOOL LoadDynamicInfoEntry(Module *currentModule,
             pBlob += sizeof(DWORD);
 
 #ifdef TARGET_WASMARCH
-            // Wasm code is a function-table index, not imageBase+RVA; but what we actually need is the virtual ip
-            PCODE targetEntryPoint = pR2RInfo->R2RRelativeFunctionIndexToVirtualIP(targetRVA);
+            // Wasm code is a function-table index relative to the image's table base, not imageBase+RVA;
+            // but what we actually need is the virtual ip
+            PCODE targetEntryPoint = pR2RInfo->R2RRelativeFunctionIndexToVirtualIP(
+                pR2RInfo->WasmRelativeTableIndexToRuntimeFunctionIndex(targetRVA));
 #else
             PCODE targetEntryPoint = dac_cast<TADDR>(pR2RInfo->GetImage()->GetBase()) + targetRVA;
 #endif // TARGET_WASMARCH
