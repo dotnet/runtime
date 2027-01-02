@@ -249,12 +249,15 @@ void ProfileSynthesis::Run(ProfileSynthesisOption option)
         ComputeBlockWeights();
 
         // Increase blend factor and decrease synthetic loop likelihoods
-        // to try and force convergence
+        // to try and force convergence (if we blended)
         //
-        m_blendFactor = min(1.0, blendFactorGrowthRate * m_blendFactor);
-        m_loopExitLikelihood *= 0.9;
-        m_loopBackLikelihood *= 0.9;
-        m_returnLikelihood *= 1.05;
+        if (blendThisRetry)
+        {
+            m_blendFactor = min(1.0, blendFactorGrowthRate * m_blendFactor);
+            m_loopExitLikelihood *= 0.9;
+            m_loopBackLikelihood *= 0.9;
+            m_returnLikelihood *= 1.05;
+        }
 
         retries++;
     }
@@ -874,18 +877,35 @@ void ProfileSynthesis::ComputeMeasuredLoopCaps()
         return;
     }
 
-    m_measuredLoopCaps = new (m_comp, CMK_Pgo) weight_t[m_loops->NumLoops()];
+    m_measuredLoopCaps       = new (m_comp, CMK_Pgo) weight_t[m_loops->NumLoops()];
+    m_measuredLoopCapApplied = new (m_comp, CMK_Pgo) bool[m_loops->NumLoops()]{};
 
     for (FlowGraphNaturalLoop* const loop : m_loops->InPostOrder())
     {
-        weight_t entryWeight = 0;
+        BasicBlock* const header       = loop->GetHeader();
+        weight_t const    headerWeight = header->bbWeight;
+        weight_t          entryWeight  = 0;
+
         for (FlowEdge* const edge : loop->EntryEdges())
         {
             entryWeight += edge->getLikelyWeight();
         }
 
-        weight_t const headerWeight = loop->GetHeader()->bbWeight;
-        weight_t       cap          = cappedLikelihood;
+        // If the header is the method entry, flow also enters the loop from the method
+        // entry. Estimate that as the header weight not accounted for by its predecessors.
+        //
+        if (header == m_entryBlock)
+        {
+            weight_t predWeight = 0;
+            for (FlowEdge* const edge : header->PredEdges())
+            {
+                predWeight += edge->getLikelyWeight();
+            }
+
+            entryWeight += max(0.0, headerWeight - predWeight);
+        }
+
+        weight_t cap = cappedLikelihood;
 
         // A cap of zero (no measured iterations) cannot be achieved by adjusting
         // loop exits, so assume at least minRepairCap.
@@ -895,8 +915,8 @@ void ProfileSynthesis::ComputeMeasuredLoopCaps()
             cap = max(minRepairCap, min(1.0 - (entryWeight / headerWeight), maxRepairCap));
         }
 
-        JITDUMP("Measured cap for loop at " FMT_BB " is " FMT_WT " (measured iterations " FMT_WT ")\n",
-                loop->GetHeader()->bbNum, cap, (entryWeight > 0) ? (headerWeight / entryWeight) : 0.0);
+        JITDUMP("Measured cap for loop at " FMT_BB " is " FMT_WT " (measured iterations " FMT_WT ")\n", header->bbNum,
+                cap, (entryWeight > 0) ? (headerWeight / entryWeight) : 0.0);
 
         m_measuredLoopCaps[loop->GetIndex()] = cap;
     }
@@ -1028,27 +1048,36 @@ void ProfileSynthesis::ComputeCyclicProbabilities(FlowGraphNaturalLoop* loop)
     // assert(cyclicWeight <= 1.01);
     //
     // When repairing measured data, a loop that would be capped is instead capped at its
-    // measured iteration count, which may be above or below the default cap. On retries,
-    // allow for a bit of rounding error after the capped loop exit likelihood was adjusted.
+    // measured iteration count, which may be above or below the default cap. Once a loop
+    // is capped this way, it stays capped this way on retries. On retries, allow for a bit
+    // of rounding error after the capped loop exit likelihood was adjusted.
     //
-    // When re-solving measured likelihoods, the cap is raised, except for loops with
-    // essentially no exit flow (beyond the raised cap, allowing for rounding), as there
-    // is no measured iteration count to preserve.
+    // When re-solving measured likelihoods, the cap is raised (again allowing for a bit of
+    // rounding error), except for loops with essentially no exit flow (beyond the raised
+    // cap, allowing for rounding), as there is no measured iteration count to preserve.
     //
     weight_t cap   = m_cappedLikelihood;
     weight_t slack = 0.0;
 
-    if ((m_cappedLikelihood > cappedLikelihood) &&
-        (cyclicWeight > (m_cappedLikelihood + (1.0 - m_cappedLikelihood) * repairCapTolerance)))
+    if (m_cappedLikelihood > cappedLikelihood)
     {
-        cap = cappedLikelihood;
+        slack = (1.0 - m_cappedLikelihood) * repairCapTolerance;
+
+        if (cyclicWeight > (m_cappedLikelihood + slack))
+        {
+            cap   = cappedLikelihood;
+            slack = 0.0;
+        }
     }
 
     if (m_measuredLoopCaps != nullptr)
     {
-        if (cyclicWeight > cap)
+        unsigned const index = loop->GetIndex();
+
+        if ((cyclicWeight > cap) || m_measuredLoopCapApplied[index])
         {
-            cap = m_measuredLoopCaps[loop->GetIndex()];
+            cap                             = m_measuredLoopCaps[index];
+            m_measuredLoopCapApplied[index] = true;
         }
 
         if (m_isRetry)
@@ -1140,8 +1169,9 @@ void ProfileSynthesis::ComputeCyclicProbabilities(FlowGraphNaturalLoop* loop)
             // When within tolerance, don't adjust exits from child loops, as the (already computed)
             // child loop cyclic probability would then be stale, and there is no retry to fix it.
             //
-            bool const     preferOuterExits = (m_measuredLoopCaps != nullptr) && (loop->GetChild() != nullptr);
-            unsigned const numPasses        = (withinTolerance && (loop->GetChild() != nullptr)) ? 1 : 2;
+            bool const preferOuterExits =
+                ((m_measuredLoopCaps != nullptr) || withinTolerance) && (loop->GetChild() != nullptr);
+            unsigned const numPasses = (withinTolerance && (loop->GetChild() != nullptr)) ? 1 : 2;
 
             for (unsigned pass = preferOuterExits ? 0 : 1; (pass < numPasses) && !adjustedExit; pass++)
             {

@@ -114,6 +114,7 @@ private:
     BasicBlock*            m_entryBlock                = nullptr;
     weight_t*              m_cyclicProbabilities       = nullptr;
     weight_t*              m_measuredLoopCaps          = nullptr;
+    bool*                  m_measuredLoopCapApplied    = nullptr;
     weight_t               m_cappedLikelihood          = cappedLikelihood;
     weight_t               m_blendFactor               = initialBlendFactor;
     weight_t               m_loopExitLikelihood        = loopExitLikelihood;
