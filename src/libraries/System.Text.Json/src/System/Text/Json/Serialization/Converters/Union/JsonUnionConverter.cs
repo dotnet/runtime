@@ -20,6 +20,8 @@ namespace System.Text.Json.Serialization.Converters
             // verifies post-Read positioning per token kind; flagging SupportsMultipleTokenTypes
             // lets value-token cases (string/number/bool) satisfy the verification.
             SupportsMultipleTokenTypes = true;
+            // A selected case converter or classifier may require the complete value.
+            RequiresReadAhead = true;
         }
 
         // Override the framework's default null short-circuit so that JSON null

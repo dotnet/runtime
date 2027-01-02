@@ -24,6 +24,11 @@ type RecursiveUnion = Leaf | Node of left:RecursiveUnion * right:RecursiveUnion
 
 type UnionWithOption = NoValue | SomeValue of value: int option
 
+type OptionUnionEnvelope<'T>() =
+    member val Value = Unchecked.defaultof<'T> with get, set
+    member val Before = 0 with get, set
+    member val After = 0 with get, set
+
 type UnionWithJsonPropertyName =
     | [<JsonPropertyName("pt")>] CustomPoint
     | [<JsonPropertyName("cir")>] CustomCircle of radius:float
@@ -110,6 +115,31 @@ let ``Struct multi-field case serializes as object`` () =
     Assert.Equal("""{"$type":"StructRectangle","height":5,"length":10}""", json)
 
 // -- Deserialization Tests --
+
+[<Theory>]
+[<InlineData(false, false)>]
+[<InlineData(false, true)>]
+[<InlineData(true, false)>]
+[<InlineData(true, true)>]
+let ``Streamed optional union preserves containing properties`` (useValueOption: bool, innerBoundary: bool) = async {
+    let whitespace = String(' ', 16343)
+    let json =
+        """{"value":{""" + (if innerBoundary then whitespace else "") +
+        """"$type":"Choice1Of2","item":42,"before":1}""" +
+        (if innerBoundary then "" else whitespace) + ""","before":2,"after":3}"""
+    let options = JsonSerializerOptions(JsonSerializerDefaults.Web)
+
+    if useValueOption then
+        let! result = JsonSerializer.DeserializeAsync<OptionUnionEnvelope<Choice<int, string> voption>>(json, options)
+        Assert.Equal(ValueSome (Choice1Of2 42), result.Value)
+        Assert.Equal(2, result.Before)
+        Assert.Equal(3, result.After)
+    else
+        let! result = JsonSerializer.DeserializeAsync<OptionUnionEnvelope<Choice<int, string> option>>(json, options)
+        Assert.Equal(Some (Choice1Of2 42), result.Value)
+        Assert.Equal(2, result.Before)
+        Assert.Equal(3, result.After)
+}
 
 [<Fact>]
 let ``Fieldless case deserializes from string`` () =
