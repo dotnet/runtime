@@ -2096,6 +2096,37 @@ VOID ETW::EnumerationLog::EnumerateForCaptureState()
     } EX_CATCH { } EX_END_CATCH
 }
 
+#ifdef FEATURE_PERFTRACING
+VOID ETW::EnumerationLog::EnumerateForEventPipeCaptureState(uint64_t keywords)
+{
+    CONTRACTL
+    {
+        NOTHROW;
+        GC_TRIGGERS;
+    }
+    CONTRACTL_END;
+
+    if (!g_fEEStarted || g_fEEShutDown || (keywords & CLR_ENDENUMERATION_KEYWORD) == 0)
+        return;
+
+    DWORD enumerationOptions = EnumerationStructs::None;
+    if ((keywords & CLR_LOADER_KEYWORD) != 0)
+        enumerationOptions |= EnumerationStructs::DomainAssemblyModuleUnload;
+    if ((keywords & CLR_JIT_KEYWORD) != 0)
+        enumerationOptions |= EnumerationStructs::JitMethodUnload;
+    if ((keywords & (CLR_NGEN_KEYWORD | CLR_OVERRIDEANDSUPPRESSNGENEVENTS_KEYWORD)) == CLR_NGEN_KEYWORD)
+        enumerationOptions |= EnumerationStructs::NgenMethodUnload;
+
+    EX_TRY
+    {
+        if (enumerationOptions != EnumerationStructs::None)
+            EnumerationHelper(nullptr, enumerationOptions);
+        if ((keywords & CLR_THREADING_KEYWORD) != 0)
+            SendThreadRundownEvent();
+    } EX_CATCH { } EX_END_CATCH
+}
+#endif // FEATURE_PERFTRACING
+
 /**************************************************************************************/
 /* Called when ETW is turned OFF on an existing process .Will be used by the controller for end rundown*/
 /**************************************************************************************/

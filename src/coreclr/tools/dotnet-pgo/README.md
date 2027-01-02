@@ -30,6 +30,18 @@ allowed assembly's simple name. The merge omits methods and weighted call target
 other assemblies. Type and method handles from other assemblies in retained instrumentation are
 encoded as unknown; the profile retains the sample counts and numeric counters.
 
+## Including CoreCLR Browser/Wasm interpreter methods
+
+Use `--include-interpreted-rundown` to include prepared interpreter methods in the
+profile without requiring block-count instrumentation. Pass the original 32-bit
+CoreCLR Browser/Wasm `.nettrace` and the matching IL assemblies.
+
+```console
+dotnet-pgo create-mibc --include-interpreted-rundown --trace app.nettrace --reference "<matching-IL-directory>/*.dll" --output app.mibc
+```
+
+For trace collection and time filters, see the [WebAssembly diagnostics guide](../../../../docs/workflow/wasm-features.md#diagnostics-tools).
+
 ## Merging instrumentation allocations
 
 A trace can carry several instrumentation allocations for one method, for example
