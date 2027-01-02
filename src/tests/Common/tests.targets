@@ -220,6 +220,39 @@
              Text="Core_Root has @(_StaleFile->Count()) stale file(s). Run: `src/tests/build.[cmd|sh] $(TargetArchitecture) $(Configuration) -generatelayoutonly`. To suppress, set `/p:SkipCoreRootFreshnessCheck=true`" />
   </Target>
 
+  <!-- Core_Root gets crossgen2's JIT from the crossgen2 output directory, which only clr.tools refreshes. After building
+       just clr.jit, that directory and Core_Root still agree, so CheckCoreRootFreshness can't see the stale JIT. -->
+  <Target Name="_ComputeCrossgen2JitFiles"
+          Condition="'$(SkipCoreRootFreshnessCheck)' != 'true' and
+                     '$(ContinuousIntegrationBuild)' != 'true' and
+                     '$(RunCrossGen2)' == '1' and
+                     Exists('$(CORE_ROOT)')">
+
+    <PropertyGroup>
+      <_CoreRootCrossgen2Dir>$([MSBuild]::NormalizeDirectory('$(CORE_ROOT)', 'crossgen2'))</_CoreRootCrossgen2Dir>
+    </PropertyGroup>
+
+    <!-- The published crossgen2 runs on the target architecture. Cross builds also add the libraries for running on the
+         build architecture, and sanitized builds replace the published ones with those. -->
+    <ItemGroup>
+      <_BuiltJitDir Include="$(CoreCLRArtifactsPath)" Condition="'$(EnableNativeSanitizers)' == ''" />
+      <_BuiltJitDir Include="$([MSBuild]::NormalizeDirectory('$(CoreCLRArtifactsPath)', '$(BuildArchitecture)'))"
+                    Condition="'$(TargetArchitecture)' != '$(BuildArchitecture)' or '$(EnableNativeSanitizers)' != ''" />
+      <_BuiltCrossgen2Library Include="%(_BuiltJitDir.Identity)$(HostLibPrefix)clrjit_*$(HostLibSuffix);
+                                       %(_BuiltJitDir.Identity)$(HostLibPrefix)jitinterface_*$(HostLibSuffix)" />
+      <_BuiltCrossgen2Library Remove="@(_BuiltCrossgen2Library)"
+                              Condition="!Exists('$(_CoreRootCrossgen2Dir)%(Filename)%(Extension)')" />
+    </ItemGroup>
+  </Target>
+
+  <!-- MSBuild limits _BuiltCrossgen2Library to the out-of-date files here. -->
+  <Target Name="_CheckCrossgen2JitFreshness"
+          DependsOnTargets="_ComputeCrossgen2JitFiles"
+          Inputs="@(_BuiltCrossgen2Library)"
+          Outputs="@(_BuiltCrossgen2Library->'$(_CoreRootCrossgen2Dir)%(Filename)%(Extension)')">
+    <Warning Text="STALE crossgen2 JIT: $(_CoreRootCrossgen2Dir) has older copies of @(_BuiltCrossgen2Library, ', '). Build the `clr.jit+clr.tools` subsets, then run `src/tests/build.[cmd|sh] $(TargetArchitecture) $(Configuration) -os $(TargetOS) -generatelayoutonly`." />
+  </Target>
+
   <!-- IL-CG2 R2R cache staleness (separate concern, runs independently) -->
   <Target Name="_CheckIlCg2CacheFreshness"
           Condition="'$(SkipCoreRootFreshnessCheck)' != 'true' and
@@ -250,7 +283,7 @@
              Condition="'@(_StaleIlCg2DoneFile)' != ''" />
   </Target>
 
-  <Target Name="RunTests" DependsOnTargets="CheckCoreRootFreshness;_CheckIlCg2CacheFreshness;RunMergedTests;RunStandaloneRunnerTests" Condition="'$(SkipTests)' != 'True'">
+  <Target Name="RunTests" DependsOnTargets="CheckCoreRootFreshness;_CheckCrossgen2JitFreshness;_CheckIlCg2CacheFreshness;RunMergedTests;RunStandaloneRunnerTests" Condition="'$(SkipTests)' != 'True'">
     <!-- TODO - merged reporting? -->
   </Target>
 </Project>
