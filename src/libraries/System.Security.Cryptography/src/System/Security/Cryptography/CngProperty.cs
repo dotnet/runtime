@@ -23,7 +23,7 @@ namespace System.Security.Cryptography
 
             Name = name;
             Options = options;
-            _lazyHashCode = default(int?);
+            _lazyHashCode = default;
             _value = value.CloneByteArray();
         }
 
@@ -89,7 +89,7 @@ namespace System.Security.Cryptography
 
         public override int GetHashCode()
         {
-            if (!_lazyHashCode.HasValue)
+            if (_lazyHashCode == 0)
             {
                 int hashCode = Name.GetHashCode() ^ Options.GetHashCode();
 
@@ -106,10 +106,15 @@ namespace System.Security.Cryptography
                     }
                 }
 
+                if (hashCode == 0)
+                {
+                    hashCode = 1;
+                }
+
                 _lazyHashCode = hashCode;
             }
 
-            return _lazyHashCode.Value;
+            return _lazyHashCode;
         }
 
         public static bool operator ==(CngProperty left, CngProperty right)
@@ -128,6 +133,6 @@ namespace System.Security.Cryptography
         }
 
         private readonly byte[]? _value;
-        private int? _lazyHashCode;
+        private int _lazyHashCode;
     }
 }
