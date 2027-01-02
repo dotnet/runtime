@@ -3157,10 +3157,10 @@ namespace System
 
             string inputStr = _string;
 
-            // Skip trailing whitespace
+            // Skip trailing whitespace, unless IRI normalization unescaped a trailing "%20" into a space
             int length = inputStr.Length;
 
-            while ((uint)(length - 1) < (uint)inputStr.Length && UriHelper.IsLWS(inputStr[length - 1]))
+            while ((cF & Flags.HasUnicode) == 0 && (uint)(length - 1) < (uint)inputStr.Length && UriHelper.IsLWS(inputStr[length - 1]))
             {
                 length--;
             }
