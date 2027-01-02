@@ -38,7 +38,6 @@
     <PropertyGroup>
       <_MainAssemblyPath Condition="'%(WasmAssembliesToBundle.FileName)' == '$(AssemblyName)' and '%(WasmAssembliesToBundle.Extension)' == '.dll' and $(WasmGenerateAppBundle) == 'true'">%(WasmAssembliesToBundle.Identity)</_MainAssemblyPath>
       <_WasmRuntimeConfigFilePath Condition="'$(_WasmRuntimeConfigFilePath)' == '' and $(_MainAssemblyPath) != ''">$([System.IO.Path]::ChangeExtension($(_MainAssemblyPath), '.runtimeconfig.json'))</_WasmRuntimeConfigFilePath>
-      <_WasiRuntimeConfigPropertiesSourcePath Condition="'$(_WasiRuntimeConfigPropertiesSourcePath)' == ''">$([MSBuild]::NormalizePath('$(_WasmIntermediateOutputPath)', 'corerun-relink', 'runtimeconfig.cpp'))</_WasiRuntimeConfigPropertiesSourcePath>
     </PropertyGroup>
   </Target>
 
@@ -81,7 +80,7 @@
   <!-- FIXME: make this similar to what browser targets has -->
   <Target Name="_WasiGenerateAppBundle"
           Inputs="@(_WasmAssembliesInternal);@(WasmNativeAsset);$(_WasmRuntimeConfigFilePath)"
-          Outputs="$(WasmAppDir)\.stamp;$(_WasiRuntimeConfigPropertiesSourcePath)"
+          Outputs="$(WasmAppDir)\.stamp"
           Condition="'$(WasmGenerateAppBundle)' == 'true'">
 
     <PropertyGroup>
@@ -105,7 +104,6 @@
       NativeAssets="@(WasmNativeAsset)"
       OutputSymbolsToAppBundle="$(_WasmOutputSymbolsToAppBundle)"
       RuntimeConfigJsonPath="$(_WasmRuntimeConfigFilePath)"
-      RuntimeConfigPropertiesSourcePath="$(_WasiRuntimeConfigPropertiesSourcePath)"
       />
   </Target>
 

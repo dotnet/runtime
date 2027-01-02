@@ -11,9 +11,9 @@ using System.Text.Json.Serialization;
 
 #nullable enable
 
-internal static class RuntimeConfigProperties
+internal static partial class RuntimeConfigProperties
 {
-    private static readonly JsonSerializerOptions s_jsonOptions = new()
+    private static readonly SerializerContext s_serializerContext = new(new JsonSerializerOptions
     {
         AllowTrailingCommas = true,
         ReadCommentHandling = JsonCommentHandling.Skip,
@@ -21,7 +21,7 @@ internal static class RuntimeConfigProperties
         {
             new StringConverter()
         }
-    };
+    });
 
     public static Dictionary<string, string> Read(string? path, params string[] reservedProperties)
     {
@@ -30,7 +30,12 @@ internal static class RuntimeConfigProperties
             return new Dictionary<string, string>();
         }
 
-        Root? root = JsonSerializer.Deserialize<Root>(File.ReadAllText(path), s_jsonOptions);
+        return ReadFile(path, reservedProperties);
+    }
+
+    public static Dictionary<string, string> ReadFile(string path, params string[] reservedProperties)
+    {
+        Root? root = JsonSerializer.Deserialize(File.ReadAllText(path), s_serializerContext.Root);
         Dictionary<string, string>? properties = root?.RuntimeOptions?.ConfigProperties;
         if (properties is null)
         {
@@ -116,6 +121,11 @@ internal static class RuntimeConfigProperties
         public RuntimeOptions? RuntimeOptions { get; set; }
     }
 
+    [JsonSerializable(typeof(Root))]
+    private sealed partial class SerializerContext : JsonSerializerContext
+    {
+    }
+
     private sealed class StringConverter : JsonConverter<string>
     {
         public override string Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
@@ -130,5 +140,11 @@ internal static class RuntimeConfigProperties
 
         public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options) =>
             writer.WriteStringValue(value);
+
+        public override string ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            reader.GetString()!;
+
+        public override void WriteAsPropertyName(Utf8JsonWriter writer, string value, JsonSerializerOptions options) =>
+            writer.WritePropertyName(value);
     }
 }

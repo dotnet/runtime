@@ -110,6 +110,10 @@ namespace ILCompiler
             new("--generate-portable-callhelpers") { Description = SR.GeneratePortableCallHelpersOption };
         public Option<string> GenerateWasmDataObject { get; } =
             new("--generate-wasm-data-object") { Description = SR.GenerateWasmDataObjectOption };
+        public Option<string> WasiRuntimeConfig { get; } =
+            new("--wasi-runtime-config") { Arity = ArgumentArity.ZeroOrOne, Description = SR.WasiRuntimeConfigOption };
+        public Option<int?> WasiR2RImageSize { get; } =
+            new("--wasi-r2r-image-size") { Description = SR.WasiR2RImageSizeOption };
         public Option<string[]> DirectPInvoke { get; } =
             new("--directpinvoke") { DefaultValueFactory = _ => Array.Empty<string>(), Description = SR.DirectPInvokeOption };
         public Option<string[]> DirectPInvokeList { get; } =
@@ -236,6 +240,8 @@ namespace ILCompiler
             Options.Add(PrintReproInstructions);
             Options.Add(GeneratePortableCallHelpers);
             Options.Add(GenerateWasmDataObject);
+            Options.Add(WasiRuntimeConfig);
+            Options.Add(WasiR2RImageSize);
             Options.Add(DirectPInvoke);
             Options.Add(DirectPInvokeList);
             Options.Add(SingleMethodTypeName);

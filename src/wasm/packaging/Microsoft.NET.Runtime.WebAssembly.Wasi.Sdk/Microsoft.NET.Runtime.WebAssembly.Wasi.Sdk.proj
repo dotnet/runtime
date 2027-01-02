@@ -17,7 +17,6 @@
                    $(WasiProjectRoot)build\WasiApp.props;
                    $(WasiProjectRoot)build\WasiApp.targets;
                    $(WasiProjectRoot)build\WasiApp.CoreCLR.targets;
-                   $(WasiProjectRoot)build\wasi-r2r-image-buffer.cpp.in;
                    $(RepositoryEngineeringDir)wasm\WasmPInvokeModules.props;
                    $(WasmProjectRoot)build\WasmApp.Common.props;
                    $(WasmProjectRoot)build\WasmApp.Common.targets;
