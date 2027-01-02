@@ -517,6 +517,54 @@ namespace System.Text.Json.SourceGeneration.Tests
         {
         }
 
+        [Fact]
+        public void CyclicTypeWithShouldSerialize_SerializingElementFirst_HonorsShouldSerializeInList()
+        {
+            var leaf = new CyclicShouldSerializeEntry { Text = "secret-leaf" };
+            var root = new CyclicShouldSerializeEntry
+            {
+                Text = "secret-root",
+                Related = new List<CyclicShouldSerializeEntry> { leaf }
+            };
+
+            JsonSerializerOptions CreateOptions() => new()
+            {
+                TypeInfoResolver = CollectionTestsContext_Default.Default.WithAddedModifier(static typeInfo =>
+                {
+                    if (typeInfo.Type == typeof(CyclicShouldSerializeEntry))
+                    {
+                        foreach (JsonPropertyInfo prop in typeInfo.Properties)
+                        {
+                            if (prop.Name == nameof(CyclicShouldSerializeEntry.Text))
+                            {
+                                prop.ShouldSerialize = static (_, _) => false;
+                            }
+                        }
+                    }
+                })
+            };
+
+            // Repro from #139727: serialize the element type first, then List<element>.
+            JsonSerializerOptions optionsElementFirst = CreateOptions();
+            string rootJson = JsonSerializer.Serialize(root, optionsElementFirst);
+            string listJsonAfterElement = JsonSerializer.Serialize(new List<CyclicShouldSerializeEntry> { leaf }, optionsElementFirst);
+
+            Assert.DoesNotContain("secret-root", rootJson);
+            Assert.DoesNotContain("secret-leaf", rootJson);
+            Assert.DoesNotContain("secret-leaf", listJsonAfterElement);
+
+            // Also verify List<element> first.
+            JsonSerializerOptions optionsListFirst = CreateOptions();
+            string listJsonFirst = JsonSerializer.Serialize(new List<CyclicShouldSerializeEntry> { leaf }, optionsListFirst);
+            Assert.DoesNotContain("secret-leaf", listJsonFirst);
+        }
+
+        public sealed class CyclicShouldSerializeEntry
+        {
+            public string Text { get; set; } = string.Empty;
+            public List<CyclicShouldSerializeEntry>? Related { get; set; }
+        }
+
         [JsonSerializable(typeof(ConcurrentDictionary<string, string>))]
         [JsonSerializable(typeof(ConcurrentQueue<string>))]
         [JsonSerializable(typeof(ConcurrentStack<string>))]
@@ -952,6 +1000,7 @@ namespace System.Text.Json.SourceGeneration.Tests
         [JsonSerializable(typeof(ImmutableSortedDictionary<int, string>))]
         [JsonSerializable(typeof(ConcurrentDictionary<int, string>))]
         [JsonSerializable(typeof(GenericIDictionaryWrapper<int, string>))]
+        [JsonSerializable(typeof(List<CyclicShouldSerializeEntry>))]
         internal sealed partial class CollectionTestsContext_Default : JsonSerializerContext
         {
         }
