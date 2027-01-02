@@ -2505,6 +2505,68 @@ public class R2RTestSuites
         }
     }
 
+    [ConditionalTheory(typeof(TestPaths), nameof(TestPaths.IsBrowserWasmTarget))]
+    [InlineData("browser", "wasm", false, false, false, true)]
+    [InlineData("browser", "wasm", true, true, true, true)]
+    [InlineData("browser", "wasm", true, false, false, false)]
+    [InlineData("browser", "wasm", true, true, false, false)]
+    [InlineData("wasi", "wasm", true, true, true, false)]
+    [InlineData("browser", "wasm64", true, true, true, false)]
+    public void WebcilMemoryImportFollowsSharedMemoryOption(string targetOS, string targetArch, bool sharedMemory, bool composite, bool bundle, bool expectedSuccess)
+    {
+        string directory = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            string input = Path.Combine(directory, "MemoryImport.dll");
+            string output = Path.Combine(directory, "MemoryImport.r2r.wasm");
+            string bundlePath = Path.Combine(directory, "MemoryImport.bundle.wasm");
+            R2RTestCaseCompiler compiler = new([TestPaths.SystemPrivateCoreLibPath]);
+            compiler.CompileAssembly("MemoryImport",
+                ["public static class MemoryImport { public static int GetValue() => 42; }"], input);
+            List<string> args =
+            [
+                input, "-r", Path.Combine(TestPaths.LibrariesDir, "*.dll"),
+                "--targetos", targetOS, "--targetarch", targetArch, "--obj-format", "wasm",
+                "--out", output,
+            ];
+            if (sharedMemory)
+            {
+                args.Add("--webcil-shared-memory");
+            }
+            if (composite)
+            {
+                args.Add("--composite");
+            }
+            if (bundle)
+            {
+                args.AddRange(["--webcil-component-bundle", bundlePath]);
+            }
+
+            R2RCompilationResult result = new R2RDriver(_output).Compile(args);
+            if (!expectedSuccess)
+            {
+                Assert.False(result.Success, result.StandardOutput);
+                Assert.Contains("--webcil-shared-memory requires Browser wasm32 WebCIL output, --composite, and --webcil-component-bundle.",
+                    result.StandardError + result.StandardOutput);
+                Assert.False(File.Exists(output));
+                return;
+            }
+
+            Assert.True(result.Success, result.StandardError + result.StandardOutput);
+            byte[] image = File.ReadAllBytes(output);
+            WasmR2RAssert.AssertWebcilMemoryImport(image, sharedMemory);
+            WasmR2RAssert.AssertWebcilSegmentLayout(new WebcilImageReader(image), isComponentStub: false, ownerInstalled: sharedMemory);
+            if (bundle)
+            {
+                WasmR2RAssert.AssertWebcilMemoryImport(File.ReadAllBytes(bundlePath), sharedMemory);
+            }
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     [ConditionalFact(typeof(TestPaths), nameof(TestPaths.IsWasmTarget))]
     public void WasmCompositeModule()
     {

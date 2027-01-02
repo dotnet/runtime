@@ -166,6 +166,7 @@ namespace ILCompiler.ObjectWriter.WasmInstructions
         RefNull = 0xD0,
         // Variable length instructions — not directly cast to a byte, instead the prefix byte is set in the upper 8 bits of the enum, and the lower 24 bits are the extended variable length opcode
         MemoryInit = unchecked((int)0xFC000008),
+        DataDrop = unchecked((int)0xFC000009),
         MemoryCopy = unchecked((int)0xFC00000A),
         MemoryFill = unchecked((int)0xFC00000B),
         TableInit = unchecked((int)0xFC00000C),
@@ -723,6 +724,17 @@ namespace ILCompiler.ObjectWriter.WasmInstructions
         }
     }
 
+    internal sealed class WasmDataDropExpr(uint dataSegmentIndex) : WasmExpr(WasmExprKind.DataDrop)
+    {
+        public override int Encode(Span<byte> buffer)
+        {
+            int pos = base.Encode(buffer);
+            return pos + DwarfHelper.WriteULEB128(buffer.Slice(pos), dataSegmentIndex);
+        }
+
+        public override int EncodeSize() => base.EncodeSize() + (int)DwarfHelper.SizeOfULEB128(dataSegmentIndex);
+    }
+
     // Represents a table.init expression.
     // Binary encoding: 0xFC prefix + u32(12) sub-opcode + u32(elemidx) + u32(tableidx)
     internal sealed class WasmTableInitExpr : WasmExpr
@@ -1052,6 +1064,8 @@ namespace ILCompiler.ObjectWriter.WasmInstructions
         {
             return new WasmMemoryInitExpr(dataSegmentIndex, memoryIndex);
         }
+
+        public static WasmExpr DropData(uint dataSegmentIndex) => new WasmDataDropExpr(dataSegmentIndex);
 
         public static WasmExpr Load(WasmValueType type, ulong offset) => type switch
         {

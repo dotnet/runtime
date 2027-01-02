@@ -12,6 +12,14 @@ const loadedAssemblies: Map<string, { ptr: number, length: number }> = new Map()
 const bundledAssemblyPaths: string[] = [];
 // Self-installing wrapper version; keep in sync with WebcilConstants.WASM_WRAPPER_VERSION_SELF_INSTALLING.
 const webcilWrapperVersion = 2;
+const ownerInstalledWebcilWrapperVersion = 3;
+
+export interface ThreadedR2RImage {
+    readonly module: WebAssembly.Module;
+    readonly payloadPtr: number;
+    readonly tableBase: number;
+    readonly tableSize: number;
+}
 
 export function registerPdbBytes(bytes: Uint8Array, virtualPath: string, shortName: string) {
     const sp = _ems_.stackSave();
@@ -76,6 +84,50 @@ export async function instantiateWebcilModule(module: WebAssembly.Module, memory
         }
         throw err;
     }
+}
+
+// On the runtime owner, before exposing the image to managed code or sending the descriptor to workers.
+export async function installThreadedR2RModule(module: WebAssembly.Module, memory: WebAssembly.Memory, virtualPath: string, tableSize: number, payloadSize: number): Promise<ThreadedR2RImage> {
+    if (Wasm64 || !Number.isInteger(payloadSize) || payloadSize < 32) {
+        throw new Error(`Invalid payload size or address width for threaded ReadyToRun image '${virtualPath}'.`);
+    }
+
+    const tableBase = _ems_.wasmTable.length;
+    const payloadPtr = allocWebcilPayload(payloadSize);
+    try {
+        const image: ThreadedR2RImage = { module, payloadPtr, tableBase, tableSize };
+        const instance = await instantiateThreadedR2RModule(image, memory);
+        const install = instance.exports.installWebcilPayload as (size: number) => void;
+        install(payloadSize);
+        registerWebcilAssembly(payloadPtr, payloadSize, virtualPath);
+        return image;
+    } catch (error) {
+        _ems_._free(payloadPtr as any);
+        throw error;
+    }
+}
+
+// Each worker has its own function table and globals. It must not install or patch the shared payload.
+export async function attachThreadedR2RModule(image: ThreadedR2RImage, memory: WebAssembly.Memory): Promise<void> {
+    await instantiateThreadedR2RModule(image, memory);
+}
+
+async function instantiateThreadedR2RModule(image: ThreadedR2RImage, memory: WebAssembly.Memory): Promise<WebAssembly.Instance> {
+    if (Wasm64 || !Number.isInteger(image.tableSize) || image.tableSize <= 0 ||
+        _ems_.wasmTable.length !== image.tableBase) {
+        throw new Error(`Cannot reserve threaded ReadyToRun table range at ${image.tableBase} (${image.tableSize} slots); local table length is ${_ems_.wasmTable.length}.`);
+    }
+    // Reject a version 2 module before instantiation: its active segment would overwrite shared bytes.
+    if (!WebAssembly.Module.exports(image.module).some(entry => entry.name === "installWebcilPayload" && entry.kind === "function")) {
+        throw new Error("Threaded ReadyToRun requires an owner-installed WebCIL payload.");
+    }
+    const imports: WebAssembly.Imports = { webcil: buildWebcilImports(memory, image.payloadPtr, image.tableSize) };
+    const instance = await WebAssembly.instantiate(image.module, imports);
+    const version = (instance.exports.webcilVersion as WebAssembly.Global).value;
+    if (version !== ownerInstalledWebcilWrapperVersion) {
+        throw new Error(`Unsupported threaded ReadyToRun WebCIL wrapper version ${version}.`);
+    }
+    return instance;
 }
 
 // Allocates a 128-byte-aligned buffer for grouped R2R runtime functions. The pointer is heap memory that
@@ -161,6 +213,10 @@ function finishWebcilInstance(instance: WebAssembly.Instance, payloadPtr: number
         return;
     }
 
+    registerWebcilAssembly(payloadPtr, payloadSize, virtualPath);
+}
+
+function registerWebcilAssembly(payloadPtr: number, payloadSize: number, virtualPath: string): void {
     const name = virtualPath.startsWith(browserVirtualAppBase)
         ? virtualPath.substring(browserVirtualAppBase.length)
         : virtualPath.substring(virtualPath.lastIndexOf("/") + 1);

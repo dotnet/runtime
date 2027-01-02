@@ -14,6 +14,13 @@ Windows build [requirements](../../../docs/workflow/requirements/windows-require
 
 At this time no other build dependencies are necessary to start building for WebAssembly. If you haven't already done so, please read [this document](../../../docs/workflow/README.md#build-configurations) to understand configurations. Artifacts will be placed in `artifacts/bin/microsoft.netcore.app.runtime.browser-wasm/Release/`.
 
+For experimental threaded ReadyToRun hosts, Crossgen2 accepts `--webcil-shared-memory`
+with Browser wasm32 WebCIL output, `--composite`, and `--webcil-component-bundle`.
+This selects the [owner-installed composite wrapper](../../../docs/design/features/webcil.md#owner-installed-readytorun-wrapper-version-3).
+It does not enable threads or select ReadyToRun when building an application.
+When compiling against a threaded runtime, also pass `--target-single-threaded:false`
+to select the matching managed layout.
+
 ### CoreCLR QCall and FCall table trimming
 
 CoreCLR browser and WASI native relinking generates one static QCall/FCall

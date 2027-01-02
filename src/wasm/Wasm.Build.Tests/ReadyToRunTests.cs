@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -86,6 +87,55 @@ namespace Wasm.Build.Tests
         [TestCategory("no-workload")]
         public Task PublishCompositeUsingSdkTargets()
             => PublishRunAllPagesCore(Configuration.Release, trimmed: true, nativeRelink: false, composite: true, useSdkTargets: true);
+
+        [Fact]
+        [TestCategory("no-workload")]
+        public async Task ThreadedCompositeWorkerDoesNotRewritePayload()
+        {
+            const Configuration config = Configuration.Debug;
+            ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, "threaded_r2r_wrapper",
+                extraProperties: """
+                    <PublishTrimmed>true</PublishTrimmed>
+                    <PublishReadyToRunComposite>true</PublishReadyToRunComposite>
+                    <PublishReadyToRunCrossgen2CompositeExtraArgs>--webcil-shared-memory</PublishReadyToRunCrossgen2CompositeExtraArgs>
+                    """);
+            BlazorPublish(info, config, new PublishOptions(UseCache: false, ExtraMSBuildArgs: GetR2RBuildArgs(config, composite: true)), isNativeBuild: false);
+
+            string composite = Path.Combine(GetObjSubDir(config, "R2R"), "BlazorBasicTestApp.r2r.wasm");
+            Assert.True(WebcilReader.TryReadWebcilInWasmSizes(composite, out int payloadSize, out int tableSize, out string? reason), reason);
+            Assert.True(tableSize > 0);
+
+            const string Origin = "http://localhost:8000";
+            await using var runner = new BrowserRunner(_testOutput);
+            IBrowser browser = await runner.SpawnBrowserAsync(Origin);
+            IBrowserContext context = await browser.NewContextAsync();
+            await context.RouteAsync($"{Origin}/**", route => new Uri(route.Request.Url).AbsolutePath switch
+            {
+                "/" => route.FulfillAsync(new RouteFulfillOptions
+                {
+                    ContentType = "text/html",
+                    Body = "<!doctype html><title>Threaded ReadyToRun wrapper</title>",
+                    Headers = new Dictionary<string, string>
+                    {
+                        ["Cross-Origin-Opener-Policy"] = "same-origin",
+                        ["Cross-Origin-Embedder-Policy"] = "require-corp",
+                    },
+                }),
+                "/threaded-r2r.mjs" => route.FulfillAsync(new RouteFulfillOptions
+                {
+                    ContentType = "text/javascript",
+                    Path = Path.Combine(AppContext.BaseDirectory, "data", "threaded-r2r.mjs"),
+                    Headers = new Dictionary<string, string> { ["Cross-Origin-Embedder-Policy"] = "require-corp" },
+                }),
+                "/composite.wasm" => route.FulfillAsync(new RouteFulfillOptions { ContentType = "application/wasm", Path = composite }),
+                _ => route.AbortAsync(),
+            });
+
+            IPage page = await context.NewPageAsync();
+            await page.GotoAsync(Origin);
+            Assert.Equal(payloadSize, await page.EvaluateAsync<int>(
+                "async sizes => (await import('/threaded-r2r.mjs')).verify(...sizes)", new[] { payloadSize, tableSize }));
+        }
 
         [Theory]
         [InlineData(Configuration.Release, /*trimmed*/ true, /*composite*/ false)]

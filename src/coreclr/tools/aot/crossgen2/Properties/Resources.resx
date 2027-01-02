@@ -165,6 +165,12 @@
   <data name="WebcilComponentBundle" xml:space="preserve">
     <value>Emit composite Webcil component payloads in one self-installing Wasm bundle at the specified path.</value>
   </data>
+  <data name="WebcilSharedMemory" xml:space="preserve">
+    <value>Emit a Browser wasm32 WebCIL composite with an owner-installed payload and a shared-memory component bundle.</value>
+  </data>
+  <data name="ErrorWebcilSharedMemoryRequiresBrowserWasm32CompositeBundle" xml:space="preserve">
+    <value>Error: --webcil-shared-memory requires Browser wasm32 WebCIL output, --composite, and --webcil-component-bundle.</value>
+  </data>
   <data name="ErrorWebcilComponentBundleRequiresWasmComposite" xml:space="preserve">
     <value>Error: --webcil-component-bundle requires a Wasm composite compilation.</value>
   </data>
