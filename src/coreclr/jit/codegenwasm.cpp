@@ -3336,7 +3336,9 @@ void CodeGen::genCodeForIndir(GenTreeIndir* tree)
         genEmitNullCheck(GetMultiUseOperandReg(tree->Base()), tree->Base()->TypeGet());
     }
 
-    // TODO-WASM: Memory barriers
+    // A volatile access is a plain load, which is only enough when there is a single thread. With threads it needs a
+    // fence, and an atomic load if it is wider than 4 bytes, since those may otherwise tear on shared memory.
+    assert(!tree->IsVolatile() || !WASM_THREAD_SUPPORT);
 
     if (addr->isContained() && !addr->OperIs(GT_LEA))
     {
@@ -3406,7 +3408,8 @@ void CodeGen::genCodeForStoreInd(GenTreeStoreInd* tree)
     {
         var_types type = tree->TypeGet();
 
-        // TODO-WASM: Memory barriers
+        // See the comment on volatile accesses in genCodeForIndir.
+        assert(!tree->IsVolatile() || !WASM_THREAD_SUPPORT);
 
         if (type == TYP_SIMD8)
         {

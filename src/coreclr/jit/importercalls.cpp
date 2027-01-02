@@ -3266,6 +3266,27 @@ GenTree* Compiler::impCreateSpanIntrinsic(CORINFO_SIG_INFO* sig)
 }
 
 //------------------------------------------------------------------------
+// mightNotBeReadOrWrittenAtomically: check whether a plain load or store of a type is not guaranteed to be atomic.
+//
+// Arguments:
+//    type - the type being read or written
+//
+// Return Value:
+//    True if the access might tear, so Volatile.Read/Write must not be imported as an indirection. The managed
+//    implementation is used instead, which relies on Interlocked for 64-bit accesses on 32-bit targets.
+//
+static bool mightNotBeReadOrWrittenAtomically(var_types type)
+{
+#if LOWER_DECOMPOSE_LONGS || (defined(TARGET_WASMARCH) && WASM_THREAD_SUPPORT)
+    // Wasm has native 64-bit loads and stores even when pointers are 32 bits, but with threads the plain ones
+    // are allowed to tear on shared memory. Codegen would need to use the atomic ones instead.
+    return (type == TYP_LONG) || (type == TYP_DOUBLE);
+#else
+    return false;
+#endif
+}
+
+//------------------------------------------------------------------------
 // impIntrinsic: possibly expand intrinsic call into alternate IR sequence
 //
 // Arguments:
@@ -5713,12 +5734,11 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
             {
                 assert((sig->sigInst.methInstCount == 0) || (sig->sigInst.methInstCount == 1));
                 var_types retType = sig->sigInst.methInstCount == 0 ? JITtype2varType(sig->retType) : TYP_REF;
-#ifndef TARGET_64BIT
-                if ((retType == TYP_LONG) || (retType == TYP_DOUBLE))
+                if (mightNotBeReadOrWrittenAtomically(retType))
                 {
                     break;
                 }
-#endif // !TARGET_64BIT
+
                 assert(retType == TYP_REF || impIsPrimitive(sig->retType));
                 retNode = gtNewIndir(retType, impPopStack().val, GTF_IND_VOLATILE);
                 break;
@@ -5734,12 +5754,11 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
                         strip(info.compCompHnd->getArgType(sig, info.compCompHnd->getArgNext(sig->args), &typeHnd));
                     assert(impIsPrimitive(jitType));
                     type = JITtype2varType(jitType);
-#ifndef TARGET_64BIT
-                    if ((type == TYP_LONG) || (type == TYP_DOUBLE))
+
+                    if (mightNotBeReadOrWrittenAtomically(type))
                     {
                         break;
                     }
-#endif // !TARGET_64BIT
                 }
                 else
                 {
