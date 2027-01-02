@@ -2606,7 +2606,8 @@ void CodeGen::genX86BaseIntrinsic(GenTreeHWIntrinsic* node, insOpts instOptions)
             assert(node->GetRegByIndex(0) == REG_EAX);
             assert(node->GetRegByIndex(1) == REG_EDX);
 
-            break;
+            genProduceMultiReg(node);
+            return;
         }
 
         case NI_X86Base_BitScanForward:
@@ -2667,7 +2668,8 @@ void CodeGen::genX86BaseIntrinsic(GenTreeHWIntrinsic* node, insOpts instOptions)
             assert(node->GetRegNumByIdx(0) == REG_EAX);
             assert(node->GetRegNumByIdx(1) == REG_EDX);
 
-            break;
+            genProduceMultiReg(node);
+            return;
         }
 
         case NI_X86Base_X64_ConvertScalarToVector128Double:

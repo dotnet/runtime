@@ -2392,8 +2392,8 @@ int LinearScan::BuildHWIntrinsic(GenTreeHWIntrinsic* intrinsicTree, int* pDstCou
                 }
 
                 // result put in EAX and EDX
-                BuildDef(intrinsicTree, SRBM_EAX, 0);
-                BuildDef(intrinsicTree, SRBM_EDX, 1);
+                BuildMultiRegDef(intrinsicTree, SRBM_EAX, 0);
+                BuildMultiRegDef(intrinsicTree, SRBM_EDX, 1);
 
                 buildUses = false;
                 break;
@@ -2416,8 +2416,8 @@ int LinearScan::BuildHWIntrinsic(GenTreeHWIntrinsic* intrinsicTree, int* pDstCou
                 srcCount += BuildOperandUses(op2, apxAwareRegCandidates);
 
                 // result put in EAX and EDX
-                BuildDef(intrinsicTree, SRBM_EAX, 0);
-                BuildDef(intrinsicTree, SRBM_EDX, 1);
+                BuildMultiRegDef(intrinsicTree, SRBM_EAX, 0);
+                BuildMultiRegDef(intrinsicTree, SRBM_EDX, 1);
 
                 buildUses = false;
                 break;

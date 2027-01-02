@@ -6648,6 +6648,7 @@ struct GenTreeHWIntrinsic : public GenTreeJitIntrinsic
     bool OperIsBroadcastScalar() const;
     bool OperIsBitwiseHWIntrinsic() const;
     bool OperIsEmbRoundingEnabled() const;
+    bool IsMultiRegHWIntrinsic() const;
 
     bool OperIsHWIntrinsic(NamedIntrinsic intrinsicId) const
     {

@@ -1239,26 +1239,21 @@ void CodeGen::genMultiRegStoreToSIMDLocal(GenTreeLclVar* lclNode)
     GenTree*  actualOp1 = op1->gtSkipReloadOrCopy();
     unsigned  regCount  = actualOp1->GetMultiRegCount();
     assert(op1->IsMultiRegNode());
-    genConsumeRegs(op1);
+
+    // Consume registers up front in ascending order, as register allocation expects for copies and reloads.
+    // The insertion loop below runs in reverse.
+    regNumber srcRegs[MAX_MULTIREG_COUNT];
+    for (unsigned i = 0; i < regCount; i++)
+    {
+        srcRegs[i] = genConsumeReg(op1, i);
+    }
 
     // Treat dst register as a homogeneous vector with element size equal to the src size
     // Insert pieces in reverse order
     for (int i = regCount - 1; i >= 0; --i)
     {
-        var_types type = op1->gtSkipReloadOrCopy()->GetRegTypeByIndex(i);
-        regNumber reg  = actualOp1->GetRegByIndex(i);
-        if (op1->IsCopyOrReload())
-        {
-            // GT_COPY/GT_RELOAD will have valid reg for those positions
-            // that need to be copied or reloaded.
-            regNumber reloadReg = op1->AsCopyOrReload()->GetRegNumByIdx(i);
-            if (reloadReg != REG_NA)
-            {
-                reg = reloadReg;
-            }
-        }
-
-        assert(reg != REG_NA);
+        var_types type = actualOp1->GetRegTypeByIndex(i);
+        regNumber reg  = srcRegs[i];
         if (varTypeIsFloating(type))
         {
             // If the register piece was passed in a floating point register
@@ -3274,6 +3269,8 @@ void CodeGen::genCall(GenTreeCall* call)
                 regNumber allocatedReg = call->GetRegNumByIdx(i);
                 inst_Mov(regType, allocatedReg, returnReg, /* canSkip */ true);
             }
+
+            genProduceMultiReg(call);
         }
         else
         {
@@ -3323,9 +3320,9 @@ void CodeGen::genCall(GenTreeCall* call)
                     inst_Mov(returnType, call->GetRegNum(), returnReg, /* canSkip */ false);
                 }
             }
-        }
 
-        genProduceReg(call);
+            genProduceReg(call);
+        }
     }
 
     // If there is nothing next, that means the result is thrown away, so this value is not live.
@@ -4199,11 +4196,11 @@ void CodeGen::genCodeForMulLong(GenTreeOp* mul)
     instruction ins     = mul->IsUnsigned() ? INS_umull : INS_smull;
 #ifdef TARGET_ARM
     GetEmitter()->emitIns_R_R_R_R(ins, EA_4BYTE, mul->GetRegNum(), mul->AsMultiRegOp()->gtOtherReg, srcReg1, srcReg2);
+    genProduceMultiReg(mul);
 #else
     GetEmitter()->emitIns_R_R_R(ins, EA_8BYTE, mul->GetRegNum(), srcReg1, srcReg2);
-#endif
-
     genProduceReg(mul);
+#endif
 }
 
 //------------------------------------------------------------------------

@@ -768,7 +768,14 @@ void CodeGen::genCodeForMulHi(GenTreeOp* treeNode)
         }
     }
 
-    genProduceReg(treeNode);
+    if (treeNode->OperIs(GT_MULHI))
+    {
+        genProduceReg(treeNode);
+    }
+    else
+    {
+        genProduceMultiReg(treeNode);
+    }
 }
 
 #ifdef TARGET_X86
@@ -2284,7 +2291,6 @@ void CodeGen::genMultiRegStoreToSIMDLocal(GenTreeLclVar* lclNode)
     GenTree*  actualOp1 = op1->gtSkipReloadOrCopy();
     unsigned  regCount  = actualOp1->GetMultiRegCount();
     assert(op1->IsMultiRegNode());
-    genConsumeRegs(op1);
 
     // Right now the only enregistrable structs supported are SIMD types.
     // They are only returned in 1 or 2 registers - the 1 register case is
@@ -2296,25 +2302,8 @@ void CodeGen::genMultiRegStoreToSIMDLocal(GenTreeLclVar* lclNode)
     assert(regCount == 2);
     regNumber targetReg = lclNode->GetRegNum();
 
-    regNumber reg0 = call->GetRegNumByIdx(0);
-    regNumber reg1 = call->GetRegNumByIdx(1);
-
-    if (op1->IsCopyOrReload())
-    {
-        // GT_COPY/GT_RELOAD will have valid reg for those positions
-        // that need to be copied or reloaded.
-        regNumber reloadReg = op1->AsCopyOrReload()->GetRegNumByIdx(0);
-        if (reloadReg != REG_NA)
-        {
-            reg0 = reloadReg;
-        }
-
-        reloadReg = op1->AsCopyOrReload()->GetRegNumByIdx(1);
-        if (reloadReg != REG_NA)
-        {
-            reg1 = reloadReg;
-        }
-    }
+    regNumber reg0 = genConsumeReg(op1, 0);
+    regNumber reg1 = genConsumeReg(op1, 1);
 
 #ifdef UNIX_AMD64_ABI
     assert(varTypeIsFloating(retTypeDesc->GetReturnRegType(0)));
@@ -5944,6 +5933,8 @@ void CodeGen::genCall(GenTreeCall* call)
                     genSimd12UpperClear(returnReg);
                 }
 #endif // FEATURE_SIMD
+
+                genProduceMultiReg(call);
             }
             else
             {
@@ -5967,9 +5958,9 @@ void CodeGen::genCall(GenTreeCall* call)
                     }
 
                 inst_Mov(returnType, call->GetRegNum(), returnReg, /* canSkip */ true);
-            }
 
-            genProduceReg(call);
+                genProduceReg(call);
+            }
         }
     }
 

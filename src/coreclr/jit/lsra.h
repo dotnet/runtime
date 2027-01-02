@@ -1985,7 +1985,9 @@ private:
     int  BuildIndirUses(GenTreeIndir* indirTree, SingleTypeRegSet candidates = RBM_NONE);
     int  BuildAddrUses(GenTree* addr, SingleTypeRegSet candidates = RBM_NONE);
 
-    RefPosition* BuildDef(GenTree* tree, SingleTypeRegSet dstCandidates = RBM_NONE, int multiRegIdx = 0);
+    RefPosition* BuildDef(GenTree* tree, SingleTypeRegSet dstCandidates = RBM_NONE);
+    RefPosition* BuildMultiRegDef(GenTree* tree, SingleTypeRegSet dstCandidates, int multiRegIdx);
+    RefPosition* BuildDefCommon(GenTree* tree, RegisterType type, SingleTypeRegSet dstCandidates, int multiRegIdx);
     void         BuildDefs(GenTree* tree, int dstCount, SingleTypeRegSet dstCandidates = RBM_NONE);
     int          BuildCallArgUses(GenTreeCall* call);
     void         BuildCallDefs(GenTree* tree, int dstCount, regMaskTP dstCandidates);

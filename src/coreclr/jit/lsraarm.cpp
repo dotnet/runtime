@@ -675,7 +675,7 @@ int LinearScan::BuildNode(GenTree* tree)
             {
                 srcCount = 0;
             }
-            BuildDefs(tree, dstCount, argMask);
+            BuildDef(tree, argMask);
         }
         break;
 
