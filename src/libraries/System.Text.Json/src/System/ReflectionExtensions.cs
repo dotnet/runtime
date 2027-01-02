@@ -310,7 +310,7 @@ namespace System.Text.Json.Reflection
         // inferred closed-hierarchy derived type is kept only when it is at least as visible as the base it is
         // registered under; otherwise there are call sites that can reference the base but not the derived type.
         // Rather than invent an accessibility metric (which would risk drifting from the language as new
-        // modifiers are added), we reproduce the compiler's algorithm verbatim, using its terminology, so it
+        // modifiers are added), we reproduce the compiler's algorithm using its terminology, so it
         // tracks C# accessibility as it evolves. The reflection resolver has no Roslyn Compilation, so the
         // algorithm is reproduced here over System.Type; gen/Helpers/RoslynExtensions.cs mirrors it over ISymbol.
         //
@@ -325,13 +325,20 @@ namespace System.Text.Json.Reflection
         /// <summary>
         /// Determines whether <paramref name="type"/> is at least as visible as <paramref name="sym"/>. Port of
         /// Roslyn's <c>TypeSymbolExtensions.IsAtLeastAsVisibleAs</c>; because a closed hierarchy relates two
-        /// named types, the compound-type traversal (<c>FindTypeLessVisibleThan</c>/<c>Symbol.VisitType</c>)
-        /// reduces to the single <c>IsAsRestrictive</c> check.
+        /// named types, checks the type and each of its enclosing types.
         /// </summary>
         [RequiresUnreferencedCode(JsonSerializer.SerializationUnreferencedCodeMessage)]
         public static bool IsAtLeastAsVisibleAs(this Type type, Type sym)
         {
-            return IsAsRestrictive(type, sym);
+            for (Type? current = type; current is not null; current = current.DeclaringType)
+            {
+                if (!IsAsRestrictive(current, sym))
+                {
+                    return false;
+                }
+            }
+
+            return true;
 
             [RequiresUnreferencedCode(JsonSerializer.SerializationUnreferencedCodeMessage)]
             static bool IsAsRestrictive(Type s1, Type sym2)

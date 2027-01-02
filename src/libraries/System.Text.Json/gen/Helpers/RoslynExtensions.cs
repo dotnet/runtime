@@ -935,7 +935,7 @@ namespace System.Text.Json.SourceGeneration
         // an inferred closed-hierarchy derived type is at least as visible as the base it is registered under,
         // so that every location that can reference the base can also reference the derived type. Rather than
         // invent an accessibility metric (which would risk drifting from the language as new modifiers are
-        // added), we reproduce the compiler's algorithm verbatim, using its terminology, so it tracks C#
+        // added), we reproduce the compiler's algorithm using its terminology, so it tracks C#
         // accessibility as it evolves. The reflection resolver in DefaultJsonTypeInfoResolver.Helpers.cs
         // mirrors this over System.Type.
         //
@@ -950,12 +950,19 @@ namespace System.Text.Json.SourceGeneration
         /// <summary>
         /// Determines whether <paramref name="type"/> is at least as visible as <paramref name="sym"/>. Port
         /// of Roslyn's <c>TypeSymbolExtensions.IsAtLeastAsVisibleAs</c>; because a closed hierarchy relates
-        /// two named types, the compound-type traversal (<c>FindTypeLessVisibleThan</c>/<c>Symbol.VisitType</c>)
-        /// reduces to the single <c>IsAsRestrictive</c> check.
+        /// two named types, checks the type and each of its enclosing types.
         /// </summary>
         public static bool IsAtLeastAsVisibleAs(this ITypeSymbol type, ITypeSymbol sym)
         {
-            return IsAsRestrictive(type, sym);
+            for (ITypeSymbol? current = type; current is not null; current = current.ContainingType)
+            {
+                if (!IsAsRestrictive(current, sym))
+                {
+                    return false;
+                }
+            }
+
+            return true;
 
             static bool IsAsRestrictive(ISymbol s1, ISymbol sym2)
             {
