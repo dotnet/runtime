@@ -1866,19 +1866,19 @@ namespace System.Numerics
                 {
                     // 1, 2, 0
                     (a, b) = (b, a);
+                    (b, c) = (c, b);
                 }
                 else
                 {
                     // 1, 0, 2
                     (a, b) = (b, a);
-                    (b, c) = (c, b);
                 }
             }
             else if (x < z)
             {
                 // 2, 0, 1
-                (b, c) = (c, b);
                 (a, c) = (c, a);
+                (b, c) = (c, b);
             }
             else if (y < z)
             {
