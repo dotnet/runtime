@@ -653,9 +653,16 @@ namespace System.Net.Http
                 if (_readBuffer.ActiveLength == 0)
                 {
                     // The server shutdown the connection on their end, likely because of an idle timeout.
-                    // If we haven't started sending the request body yet (or there is no request body),
-                    // then we allow the request to be retried.
-                    if (request.Content is null || allowExpect100ToContinue is not null)
+                    // If the request body hasn't started (or there is no body), retry only if the method
+                    // is idempotent; the server may have already applied a non-idempotent request.
+                    if ((request.Method == HttpMethod.Get ||
+                         request.Method == HttpMethod.Head ||
+                         request.Method == HttpMethod.Put ||
+                         request.Method == HttpMethod.Delete ||
+                         request.Method == HttpMethod.Options ||
+                         request.Method == HttpMethod.Trace ||
+                         request.Method == HttpMethod.Query) &&
+                        (request.Content is null || allowExpect100ToContinue is not null))
                     {
                         _canRetry = true;
                     }
