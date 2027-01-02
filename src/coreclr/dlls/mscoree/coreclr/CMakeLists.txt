@@ -191,10 +191,10 @@ target_compile_definitions(coreclr_static PUBLIC CORECLR_EMBEDDED)
 if (CLR_CMAKE_TARGET_BROWSER)
     add_library_clr(coreclr_static_browser_production STATIC EXCLUDE_FROM_ALL ${CLR_SOURCES})
     set_target_properties(coreclr_static_browser_production PROPERTIES
+        BROWSER_PRODUCTION TRUE
         OUTPUT_NAME coreclr_static
         ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/browser-production")
     target_compile_definitions(coreclr_static_browser_production PUBLIC CORECLR_EMBEDDED)
-    configure_browser_production_target(coreclr_static_browser_production PRIVATE)
     foreach(library IN LISTS CORECLR_LIBRARIES CORECLR_STATIC_CLRINTERPRETER_STATIC)
         if (library STREQUAL "eventpipe")
             target_link_libraries(coreclr_static_browser_production PRIVATE coreclr-eventpipe-disabled_browser_production)

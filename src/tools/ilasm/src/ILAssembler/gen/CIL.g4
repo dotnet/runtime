@@ -1056,8 +1056,10 @@ typeArgs returns [System.Collections.Immutable.ImmutableArray<CILParser.TypeValu
 locals [System.Collections.Immutable.ImmutableArray<CILParser.TypeValue>.Builder Builder]
 @init {_localctx.Builder = System.Collections.Immutable.ImmutableArray.CreateBuilder<CILParser.TypeValue>();}
 :
-	'<' (argument = type {_localctx.Builder.Add($argument.Value);} ',')*
-		lastArgument = type {_localctx.Builder.Add($lastArgument.Value);} '>'
+	'<' argument = type {_localctx.Builder.Add($argument.Value);}
+        (',' nextArgument = type {_localctx.Builder.Add($nextArgument.Value);})*
+        // Recover a trailing comma here, before a containing instruction can be emitted.
+        (trailingComma = ',' {NotifyErrorListeners($trailingComma, "expected type after ','", null);})? '>'
 ;
 finally {_localctx.Value = _localctx.Builder.ToImmutable();}
 
@@ -1164,8 +1166,8 @@ nativeType returns [CILParser.NativeTypeValue Value]
 locals [CILParser.NativeTypeBuilder Builder]
 @init {_localctx.Builder = new CILParser.NativeTypeBuilder();}
 :
-	/* EMPTY */
-	| element = nativeTypeElement {Actions.SetNativeTypeElement(_localctx.Builder, $element.Value);}
+	// nativeTypeElement already accepts an empty element; do not bypass its array suffixes.
+	element = nativeTypeElement {Actions.SetNativeTypeElement(_localctx.Builder, $element.Value);}
 		(info = nativeTypeArrayPointerInfo {Actions.AddNativeTypeArrayPointerInfo(_localctx.Builder, $info.Value);})*
 ;
 finally {_localctx.Value = Actions.CreateNativeType(_localctx.Start, _localctx.Builder);}
@@ -1333,14 +1335,23 @@ typeModifiers returns [CILParser.TypeModifierValue Value]
 	| arguments = typeArgs {_localctx.Value = Actions.CreateGenericArgumentsModifier($arguments.Value);} # GenericArgumentsModifier;
 
 elementType returns [CILParser.ElementTypeValue Value]
+locals [System.Collections.Immutable.ImmutableArray<CILParser.TypeModifierValue>.Builder ReturnModifiers]
 @init {_localctx.Value = CILParser.ElementTypeValue.Error;}
 :
 	'class' classType = className {_localctx.Value = Actions.CreateClassElementType($classType.Value, false);}
 	| OBJECT {_localctx.Value = Actions.CreateObjectElementType();}
 	| VALUE 'class' valueClassType = className {_localctx.Value = Actions.CreateClassElementType($valueClassType.Value, true);}
 	| VALUETYPE valueType = className {_localctx.Value = Actions.CreateClassElementType($valueType.Value, true);}
-	| 'method' convention = callConv returnType = type PTR arguments = sigArgs
-		{_localctx.Value = Actions.CreateFunctionPointerElementType($convention.Value, $returnType.Value, $arguments.Value);}
+	// Keep the return-type modifier loop in the same rule as the separating PTR.
+    // SLL can then distinguish a pointer modifier from the PTR before sigArgs.
+    | 'method' {_localctx.ReturnModifiers = System.Collections.Immutable.ImmutableArray.CreateBuilder<CILParser.TypeModifierValue>();}
+        convention = callConv returnElement = elementType
+        (returnModifier = typeModifiers {_localctx.ReturnModifiers.Add($returnModifier.Value);})*
+        PTR arguments = sigArgs
+        {_localctx.Value = Actions.CreateFunctionPointerElementType(
+            $convention.Value,
+            new CILParser.TypeValue($returnElement.Value, _localctx.ReturnModifiers.ToImmutable()),
+            $arguments.Value);}
 	| METHOD_TYPE_PARAMETER parameterIndex = int32 {_localctx.Value = Actions.CreateIndexedGenericParameterElementType(true, $parameterIndex.start);}
 	| TYPE_PARAMETER parameterIndex = int32 {_localctx.Value = Actions.CreateIndexedGenericParameterElementType(false, $parameterIndex.start);}
 	| METHOD_TYPE_PARAMETER parameterName = dottedName {_localctx.Value = Actions.CreateNamedGenericParameterElementType(_localctx.Start, true, $parameterName.Value);}

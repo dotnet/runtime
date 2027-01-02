@@ -107,6 +107,33 @@ namespace Microsoft.DotNet.ILAssembler.Tests
         }
 
 
+        [Theory]
+        [InlineData("method unmanaged void *(native int)", "method void *(native int)")]
+        [InlineData("method unmanaged void * *(native int)", "method void* *(native int)")]
+        [InlineData("method method void *() *()", "method method void *() *()")]
+        public void FunctionPointer_ReturnType_PreservesSeparatingPointer(string returnType, string expectedReturnType)
+        {
+            string source = $$"""
+                .assembly test { }
+                .class public Test
+                {
+                    .method public static {{returnType}} M() cil managed
+                    {
+                        ldc.i4.0
+                        conv.i
+                        ret
+                    }
+                }
+                """;
+
+            using var pe = DocumentCompilerTestHelpers.CompileAndGetReader(source, new Options());
+            var reader = pe.GetMetadataReader();
+            var method = reader.GetMethodDefinition(MetadataTokens.MethodDefinitionHandle(1));
+            var signature = method.DecodeSignature(DocumentCompilerTestHelpers.Decoder, genericContext: null);
+            Assert.Equal(expectedReturnType, signature.ReturnType);
+            Assert.Empty(signature.ParameterTypes);
+        }
+
         [Fact]
         public void FunctionPointer_NoArgs_EmitsFnPtrTypeCode()
         {
