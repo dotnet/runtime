@@ -3,16 +3,14 @@
 
 using System;
 using System.Runtime.CompilerServices;
-using InterpreterStack.Trampoline;
 
 /// <summary>
 /// Debuggee for cDAC dump tests — exercises interpreter stack walking with
 /// interleaved JIT and interpreter frames.
 ///
-/// Under DOTNET_Interpreter=MethodA, methods from this assembly that match
-/// the filter are interpreted. The call chain routes through JitTrampoline.Bounce
-/// (in a separate assembly, always JIT'd) to create two distinct InterpreterFrame
-/// regions on the stack:
+/// DOTNET_Interpreter selects MethodA/B/C/D, so they are interpreted. The call chain
+/// routes through JitTrampoline.Bounce (not selected, so JIT'd) to create two distinct
+/// InterpreterFrame regions on the stack:
 ///
 ///   Main (JIT) -> MethodA (interp) -> MethodB (interp) -> [InterpreterFrame 1]
 ///     -> JitTrampoline.Bounce (JIT) -> MethodC (interp) -> MethodD (interp) -> [InterpreterFrame 2]
@@ -47,5 +45,14 @@ internal static class Program
     private static void MethodD()
     {
         Environment.FailFast("cDAC dump test: InterpreterStack debuggee intentional crash");
+    }
+}
+
+internal static class JitTrampoline
+{
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static void Bounce(Action callback)
+    {
+        callback();
     }
 }

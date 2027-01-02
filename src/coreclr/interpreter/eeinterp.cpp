@@ -58,10 +58,6 @@ extern "C" INTERP_API ICorJitCompiler* getJit()
 }
 
 
-#if defined(FEATURE_DYNAMIC_CODE_COMPILED)
-static CORINFO_MODULE_HANDLE g_interpModule = NULL;
-#endif // FEATURE_DYNAMIC_CODE_COMPILED
-
 //****************************************************************************
 CorJitResult CILInterp::compileMethod(ICorJitInfo*         comp,
                                    CORINFO_METHOD_INFO* methodInfo,
@@ -79,9 +75,6 @@ CorJitResult CILInterp::compileMethod(ICorJitInfo*         comp,
 
 #if defined(FEATURE_DYNAMIC_CODE_COMPILED)
     bool doInterpret = false;
-
-    if ((g_interpModule != NULL) && (methodInfo->scope == g_interpModule))
-        doInterpret = true;
 
     {
         switch (InterpConfig.InterpMode())
@@ -115,13 +108,18 @@ CorJitResult CILInterp::compileMethod(ICorJitInfo*         comp,
                 break;
         }
 
-        // NOTE: We do this check even if doInterpret==true in order to populate g_interpModule
-        const char *methodName = compHnd->getMethodNameFromMetadata(methodInfo->ftn, nullptr, nullptr, nullptr, 0);
-        if (InterpConfig.Interpreter().contains(compHnd, methodInfo->ftn, compHnd->getMethodClass(methodInfo->ftn), &methodInfo->args))
+        CORINFO_CLASS_HANDLE classHnd = compHnd->getMethodClass(methodInfo->ftn);
+        if (!doInterpret && InterpConfig.Interpreter().contains(compHnd, methodInfo->ftn, classHnd, &methodInfo->args))
         {
             doInterpret = true;
-            g_interpModule = methodInfo->scope;
         }
+
+#ifdef DEBUG
+        if (doInterpret && InterpConfig.InterpreterExclude().contains(compHnd, methodInfo->ftn, classHnd, &methodInfo->args))
+        {
+            doInterpret = false;
+        }
+#endif // DEBUG
     }
 
     if (!doInterpret)

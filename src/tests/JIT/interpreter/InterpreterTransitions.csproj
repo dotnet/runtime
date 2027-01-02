@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Sets DOTNET_InterpreterExclude -->
+    <RequiresProcessIsolation>true</RequiresProcessIsolation>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="InterpreterTransitions.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Keep JitCode JIT compiled when the test run interprets this assembly. -->
+    <CLRTestEnvironmentVariable Include="DOTNET_InterpreterExclude" Value="InterpreterTransitions.JitCode:*" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(TestLibraryProjectPath)" />
+  </ItemGroup>
+</Project>
