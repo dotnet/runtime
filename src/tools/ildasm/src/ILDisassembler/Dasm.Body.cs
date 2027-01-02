@@ -7,7 +7,7 @@ using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using Internal.TypeSystem;
 
-namespace ILDisassembler;
+namespace Microsoft.DotNet.ILDisassembler;
 
 /// <summary>
 /// Method body decoding: the header, the code and the EH clauses.

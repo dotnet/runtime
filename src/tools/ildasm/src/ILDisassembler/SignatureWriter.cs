@@ -9,7 +9,7 @@ using System.Reflection.Metadata.Ecma335;
 using System.Text;
 using static System.Globalization.CultureInfo;
 
-namespace ILDisassembler;
+namespace Microsoft.DotNet.ILDisassembler;
 
 internal sealed partial class Dasm
 {

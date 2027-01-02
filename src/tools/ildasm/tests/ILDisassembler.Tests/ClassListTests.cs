@@ -7,7 +7,7 @@ using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using Xunit;
 
-namespace ILDisassembler.Tests;
+namespace Microsoft.DotNet.ILDisassembler.Tests;
 
 public class ClassListTests
 {
@@ -154,6 +154,7 @@ public class ClassListTests
         image.AddType("N", "Auto", TypeAttributes.Public | TypeAttributes.AutoLayout | TypeAttributes.AnsiClass, image.ObjectType);
         image.AddType("N", "Sequential", TypeAttributes.Public | TypeAttributes.SequentialLayout | TypeAttributes.UnicodeClass, image.ValueType);
         image.AddType("N", "Explicit", TypeAttributes.Public | TypeAttributes.ExplicitLayout | TypeAttributes.AutoClass, image.ValueType);
+        image.AddType("N", "Extended", TypeAttributes.Public | TypeAttributes.ExtendedLayout, image.ValueType);
         image.AddType("N", "Custom", TypeAttributes.Public | TypeAttributes.CustomFormatClass, image.ObjectType);
         Disassembly.Verify("""
 
@@ -165,6 +166,7 @@ public class ClassListTests
             // Class Auto                           (public) (auto) (ansi) 
             // Class Sequential                     (public) (sequential) (unicode) 
             // Class Explicit                       (public) (explicit) (autochar) 
+            // Class Extended                       (public) (extended) (ansi) 
             // Class Custom                         (public) (auto) 
             //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -205,6 +207,11 @@ public class ClassListTests
                    extends [System.Runtime]System.ValueType
             {
             } // end of class N.Explicit
+
+            .class public extended ansi N.Extended
+                   extends [System.Runtime]System.ValueType
+            {
+            } // end of class N.Extended
 
             .class public auto N.Custom
                    extends [System.Runtime]System.Object

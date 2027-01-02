@@ -31,13 +31,13 @@ By default, the C++/CLI native test components build against the ref pack from t
 src\tests\build.cmd skipmanaged -cmakeargs -DCPP_CLI_LIVE_REF_ASSEMBLIES=1
 ```
 
-## Building Precompiled Tests
+## Precompiling Framework Assemblies for Tests
 
 ```
-src\tests\build.cmd crossgen
+src\tests\build.cmd crossgen2
 ```
 
-This will use `crossgen.exe` to precompile test executables before they are executed.
+This uses Crossgen2 to precompile the managed framework assemblies in `Core_Root`.
 
 ## Building Specific Priority Tests
 
@@ -59,10 +59,10 @@ The output will be at `<repo_root>\artifacts\tests\coreclr\windows.<arch>.<confi
 
 ## Examples
 
-To build crossgen'd priority '0' and '1' tests:
+To build priority '0' and '1' tests and precompile the framework assemblies:
 
 ```
-src\tests\build.cmd crossgen -priority=1
+src\tests\build.cmd crossgen2 -priority=1
 ```
 
 To generate Core_Root for x86 release without building tests:

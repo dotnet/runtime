@@ -7,7 +7,7 @@ using System.Collections.Immutable;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 
-namespace ILDisassembler;
+namespace Microsoft.DotNet.ILDisassembler;
 
 /// <summary>
 /// The enumeration of the classes, their nesting, method implementations and duplicate names.
@@ -147,7 +147,13 @@ internal sealed partial class Dasm
 
     /// <summary>Members are duplicates when they have the same name and signature bytes.</summary>
     private static readonly IEqualityComparer<(string Name, ImmutableArray<byte> Signature)> s_nameAndSignatureComparer =
-        EqualityComparer<(string Name, ImmutableArray<byte> Signature)>.Create(
-            (a, b) => a.Name == b.Name && a.Signature.AsSpan().SequenceEqual(b.Signature.AsSpan()),
-            x => HashCode.Combine(x.Name, x.Signature.Length));
+        new NameAndSignatureComparer();
+
+    private sealed class NameAndSignatureComparer : IEqualityComparer<(string Name, ImmutableArray<byte> Signature)>
+    {
+        public bool Equals((string Name, ImmutableArray<byte> Signature) a, (string Name, ImmutableArray<byte> Signature) b) =>
+            a.Name == b.Name && a.Signature.AsSpan().SequenceEqual(b.Signature.AsSpan());
+
+        public int GetHashCode((string Name, ImmutableArray<byte> Signature) x) => HashCode.Combine(x.Name, x.Signature.Length);
+    }
 }

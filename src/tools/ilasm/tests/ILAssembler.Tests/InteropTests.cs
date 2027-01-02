@@ -183,6 +183,29 @@ namespace Microsoft.DotNet.ILAssembler.Tests
             Assert.Equal(Convert.FromHexString(expectedHex), reader.GetBlobBytes(field.GetMarshallingDescriptor()));
         }
 
+        [Fact]
+        public void LPArrayMarshalOnParameter_WithoutElementType_EmitsDescriptor()
+        {
+            string source = """
+                .assembly test { }
+                .class public Test
+                {
+                    .method public static void M(int32[] marshal([ + 1]) values, int32 count) cil managed
+                    {
+                        ret
+                    }
+                }
+                """;
+
+            using var pe = DocumentCompilerTestHelpers.CompileAndGetReader(source, new Options());
+            var reader = pe.GetMetadataReader();
+            var method = reader.GetMethodDefinition(MetadataTokens.MethodDefinitionHandle(1));
+            var parameter = method.GetParameters()
+                .Select(reader.GetParameter)
+                .Single(parameter => parameter.SequenceNumber == 1);
+            Assert.Equal(Convert.FromHexString("2A5001"), reader.GetBlobBytes(parameter.GetMarshallingDescriptor()));
+        }
+
         [Theory]
         [InlineData("{ 2A 50 }", "2A50")]
         [InlineData("{ 1E }", "1E")]

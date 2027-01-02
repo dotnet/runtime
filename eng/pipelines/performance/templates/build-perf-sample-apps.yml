@@ -7,8 +7,11 @@ steps:
   # Build Android sample app
   - ${{ if eq(parameters.osGroup, 'android') }}:
     - ${{ if eq(parameters.runtimeType, 'coreclr') }}:
+      # Set AndroidBundleDir so archiving does not depend on the SDK's TFM-specific output layout.
       # CoreCLR JIT build
       - script: make run TARGET_ARCH=arm64 DEPLOY_AND_RUN=false
+        env:
+          AndroidBundleDir: $(Build.SourcesDirectory)/artifacts/bin/AndroidSampleApp/AppBundle
         workingDirectory: $(Build.SourcesDirectory)/src/samples/Android
         displayName: Build HelloAndroid sample app
       - task: PublishPipelineArtifact@1
@@ -19,7 +22,7 @@ steps:
           artifactName:  AndroidCoreCLRArm64BuildLog
       - template: /eng/pipelines/common/upload-artifact-step.yml
         parameters:
-          rootFolder: $(Build.SourcesDirectory)/artifacts/bin/AndroidSampleApp/arm64/Release/android-arm64/AppBundle/bin/HelloAndroid.apk
+          rootFolder: $(Build.SourcesDirectory)/artifacts/bin/AndroidSampleApp/AppBundle/bin/HelloAndroid.apk
           includeRootFolder: true
           displayName: Android Sample App JIT CoreCLR
           artifactName: AndroidHelloWorldArm64CoreCLR
@@ -32,6 +35,8 @@ steps:
 
       # CoreCLR JIT static linking build
       - script: make run TARGET_ARCH=arm64 DEPLOY_AND_RUN=false STATIC_LINKING=true
+        env:
+          AndroidBundleDir: $(Build.SourcesDirectory)/artifacts/bin/AndroidSampleApp/AppBundle
         workingDirectory: $(Build.SourcesDirectory)/src/samples/Android
         displayName: Build HelloAndroid sample app STATIC_LINKING=true
       - task: PublishPipelineArtifact@1
@@ -42,7 +47,7 @@ steps:
           artifactName:  AndroidCoreCLRArm64StaticLinkingBuildLog
       - template: /eng/pipelines/common/upload-artifact-step.yml
         parameters:
-          rootFolder: $(Build.SourcesDirectory)/artifacts/bin/AndroidSampleApp/arm64/Release/android-arm64/AppBundle/bin/HelloAndroid.apk
+          rootFolder: $(Build.SourcesDirectory)/artifacts/bin/AndroidSampleApp/AppBundle/bin/HelloAndroid.apk
           includeRootFolder: true
           displayName: Android Sample App JIT CoreCLR Static Linking
           artifactName: AndroidHelloWorldArm64CoreCLRStaticLinking
@@ -55,6 +60,8 @@ steps:
 
       # CoreCLR R2R build
       - script: make run TARGET_ARCH=arm64 DEPLOY_AND_RUN=false R2R=true
+        env:
+          AndroidBundleDir: $(Build.SourcesDirectory)/artifacts/bin/AndroidSampleApp/AppBundle
         workingDirectory: $(Build.SourcesDirectory)/src/samples/Android
         displayName: Build HelloAndroid sample app R2R=true
       - task: PublishPipelineArtifact@1
@@ -65,7 +72,7 @@ steps:
           artifactName:  AndroidCoreCLRR2RArm64BuildLog
       - template: /eng/pipelines/common/upload-artifact-step.yml
         parameters:
-          rootFolder: $(Build.SourcesDirectory)/artifacts/bin/AndroidSampleApp/arm64/Release/android-arm64/AppBundle/bin/HelloAndroid.apk
+          rootFolder: $(Build.SourcesDirectory)/artifacts/bin/AndroidSampleApp/AppBundle/bin/HelloAndroid.apk
           includeRootFolder: true
           displayName: Android Sample App R2R CoreCLR
           artifactName: AndroidHelloWorldArm64CoreCLRR2R
