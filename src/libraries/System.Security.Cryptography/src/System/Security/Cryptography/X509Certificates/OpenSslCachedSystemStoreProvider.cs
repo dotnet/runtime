@@ -21,6 +21,7 @@ namespace System.Security.Cryptography.X509Certificates
         private static readonly TimeSpan s_lastWriteRecheckInterval = TimeSpan.FromSeconds(5);
         private static readonly TimeSpan s_assumeInvalidInterval = TimeSpan.FromMinutes(5);
         private static readonly Stopwatch s_recheckStopwatch = new Stopwatch();
+        private static readonly Stopwatch s_loadStopwatch = new Stopwatch();
         private static string[]? s_rootStoreDirectories;
         private static bool s_defaultRootDir;
         private static string? s_rootStoreFile;
@@ -107,10 +108,14 @@ namespace System.Security.Cryptography.X509Certificates
                     elapsed = s_recheckStopwatch.Elapsed;
 
                     if (ret == null ||
-                        elapsed > s_assumeInvalidInterval ||
-                        LastWriteTimesHaveChanged())
+                        s_loadStopwatch.Elapsed > s_assumeInvalidInterval ||
+                        (elapsed > s_lastWriteRecheckInterval && LastWriteTimesHaveChanged()))
                     {
                         ret = LoadMachineStores();
+                    }
+                    else if (elapsed > s_lastWriteRecheckInterval)
+                    {
+                        s_recheckStopwatch.Restart();
                     }
                 }
             }
@@ -337,6 +342,7 @@ namespace System.Security.Cryptography.X509Certificates
             // DangerousAddRef, and the callers would need to DangerousRelease, adding more interlocked operations
             // on every call.
             Volatile.Write(ref s_nativeCollections, newCollections);
+            s_loadStopwatch.Restart();
             s_recheckStopwatch.Restart();
             return newCollections;
         }
