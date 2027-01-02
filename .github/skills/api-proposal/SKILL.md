@@ -174,6 +174,7 @@ This:
 ### Phase 3: Review (encapsulates code-review skill) — BLOCKING
 
 1. Invoke the **code-review** skill against the prototype diff.
+   - Tell the reviewer this is an API proposal prototype so it applies the [prototype exception to the blocking API approval check](../code-review/api-approval-check.md). The [prototype branch exemption](../../copilot-instructions.md#pull-requests) applies; the new API must remain public in the prototype.
 
 2. **All errors and warnings must be fixed** before proceeding to the draft phase.
 
@@ -316,14 +317,18 @@ Present the complete draft to the user for review. Iterate based on feedback bef
 
 #### Step 1: Push and capture commit URL
 
-Commit the prototype changes, then push the branch to the user's fork — confirm first unless running non-interactively (see Step 2), or ask for an alternative remote. Capture the commit URL for inclusion in the proposal (e.g., `https://github.com/<owner>/<repo>/commit/<sha>`).
+If this skill was invoked as a helper for another task (for example, while implementing a public API), keep the prototype commit and `proposal.md` local throughout the workflow. Do not push to new remotes or post anything. Report the exact proposed content, destination, and publishing account as a pending decision under the [GitHub publication authorization rules](../../copilot-instructions.md#github-publication-authorization), then skip the publishing steps below. Also skip publication if the user requested draft-only or review before publication and that restriction is still in effect.
+
+Otherwise, commit the prototype changes, then push the branch to the user's fork — confirm first unless running non-interactively (see Step 2), or ask for an alternative remote. Capture the commit URL for inclusion in the proposal (e.g., `https://github.com/<owner>/<repo>/commit/<sha>`).
 
 #### Step 2: Non-interactive mode (Copilot Coding Agent)
 
-If the agent cannot prompt the user for input (e.g., running as Copilot Coding Agent), automatically post the API proposal as a comment on the associated pull request:
+An explicit user request for an API proposal or for this skill authorizes posting the generated `proposal.md` as a comment when the agent cannot prompt. Post only on the issue or PR the user named, or, if none was named, on the task's own PR (CCA: its assigned PR). This contract does not authorize creating an issue or PR or posting elsewhere. Draft-only and review-before-publication requests take precedence. If there is no eligible destination, keep the draft local and report the pending decision.
 
 ```bash
-gh pr comment <pr-number> --body-file proposal.md
+gh pr comment <pr-url> --body-file proposal.md
+# For a user-named issue:
+gh issue comment <issue-url> --body-file proposal.md
 ```
 
 Skip the interactive options below.
