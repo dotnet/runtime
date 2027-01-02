@@ -561,6 +561,56 @@ namespace System.Runtime.Loader.Tests
             }
         }
 
+        private sealed class FailingCollectibleLoadContext : AssemblyLoadContext
+        {
+            public int LoadCalls { get; private set; }
+
+            public FailingCollectibleLoadContext() : base(isCollectible: true)
+            {
+            }
+
+            protected override Assembly? Load(AssemblyName assemblyName)
+            {
+                LoadCalls++;
+                throw new BadImageFormatException($"Simulated corrupt assembly: {assemblyName.Name}");
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void CreateAndFailCacheableAssemblyLoads(CollectibleChecker checker, int index)
+        {
+            var alc = new FailingCollectibleLoadContext();
+            checker.SetAssemblyLoadContext(index, alc);
+
+            for (int i = 0; i < 4; i++)
+            {
+                Assert.Throws<BadImageFormatException>(() =>
+                    alc.LoadFromAssemblyName(new AssemblyName($"CorruptCollectibleDependency_{index}_{i}")));
+            }
+
+            Assert.Equal(4, alc.LoadCalls);
+
+            using (var invalidPe = new MemoryStream(new byte[] { 0x4D, 0x5A, 0x00, 0x00 }))
+            {
+                Assert.Throws<BadImageFormatException>(() => alc.LoadFromStream(invalidPe));
+            }
+
+            alc.Unload();
+        }
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsPreciseGcSupported))]
+        public static void Unload_CollectibleAfterCacheableAssemblyLoadFailures()
+        {
+            const int ContextCount = 8;
+            var checker = new CollectibleChecker(ContextCount);
+            for (int i = 0; i < ContextCount; i++)
+            {
+                CreateAndFailCacheableAssemblyLoads(checker, i);
+            }
+
+            checker.GcAndCheck();
+        }
+
         private static WeakReference<AssemblyLoadContext> CreateCollectible(CollectibleChecker checker)
         {
             var expectedContext = new ResourceAssemblyLoadContext(true);

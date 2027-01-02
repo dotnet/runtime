@@ -16,6 +16,8 @@
 #include "assemblyspecbase.h"
 #include "holder.h"
 
+class LoaderAllocator;
+
 enum FileLoadLevel
 {
     // These states are tracked by FileLoadLock
@@ -202,6 +204,7 @@ class AssemblySpecBindingCache
         inline PEAssembly* GetFile(){ LIMITED_METHOD_CONTRACT; return m_pPEAssembly;};
         inline Assembly* GetParentAssembly(){ LIMITED_METHOD_CONTRACT; return m_spec.GetParentAssembly(); };
         inline void ClearParentAssembly(){ LIMITED_METHOD_CONTRACT; m_spec.SetParentAssembly(NULL); };
+        inline AssemblyBinder* GetBinder(){ LIMITED_METHOD_CONTRACT; return m_spec.GetBinder(); };
         inline BOOL IsError(){ LIMITED_METHOD_CONTRACT; return (m_exceptionType!=EXTYPE_NONE);};
 
         // bound to the file, but failed later
@@ -355,7 +358,7 @@ class AssemblySpecBindingCache
 
     BOOL StoreException(AssemblySpec *pSpec, Exception* pEx);
 
-    BOOL RemoveAssembly(Assembly* pAssembly);
+    BOOL RemoveLoaderAllocator(LoaderAllocator* pLoaderAllocator);
 
     DWORD Hash(AssemblySpec *pSpec)
     {

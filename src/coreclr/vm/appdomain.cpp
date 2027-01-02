@@ -2857,21 +2857,21 @@ BOOL AppDomain::RemoveFileFromCache(PEAssembly * pPEAssembly)
     return TRUE;
 }
 
-BOOL AppDomain::RemoveAssemblyFromCache(Assembly* pAssembly)
+BOOL AppDomain::RemoveLoaderAllocatorFromCache(LoaderAllocator* pLoaderAllocator)
 {
     CONTRACTL
     {
         THROWS;
         GC_TRIGGERS;
         MODE_ANY;
-        PRECONDITION(CheckPointer(pAssembly));
+        PRECONDITION(CheckPointer(pLoaderAllocator));
     }
     CONTRACTL_END;
 
     GCX_PREEMP();
     DomainCacheCrstHolderForGCCoop holder(this);
 
-    return m_AssemblyCache.RemoveAssembly(pAssembly);
+    return m_AssemblyCache.RemoveLoaderAllocator(pLoaderAllocator);
 }
 
 BOOL AppDomain::IsCached(AssemblySpec *pSpec)

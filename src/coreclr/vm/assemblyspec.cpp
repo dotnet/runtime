@@ -962,12 +962,23 @@ BOOL AssemblySpecBindingCache::StoreException(AssemblySpec *pSpec, Exception* pE
         //
         // Since no entry was found for this assembly in any binding context, save the failure
         // in the DefaultBinder context
-        AssemblyBinder* pBinderToSaveException = NULL;
-        pBinderToSaveException = pSpec->GetBinder();
+        AssemblyBinder* pBinderToSaveException = pSpec->GetBinder();
         if (pBinderToSaveException == NULL)
         {
             pBinderToSaveException = pSpec->GetInitialBinder();
             key = key ^ (UPTR)pBinderToSaveException;
+        }
+
+        // Do not cache new assembly load failure entries for collectible AssemblyLoadContexts
+        // in the process-wide AppDomain cache: StoreException allocates entries on the permanent
+        // AppDomain heap, so unloading cannot reclaim their LoaderHeap storage.
+        if (pBinderToSaveException != NULL)
+        {
+            LoaderAllocator* pBinderLA = pBinderToSaveException->GetLoaderAllocator();
+            if (pBinderLA != NULL && pBinderLA->IsCollectible())
+            {
+                return TRUE;
+            }
         }
     }
 
@@ -1006,7 +1017,7 @@ BOOL AssemblySpecBindingCache::StoreException(AssemblySpec *pSpec, Exception* pE
     }
 }
 
-BOOL AssemblySpecBindingCache::RemoveAssembly(Assembly* pAssembly)
+BOOL AssemblySpecBindingCache::RemoveLoaderAllocator(LoaderAllocator* pLoaderAllocator)
 {
     CONTRACTL
     {
@@ -1014,15 +1025,24 @@ BOOL AssemblySpecBindingCache::RemoveAssembly(Assembly* pAssembly)
         NOTHROW;
         GC_TRIGGERS;
         MODE_ANY;
-        PRECONDITION(pAssembly != NULL);
+        PRECONDITION(pLoaderAllocator != NULL);
     }
     CONTRACTL_END;
+
+    AssemblyBinder* pBinder = NULL;
+    if (pLoaderAllocator->Id()->GetType() == LAT_Assembly)
+    {
+        pBinder = static_cast<AssemblyLoaderAllocator*>(pLoaderAllocator)->GetBinder();
+    }
+
     BOOL result = FALSE;
     PtrHashMap::PtrIterator i = m_map.begin();
     while (!i.end())
     {
         AssemblyBinding* entry = (AssemblyBinding*)i.GetValue();
-        if (entry->GetAssembly() == pAssembly)
+        Assembly* pEntryAssembly = entry->GetAssembly();
+        if ((pEntryAssembly != NULL && pEntryAssembly->GetLoaderAllocator() == pLoaderAllocator) ||
+            (pBinder != NULL && entry->GetBinder() == pBinder))
         {
             UPTR key = i.GetKey();
             m_map.DeleteValue(key, entry);
@@ -1034,9 +1054,13 @@ BOOL AssemblySpecBindingCache::RemoveAssembly(Assembly* pAssembly)
 
             result = TRUE;
         }
-        else if (entry->GetParentAssembly() == pAssembly)
+        else
         {
-            entry->ClearParentAssembly();
+            Assembly* pParentAssembly = entry->GetParentAssembly();
+            if (pParentAssembly != NULL && pParentAssembly->GetLoaderAllocator() == pLoaderAllocator)
+            {
+                entry->ClearParentAssembly();
+            }
         }
         ++i;
     }
