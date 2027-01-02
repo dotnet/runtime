@@ -37,7 +37,7 @@ namespace System.Numerics.Tensors
         public static void FusedMultiplyAdd<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y, ReadOnlySpan<T> addend, Span<T> destination)
             where T : IFloatingPointIeee754<T>
         {
-            if (typeof(T) == typeof(Half) && TryTernaryInvokeHalfAsInt16<T, FusedMultiplyAddOperator<float>>(x, y, addend, destination))
+            if (typeof(T) == typeof(Half) && TryTernaryInvokeHalfAsInt16<T, HalfFusedMultiplyAddOperator>(x, y, addend, destination))
             {
                 return;
             }
@@ -72,7 +72,7 @@ namespace System.Numerics.Tensors
         public static void FusedMultiplyAdd<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y, T addend, Span<T> destination)
             where T : IFloatingPointIeee754<T>
         {
-            if (typeof(T) == typeof(Half) && TryTernaryInvokeHalfAsInt16<T, FusedMultiplyAddOperator<float>>(x, y, addend, destination))
+            if (typeof(T) == typeof(Half) && TryTernaryInvokeHalfAsInt16<T, HalfFusedMultiplyAddOperator>(x, y, addend, destination))
             {
                 return;
             }
@@ -106,7 +106,7 @@ namespace System.Numerics.Tensors
         public static void FusedMultiplyAdd<T>(ReadOnlySpan<T> x, T y, ReadOnlySpan<T> addend, Span<T> destination)
             where T : IFloatingPointIeee754<T>
         {
-            if (typeof(T) == typeof(Half) && TryTernaryInvokeHalfAsInt16<T, FusedMultiplyAddOperator<float>>(x, y, addend, destination))
+            if (typeof(T) == typeof(Half) && TryTernaryInvokeHalfAsInt16<T, HalfFusedMultiplyAddOperator>(x, y, addend, destination))
             {
                 return;
             }
@@ -158,6 +158,76 @@ namespace System.Numerics.Tensors
                     Debug.Assert(typeof(T) == typeof(float));
                     return Vector512.FusedMultiplyAdd(x.AsSingle(), y.AsSingle(), z.AsSingle()).As<float, T>();
                 }
+            }
+        }
+
+        /// <summary>(x * y) + z for <see cref="Half"/> values widened to <see cref="float"/>, correctly rounded once narrowed to <see cref="Half"/>.</summary>
+        /// <remarks>
+        /// See S. Boldo and G. Melquiond, "Emulation of a FMA and Correctly Rounded Sums: Proved Algorithms Using Rounding to Odd"
+        /// </remarks>
+        private readonly struct HalfFusedMultiplyAddOperator : ITernaryOperator<float>
+        {
+            public static bool Vectorizable => true;
+
+            public static float Invoke(float x, float y, float z)
+            {
+                // Only rounds when the result overflows Half or the dropped operand is far below a Half ulp.
+                double sum = (double)(x * y) + z;
+                ulong bits = BitConverter.DoubleToUInt64Bits(sum);
+
+                // Round to odd at float precision.
+                const ulong DiscardedBitsMask = (1ul << (52 - 23)) - 1;
+                bits = (bits | ((bits & DiscardedBitsMask) + DiscardedBitsMask)) & ~DiscardedBitsMask;
+
+                return (float)BitConverter.UInt64BitsToDouble(bits);
+            }
+
+            public static Vector128<float> Invoke(Vector128<float> x, Vector128<float> y, Vector128<float> z) => AddRoundToOdd(x * y, z);
+
+            public static Vector256<float> Invoke(Vector256<float> x, Vector256<float> y, Vector256<float> z) => AddRoundToOdd(x * y, z);
+
+            public static Vector512<float> Invoke(Vector512<float> x, Vector512<float> y, Vector512<float> z) => AddRoundToOdd(x * y, z);
+
+            /// <summary>Round to odd: TwoSum gives the error; if inexact and even, step one ulp toward it.</summary>
+            private static Vector128<float> AddRoundToOdd(Vector128<float> x, Vector128<float> y)
+            {
+                Vector128<float> sum = x + y;
+                Vector128<float> yVirtual = sum - x;
+                Vector128<float> error = (x - (sum - yVirtual)) + (y - yVirtual);
+
+                Vector128<int> bits = sum.AsInt32();
+                Vector128<int> step = Vector128.CopySign(Vector128<int>.One, error.AsInt32() ^ bits) & Vector128.IsEvenInteger(bits);
+
+                Vector128<int> exactOrNaN = (Vector128.IsZero(error) | Vector128.IsNaN(error)).AsInt32();
+                return (bits + Vector128.AndNot(step, exactOrNaN)).AsSingle();
+            }
+
+            /// <summary>Round to odd: TwoSum gives the error; if inexact and even, step one ulp toward it.</summary>
+            private static Vector256<float> AddRoundToOdd(Vector256<float> x, Vector256<float> y)
+            {
+                Vector256<float> sum = x + y;
+                Vector256<float> yVirtual = sum - x;
+                Vector256<float> error = (x - (sum - yVirtual)) + (y - yVirtual);
+
+                Vector256<int> bits = sum.AsInt32();
+                Vector256<int> step = Vector256.CopySign(Vector256<int>.One, error.AsInt32() ^ bits) & Vector256.IsEvenInteger(bits);
+
+                Vector256<int> exactOrNaN = (Vector256.IsZero(error) | Vector256.IsNaN(error)).AsInt32();
+                return (bits + Vector256.AndNot(step, exactOrNaN)).AsSingle();
+            }
+
+            /// <summary>Round to odd: TwoSum gives the error; if inexact and even, step one ulp toward it.</summary>
+            private static Vector512<float> AddRoundToOdd(Vector512<float> x, Vector512<float> y)
+            {
+                Vector512<float> sum = x + y;
+                Vector512<float> yVirtual = sum - x;
+                Vector512<float> error = (x - (sum - yVirtual)) + (y - yVirtual);
+
+                Vector512<int> bits = sum.AsInt32();
+                Vector512<int> step = Vector512.CopySign(Vector512<int>.One, error.AsInt32() ^ bits) & Vector512.IsEvenInteger(bits);
+
+                Vector512<int> exactOrNaN = (Vector512.IsZero(error) | Vector512.IsNaN(error)).AsInt32();
+                return (bits + Vector512.AndNot(step, exactOrNaN)).AsSingle();
             }
         }
     }
