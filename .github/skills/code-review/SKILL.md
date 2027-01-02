@@ -50,6 +50,8 @@ Before analyzing anything, collect as much relevant **code** context as you can.
   namespace usage, also apply the `vectorization` skill's review checklist (correctness vs. the scalar
   contract, remainder handling, memory safety, cross-platform consistency, and `BoundedMemory`
   test coverage). This holds regardless of which folder the change lives in.
+- The `area-guidance` skill maps `area-*` labels, paths, and content triggers (floating-point,
+  unsafe code, async) to the domain skills and docs to apply.
 
 ### Step 3: Form an Independent Assessment
 
@@ -196,7 +198,7 @@ Load, based on the paths in the diff:
 - **Native files (`*.c` / `*.cpp` / `*.h` / `*.inc` / `*.S` / `*.asm`) changed:** `.github/instructions/native.instructions.md` -- C++ style, VM/JIT contracts, GC protection, platform defines, and interop/marshalling rules.
 - **Test files (`**/tests/**`, `src/tests/**`) changed:** `.github/instructions/tests.instructions.md` -- testing conventions and regression-test requirements.
 - **Area matches:** also load any matching area file under `.github/instructions/` (for example `.github/instructions/core-runtime.instructions.md`, `.github/instructions/jit.instructions.md`, `.github/instructions/system-net-*.instructions.md`, `.github/instructions/extensions-*.instructions.md`, `.github/instructions/compression.instructions.md`, `.github/instructions/cdac.instructions.md`). These stack on top of the language rules. An area instruction file does not imply that a corresponding agent exists; invoke an area **agent** under `.github/agents/` only when it actually exists and applies, as described in Step 2.
-- **Content matches (not path-based):** if the diff uses `Vector128`/`Vector256`/`Vector512`, `Vector<T>`, or `System.Runtime.Intrinsics.*` anywhere, apply the `vectorization` skill in addition to the above. SIMD code appears in arbitrary library files, so this trigger is keyed on content, not folder.
+- **Content matches (not path-based):** if the diff uses `Vector128`/`Vector256`/`Vector512`, `Vector<T>`, or `System.Runtime.Intrinsics.*` anywhere, apply the `vectorization` skill in addition to the above. Likewise apply `floating-point` for `float`/`double`/`Half` arithmetic, parsing, formatting, or comparison, and `docs/coding-guidelines/unsafe-code-guidelines.md` for `Unsafe`, `MemoryMarshal`, pointers, or `stackalloc`. The `area-guidance` skill lists the remaining content triggers. These appear in arbitrary library files, so the triggers are keyed on content, not folder.
 
 If a rule in a more specific file conflicts with a general one, the more specific file
 wins. If any required instruction file cannot be loaded, note it in the review and fall

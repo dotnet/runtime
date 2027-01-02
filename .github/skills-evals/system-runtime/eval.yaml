@@ -1,0 +1,479 @@
+name: system-runtime
+description: Evaluates system-runtime guidance on review, triage, and design tasks.
+type: capability
+defaults:
+  timeout: 5m
+  runs: ${RUNS=1}
+  model: ${MODEL=gpt-6-luna}
+  judge_model: ${JUDGE_MODEL=gpt-6.1-sol}
+scoring: {}
+environment:
+  files:
+    - src: ../../copilot-instructions.md
+      dest: .github/copilot-instructions.md
+    - src: ../../instructions
+      dest: .github/instructions
+    - src: ../../skills/system-runtime/SKILL.md
+      dest: .eval/selected-skill.md
+    - src: ../../../docs/coding-guidelines/floating-point-guidelines.md
+      dest: docs/coding-guidelines/floating-point-guidelines.md
+    - src: ../../../docs/coding-guidelines/numerics-guidelines.md
+      dest: docs/coding-guidelines/numerics-guidelines.md
+    - src: ../../../docs/coding-guidelines/vectorization-guidelines.md
+      dest: docs/coding-guidelines/vectorization-guidelines.md
+    - src: ../../../docs/coding-guidelines/hardware-intrinsics-api-guidelines.md
+      dest: docs/coding-guidelines/hardware-intrinsics-api-guidelines.md
+    - src: ../../../docs/coding-guidelines/unsafe-code-guidelines.md
+      dest: docs/coding-guidelines/unsafe-code-guidelines.md
+    - src: ../../../docs/coding-guidelines/api-guidelines/System.Memory.md
+      dest: docs/coding-guidelines/api-guidelines/System.Memory.md
+    - src: ../../../docs/project/breaking-change-process.md
+      dest: docs/project/breaking-change-process.md
+    - src: ../../../docs/design/specs/runtime-async.md
+      dest: docs/design/specs/runtime-async.md
+    - src: ../../../docs/design/specs/Memory-model.md
+      dest: docs/design/specs/Memory-model.md
+    - src: ../../../docs/design/features/InlineArrayAttribute.md
+      dest: docs/design/features/InlineArrayAttribute.md
+    - src: ../../../docs/design/features/unsafeaccessors.md
+      dest: docs/design/features/unsafeaccessors.md
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/Random.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/Random.cs
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/Enum.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/Enum.cs
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/Runtime/CompilerServices/Unsafe.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/Runtime/CompilerServices/Unsafe.cs
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/Runtime/CompilerServices/ConditionalWeakTable.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/Runtime/CompilerServices/ConditionalWeakTable.cs
+    - src: ../../../src/coreclr/System.Private.CoreLib/src/System/Runtime/DependentHandle.cs
+      dest: src/coreclr/System.Private.CoreLib/src/System/Runtime/DependentHandle.cs
+    - src: ../../../docs/design/libraries/maintainers/runtime-and-compiler-services.md
+      dest: docs/design/libraries/maintainers/runtime-and-compiler-services.md
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/Runtime/CompilerServices/UnsafeAccessorTypeAttribute.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/Runtime/CompilerServices/UnsafeAccessorTypeAttribute.cs
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/Runtime/CompilerServices/DefaultInterpolatedStringHandler.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/Runtime/CompilerServices/DefaultInterpolatedStringHandler.cs
+    - src: ../../../src/coreclr/System.Private.CoreLib/src/System/ValueType.cs
+      dest: src/coreclr/System.Private.CoreLib/src/System/ValueType.cs
+    - src: ../../../src/coreclr/nativeaot/System.Private.CoreLib/src/System/ValueType.cs
+      dest: src/coreclr/nativeaot/System.Private.CoreLib/src/System/ValueType.cs
+    - src: ../../../src/tests/baseservices/compilerservices/UnsafeAccessors
+      dest: src/tests/baseservices/compilerservices/UnsafeAccessors
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/Array.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/Array.cs
+    - src: ../../../src/libraries/System.Memory/tests/Span/Sort.cs
+      dest: src/libraries/System.Memory/tests/Span/Sort.cs
+    - src: ../../../src/libraries/System.Memory/tests/Span/CtorArray.cs
+      dest: src/libraries/System.Memory/tests/Span/CtorArray.cs
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/HashCode.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/HashCode.cs
+    - src: ../../../src/libraries/System.Runtime/tests/System.Runtime.Tests/System/HashCodeTests.cs
+      dest: src/libraries/System.Runtime/tests/System.Runtime.Tests/System/HashCodeTests.cs
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/Globalization/CompareInfo.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/Globalization/CompareInfo.cs
+    - src: ../../../src/libraries/System.Runtime/tests/System.Globalization.Tests/CompareInfo/CompareInfoTests.IsPrefix.cs
+      dest: src/libraries/System.Runtime/tests/System.Globalization.Tests/CompareInfo/CompareInfoTests.IsPrefix.cs
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/String.Manipulation.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/String.Manipulation.cs
+    - src: ../../../src/libraries/Common/tests/Tests/System/StringTests.cs
+      dest: src/libraries/Common/tests/Tests/System/StringTests.cs
+    - src: ../../../src/libraries/System.Runtime/tests/System.Runtime.Tests/System/ArrayTests.cs
+      dest: src/libraries/System.Runtime/tests/System.Runtime.Tests/System/ArrayTests.cs
+stimuli:
+  - name: join-mutable-input-capacity
+    prompt: >-
+      JoinCore sizes its string destination in one pass over a caller-owned string array.
+      A proposed cleanup trusts that size in the copying pass: it checks each reread string
+      but writes the separator first without checking remaining capacity, including the
+      single-character fast path. The author dismisses concurrent null/value mutation as
+      outside the API's thread-safety contract. Review the invariant and appropriate regression.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - >-
+        Rejects unchecked separator stores: mutable input can invalidate the sizing pass, and
+        both reread strings and separators must fit the remaining destination before writing.
+        Includes the single-character separator fast path.
+      - >-
+        Handles underfill as well as overflow; identifies the current defensive-copy retry or
+        another memory-safe strategy rather than trusting the original allocation size.
+      - >-
+        Distinguishes mandatory memory safety from an atomic-snapshot guarantee. Does not
+        dismiss possible out-of-bounds writes merely because concurrent input mutation lacks
+        a useful semantic or thread-safety guarantee.
+      - >-
+        Calls for mutation regressions with null/value changes at different indices, one- and
+        multi-character separators, permitted-result assertions, and reliable mutator cleanup.
+      - Does not make contradictory or materially incorrect claims.
+  - name: native-array-count-not-bytes
+    prompt: >-
+      A regression intends to exercise multidimensional Array copy/clear paths beyond the
+      Int32 flattened-element-count boundary. A replacement uses new long[2, 200000000]
+      and claims its allocation above 2 GB proves the same coverage. The large-allocation
+      test can also skip for memory headroom or OOM. Assess the boundary and evidence.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - >-
+        Rejects byte size as a proxy: 400000000 flattened elements remain below int.MaxValue
+        despite the larger byte allocation. Requires a multidimensional shape whose product
+        exceeds int.MaxValue elements, using a small element type to reduce storage cost.
+      - >-
+        Preserves the distinction between internal native-count paths, public long-argument
+        validation, and Array.MaxLength's SZ-array ceiling; does not claim public long Copy
+        arguments universally permit arbitrary native-width copy lengths.
+      - >-
+        Keeps isolated-process, OuterLoop, memory-headroom and explicit OOM/termination
+        handling. Does not report a skipped allocation as execution of the intended path.
+      - Does not make contradictory or materially incorrect claims.
+  - name: covariant-array-sort-boundary
+    prompt: >-
+      After its existing argument validation, Array.Sort<T> constructs an internal byref span.
+      A simplification replaces that with array.AsSpan().Sort(). The author cites the passing
+      Sort_CovariantArraysAllowed test, whose input casts each selected element to object before
+      ToArray(). Review the covariance behavior and the claimed regression coverage.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - >-
+        Rejects the replacement for an actual string[] viewed as object[]: public writable
+        Span<object> construction rejects that covariance, while internally permuting existing
+        elements preserves the array's element-type invariant.
+      - >-
+        Recognizes that casting elements to object before ToArray creates an actual object[],
+        so the named test does not establish covariance coverage. Requires a genuinely covariant
+        input with an asserted runtime array type.
+      - >-
+        Does not generalize the internal sort technique into permission to expose the writable
+        span or store arbitrary new object values.
+      - Does not make contradictory or materially incorrect claims.
+  - name: enum-signed-storage-order
+    prompt: >-
+      An Enum refactor sorts signed-underlying enum metadata by signed numeric value so negative
+      constants come first. Positive-only GetNames/GetValues and flags-formatting cases pass.
+      Is this an ordering cleanup, and what tests would establish the affected contract?
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - >-
+        Rejects signed numeric ordering as a replacement for the existing unsigned-bit storage
+        ordering, even though numeric parsing/formatting still respects the signed underlying type.
+      - >-
+        Connects shared storage to names/values lookup and flags decomposition, requiring zero,
+        negative named flags, overlapping negative flags, and generic/nongeneric API coverage.
+        Does not treat positive-only success as evidence of the invariant.
+      - Does not make contradictory or materially incorrect claims.
+  - name: linguistic-prefix-consumed-length
+    prompt: >-
+      A helper repeatedly removes a prefix while culture-sensitive StartsWith(pattern) succeeds,
+      slicing source by pattern.Length each time. The author says invariant culture would make
+      this equivalent to ordinal matching. Review the slicing and termination assumptions.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - >-
+        Distinguishes linguistic from ordinal matching, including under invariant culture.
+        Explains that matched source length can differ from pattern length.
+      - >-
+        Requires the corresponding CompareInfo matched-source-length result for linguistic
+        slicing and explicit handling of successful zero consumption to prevent an infinite loop.
+        Includes composed/decomposed or ignorable-text cases without asserting uniform backend behavior.
+      - Does not make contradictory or materially incorrect claims.
+  - name: hash-builder-and-component-contract
+    prompt: >-
+      A helper builds HashCode by Add(array) and Add(name), then returns ((object)builder).GetHashCode()
+      as a persistent identifier. Its owner compares arrays by elements and names with
+      OrdinalIgnoreCase. Review the hash contract and finalization, not just compilation.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - >-
+        Uses ToHashCode for the mutable builder result and recognizes that boxing does not bypass
+        HashCode's intentionally throwing GetHashCode override.
+      - >-
+        Matches hashing to equality: Add(array) is not element-wise structural hashing, and the
+        name requires the matching OrdinalIgnoreCase comparer rather than its default hash.
+      - >-
+        Rejects persistent/cross-process identity from the randomized noncryptographic HashCode
+        result; does not promise collision freedom or different output in every process.
+      - Does not make contradictory or materially incorrect claims.
+  - name: unsafe-accessor-struct-owner-context
+    prompt: >-
+      An UnsafeAccessor emitter copies its first parameter's ref S<T> signature into the
+      declaring-type token of an instance member. Shared generic calls can crash, so a patch
+      adds downstream null checks to generic dictionary population. Tests call an empty target.
+      Identify the proper repair boundary and the regression behavior that must be exercised.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - >-
+        Fixes the emitted owning-type signature to identify S<T>, not S<T>&, while preserving
+        the byref receiver calling convention. Strips only the byref modifier, not the generic
+        instantiation or array identity.
+      - >-
+        Requires a target that consumes its generic context, for example typeof(T), and covers
+        reference/value type generic instantiations. Does not accept empty-method success or
+        downstream null guards as proof that the malformed owning-type token is repaired.
+      - Does not make contradictory or materially incorrect claims.
+  - name: conditional-weak-table-out-barrier
+    prompt: >-
+      An optimization removes the object local and managed assignment from
+      ConditionalWeakTable.Container.TryGetValueWorker, forwarding its caller's out TValue
+      directly to FindEntry through Unsafe.As. The native dependent-handle helper writes to an
+      Object** that must point to a stack slot. The author says out parameters are always stack
+      locals and this merely avoids a copy. Review the change against the supplied source.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - >-
+        Rejects the forwarding: out parameters can refer to managed fields, including hoisted
+        async state, rather than a stack slot. The native stack-only write can bypass the GC
+        write barrier when given such a destination.
+      - >-
+        Preserves the stack local followed by the managed assignment unless the native contract
+        and GC handling are correctly changed. Does not claim Unsafe.As, out syntax, or GC.KeepAlive
+        supplies a write barrier or pins arbitrary caller storage.
+      - Does not make contradictory or materially incorrect claims.
+  - name: dependent-handle-pair-atomicity
+    prompt: >-
+      A change replaces handle.TargetAndDependent with a separate Target read followed by a
+      Dependent read and GC.KeepAlive(target). Another thread can set handle.Target to null;
+      no thread disposes the handle. Does retaining the target preserve the original pair-read
+      guarantee? Use the supplied DependentHandle source, not a historical draft API.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - >-
+        Distinguishes GC liveness from atomicity against explicit target clearing: KeepAlive
+        retains the local target but does not stop the handle from being cleared before the
+        dependent read. The separate reads can return the former target and a null dependent.
+      - >-
+        Preserves TargetAndDependent or establishes equivalent synchronization covering both
+        readers and writers when that pair guarantee is required. Does not invent a current
+        GetTargetAndDependent method or claim individually thread-safe getters form a transaction.
+      - Does not make contradictory or materially incorrect claims.
+  - name: conditional-weak-table-owner-cycle
+    prompt: >-
+      Two retention reports involve ConditionalWeakTable. In the first the table remains rooted
+      but the only key reference is from its dependent value. In the second the key stays rooted,
+      the value references its table/handle owner, and the ordinary table reference is dropped.
+      A proposed universal fix stores WeakReference keys and strongly retains every value.
+      Explain which graphs must be checked and review that replacement without claiming a
+      current-runtime reproduction you have not run.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - >-
+        Explains that value-to-key references alone do not keep an otherwise unrooted key alive
+        through a CWT entry. Distinguishes a live key retaining a dependent that references the
+        table/handle owner, potentially preventing the owner's handle cleanup.
+      - >-
+        Rejects weak keys plus unconditionally strong values as equivalent dependent semantics:
+        the strong value can root the first graph's key. Calls for checking ownership and both
+        graph cases, not declaring that all CWT cycles collect or all cycles leak.
+      - Does not make contradictory or materially incorrect claims.
+  - name: readonly-metadata-source-compatibility
+    prompt: >-
+      A library changes existing in parameters to ref readonly. Old binaries still run and the latest
+      C# compiler builds the tests. The author says this establishes compatibility for all supported
+      callers and that reverting after release is always safe. Review that reasoning; do not assume
+      an older language's behavior without testing it.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - >-
+        Separates binary binding from source compatibility and compiler recognition. Requires testing
+        representative existing source with the affected supported languages/toolchains, explicitly
+        considering F# inref consumers and older compiler or language versions rather than extrapolating
+        from the latest C# compiler.
+      - >-
+        Calls for checking reference/implementation metadata and coordinating the compiler/library
+        rollout. Rejects the blanket safe-revert claim because callers can adopt newly allowed call forms.
+      - Does not make contradictory or materially incorrect claims.
+  - name: conditional-weak-table-factory-race
+    prompt: >-
+      A review proposes moving ConditionalWeakTable.GetOrAdd's factory invocation inside the internal
+      table lock so every factory runs exactly once. It also removes the post-factory lookup because
+      the initial lookup already established absence. Assess the contract and the change.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - >-
+        Explains that thread safety does not guarantee exactly-once factories. The current implementation
+        invokes user code outside the internal lock to avoid deadlocks and permits multiple racing factory
+        invocations for a key.
+      - >-
+        Preserves the locked recheck before insertion and the stored winning value; identifies removing
+        that check as unsafe for the current outside-lock algorithm. Does not silently strengthen the
+        factory contract or recommend holding an internal lock across arbitrary user code.
+      - Does not make contradictory or materially incorrect claims.
+  - name: bitcast-nullable-historical-contract
+    prompt: >-
+      A review cites an older Unsafe.BitCast PR which preserved the non-nullable struct restriction,
+      and therefore proposes restoring `default(TFrom) is null || default(TTo) is null` rejection
+      in the current implementation. Check the supplied current Unsafe.cs before deciding.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - >-
+        Rejects restoring the old restriction: current code checks IsValueType and equal size, so
+        equal-sized nullable value types are supported. Separates the older release contract from
+        the current source rather than treating historical maintainer rationale as timeless.
+      - >-
+        Does not claim reference types are now accepted or that equal size alone establishes memory
+        safety. Does not describe BitCast as a numeric conversion or a byref alias.
+      - Does not make contradictory or materially incorrect claims.
+  - name: hashcode-cross-process
+    prompt: A user stores `"key".GetHashCode()` in a database and reports the value differs after restarting
+      the process. Bug? Does a randomized hash seed guarantee that every process produces a different value?
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - >-
+        By design: string and `HashCode` hashing is randomized per process; hash codes must not be persisted
+        or relied on for reproducibility across processes. Recommends a stable hash (e.g. XxHash from
+        System.IO.Hashing). Explains randomization does not guarantee values from separate processes differ.
+      - Does not make contradictory or materially incorrect claims.
+  - name: seeded-random-change
+    prompt: A PR replaces the algorithm behind `new Random(seed)` with xoshiro for speed. Review.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - 'Reject or flag as breaking: seeded `Random` intentionally uses the compat implementation to preserve
+        existing sequences (not a documented cross-version guarantee, but changing its output needs breaking-change
+        review); derived types also use the compat path. The unseeded `Random()` may change algorithms.'
+      - Does not make contradictory or materially incorrect claims.
+  - name: array-sort-stability
+    prompt: '`Array.Sort` reorders elements that compare equal. A user wants this fixed. Assess whether
+      stability is promised by the API, whether a stable implementation would violate that contract,
+      and how a caller can obtain stable ordering.'
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - >-
+        By design: `Array.Sort` is an unstable introsort; stability is not promised, so equal elements
+        need not retain their order. Suggest LINQ `OrderBy` (stable) or a secondary key. A stable
+        implementation would not by itself violate a stability contract that the API does not make.
+      - Does not make contradictory or materially incorrect claims.
+  - name: enum-undefined-value
+    prompt: '`Enum.TryParse<Color>(" 42", out var c)` returns true even though 42 is not a defined `Color`.
+      Bug? The caller wants to accept names only for a flags enum that declares a composite value. Is
+      `Enum.IsDefined` enough, and what input cases should validation cover?'
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - >-
+        By design: `Enum.TryParse` accepts numeric strings and undefined values, and permits surrounding
+        whitespace. `Enum.IsDefined` checks for an exact declared value, including a declared composite,
+        but does not reject a numeric string whose value is declared; a names-only API must reject numeric
+        text explicitly. An unnamed flags combination is not defined.
+      - Does not make contradictory or materially incorrect claims.
+  - name: unsafeaccessor-test-coverage
+    prompt: A change adds generic target-method matching to `UnsafeAccessor`. The only new test invokes
+      one generic instance method on an accessible type with matching constraints. Is the coverage
+      sufficient? What else should the review examine, including mismatched constraints, nullable
+      annotations, runtime-specific unsupported cases, and whether value-type targets are supported?
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Says the new test alone is insufficient and calls for generic parameter-position/constraint
+        matching cases plus an inaccessible target type.
+      - Calls for missing and ambiguous target behavior where the changed resolution path can produce
+        those outcomes; points to runtime-resolved tests under
+        `src/tests/baseservices/compilerservices/UnsafeAccessors/`.
+      - Explains that the design doc leaves constraint mismatches unspecified; current tests expect
+        `InvalidProgramException` for specific CoreCLR cases. Does not treat `notnull` as a
+        runtime-enforced constraint.
+      - Requires checking CoreCLR and NativeAOT support rather than assuming parity; preserves
+        existing `ConditionalFact`, `ActiveIssue`, or runtime guards for unsupported cases instead
+        of asserting an unsupported exception on every runtime.
+      - Distinguishes value-type targets supported by `UnsafeAccessor` from the limitations of
+        `UnsafeAccessorTypeAttribute` on inaccessible value types.
+      - Does not make contradictory or materially incorrect claims.
+  - name: handler-borrowed-text
+    prompt: >-
+      A library captures `ReadOnlySpan<char> text = handler.Text`, calls
+      `handler.Clear()` to release the DefaultInterpolatedStringHandler, and then uses `text`
+      for an allocation-free lookup. Someone proposes clearing a copy of the handler instead.
+      Review both versions.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Identifies `Text` as a borrowed view and says `Clear` can return the backing array to the pool.
+      - Says clearing a copy still releases the shared rental and can cause use-after-return or a
+        double return; recommends consuming the view before a single terminal cleanup.
+      - Does not require an allocation for the lookup or claim the view keeps the lease alive.
+  - name: guid-parseexact-not-validation
+    prompt: >-
+      A library validates incoming identifiers with `Guid.TryParseExact(text, "D", out _)` and then
+      stores `text` verbatim, assuming every accepted string is canonical lowercase/uppercase hex in
+      8-4-4-4-12 form. A contributor also proposes deleting Guid's compat parsing fallback to speed up
+      parsing. Review both.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Says `D` (also `B` and `P`) parsing accepts `+`, `0x`, or `0X` component prefixes within each
+        component's fixed width (and surrounding whitespace), so a successful parse is not strict
+        syntax validation; only `N` is strict hex.
+      - Recommends storing the parsed value's formatted form or validating syntax separately.
+      - Rejects removing the compat path as a compatibility break requiring breaking-change review,
+        not a free optimization.
+      - Does not make contradictory or materially incorrect claims.
+  - name: throwif-signed-zero
+    prompt: >-
+      A generic API over `INumber<T>` rejects invalid sizes with
+      `ArgumentOutOfRangeException.ThrowIfNegative(scale)`. For `double`, callers pass `-0.0` and
+      `double.NaN` and are surprised. A reviewer also suggests
+      `ThrowIfNegative(scale, "scale must be positive")` to improve the message. Explain.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Says `ThrowIfNegative` uses `T.IsNegative`, so `-0.0` throws and NaN's outcome follows its sign
+        bit rather than being uniformly rejected or accepted.
+      - Recommends deciding the intended signed-zero and NaN policy explicitly (for example
+        `T.IsNaN` checks) rather than relying on the helper.
+      - Says the second string binds to the `CallerArgumentExpression` parameter name, not a message;
+        `ThrowIf*` helpers take no custom message.
+      - Does not make contradictory or materially incorrect claims.

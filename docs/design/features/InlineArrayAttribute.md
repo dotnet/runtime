@@ -39,17 +39,26 @@ Generally, it would be a `TypeLoadException` thrown at the time of layout constr
 ### API Usage
 
 ```C#
-// runtime replicates the layout of the struct 42 times 
-[InlineArray(length: 42)] 
-struct MyArray<T> 
-{ 
-    private T _element0; 
-    public Span<T> SliceExample() 
-    { 
-        return MemoryMarshal.CreateSpan(ref _element0, 42); 
-    } 
-} 
+using System;
+using System.Runtime.CompilerServices;
+
+MyArray<int> buffer = default;
+Span<int> elements = buffer;
+elements[0] = 42;
+
+[InlineArray(length: 42)]
+struct MyArray<T>
+{
+    private T _element0;
+}
 ```
+
+Prefer the compiler-supported conversion to a span so that escape analysis tracks the
+backing storage. The span is a view, not a copy of the inline array, and must not outlive
+that storage. A hand-written `MemoryMarshal.CreateSpan` projection does not establish
+the safety of its length or lifetime; an instance member exposing storage also needs the
+appropriate compiler escape contract.
+
 ### Memory layout of an inline array instance.
 
 The memory layout of a struct instance decorated with `InlineArray` attribute closely matches the layout of the element sequence of an array `T[]` with length == `Length`.

@@ -20,6 +20,10 @@ If the changes are intended to improve performance, or if they could negatively 
 
 When writing or reviewing SIMD / hardware-intrinsics code (anything using `Vector128`/`Vector256`/`Vector512`, `Vector<T>`, or the platform intrinsics in `System.Runtime.Intrinsics.*`), use the `vectorization` skill.
 
+When writing or reviewing floating-point semantics (arithmetic, comparison, conversion, parsing, or formatting of `float`, `double`, `Half`, `BFloat16`, or `NFloat`), use the `floating-point` skill.
+
+For work in a specific `area-*` label, use the `area-guidance` skill to find that area's domain skills, review agent, and docs.
+
 You MUST follow all code-formatting and naming conventions defined in [`.editorconfig`](/.editorconfig).
 
 In addition to the rules enforced by `.editorconfig`, when writing C# you SHOULD:

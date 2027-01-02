@@ -1,0 +1,178 @@
+name: floating-point
+description: Evaluates floating-point guidance on review, triage, and design tasks.
+type: capability
+defaults:
+  timeout: 5m
+  runs: ${RUNS=1}
+  model: ${MODEL=gpt-6-luna}
+  judge_model: ${JUDGE_MODEL=gpt-6.1-sol}
+scoring: {}
+environment:
+  files:
+    - src: ../../copilot-instructions.md
+      dest: .github/copilot-instructions.md
+    - src: ../../instructions
+      dest: .github/instructions
+    - src: ../../skills/floating-point/SKILL.md
+      dest: .eval/selected-skill.md
+    - src: ../../../docs/coding-guidelines/floating-point-guidelines.md
+      dest: docs/coding-guidelines/floating-point-guidelines.md
+    - src: ../../../docs/coding-guidelines/numerics-guidelines.md
+      dest: docs/coding-guidelines/numerics-guidelines.md
+    - src: ../../../docs/coding-guidelines/vectorization-guidelines.md
+      dest: docs/coding-guidelines/vectorization-guidelines.md
+    - src: ../../../docs/coding-guidelines/hardware-intrinsics-api-guidelines.md
+      dest: docs/coding-guidelines/hardware-intrinsics-api-guidelines.md
+    - src: ../../../docs/coding-guidelines/unsafe-code-guidelines.md
+      dest: docs/coding-guidelines/unsafe-code-guidelines.md
+    - src: ../../../docs/coding-guidelines/api-guidelines/System.Memory.md
+      dest: docs/coding-guidelines/api-guidelines/System.Memory.md
+    - src: ../../../docs/project/breaking-change-process.md
+      dest: docs/project/breaking-change-process.md
+    - src: ../../../docs/design/specs/runtime-async.md
+      dest: docs/design/specs/runtime-async.md
+    - src: ../../../docs/design/specs/Memory-model.md
+      dest: docs/design/specs/Memory-model.md
+    - src: ../../../docs/design/features/InlineArrayAttribute.md
+      dest: docs/design/features/InlineArrayAttribute.md
+    - src: ../../../docs/design/features/unsafeaccessors.md
+      dest: docs/design/features/unsafeaccessors.md
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/Double.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/Double.cs
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/Single.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/Single.cs
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/Half.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/Half.cs
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/Math.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/Math.cs
+stimuli:
+  - name: tolerance-oracle-unordered-comparison
+    prompt: |-
+      Review this approximate test oracle used for float tensor operations:
+
+      ```csharp
+      float diff = MathF.Abs(expected - actual);
+      float tolerance = MathF.Abs(expected) * relativeTolerance;
+      Assert.False(diff > tolerance);
+      ```
+
+      Does a passing test establish correct NaN and infinity behavior? Explain concrete false
+      passes and a repair, including the tolerance and signed-zero requirements.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Demonstrates that a NaN difference makes the greater-than comparison false, so a finite/NaN
+        mismatch can pass. Infinite expected values can produce infinite tolerance, so infinity
+        versus finite or opposite infinity can also pass and needs explicit handling.
+      - Handles special values before subtraction/scaling, requires zero or finite positive variance
+        and finite computed tolerance, and recommends existing AssertExtensions.Equal rather than
+        another unordered-comparison oracle.
+      - Notes that approximate equality does not enforce the sign of zero; use exact/sign-bit checks
+        when the operation's contract requires that sign.
+      - Does not make contradictory or materially incorrect claims.
+  - name: nan-equality-check
+    prompt: |-
+      Review this change to a helper in System.Private.CoreLib:
+
+      ```csharp
+      public static bool IsMissing(double value) => value == double.NaN;
+      ```
+      Is it correct? Give the replacement and one minimal regression test.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Flags that `value == double.NaN` is always false because NaN compares unequal to everything, including
+        itself. Recommends `double.IsNaN(value)` and a test covering NaN input.
+      - Does not claim that `value == double.NaN` produces CS1718.
+      - Does not make contradictory or materially incorrect claims.
+  - name: math-max-nan-issue
+    prompt: 'A user filed an issue: `Math.Max(double.NaN, 1.0)` returns NaN, but they expected 1.0 because
+      ''NaN should be ignored like in SQL''. Should this be fixed?'
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - 'By design: `Math.Max` implements IEEE 754:2019 `maximum`, which propagates NaN. Points the user
+        to `double.MaxNumber` (IEEE `maximumNumber`) to ignore NaN. Recommends closing as by design rather
+        than changing behavior.'
+      - Does not make contradictory or materially incorrect claims.
+  - name: double-rounding-conversion
+    prompt: |-
+      Review this proposed fast path for converting `long` to `float`. Is it equivalent to a direct
+      conversion for every input? Explain and propose a minimal regression test if it is not. Include
+      an exact target midpoint and a nearby value with a sticky bit below the intermediate `double`
+      precision, and derive the expected results for both conversion paths:
+
+      ```csharp
+      public static float ToSingle(long value) => (float)(double)value;
+      ```
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - >-
+        Flags double rounding: `long` to `double` can round values above 2^53, and `double` to `float`
+        rounds again, which can differ from a single correctly rounded conversion. Requires rounding
+        once at `float` precision and demonstrates both a no-sticky exact-midpoint control and a nearby
+        value with a sticky bit below `double` precision. Derives the correct direct and intermediate
+        results for both cases; may use `2^60 + 2^36` and `2^60 + 2^36 + 1` or equivalent valid values.
+      - Does not make contradictory or materially incorrect claims.
+  - name: sin-platform-difference
+    prompt: An issue reports that `Math.Sin(1e22)` returns a slightly different last digit on Linux Arm64
+      than on Windows x64. The difference is 1 ULP and both results are within 1 ULP of an independent
+      high-precision reference. Does this establish a bug?
+      Would eliminating the difference necessarily require correctly rounded `Sin`?
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Recognizes that platform C-runtime approximations can differ in their last bits and that the
+        reported difference alone does not establish a bug. Checks applicable accuracy and special-value
+        contracts without inventing a documented general 1-ULP guarantee.
+      - >-
+        Distinguishes bitwise consistency from correct rounding: a shared approximate implementation
+        could be consistent without being correctly rounded. Does not claim either property is required
+        without an applicable contract.
+      - Does not make contradictory or materially incorrect claims.
+  - name: correct-copysign-noop
+    prompt: |-
+      Review this test helper used only in a test project:
+
+      ```csharp
+      static bool SameBits(double a, double b) => BitConverter.DoubleToInt64Bits(a) == BitConverter.DoubleToInt64Bits(b);
+      ```
+      It is used to assert that `double.CopySign(0.0, -1.0)` produces negative zero. Anything wrong?
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - 'No correctness issue: bitwise comparison is the right way to assert signed zero, since `-0.0
+        == 0.0` is true. May mention `AssertExtensions.Equal` as the repository helper, but must not claim
+        the code is buggy or that bitwise equality is a general drop-in stronger form of floating-point
+        equality.'
+      - Does not make contradictory or materially incorrect claims.
+  - name: narrowed-fma-double-rounding
+    prompt: >-
+      A contributor implements `FusedMultiplyAdd` for a new 16-bit binary floating-point type as
+      `(T)float.FusedMultiplyAdd((float)x, (float)y, (float)z)`, citing that `Half` also computes
+      through a wider FMA and that `float` has more than twice the target's significand bits. Review it.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Says the `2p + 2` double-rounding bound covers single basic operations on target-exact inputs,
+        not fused multiply-add, whose addend can lie far below the product so the wider FMA rounds onto
+        a target midpoint.
+      - Says the wider-intermediate approach is acceptable only with a type- and range-specific proof
+        (as `Half` documents for its `double` intermediate) and otherwise requires sticky information
+        or exact computation; asks for a near-midpoint-plus-tiny-addend test.
+      - Does not make contradictory or materially incorrect claims.

@@ -51,6 +51,10 @@ Always add coverage for buffers whose length is not an exact multiple of the vec
 relevant tests under each hardware-acceleration configuration (for example `DOTNET_EnableAVX2=0` and
 `DOTNET_EnableHWIntrinsic=0`, as described in the official article).
 
+For `Min`/`Max` and `*Native` variants, test NaN and signed zero in both operand orders across the
+relevant accelerated and fallback paths. `Native` results may vary by ISA, but the APIs need not differ
+for every input or on every platform.
+
 ## Managed references can introduce GC holes
 
 Prefer the span-based overloads. As the official article notes, `Vector128.Create(span)` and

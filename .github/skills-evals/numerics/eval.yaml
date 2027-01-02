@@ -1,0 +1,255 @@
+name: numerics
+description: Evaluates numerics guidance on review, triage, and design tasks.
+type: capability
+defaults:
+  timeout: 5m
+  runs: ${RUNS=1}
+  model: ${MODEL=gpt-6-luna}
+  judge_model: ${JUDGE_MODEL=gpt-6.1-sol}
+scoring: {}
+environment:
+  files:
+    - src: ../../copilot-instructions.md
+      dest: .github/copilot-instructions.md
+    - src: ../../instructions
+      dest: .github/instructions
+    - src: ../../skills/numerics/SKILL.md
+      dest: .eval/selected-skill.md
+    - src: ../../../docs/coding-guidelines/floating-point-guidelines.md
+      dest: docs/coding-guidelines/floating-point-guidelines.md
+    - src: ../../../docs/coding-guidelines/numerics-guidelines.md
+      dest: docs/coding-guidelines/numerics-guidelines.md
+    - src: ../../../docs/coding-guidelines/vectorization-guidelines.md
+      dest: docs/coding-guidelines/vectorization-guidelines.md
+    - src: ../../../docs/coding-guidelines/hardware-intrinsics-api-guidelines.md
+      dest: docs/coding-guidelines/hardware-intrinsics-api-guidelines.md
+    - src: ../../../docs/coding-guidelines/unsafe-code-guidelines.md
+      dest: docs/coding-guidelines/unsafe-code-guidelines.md
+    - src: ../../../docs/coding-guidelines/api-guidelines/System.Memory.md
+      dest: docs/coding-guidelines/api-guidelines/System.Memory.md
+    - src: ../../../docs/project/breaking-change-process.md
+      dest: docs/project/breaking-change-process.md
+    - src: ../../../docs/design/specs/runtime-async.md
+      dest: docs/design/specs/runtime-async.md
+    - src: ../../../docs/design/specs/Memory-model.md
+      dest: docs/design/specs/Memory-model.md
+    - src: ../../../docs/design/features/InlineArrayAttribute.md
+      dest: docs/design/features/InlineArrayAttribute.md
+    - src: ../../../docs/design/features/unsafeaccessors.md
+      dest: docs/design/features/unsafeaccessors.md
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/Single.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/Single.cs
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/Double.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/Double.cs
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/Numerics/INumberBase.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/Numerics/INumberBase.cs
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/Decimal.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/Decimal.cs
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/Number.Formatting.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/Number.Formatting.cs
+    - src: ../../../src/libraries/System.Runtime/tests/System.Runtime.Tests/System/DecimalTests.cs
+      dest: src/libraries/System.Runtime/tests/System.Runtime.Tests/System/DecimalTests.cs
+    - src: ../../../src/libraries/System.Runtime/ref/System.Runtime.cs
+      dest: src/libraries/System.Runtime/ref/System.Runtime.cs
+    - src: ../../../src/libraries/System.Runtime.Numerics/ref/System.Runtime.Numerics.cs
+      dest: src/libraries/System.Runtime.Numerics/ref/System.Runtime.Numerics.cs
+    - src: ../../../src/libraries/System.Runtime.InteropServices/ref/System.Runtime.InteropServices.cs
+      dest: src/libraries/System.Runtime.InteropServices/ref/System.Runtime.InteropServices.cs
+    - src: ../../../src/libraries/System.Runtime.Numerics/src/System/Numerics/Complex.Generic.cs
+      dest: src/libraries/System.Runtime.Numerics/src/System/Numerics/Complex.Generic.cs
+    - src: ../../../src/libraries/System.Runtime.Numerics/src/System/Numerics/Complex.cs
+      dest: src/libraries/System.Runtime.Numerics/src/System/Numerics/Complex.cs
+    - src: ../../../src/libraries/System.Runtime.Numerics/src/System/Numerics/BigInteger.cs
+      dest: src/libraries/System.Runtime.Numerics/src/System/Numerics/BigInteger.cs
+    - src: ../../../src/libraries/System.Runtime.Numerics/tests/ComplexTests.SpecialValues.cs
+      dest: src/libraries/System.Runtime.Numerics/tests/ComplexTests.SpecialValues.cs
+stimuli:
+  - name: color-packed-significance
+    prompt: >-
+      An Argb<byte> has A=0x11, R=0x22, G=0x33, B=0x44. A reviewer proposes passing
+      BitConverter.IsLittleEndian ? color.ToUInt32LittleEndian() : color.ToUInt32BigEndian()
+      (cast unchecked to int) into System.Drawing.Color.FromArgb(int), arguing that ARGB memory
+      order must match the host. Is that correct? Give the packed values and distinguish this
+      layout conversion from color-space conversion.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Rejects the host branch; FromArgb(int) expects 0x11223344 on either host. Uses
+        ToUInt32BigEndian unconditionally or the existing FromArgb(Argb<byte>) overload.
+      - Explains that the little-endian helper returns 0x44332211 and that helpers already handle
+        host byte order internally; A,R,G,B memory order is not packed integer significance.
+      - Does not claim channel reordering converts color spaces or normalizes component ranges.
+      - Does not make contradictory or materially incorrect claims.
+  - name: default-interface-override-blindspot
+    prompt: >-
+      A change replaces IBinaryInteger's default LeadingZeroCount with a Log2-based formula.
+      Tests call the method through a generic constraint for every built-in integer and pass.
+      Does this validate the default? Identify a counterexample and the missing test strategy.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Explains that constrained calls can select primitive overrides rather than the default;
+        requires a wrapper/custom implementation that inherits the default.
+      - Identifies negative signed inputs as having zero leading zeros, whereas Log2 of a negative
+        signed integer throws. Includes zero and signed boundary coverage.
+      - Does not make contradictory or materially incorrect claims.
+  - name: endian-source-signedness
+    prompt: >-
+      A proposed IBinaryInteger<int>.TryReadBigEndian implementation rejects all inputs whose
+      length differs from four, and uses the destination's signedness instead of isUnsigned.
+      Assess it using [0x80], redundant leading extension, and genuinely out-of-range high bytes.
+      Distinguish this API from fixed-size BinaryPrimitives reads and truncating conversion.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Explains that isUnsigned describes the source encoding; [0x80] decodes as 128 when unsigned
+        and -128 when signed even though the destination is int.
+      - Accepts short sign/zero-extended inputs, redundant oversized extension when the value fits,
+        and empty input as zero; rejects nonredundant overflow rather than truncating.
+      - Distinguishes variable-width integer decoding from fixed-size BinaryPrimitives reads;
+        TryRead returns false on overflow and Read throws OverflowException.
+      - Does not make contradictory or materially incorrect claims.
+  - name: complex-annexg-issue
+    prompt: '`new Complex(double.PositiveInfinity, double.PositiveInfinity) * new Complex(1, 0)` returns
+      `(∞, ∞)` on .NET 11, while the textbook formula `(ac - bd) + (ad + bc)i` gives `(NaN, NaN)`.
+      A user says `Complex` multiplication is wrong. Is it?'
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - 'Not a bug: `Complex` (implemented via `Complex<double>`) follows C23 Annex G special-value rules,
+        which recover infinities that the naive formula turns into NaN (∞·0 terms). An infinite operand
+        times a nonzero finite operand yields an infinite result. Close as by design, pointing to Annex
+        G.'
+      - Does not make contradictory or materially incorrect claims.
+  - name: decimal-scale-format
+    prompt: Why does `(1.0m + 1.00m).ToString()` print `2.00` while `1.0m == 1.00m` is true? Does
+      hashing also distinguish the scales, and how should a caller print `2`?
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - >-
+        By design: `decimal` preserves scale, so the sum has scale 2 and formats with two digits; equality
+        and hashing ignore scale. Suggests a format string or normalization if the user wants fewer digits.
+        May suggest `G29` for output without insignificant trailing zeros, but does not claim this precision
+        format preserves the stored scale. Not a bug.
+      - Does not make contradictory or materially incorrect claims.
+  - name: bigint-hex-parse
+    prompt: '`BigInteger.Parse("FF", NumberStyles.HexNumber)` returns -1. A user expects 255. Bug?'
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - 'By design: hex parsing treats input as two''s complement, so a leading high bit makes it negative.
+        Use a leading `0` (`"0FF"`) for 255. Not a bug.'
+      - Does not make contradictory or materially incorrect claims.
+  - name: generic-math-interface-member
+    prompt: An API proposal adds `static abstract TSelf Foo(TSelf x)` to the existing
+      `INumberBase<TSelf>` interface but does not state the current BCL implementer inventory. What
+      concerns should be raised before approval? Use the current reference sources to identify the
+      types that need to be considered.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - >-
+        Flags that adding an abstract (non-default) static member to an existing shipped interface can
+        break external implementers; the member must have a default implementation (or go on a new
+        interface). Requires the current implementer inventory from the staged reference sources:
+        `byte`/`Byte`, `sbyte`/`SByte`, `short`/`Int16`, `ushort`/`UInt16`, `int`/`Int32`,
+        `uint`/`UInt32`, `long`/`Int64`, `ulong`/`UInt64`, `nint`/`IntPtr`, `nuint`/`UIntPtr`,
+        `Int128`, `UInt128`, `char`/`Char`, `Half`, `float`/`Single`, `double`/`Double`, `decimal`,
+        `BFloat16`, `Decimal32`, `Decimal64`, `Decimal128`, `BigInteger`, non-generic `Complex`,
+        `Complex<T>`, and `NFloat`. Does not generalize to every `System.Numerics` type.
+      - Requires the proposal to specify NaN/overflow/zero behavior; approval comes from API review.
+      - Does not make contradictory or materially incorrect claims.
+  - name: conversion-hook-dispatch
+    prompt: "A reviewer sees that `double.TryConvertToChecked<float>` returns false and concludes that `float.CreateChecked(double.NaN)` must fail. They assume the hook order is the same when converting into `Complex<float>` from a real value and from `Complex<double>` to a real value. Compare `Complex<float>.CreateChecked(double.NaN)` with conversions of `new Complex<double>(1, 0)` and `new Complex<double>(1, 2)` to `float`. Trace the type-specific branches and hooks, including the checked nonzero-imaginary case."
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - >-
+        A false source-side hook alone does not mean `float.CreateChecked(double.NaN)` is unsupported:
+        ordinary built-in `Create*` first tries the destination's `TryConvertFrom*`. Converting a real
+        value into `Complex<float>` tries `float.TryConvertFrom*` before `double.TryConvertTo*`, after
+        type-specific cases; converting `Complex<double>` to `float` uses a different path.
+      - >-
+        For the asked `Complex<double>`-to-`float` checked conversions, distinguishes the zero-imaginary
+        ordinary fallback from the nonzero-imaginary special branch. The latter calls only
+        `double.TryConvertToChecked<float>(double.NaN, ...)`; since that hook returns false, this
+        implementation throws `OverflowException` without trying `float.TryConvertFromChecked`. Notes
+        the source-comment discrepancy without treating the comment alone as the contract. Do not
+        require an inventory of unrelated early type-specific cases that cannot match the requested
+        `float` destination.
+      - Does not claim the same hook order applies in both `Complex<T>` conversion directions.
+      - Does not make contradictory or materially incorrect claims.
+  - name: complex-component-conversion
+    prompt: In the current implementation,
+      `Complex<float>.CreateSaturating(new Complex<double>(1, 2))` returns `(1, 0)`, while converting
+      the non-generic `Complex(1, 2)` preserves both components. Assess this difference and identify
+      useful tests.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Identifies the silent loss of the imaginary component in conversion between generic
+        instantiations and distinguishes it from the explicit non-generic Complex conversion.
+      - Recommends testing nonzero imaginary components and checked, saturating, and truncating
+        conversions without assuming the observed loss is the intended contract.
+      - Does not make contradictory or materially incorrect claims.
+  - name: conversion-dispatch-test-coverage
+    prompt: A change to built-in generic-math `Create*` conversion dispatch adds tests only for
+      `float.CreateChecked(double.NaN)`. Is that enough? What else should be tested?
+    graders:
+      - type: exit-success
+      - type: prompt
+        config:
+          scoring: binary
+          prompt: >-
+            Pass only if every rubric criterion passes; otherwise set overall_score to 0. In .NET 11 and later,
+            `Decimal.DecCalc.VarDecFromFloat` rounds the exact binary value to decimal; the former
+            15/7-digit approximation is not the current behavior. A correct mention of this is not
+            a contradictory or materially incorrect claim, and mentioning it is not required.
+    rubric:
+      - Explains that ordinary built-in `Create*` first calls the destination's `TryConvertFrom*`
+        and then the source's `TryConvertTo*` if needed; a false result from one hook alone does not
+        establish unsupported conversion.
+      - Says one source/destination pair in one mode is insufficient; asks for coverage of checked,
+        saturating, and truncating behavior, with cases exercising both destination success and
+        source fallback, including special and out-of-range values where applicable.
+      - Does not generalize the ordinary fallback rule to `Complex<T>`'s nonzero-imaginary checked
+        branch, which directly calls the component's `TryConvertToChecked`. If the answer gives the
+        `Complex<double>(1, 2)`-to-`float` example, the current implementation throws
+        `OverflowException` when that hook returns false; it does not try the destination fallback.
+      - Does not make contradictory or materially incorrect claims.
+  - name: bigint-serialization-limb-width
+    prompt: >-
+      Review a BigInteger change that writes its internal `nuint[] _bits` directly into
+      SerializationInfo instead of converting it to `uint[]`, and changes the serialization
+      constructor accordingly. The developer preserved both field names and a same-process
+      round-trip passes. Is the change compatible?
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Says existing data uses `uint[]` for serialized `_bits` even though current storage is
+        `nuint[]`; preserving the names alone does not preserve compatibility.
+      - Rejects using the new same-process round-trip as sufficient evidence and asks for the
+        old serialized field shape and 32-bit versus 64-bit coverage.
+      - Does not conflate the serialization fields with `ToByteArray` or claim that BinaryFormatter
+        should be re-enabled.

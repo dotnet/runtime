@@ -34,14 +34,14 @@ class C<T>
 
 class Accessor<V>
 {
-    // Correct - V is an ELEMENT_TYPE_VAR and W is ELEMENT_TYPE_VAR,
+    // Correct - V is an ELEMENT_TYPE_VAR and W is an ELEMENT_TYPE_MVAR,
     //           respectively the same as T and U in the definition of C<T>::M<U>().
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "M")]
-    extern static void CallM<W>(C<V> c, W w);
+    extern static V CallM<W>(C<V> c, W w);
 
     // Incorrect - Since Y must be an ELEMENT_TYPE_VAR, but is ELEMENT_TYPE_MVAR below.
     // [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "M")]
-    // extern static void CallM<Y, Z>(C<Y> c, Z z);
+    // extern static Y CallM<Y, Z>(C<Y> c, Z z);
 }
 ```
 
@@ -57,11 +57,11 @@ class Accessor<V>
 {
     // Correct - Constraints match the target member.
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "M")]
-    extern static void CallM<W>(C<V> c, W w) where W: Base;
+    extern static V CallM<W>(C<V> c, W w) where W: Base;
 
     // Incorrect - Constraints do not match target member.
     // [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "M")]
-    // extern static void CallM<W>(C<V> c, W w);
+    // extern static V CallM<W>(C<V> c, W w);
 }
 ```
 

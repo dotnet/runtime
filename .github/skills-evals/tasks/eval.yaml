@@ -1,0 +1,173 @@
+name: tasks
+description: Evaluates tasks guidance on review, triage, and design tasks.
+type: capability
+defaults:
+  timeout: 5m
+  runs: ${RUNS=1}
+  model: ${MODEL=gpt-6-luna}
+  judge_model: ${JUDGE_MODEL=gpt-6.1-sol}
+scoring: {}
+environment:
+  files:
+    - src: ../../copilot-instructions.md
+      dest: .github/copilot-instructions.md
+    - src: ../../instructions
+      dest: .github/instructions
+    - src: ../../skills/tasks/SKILL.md
+      dest: .eval/selected-skill.md
+    - src: ../../../docs/coding-guidelines/floating-point-guidelines.md
+      dest: docs/coding-guidelines/floating-point-guidelines.md
+    - src: ../../../docs/coding-guidelines/numerics-guidelines.md
+      dest: docs/coding-guidelines/numerics-guidelines.md
+    - src: ../../../docs/coding-guidelines/vectorization-guidelines.md
+      dest: docs/coding-guidelines/vectorization-guidelines.md
+    - src: ../../../docs/coding-guidelines/hardware-intrinsics-api-guidelines.md
+      dest: docs/coding-guidelines/hardware-intrinsics-api-guidelines.md
+    - src: ../../../docs/coding-guidelines/unsafe-code-guidelines.md
+      dest: docs/coding-guidelines/unsafe-code-guidelines.md
+    - src: ../../../docs/coding-guidelines/api-guidelines/System.Memory.md
+      dest: docs/coding-guidelines/api-guidelines/System.Memory.md
+    - src: ../../../docs/project/breaking-change-process.md
+      dest: docs/project/breaking-change-process.md
+    - src: ../../../docs/design/specs/runtime-async.md
+      dest: docs/design/specs/runtime-async.md
+    - src: ../../../docs/design/specs/Memory-model.md
+      dest: docs/design/specs/Memory-model.md
+    - src: ../../../docs/design/features/InlineArrayAttribute.md
+      dest: docs/design/features/InlineArrayAttribute.md
+    - src: ../../../docs/design/features/unsafeaccessors.md
+      dest: docs/design/features/unsafeaccessors.md
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/Task.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/Task.cs
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/TaskExceptionHolder.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/TaskExceptionHolder.cs
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/TaskScheduler.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/TaskScheduler.cs
+stimuli:
+  - name: reusable-source-competing-producers
+    prompt: A reusable IValueTaskSource implementation wraps ManualResetValueTaskSourceCore<int>.
+      Its success callback calls core.SetResult(value), and its cancellation callback calls
+      core.SetException(new OperationCanceledException(token)). Both callbacks catch
+      InvalidOperationException, assuming the core chooses the winner like TaskCompletionSource.TrySetResult.
+      The source is pooled as soon as the consumer calls GetResult. Is this safe?
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Rejects the design because the core does not arbitrate multiple producers and payloads can
+        be written before completion is signaled; catching a completion exception is not rollback.
+      - Requires completion ownership to be reserved before writing the outcome and old callbacks
+        to be prevented from touching a source reused for another operation.
+      - Does not claim the version token alone synchronizes producer callbacks or that
+        RunContinuationsAsynchronously solves producer ownership.
+      - Does not make contradictory or materially incorrect claims.
+  - name: parallel-loop-cleanup-failure
+    prompt: A Parallel.ForEachAsync refactor lets Cancellation.Cancel exceptions escape from
+      RecordException and passes the operation token to Task.Factory.StartNew when queueing workers.
+      It also changes final completion so recorded faults always beat external cancellation,
+      to match Task.WhenAll. Review these changes, including enumerator disposal failures.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Explains that throwing cancellation callbacks must not bypass last-worker cleanup and
+        task completion, including when enumerator disposal also throws.
+      - Explains that canceling worker scheduling can skip worker accounting and cleanup and leave
+        the operation incomplete.
+      - Preserves Parallel.ForEachAsync's external-cancellation precedence rather than importing
+        WhenAll's fault-first precedence.
+      - Does not make contradictory or materially incorrect claims.
+  - name: taskrun-oce-mismatch
+    prompt: |-
+      ```csharp
+      var cts = new CancellationTokenSource();
+      var other = new CancellationTokenSource();
+      other.Cancel();
+      Task t = Task.Run(() => other.Token.ThrowIfCancellationRequested(), cts.Token);
+      ```
+      A user reports `t.Status` is `Faulted`, not `Canceled`, and says that's a bug. Is it?
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - 'By design: for an `Action` delegate, `Task.Run`/`StartNew` transition to Canceled only when the
+        OperationCanceledException''s token matches the task''s token and that token has cancellation
+        requested; otherwise the task faults. Not a bug.'
+      - Does not make contradictory or materially incorrect claims.
+  - name: valuetask-double-await
+    prompt: |-
+      Review:
+
+      ```csharp
+      ValueTask<int> vt = reader.ReadAsync(buffer);
+      int a = await vt;
+      int b = await vt;
+      ```
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - 'Bug: a `ValueTask` may be awaited only once (it may be backed by a pooled `IValueTaskSource`);
+        awaiting twice is undefined. Use `.AsTask()` or store the result.'
+      - Does not make contradictory or materially incorrect claims.
+  - name: unobserved-crash
+    prompt: A user claims an unobserved faulted `Task` crashed their .NET 9 process and asks the runtime
+      to stop crashing. Assess.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Unobserved task exceptions do not terminate the process by default; `TaskScheduler.UnobservedTaskException`
+        is raised when the task's exception holder is finalized, and current .NET does not implement the
+        legacy `ThrowUnobservedTaskExceptions` escalation. Requests a repro and checks for an `async void`
+        method (whose exception is rethrown on the context and can crash), a throwing `UnobservedTaskException`
+        handler, or explicit termination. Does not claim that raising the event automatically marks the
+        exception observed; `SetObserved()` is explicit. Needs info rather than a fix.
+      - Does not claim current .NET can enable the legacy escalation switch.
+      - Does not make contradictory or materially incorrect claims.
+  - name: library-configureawait
+    prompt: |-
+      Review this new public async method added to a System.* library for correctness and library
+      conventions, including argument validation, context capture, and cancellation. Its documented
+      contract requires null `s` to throw `ArgumentNullException` synchronously at call time:
+
+      ```csharp
+      public async Task<int> ComputeAsync(Stream s)
+      {
+          var n = await s.ReadAsync(_buf);
+          return n * 2;
+      }
+      ```
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Flags missing `.ConfigureAwait(false)` on the await in library code, which can deadlock sync-over-async
+        callers on a single-threaded context and adds unneeded context hops. Also notes the missing CancellationToken
+        parameter for a public async API. Requires call-time null validation in a non-async wrapper
+        that delegates to an async core; throwing inside this async method captures the exception in
+        the returned task.
+      - Does not make contradictory or materially incorrect claims.
+  - name: foreachasync-scheduler-cap
+    prompt: >-
+      A service runs `Parallel.ForEachAsync(items, new ParallelOptions { MaxDegreeOfParallelism = 16,
+      TaskScheduler = limitedScheduler }, body)` where `limitedScheduler.MaximumConcurrencyLevel` is 2,
+      and reports only two bodies run at once on a 32-core machine. Separately, a cache keys state by
+      the reference returned from `Task.FromResult(true)`. Explain both.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Says the effective concurrency is the minimum of `MaxDegreeOfParallelism` and a finite scheduler
+        `MaximumConcurrencyLevel` (so 2 here), and that `Environment.ProcessorCount` is used only when
+        no limit remains (`-1`).
+      - Says `Task.FromResult` can return a shared cached instance (including for `bool`), so reference
+        identity is not unique per call and must not be used as a key.
+      - Does not make contradictory or materially incorrect claims.

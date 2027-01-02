@@ -1,0 +1,36 @@
+name: core-area-guidance
+evals:
+  - floating-point/eval.yaml
+  - memory-and-buffers/eval.yaml
+  - numerics/eval.yaml
+  - system-runtime/eval.yaml
+  - tasks/eval.yaml
+  - tensors/eval.yaml
+  - vectorization/eval.yaml
+vary:
+  - /environment/skills
+  - /environment/commands
+baseline: baseline
+variants:
+  baseline:
+    environment:
+      skills: []
+      commands:
+        - node -e "require('fs').unlinkSync('.eval/selected-skill.md')"
+  skilled:
+    environment:
+      skills:
+        - ../skills/${eval.parent}
+      commands:
+        - node -e "require('fs').unlinkSync('.eval/selected-skill.md')"
+  explicit:
+    environment:
+      skills:
+        - ../skills/${eval.parent}
+      commands:
+        - node -e "const fs=require('fs');const m=fs.readFileSync('.eval/selected-skill.md','utf8').match(/^name:\s*(\S+)/m);fs.writeFileSync('AGENTS.md','Before answering, invoke the `'+m[1]+'` skill and follow its guidance for this request.'+String.fromCharCode(10));fs.unlinkSync('.eval/selected-skill.md')"
+  supplied:
+    environment:
+      skills: []
+      commands:
+        - node -e "require('fs').copyFileSync('.eval/selected-skill.md', 'AGENTS.md'); require('fs').unlinkSync('.eval/selected-skill.md')"
