@@ -6091,7 +6091,7 @@ Compiler::AssertVisit Compiler::optVisitReachingAssertions(ValueNum vn, TAssertV
     }
 
     LclSsaVarDsc*        ssaDef = lvaGetDesc(phiDef.LclNum)->GetPerSsaData(phiDef.SsaDef);
-    GenTreeLclVarCommon* node   = ssaDef->GetDefNode();
+    GenTreeLclVarCommon* node   = ssaDef->GetDefStore();
     assert(node->IsPhiDefn());
 
     // Keep track of the set of phi-preds

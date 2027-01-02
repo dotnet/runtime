@@ -5194,7 +5194,7 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
 #ifdef DEBUG
         if (JitConfig.JitMetrics() > 0)
         {
-            sprintf_s(metricPart, 128, ", perfScore=%.2f, numCse=%u", Metrics.PerfScore, optCSEcount);
+            sprintf_s(metricPart, 128, ", perfScore=%.2f, numCse=%d", Metrics.PerfScore, Metrics.CseCount);
         }
 #endif
 
@@ -6673,7 +6673,7 @@ void Compiler::compCompileFinish()
         else
         {
             printf(" %3d |", optAssertionCount);
-            printf(" %3d |", optCSEcount);
+            printf(" %3d |", Metrics.CseCount);
         }
 
         if (Metrics.PerfScore < 9999.995)

@@ -257,11 +257,11 @@ GenTree* Compiler::optPropGetValueRec(unsigned lclNum, unsigned ssaNum, optPropK
 
     // Track along the use-def chain to get the array length
     LclSsaVarDsc*        ssaVarDsc   = lvaTable[lclNum].GetPerSsaData(ssaNum);
-    GenTreeLclVarCommon* ssaDefStore = ssaVarDsc->GetDefNode();
+    GenTreeLclVarCommon* ssaDefStore = ssaVarDsc->GetDefStore();
 
-    // Incoming parameters or live-in variables don't have actual definition tree node for
-    // their FIRST_SSA_NUM. Definitions induced by calls do not record the store node. See
-    // SsaBuilder::RenameDef.
+    // Incoming parameters and implicit local initialization have no defining node for FIRST_SSA_NUM.
+    // Calls and GT_STORE_LCL_VARS record defining nodes, but no single local store to follow.
+    // GetDefStore also returns null after a defining node has been removed.
     if (ssaDefStore != nullptr)
     {
         assert(ssaDefStore->OperIsLocalStore());
@@ -440,7 +440,7 @@ GenTree* Compiler::optFindNullCheckToFold(GenTree* tree, LocalNumberToNullCheckT
             return nullptr;
         }
 
-        GenTreeLclVarCommon* defNode = defLoc->GetDefNode();
+        GenTreeLclVarCommon* defNode = defLoc->GetDefStore();
         if ((defNode == nullptr) || !defNode->OperIs(GT_STORE_LCL_VAR) || (defNode->GetLclNum() != lclNum))
         {
             return nullptr;

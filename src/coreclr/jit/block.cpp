@@ -325,6 +325,7 @@ FlowEdge* Compiler::BlockDominancePreds(BasicBlock* blk)
 bool Compiler::IsInsertedSsaLiveIn(BasicBlock* block, unsigned lclNum)
 {
     assert(lvaGetDesc(lclNum)->lvInSsa);
+    assert(!lvaGetDesc(lclNum)->lvTracked);
 
     if (m_insertedSsaLocalsLiveIn == nullptr)
     {
@@ -347,6 +348,9 @@ bool Compiler::IsInsertedSsaLiveIn(BasicBlock* block, unsigned lclNum)
 //
 bool Compiler::AddInsertedSsaLiveIn(BasicBlock* block, unsigned lclNum)
 {
+    assert(lvaGetDesc(lclNum)->lvInSsa);
+    assert(!lvaGetDesc(lclNum)->lvTracked);
+
     // SSA-inserted locals always have explicit reaching defs for all uses, so
     // it never makes sense for them to be live into the first block.
     assert(block != fgFirstBB);
