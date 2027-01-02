@@ -1591,6 +1591,41 @@ namespace System.Threading.RateLimiting.Test
             Assert.Equal(0, limiter.GetStatistics().TotalFailedLeases); // the bug would have incremented this
         }
 
+        [Theory]
+        [InlineData(1000, 20, 100)] // two segments pass between calls
+        [InlineData(1000, 4, 100)] // a segment does not end on a call
+        [InlineData(1000, 1, 300)]
+        public void KeepsConfiguredRateWhenReplenishedLate(int windowMilliseconds, int segments, int callEveryMilliseconds)
+        {
+            using var limiter = new SlidingWindowRateLimiter(new SlidingWindowRateLimiterOptions
+            {
+                PermitLimit = 100,
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0,
+                Window = TimeSpan.FromMilliseconds(windowMilliseconds),
+                SegmentsPerWindow = segments,
+                AutoReplenishment = false
+            });
+            var replenish = typeof(SlidingWindowRateLimiter).GetMethod("ReplenishInternal", Reflection.BindingFlags.NonPublic | Reflection.BindingFlags.Instance)!;
+            long now = (long)typeof(SlidingWindowRateLimiter).GetField("_lastReplenishmentTick", Reflection.BindingFlags.NonPublic | Reflection.BindingFlags.Instance)!.GetValue(limiter);
+
+            // Take every permit as soon as it is there, for 100 windows
+            int calls = 100 * windowMilliseconds / callEveryMilliseconds;
+            int acquired = 0;
+            for (int i = 0; i < calls; i++)
+            {
+                while (limiter.AttemptAcquire(1).IsAcquired)
+                {
+                    acquired++;
+                }
+                now += callEveryMilliseconds * Stopwatch.Frequency / 1000;
+                replenish.Invoke(limiter, new object[] { now });
+            }
+
+            // 100 windows of 100 permits. A call can come late for a segment, but must not cost another period each time.
+            Assert.InRange(acquired, 90 * 100, 100 * 100);
+        }
+
         private static readonly double TickFrequency = (double)TimeSpan.TicksPerSecond / Stopwatch.Frequency;
 
         static internal void Replenish(SlidingWindowRateLimiter limiter, long addMilliseconds)
