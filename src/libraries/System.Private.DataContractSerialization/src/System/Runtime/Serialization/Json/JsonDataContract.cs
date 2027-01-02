@@ -149,7 +149,7 @@ namespace System.Runtime.Serialization.Json
             private static readonly object s_cacheLock = new object();
             private static readonly object s_createDataContractLock = new object();
 
-            private static JsonDataContract[] s_dataContractCache = new JsonDataContract[32];
+            private static readonly ContextAwareDataContractIndex<JsonDataContract> s_dataContractCache = new(32);
             private static int s_dataContractID;
 
             private static readonly ConcurrentDictionary<nint, int> s_typeToIDCache = new();
@@ -177,13 +177,7 @@ namespace System.Runtime.Serialization.Json
             public static JsonDataContract GetJsonDataContract(DataContract traditionalDataContract)
             {
                 int id = JsonDataContractCriticalHelper.GetId(traditionalDataContract.UnderlyingType.TypeHandle);
-                JsonDataContract dataContract = s_dataContractCache[id];
-                if (dataContract == null)
-                {
-                    dataContract = CreateJsonDataContract(id, traditionalDataContract);
-                    s_dataContractCache[id] = dataContract;
-                }
-                return dataContract;
+                return s_dataContractCache.GetItem(id) ?? CreateJsonDataContract(id, traditionalDataContract);
             }
 
             internal static int GetId(RuntimeTypeHandle typeHandle)
@@ -204,7 +198,7 @@ namespace System.Runtime.Serialization.Json
                                 Debug.Fail("DataContract cache overflow");
                                 throw new SerializationException(SR.DataContractCacheOverflow);
                             }
-                            Array.Resize<JsonDataContract>(ref s_dataContractCache, newSize);
+                            s_dataContractCache.Resize(newSize);
                         }
                         return nextId;
                     });
@@ -217,7 +211,7 @@ namespace System.Runtime.Serialization.Json
             {
                 lock (s_createDataContractLock)
                 {
-                    JsonDataContract dataContract = s_dataContractCache[id];
+                    JsonDataContract? dataContract = s_dataContractCache.GetItem(id);
                     if (dataContract == null)
                     {
                         Type traditionalDataContractType = traditionalDataContract.GetType();
@@ -270,6 +264,11 @@ namespace System.Runtime.Serialization.Json
                         else
                         {
                             throw new ArgumentException(SR.Format(SR.JsonTypeNotSupportedByDataContractJsonSerializer, traditionalDataContract.UnderlyingType), nameof(traditionalDataContract));
+                        }
+
+                        lock (s_cacheLock)
+                        {
+                            s_dataContractCache.SetItem(id, traditionalDataContract.UnderlyingType, dataContract);
                         }
                     }
                     return dataContract;
