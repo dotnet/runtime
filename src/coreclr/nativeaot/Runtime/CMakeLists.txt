@@ -248,10 +248,10 @@ else()
     endif()
 
     if(NATIVEAOT_LOCALIZE_LIBUNWIND_SYMBOLS)
-      # Build the bundled libunwind implementation and the runtime unwinder code
-      # that references it into one relocatable object. The runtime sources are
-      # part of the partial link so their references to libunwind's implementation
-      # symbols are resolved before those symbols are localized.
+      # The bundled libunwind implementation and the runtime unwinder code that
+      # references it are part of the runtime partial link, so the references to
+      # libunwind's implementation symbols are resolved before those symbols are
+      # localized.
       set(NATIVEAOT_PRIVATE_LIBUNWIND_SOURCES
         unix/UnwindHelpers.cpp
         unix/UnixNativeCodeManager.cpp
@@ -446,21 +446,19 @@ endif()
 
 if(NATIVEAOT_PRIVATE_LIBUNWIND_SOURCES)
   add_library(Runtime.PrivateLibunwind OBJECT ${NATIVEAOT_PRIVATE_LIBUNWIND_SOURCES})
+  target_compile_options(Runtime.PrivateLibunwind PRIVATE ${CLR_PARTIAL_LINK_LTO_COMPILE_OPTIONS})
 
-  set(NATIVEAOT_PRIVATE_LIBUNWIND_OBJECT "${CMAKE_CURRENT_BINARY_DIR}/Runtime.PrivateLibunwind.o")
   set(NATIVEAOT_PRIVATE_LIBUNWIND_SYMBOLS "${CMAKE_CURRENT_BINARY_DIR}/Runtime.PrivateLibunwind.localize")
   set(NATIVEAOT_PRIVATE_LIBUNWIND_SYMBOLS_UNSORTED "${CMAKE_CURRENT_BINARY_DIR}/Runtime.PrivateLibunwind.localize.unsorted")
-  # The relocatable object includes runtime-owned objects so their references to
-  # libunwind implementation symbols are resolved before localization. The
-  # localize list is generated only from the bundled libunwind source objects.
+  # The runtime objects that reference libunwind are part of the same partial link, so their
+  # references are resolved before localization. The localize list is generated only from the
+  # bundled libunwind source objects.
   set(NATIVEAOT_PRIVATE_LIBUNWIND_SYMBOL_OBJECTS "$<FILTER:$<TARGET_OBJECTS:Runtime.PrivateLibunwind>,EXCLUDE,.*(UnwindHelpers|UnixNativeCodeManager)\\.cpp\\.o$>")
 
   add_custom_command(
-    OUTPUT "${NATIVEAOT_PRIVATE_LIBUNWIND_OBJECT}"
+    OUTPUT "${NATIVEAOT_PRIVATE_LIBUNWIND_SYMBOLS}"
     COMMAND "${CMAKE_COMMAND}" -E rm -f
-            "${NATIVEAOT_PRIVATE_LIBUNWIND_OBJECT}"
             "${NATIVEAOT_PRIVATE_LIBUNWIND_SYMBOLS_UNSORTED}"
-    # Generate the objcopy symbol list from libunwind-owned object files only.
     COMMAND sh -c "nm_tool=\"$1\" && shift && \"$nm_tool\" --extern-only --defined-only --format=just-symbols \"$@\" > \"$0\""
             "${NATIVEAOT_PRIVATE_LIBUNWIND_SYMBOLS_UNSORTED}"
             "${CMAKE_NM}"
@@ -470,22 +468,35 @@ if(NATIVEAOT_PRIVATE_LIBUNWIND_SOURCES)
             "${NATIVEAOT_PRIVATE_LIBUNWIND_SYMBOLS_UNSORTED}"
     COMMAND "${CMAKE_COMMAND}" -E rm -f
             "${NATIVEAOT_PRIVATE_LIBUNWIND_SYMBOLS_UNSORTED}"
-    COMMAND "${CMAKE_LINKER}" -r $<TARGET_OBJECTS:Runtime.PrivateLibunwind> -o "${NATIVEAOT_PRIVATE_LIBUNWIND_OBJECT}"
-    COMMAND "${CMAKE_OBJCOPY}"
-            "--localize-symbols=${NATIVEAOT_PRIVATE_LIBUNWIND_SYMBOLS}"
-            "${NATIVEAOT_PRIVATE_LIBUNWIND_OBJECT}"
     DEPENDS
       Runtime.PrivateLibunwind
       $<TARGET_OBJECTS:Runtime.PrivateLibunwind>
-    BYPRODUCTS "${NATIVEAOT_PRIVATE_LIBUNWIND_SYMBOLS}"
-    COMMENT "Privatizing NativeAOT libunwind symbols"
+    COMMENT "Collecting NativeAOT libunwind symbols"
     COMMAND_EXPAND_LISTS
     VERBATIM
   )
-  set_source_files_properties("${NATIVEAOT_PRIVATE_LIBUNWIND_OBJECT}" PROPERTIES
-    EXTERNAL_OBJECT TRUE
-    GENERATED TRUE)
+  add_custom_target(Runtime.PrivateLibunwind.Symbols DEPENDS "${NATIVEAOT_PRIVATE_LIBUNWIND_SYMBOLS}")
 endif()
+
+# add_nativeaot_runtime_library(targetName SOURCES ... [OBJECT_LIBRARIES ...] [COMPILE_DEFINITIONS ...])
+function(add_nativeaot_runtime_library targetName)
+  cmake_parse_arguments(RUNTIME_LIBRARY "" "" "SOURCES;OBJECT_LIBRARIES;COMPILE_DEFINITIONS" ${ARGN})
+
+  add_library(${targetName} STATIC ${RUNTIME_LIBRARY_SOURCES})
+  if(FEATURE_PERFTRACING)
+    add_dependencies(${targetName} aot_eventing_headers)
+  endif()
+  target_compile_definitions(${targetName} PRIVATE ${RUNTIME_LIBRARY_COMPILE_DEFINITIONS})
+  # Object libraries linked into a static library are archived with it.
+  target_link_libraries(${targetName} PRIVATE aotminipal ${RUNTIME_LIBRARY_OBJECT_LIBRARIES})
+
+  if(NATIVEAOT_PRIVATE_LIBUNWIND_SOURCES)
+    add_dependencies(${targetName} Runtime.PrivateLibunwind.Symbols)
+    partially_link_static_library(${targetName} LOCALIZE_SYMBOLS "${NATIVEAOT_PRIVATE_LIBUNWIND_SYMBOLS}")
+  else()
+    partially_link_static_library(${targetName})
+  endif()
+endfunction()
 
 get_compile_definitions(DEFINITIONS)
 set(ASM_OFFSETS_CSPP ${NATIVEAOT_RUNTIME_DIR}/../Runtime.Base/src/AsmOffsets.cspp)
@@ -521,6 +532,7 @@ if(NOT FEATURE_PORTABLE_HELPERS)
 endif()
 
 add_library(Runtime.GC.Workstation OBJECT ${GC_WKS_SVR_SOURCES})
+target_compile_options(Runtime.GC.Workstation PRIVATE ${CLR_PARTIAL_LINK_LTO_COMPILE_OPTIONS})
 if(FEATURE_PERFTRACING)
   add_dependencies(Runtime.GC.Workstation aot_eventing_headers)
 endif()
@@ -530,22 +542,26 @@ if(CLR_CMAKE_TARGET_WIN32)
   set_target_properties(Runtime.GC.Workstation PROPERTIES MSVC_DEBUG_INFORMATION_FORMAT Embedded)
 endif()
 
-add_library(Runtime.WorkstationGC STATIC
-  ${COMMON_RUNTIME_SOURCES}
-  ${NATIVEAOT_PRIVATE_LIBUNWIND_OBJECT}
-  $<TARGET_OBJECTS:Runtime.GC.Workstation>)
-if(FEATURE_PERFTRACING)
-  add_dependencies(Runtime.WorkstationGC aot_eventing_headers)
+set(RUNTIME_ARCH_OBJECT_LIBRARIES "")
+if(NATIVEAOT_PRIVATE_LIBUNWIND_SOURCES)
+  list(APPEND RUNTIME_ARCH_OBJECT_LIBRARIES Runtime.PrivateLibunwind)
 endif()
-target_link_libraries(Runtime.WorkstationGC PRIVATE aotminipal)
-target_link_libraries(Runtime.WorkstationGC PRIVATE nativeaot_cdac_contract_descriptor nativeaot_gc_wks_descriptor)
 if(NOT FEATURE_PORTABLE_HELPERS)
-  target_link_libraries(Runtime.WorkstationGC PRIVATE Runtime.AsmHelpers)
+  list(APPEND RUNTIME_ARCH_OBJECT_LIBRARIES Runtime.AsmHelpers)
 endif()
+
+add_nativeaot_runtime_library(Runtime.WorkstationGC
+  SOURCES ${COMMON_RUNTIME_SOURCES}
+  OBJECT_LIBRARIES
+    Runtime.GC.Workstation
+    nativeaot_cdac_contract_descriptor
+    nativeaot_gc_wks_descriptor
+    ${RUNTIME_ARCH_OBJECT_LIBRARIES})
 install_static_library(Runtime.WorkstationGC aotsdk nativeaot)
 
 if(FEATURE_MULTITHREADING AND NOT CLR_CMAKE_TARGET_ARCH_WASMARCH)
   add_library(Runtime.GC.Server OBJECT ${GC_WKS_SVR_SOURCES})
+  target_compile_options(Runtime.GC.Server PRIVATE ${CLR_PARTIAL_LINK_LTO_COMPILE_OPTIONS})
   if(FEATURE_PERFTRACING)
     add_dependencies(Runtime.GC.Server aot_eventing_headers)
   endif()
@@ -555,16 +571,16 @@ if(FEATURE_MULTITHREADING AND NOT CLR_CMAKE_TARGET_ARCH_WASMARCH)
     set_target_properties(Runtime.GC.Server PROPERTIES MSVC_DEBUG_INFORMATION_FORMAT Embedded)
   endif()
 
-  add_library(Runtime.ServerGC STATIC
-    ${COMMON_RUNTIME_SOURCES}
-    ${NATIVEAOT_PRIVATE_LIBUNWIND_OBJECT}
-    $<TARGET_OBJECTS:Runtime.GC.Workstation>
-    $<TARGET_OBJECTS:Runtime.GC.Server>)
-  if(FEATURE_PERFTRACING)
-    add_dependencies(Runtime.ServerGC aot_eventing_headers)
-  endif()
-  target_link_libraries(Runtime.ServerGC PRIVATE aotminipal nativeaot_cdac_contract_descriptor nativeaot_gc_wks_descriptor nativeaot_gc_svr_descriptor Runtime.AsmHelpers)
-  target_compile_definitions(Runtime.ServerGC PRIVATE FEATURE_SVR_GC)
+  add_nativeaot_runtime_library(Runtime.ServerGC
+    SOURCES ${COMMON_RUNTIME_SOURCES}
+    OBJECT_LIBRARIES
+      Runtime.GC.Workstation
+      Runtime.GC.Server
+      nativeaot_cdac_contract_descriptor
+      nativeaot_gc_wks_descriptor
+      nativeaot_gc_svr_descriptor
+      ${RUNTIME_ARCH_OBJECT_LIBRARIES}
+    COMPILE_DEFINITIONS FEATURE_SVR_GC)
   install_static_library(Runtime.ServerGC aotsdk nativeaot)
 endif()
 

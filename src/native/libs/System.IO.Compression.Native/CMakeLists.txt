@@ -2,6 +2,11 @@ project(System.IO.Compression.Native C)
 
 include(${CMAKE_CURRENT_LIST_DIR}/extra_libs.cmake)
 
+if (CLR_CMAKE_PARTIAL_LINK_STATIC_LIBRARIES)
+    # Partially link the static libraries of the vendored projects so that they can use LTO.
+    set(CMAKE_PROJECT_INCLUDE ${CLR_ENG_NATIVE_DIR}/partiallinkproject.cmake)
+endif()
+
 if (NOT CLR_CMAKE_USE_SYSTEM_ZLIB)
     include(${CLR_SRC_NATIVE_DIR}/external/zlib-ng.cmake)
 endif()
@@ -26,6 +31,8 @@ endif()
 if (NOT CLR_CMAKE_USE_SYSTEM_ZSTD)
     include(${CLR_SRC_NATIVE_DIR}/external/zstd.cmake)
 endif()
+
+unset(CMAKE_PROJECT_INCLUDE)
 
 if (STATIC_LIBS_ONLY)
     # For every vendored library that we're actually vendoring (and not referencing the system one)
