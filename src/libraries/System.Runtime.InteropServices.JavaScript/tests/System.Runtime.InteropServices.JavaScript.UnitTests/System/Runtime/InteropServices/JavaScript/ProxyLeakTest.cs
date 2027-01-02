@@ -203,6 +203,61 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
                     Assert.DoesNotContain("resolved", result);
                 }
             });
+
+        // Leaves value stored in JS by its second proxy, after the finalizer of its first proxy has run.
+        // Both proxies have the same GCHandle, because C# didn't know yet that the first one was collected.
+        private static async Task StoreAgainBeforeFinalizerRuns(object value)
+        {
+            JavaScriptTestHelper.store1_Object(value);
+            Task finalized = JavaScriptTestHelper.ForgetStored1();
+
+            // JS keeps the target of a new WeakRef alive until the current task ends
+            await JavaScriptTestHelper.Delay(1);
+
+            // JS runs finalizers in a task of their own, so there must be no await until value is stored again
+            JavaScriptTestHelper.ForceJsGc();
+            Assert.True(JavaScriptTestHelper.IsForgottenCollected());
+            int registered = JavaScriptTestHelper.GetProxyCounts()[2];
+            JavaScriptTestHelper.store1_Object(value);
+            // the second proxy replaced the entry of the first one, so the finalizer of the first one is still to come
+            Assert.Equal(registered, JavaScriptTestHelper.GetProxyCounts()[2]);
+
+            await finalized.WaitAsync(TimeSpan.FromSeconds(30));
+            // the order in which JS runs the finalizers of the test and of the runtime isn't specified
+            await JavaScriptTestHelper.Delay(50);
+        }
+
+        [Fact]
+        public async Task LateFinalizer_DoesNotReleaseHandleOfNewerProxy()
+        {
+            object value = new object();
+            await StoreAgainBeforeFinalizerRuns(value);
+
+            Assert.Same(value, JavaScriptTestHelper.retrieve1_Object());
+
+            JavaScriptTestHelper.store1_Object(null);
+        }
+
+        [Fact]
+        public async Task LateFinalizer_HandleIsReleasedWithNewerProxy()
+        {
+            WeakReference reference = await StoreNewObject();
+            JavaScriptTestHelper.store1_Object(null);
+
+            for (int i = 0; i < 100 && reference.IsAlive; i++)
+            {
+                await Quiesce();
+            }
+
+            Assert.False(reference.IsAlive);
+
+            static async Task<WeakReference> StoreNewObject()
+            {
+                object value = new object();
+                await StoreAgainBeforeFinalizerRuns(value);
+                return new WeakReference(value);
+            }
+        }
     }
 
     // Separate from ProxyLeakTest because it counts managed PromiseHolders rather than JS proxies.

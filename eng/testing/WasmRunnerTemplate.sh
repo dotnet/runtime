@@ -52,7 +52,7 @@ else
 			BROWSER_PATH="--browser-path=$HELIX_CORRELATION_PAYLOAD/chrome-mac/Chromium.app/Contents/MacOS/Chromium"
 		fi
 		if [[ -z "$JS_ENGINE_ARGS" ]]; then
-			JS_ENGINE_ARGS="--browser-arg=--js-flags=--stack-trace-limit=1000"
+			JS_ENGINE_ARGS="--browser-arg=--js-flags=--stack-trace-limit=1000,--expose-gc"
 		fi
 	elif [[ "$SCENARIO" == "WasmTestOnFirefox" || "$SCENARIO" == "wasmtestonfirefox" ]]; then
 		if [[ -z "$JS_ENGINE" ]]; then
