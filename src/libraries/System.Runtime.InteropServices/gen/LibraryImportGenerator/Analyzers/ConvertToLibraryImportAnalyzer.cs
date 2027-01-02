@@ -75,7 +75,16 @@ namespace Microsoft.Interop.Analyzers
 
             var options = new LibraryImportGeneratorOptions(context.Options.AnalyzerConfigOptionsProvider.GlobalOptions);
 
-            if (!IsEligibleDllImport(method, dllImportData, libraryImportAttrType, env, options, out bool mayRequireAdditionalWork))
+            if (!IsEligibleDllImport(method, dllImportData, libraryImportAttrType, env, options, out bool mayRequireAdditionalWork, out bool requiresMarshalling))
+            {
+                return;
+            }
+
+            // Users who write mostly blittable bindings can opt out of the suggestion for P/Invokes that
+            // the generator would not need to emit any marshalling code for.
+            // See https://github.com/dotnet/runtime/issues/111593
+            if (!requiresMarshalling
+                && OnlySuggestWhenMarshallingRequired(context.Options.AnalyzerConfigOptionsProvider.GetOptions(method.DeclaringSyntaxReferences[0].SyntaxTree)))
             {
                 return;
             }
@@ -95,9 +104,13 @@ namespace Microsoft.Interop.Analyzers
             INamedTypeSymbol libraryImportAttrType,
             StubEnvironment env,
             LibraryImportGeneratorOptions options,
-            out bool mayRequireAdditionalWork)
+            out bool mayRequireAdditionalWork,
+            out bool requiresMarshalling)
         {
             mayRequireAdditionalWork = false;
+
+            // Assume marshalling is required unless we can prove otherwise below.
+            requiresMarshalling = true;
             if (dllImportData.ThrowOnUnmappableCharacter == true)
             {
                 // LibraryImportGenerator doesn't support ThrowOnUnmappableCharacter = true
@@ -132,6 +145,8 @@ namespace Microsoft.Interop.Analyzers
 
             if (options.GenerateForwarders)
             {
+                // The generator only emits forwarding DllImports in this mode, so the stub never does any marshalling.
+                requiresMarshalling = false;
                 return true;
             }
 
@@ -153,8 +168,9 @@ namespace Microsoft.Interop.Analyzers
             bool anyExplicitlyUnsupportedInfo = false;
 
             var forwarder = new Forwarder();
-            // We don't actually need the bound generators. We just need them to be attempted to be bound to determine if the generator will be able to bind them.
-            _ = BoundGenerators.Create(targetSignatureContext.ElementTypeInformation, new CallbackGeneratorResolver((info, context) =>
+            // We don't need to emit code with the bound generators. We bind them to determine if the generator will be able to bind them
+            // and whether the generated stub would need to do any marshalling.
+            BoundGenerators boundGenerators = BoundGenerators.Create(targetSignatureContext.ElementTypeInformation, new CallbackGeneratorResolver((info, context) =>
             {
                 if (s_unsupportedTypeNames.Contains(info.ManagedType.FullTypeName))
                 {
@@ -171,9 +187,48 @@ namespace Microsoft.Interop.Analyzers
 
             mayRequireAdditionalWork |= bindingFailures.Any(d => d.IsFatal);
 
+            requiresMarshalling = mayRequireAdditionalWork
+                || anyExplicitlyUnsupportedInfo
+                || RequiresMarshalling(method, dllImportData, boundGenerators);
+
             // If we have any parameters/return value with an explicitly unsupported marshal type or marshalling info,
             // don't offer the fix. The amount of work for the user to get to parity would be too expensive.
             return !anyExplicitlyUnsupportedInfo;
+        }
+
+        /// <summary>
+        /// Determines whether a stub generated for this P/Invoke would need to do any marshalling work.
+        /// This mirrors the logic the generator uses to decide whether to emit a stub at all.
+        /// </summary>
+        private static bool RequiresMarshalling(IMethodSymbol method, DllImportData dllImportData, BoundGenerators boundGenerators)
+        {
+            if (dllImportData.SetLastError)
+                return true;
+
+            // DllImportData doesn't expose PreserveSig. It's surfaced as a method implementation flag instead.
+            if (!method.MethodImplementationFlags.HasFlag(System.Reflection.MethodImplAttributes.PreserveSig))
+                return true;
+
+            if (!boundGenerators.ManagedNativeSameReturn)
+                return true;
+
+            foreach (IBoundMarshallingGenerator generator in boundGenerators.SignatureMarshallers)
+            {
+                // A void return is bound to a forwarder and requires no work.
+                if (generator.IsForwarder() && generator.TypeInfo.ManagedType is SpecialTypeInfo { SpecialType: SpecialType.System_Void })
+                    continue;
+
+                if (!generator.IsBlittable() || generator.TypeInfo.IsByRef)
+                    return true;
+            }
+
+            return false;
+        }
+
+        private static bool OnlySuggestWhenMarshallingRequired(AnalyzerConfigOptions options)
+        {
+            return options.TryGetValue(OptionsHelper.ConvertToLibraryImportScopeOption, out string? value)
+                && string.Equals(value.Trim(), OptionsHelper.ConvertToLibraryImportScope_WhenMarshallingRequired, StringComparison.OrdinalIgnoreCase);
         }
 
         private static bool IsBestFitMapping(IMethodSymbol method, DllImportData? dllImportData)

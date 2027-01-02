@@ -17,6 +17,16 @@ namespace Microsoft.Interop
     {
         public const string UseMarshalTypeOption = "build_property.LibraryImportGenerator_UseMarshalType";
         public const string GenerateForwardersOption = "build_property.LibraryImportGenerator_GenerateForwarders";
+
+        /// <summary>
+        /// The .editorconfig option that controls which P/Invokes the SYSLIB1054 analyzer suggests converting to LibraryImport.
+        /// Supported values are <see cref="ConvertToLibraryImportScope_Always"/> (the default) and
+        /// <see cref="ConvertToLibraryImportScope_WhenMarshallingRequired"/>.
+        /// </summary>
+        public const string ConvertToLibraryImportScopeOption = "dotnet_interop_convert_to_libraryimport";
+        public const string ConvertToLibraryImportScope_Always = "always";
+        public const string ConvertToLibraryImportScope_WhenMarshallingRequired = "when_marshalling_required";
+
         private static bool GetBoolOption(this AnalyzerConfigOptions options, string key)
         {
             return options.TryGetValue(key, out string? value)
