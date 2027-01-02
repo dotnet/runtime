@@ -422,10 +422,14 @@ namespace System.Text.Json.Serialization.Metadata
             }
             else
             {
-                _jsonTypeInfo ??= Options.GetTypeInfoInternal(PropertyType);
+                JsonConverter? customConverter = Options.ExpandConverterFactory(CustomConverter, PropertyType);
+                // A property converter can handle a type whose default metadata cannot be configured.
+                _jsonTypeInfo ??= customConverter is null
+                    ? Options.GetTypeInfoInternal(PropertyType)
+                    : CreateJsonTypeInfoForCustomConverter(customConverter);
                 _jsonTypeInfo.EnsureConfigured();
 
-                DetermineEffectiveConverter(_jsonTypeInfo);
+                DetermineEffectiveConverter(_jsonTypeInfo, customConverter);
                 DetermineNumberHandlingForProperty();
                 DetermineEffectiveObjectCreationHandlingForProperty();
                 DetermineSerializationCapabilities();
@@ -461,7 +465,9 @@ namespace System.Text.Json.Serialization.Metadata
             IsConfigured = true;
         }
 
-        private protected abstract void DetermineEffectiveConverter(JsonTypeInfo jsonTypeInfo);
+        private protected abstract JsonTypeInfo CreateJsonTypeInfoForCustomConverter(JsonConverter converter);
+
+        private protected abstract void DetermineEffectiveConverter(JsonTypeInfo jsonTypeInfo, JsonConverter? customConverter);
 
         [RequiresUnreferencedCode(JsonSerializer.SerializationUnreferencedCodeMessage)]
         [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
