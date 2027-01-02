@@ -704,15 +704,7 @@ namespace System.Net.Sockets
             saea._socketAddress = socketAddress;
             saea.RemoteEndPoint = null;
             saea.WrapExceptionsForNetworkStream = false;
-            try
-            {
-                return saea.SendToAsync(this, cancellationToken);
-            }
-            finally
-            {
-                // detach user provided SA so we do not accidentally stomp on it later.
-                saea._socketAddress = null;
-            }
+            return saea.SendToAsync(this, cancellationToken);
         }
 
         /// <summary>
@@ -1023,6 +1015,11 @@ namespace System.Net.Sockets
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             private void ReleaseForSyncCompletion()
             {
+                if (RemoteEndPoint is null)
+                {
+                    _socketAddress = null;
+                }
+
                 ref AwaitableSocketAsyncEventArgs? cache = ref _isReadForCaching ? ref _owner._singleBufferReceiveEventArgs : ref _owner._singleBufferSendEventArgs;
                 if (Interlocked.CompareExchange(ref cache, this, null) != null)
                 {
