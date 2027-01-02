@@ -1894,17 +1894,17 @@ namespace Internal.JitInterface
 
             switch (method.GetName())
             {
-                case "Of":
-                    ComputeLookup(ref pResolvedToken, method.Instantiation[0], ReadyToRunHelperId.TypeHandle, HandleToObject(callerHandle), ref pResult.lookup);
-                    pResult.handleType = CorInfoGenericHandleType.CORINFO_HANDLETYPE_CLASS;
-                    break;
+                case "AllocatorOf":
                 case "DefaultConstructorOf":
+                    ExpandActivatorIntrinsic(ref pResolvedToken, ref pResult);
+                    break;
+                case "GetDefaultConstructorPointer":
                     ComputeLookup(ref pResolvedToken, method.Instantiation[0], ReadyToRunHelperId.DefaultConstructor, HandleToObject(callerHandle), ref pResult.lookup);
                     pResult.handleType = CorInfoGenericHandleType.CORINFO_HANDLETYPE_METHOD;
                     break;
-                case "AllocatorOf":
-                    ComputeLookup(ref pResolvedToken, method.Instantiation[0], ReadyToRunHelperId.ObjectAllocator, HandleToObject(callerHandle), ref pResult.lookup);
-                    pResult.handleType = CorInfoGenericHandleType.CORINFO_HANDLETYPE_UNKNOWN;
+                case "Of":
+                    ComputeLookup(ref pResolvedToken, method.Instantiation[0], ReadyToRunHelperId.TypeHandle, HandleToObject(callerHandle), ref pResult.lookup);
+                    pResult.handleType = CorInfoGenericHandleType.CORINFO_HANDLETYPE_CLASS;
                     break;
                 default:
                     Debug.Fail("Unexpected raw handle intrinsic");

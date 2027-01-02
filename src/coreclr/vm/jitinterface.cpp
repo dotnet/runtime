@@ -7421,12 +7421,27 @@ static bool getILIntrinsicImplementationForActivator(MethodDesc* ftn,
     TypeHandle typeHandle = inst[0];
     MethodTable* methodTable = typeHandle.GetMethodTable();
 
-    if (!methodTable->IsValueType() || methodTable->HasDefaultConstructor())
-        return false;
+    MethodDesc* implementation;
+    if (methodTable->IsValueType())
+    {
+        if (methodTable->HasDefaultConstructor())
+            return false;
 
-    // Replace the body with implementation that just returns "default"
-    MethodDesc* createDefaultInstance = CoreLibBinder::GetMethod(METHOD__ACTIVATOR__CREATE_DEFAULT_INSTANCE_OF_T);
-    COR_ILMETHOD_DECODER header(createDefaultInstance->GetILHeader(), createDefaultInstance->GetMDImport(), NULL);
+        // Replace the body with an implementation that just returns "default".
+        implementation = CoreLibBinder::GetMethod(METHOD__ACTIVATOR__CREATE_DEFAULT_INSTANCE_OF_T);
+    }
+    else
+    {
+        // Abstract classes and delegates cannot be activated even if they
+        // declare a public parameterless constructor.
+        if (typeHandle.IsCanonicalSubtype() || methodTable->IsAbstract() || methodTable->IsDelegate() ||
+            !methodTable->HasExplicitOrImplicitPublicDefaultConstructor())
+            return false;
+
+        implementation = CoreLibBinder::GetMethod(METHOD__ACTIVATOR__CREATE_INSTANCE_FOR_REFERENCE_TYPE);
+    }
+
+    COR_ILMETHOD_DECODER header(implementation->GetILHeader(), implementation->GetMDImport(), NULL);
     getMethodInfoILMethodHeaderHelper(&header, methInfo);
     *pSig = SigPointer(header.LocalVarSig, header.cbLocalVarSig);
 
@@ -7485,7 +7500,14 @@ COR_ILMETHOD_DECODER* CEEInfo::getMethodInfoWorker(
             }
             else if (CoreLibBinder::IsClass(pMT, CLASS__ACTIVATOR))
             {
-                fILIntrinsic = getILIntrinsicImplementationForActivator(ftn, methInfo, &localSig);
+                // The shared implementation only sees __Canon. When inlining, use
+                // the exact method instantiation at the call site if available.
+                MethodDesc* exactMethod = NULL;
+                if (exactContext != NULL && exactContext != METHOD_BEING_COMPILED_CONTEXT())
+                    exactMethod = GetMethodFromContext(exactContext);
+
+                fILIntrinsic = getILIntrinsicImplementationForActivator(
+                    exactMethod != NULL ? exactMethod : ftn, methInfo, &localSig);
             }
             else if (CoreLibBinder::IsClass(pMT, CLASS__INSTANCE_CALLI_HELPER))
             {
@@ -8889,8 +8911,30 @@ void CEEInfo::expandRawHandleIntrinsic(
     CORINFO_METHOD_HANDLE           callerHandle,
     CORINFO_GENERICHANDLE_RESULT *  pResult)
 {
-    LIMITED_METHOD_CONTRACT;
-    UNREACHABLE();      // only called with NativeAOT.
+    STANDARD_VM_CONTRACT;
+
+    JIT_TO_EE_TRANSITION();
+
+    MethodDesc* intrinsic = GetMethod(pResolvedToken->hMethod);
+    _ASSERTE(CoreLibBinder::IsClass(intrinsic->GetMethodTable(), CLASS__ACTIVATOR));
+    _ASSERTE(intrinsic->GetNumGenericMethodArgs() == 1);
+
+    *pResult = {};
+    TypeHandle type = intrinsic->GetMethodInstantiation()[0];
+
+    // The IL substitution validates T, but InvokeConstructor<T> can also be
+    // compiled independently, including for value types during PMI.
+    if (!type.IsCanonicalSubtype() && !type.IsValueType())
+    {
+        MethodDesc* ctor = type.AsMethodTable()->GetDefaultConstructor();
+        EnsureActive(type, ctor);
+        pResult->handleType = CORINFO_HANDLETYPE_METHOD;
+        pResult->compileTimeHandle = (CORINFO_GENERIC_HANDLE)ctor;
+        pResult->lookup.constLookup.accessType = IAT_VALUE;
+        pResult->lookup.constLookup.handle = pResult->compileTimeHandle;
+    }
+
+    EE_TO_JIT_TRANSITION();
 }
 
 /*********************************************************************/

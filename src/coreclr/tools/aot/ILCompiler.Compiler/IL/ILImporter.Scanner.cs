@@ -658,7 +658,7 @@ namespace Internal.IL
 
             if (method.IsIntrinsic)
             {
-                if (IsActivatorDefaultConstructorOf(method))
+                if (IsActivatorGetDefaultConstructorPointer(method))
                 {
                     if (runtimeDeterminedMethod.IsRuntimeDeterminedExactMethod)
                     {
@@ -669,20 +669,6 @@ namespace Internal.IL
                         TypeDesc type = method.Instantiation[0];
                         MethodDesc ctor = Compilation.GetConstructorForCreateInstanceIntrinsic(type);
                         _dependencies.Add(type.IsValueType ? _factory.ExactCallableAddress(ctor) : _factory.CanonicalEntrypoint(ctor), reason);
-                    }
-
-                    return;
-                }
-
-                if (IsActivatorAllocatorOf(method))
-                {
-                    if (runtimeDeterminedMethod.IsRuntimeDeterminedExactMethod)
-                    {
-                        _dependencies.Add(GetGenericLookupHelper(ReadyToRunHelperId.ObjectAllocator, runtimeDeterminedMethod.Instantiation[0]), reason);
-                    }
-                    else
-                    {
-                        _dependencies.Add(_compilation.ComputeConstantLookup(ReadyToRunHelperId.ObjectAllocator, method.Instantiation[0]), reason);
                     }
 
                     return;
@@ -1843,23 +1829,9 @@ namespace Internal.IL
             return false;
         }
 
-        private static bool IsActivatorDefaultConstructorOf(MethodDesc method)
+        private static bool IsActivatorGetDefaultConstructorPointer(MethodDesc method)
         {
-            if (method.IsIntrinsic && method.Name == "DefaultConstructorOf"u8 && method.Instantiation.Length == 1)
-            {
-                MetadataType owningType = method.OwningType as MetadataType;
-                if (owningType != null)
-                {
-                    return owningType.Name == "Activator"u8 && owningType.Namespace == "System"u8;
-                }
-            }
-
-            return false;
-        }
-
-        private static bool IsActivatorAllocatorOf(MethodDesc method)
-        {
-            if (method.IsIntrinsic && method.Name == "AllocatorOf"u8 && method.Instantiation.Length == 1)
+            if (method.IsIntrinsic && method.Name == "GetDefaultConstructorPointer"u8 && method.Instantiation.Length == 1)
             {
                 MetadataType owningType = method.OwningType as MetadataType;
                 if (owningType != null)

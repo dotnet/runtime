@@ -135,13 +135,13 @@ namespace System
         }
 
         [Intrinsic]
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static T CreateInstance<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] T>()
             where T : allows ref struct
         {
-            var rtType = (RuntimeType)typeof(T);
-            if (!rtType.IsValueType)
+            if (!typeof(T).IsValueType)
             {
-                object o = rtType.CreateInstanceOfT()!;
+                object o = ((RuntimeType)typeof(T)).CreateInstanceOfT()!;
 
                 // Casting the above object to T is technically invalid because
                 // T can be ByRefLike (that is, ref struct). Roslyn blocks the
@@ -154,11 +154,54 @@ namespace System
             else
             {
                 T t = default!;
-                rtType.CallDefaultStructConstructor(ref Unsafe.As<T, byte>(ref t));
+                ((RuntimeType)typeof(T)).CallDefaultStructConstructor(ref Unsafe.As<T, byte>(ref t));
                 return t;
             }
         }
 
         private static T CreateDefaultInstance<T>() where T : struct => default;
+
+        // The runtime substitutes this body when inlining CreateInstance<T> for a
+        // known reference type with a public parameterless constructor. Keep the
+        // allocation outside the exception handler so only constructor failures
+        // are wrapped in TargetInvocationException.
+        private static T CreateInstanceForReferenceType<T>() where T : class
+        {
+            object instance = AllocatorOf<T>();
+            InvokeConstructor<T>(instance, cache: null, wrapExceptions: true);
+            return (T)instance;
+        }
+
+        [Intrinsic]
+        private static object AllocatorOf<T>() where T : allows ref struct
+        {
+            var type = (RuntimeType)typeof(T);
+            return type.GetOrCreateCacheEntry<RuntimeType.ActivatorCache>().CreateUninitializedObject(type)!;
+        }
+
+        [Intrinsic]
+        private static void DefaultConstructorOf<T>(object instance) where T : allows ref struct =>
+            ((RuntimeType)instance.GetType()).GetOrCreateCacheEntry<RuntimeType.ActivatorCache>().CallRefConstructor(instance);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static void InvokeConstructor<T>(object? instance, RuntimeType.ActivatorCache? cache, bool wrapExceptions)
+            where T : allows ref struct
+        {
+            try
+            {
+                if (cache is null)
+                {
+                    DefaultConstructorOf<T>(instance!);
+                }
+                else
+                {
+                    cache.CallRefConstructor(instance);
+                }
+            }
+            catch (Exception e) when (wrapExceptions)
+            {
+                throw ThrowHelper.GetTargetInvocationException(e);
+            }
+        }
     }
 }

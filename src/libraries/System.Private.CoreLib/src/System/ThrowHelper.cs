@@ -686,6 +686,11 @@ namespace System
             throw new SynchronizationLockException(SR.Lock_Exit_SynchronizationLockException);
         }
 
+        internal static TargetInvocationException GetTargetInvocationException(Exception innerException)
+        {
+            return new TargetInvocationException(innerException);
+        }
+
         internal static AmbiguousMatchException GetAmbiguousMatchException(MemberInfo memberInfo)
         {
             Type? declaringType = memberInfo.DeclaringType;

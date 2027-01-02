@@ -2386,7 +2386,25 @@ namespace Internal.JitInterface
 
         private CORINFO_CLASS_STRUCT_* getMethodInstantiationArgument(CORINFO_METHOD_STRUCT_* ftn, uint index)
         {
-            return null;
+            Instantiation inst = HandleToObject(ftn).Instantiation;
+            return index < (uint)inst.Length ? ObjectToHandle(inst[(int)index]) : null;
+        }
+
+        private void ExpandActivatorIntrinsic(ref CORINFO_RESOLVED_TOKEN token, ref CORINFO_GENERICHANDLE_RESULT result)
+        {
+            MethodDesc method = HandleToObject(token.hMethod);
+            Debug.Assert(method.Name == "AllocatorOf"u8 || method.Name == "DefaultConstructorOf"u8);
+            TypeDesc type = method.Instantiation[0];
+
+            // InvokeConstructor<T> can be compiled independently for a value type.
+            // NativeAOT may also import the call before folding its missing-constructor check.
+            result = default;
+            if (type.IsGCPointer && !type.IsCanonicalSubtype(CanonicalFormKind.Any) &&
+                type.GetDefaultConstructor() is MethodDesc ctor)
+            {
+                result.compileTimeHandle = (CORINFO_GENERIC_STRUCT_*)ObjectToHandle(ctor.GetCanonMethodTarget(CanonicalFormKind.Specific));
+                result.handleType = CorInfoGenericHandleType.CORINFO_HANDLETYPE_METHOD;
+            }
         }
 
         private nuint printClassName(CORINFO_CLASS_STRUCT_* cls, byte* buffer, nuint bufferSize, nuint* pRequiredBufferSize)

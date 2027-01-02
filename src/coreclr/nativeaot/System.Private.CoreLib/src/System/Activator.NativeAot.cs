@@ -16,7 +16,6 @@ using System.Runtime.Remoting;
 
 using Internal.Reflection.Augments;
 using Internal.Runtime;
-using Internal.Runtime.CompilerServices;
 
 namespace System
 {
@@ -33,67 +32,83 @@ namespace System
         // This method is intrinsic. The compiler might replace it with more efficient implementation.
         [DebuggerGuidedStepThrough]
         [Intrinsic]
-        public static unsafe T CreateInstance<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] T>()
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static T CreateInstance<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] T>()
         {
-            // Grab the pointer to the default constructor of the type. If T doesn't have a default
-            // constructor, the intrinsic returns a marker pointer that we check for.
-            IntPtr defaultConstructor = DefaultConstructorOf<T>();
+            try
+            {
+                // Grab the pointer to the default constructor of the type. If T doesn't have a default
+                // constructor, the intrinsic returns a marker pointer that we check for.
+                // Pass the lookup result directly to this helper so the JIT can see the constant when it
+                // inlines the call. Storing it in a local first can hide it from IsKnownConstant.
+                return CreateInstanceCore<T>(GetDefaultConstructorPointer<T>());
+            }
+            // A MissingMethodException thrown by the constructor itself must still be wrapped.
+            catch (Exception e) when (GetDefaultConstructorPointer<T>() != GetFallbackDefaultConstructor())
+            {
+                throw ThrowHelper.GetTargetInvocationException(e);
+            }
+        }
 
+        [DebuggerGuidedStepThrough]
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static T CreateInstanceCore<T>(nint constructor)
+        {
             // Check if we got the marker back.
             //
             // TODO: might want to disambiguate the different cases for abstract class, interface, etc.
-            if (defaultConstructor == (IntPtr)(delegate*<Guid>)&MissingConstructorMethod)
-                throw new MissingMethodException(SR.Format(SR.MissingConstructor_Name, typeof(T)));
-
-            T t;
-            try
+            if (constructor == GetFallbackDefaultConstructor())
             {
-                // Call the default constructor on the allocated instance.
-                if (!typeof(T).IsValueType)
-                {
-                    // Grab a pointer to the optimized allocator for the type and call it.
-                    IntPtr allocator = AllocatorOf<T>();
-                    t = RawCalliHelper.Call<T>(allocator, (nint)MethodTable.Of<T>());
-                    RawCalliHelper.Call(defaultConstructor, t);
+                throw new MissingMethodException(SR.Format(SR.MissingConstructor_Name, typeof(T)));
+            }
 
-                    // Debugger goo so that stepping in works. Only affects debug info generation.
-                    // The call gets optimized away.
-                    DebugAnnotations.PreviousCallContainsDebuggerStepInCode();
+            if (!typeof(T).IsValueType)
+            {
+                T instance = AllocatorOf<T>();
+
+                // Call the default constructor on the allocated instance.
+                if (RuntimeHelpers.IsKnownConstant(constructor))
+                {
+                    DefaultConstructorOf<T>(instance!);
                 }
                 else
                 {
-                    t = default!;
-                    RawCalliHelper.CallDefaultStructConstructor(defaultConstructor, ref Unsafe.As<T, byte>(ref t));
-
-                    // Debugger goo so that stepping in works. Only affects debug info generation.
-                    // The call gets optimized away.
-                    DebugAnnotations.PreviousCallContainsDebuggerStepInCode();
+                    RawCalliHelper.Call(constructor, instance!);
                 }
 
-                return t;
+                // Debugger goo so that stepping in works. Only affects debug info generation.
+                // The call gets optimized away.
+                DebugAnnotations.PreviousCallContainsDebuggerStepInCode();
+                return instance;
             }
-            catch (Exception e)
-            {
-                throw new TargetInvocationException(e);
-            }
+
+            T value = default!;
+            RawCalliHelper.CallDefaultStructConstructor(constructor, ref Unsafe.As<T, byte>(ref value));
+
+            // Debugger goo so that stepping in works. Only affects debug info generation.
+            // The call gets optimized away.
+            DebugAnnotations.PreviousCallContainsDebuggerStepInCode();
+            return value;
         }
 
         [Intrinsic]
-        private static IntPtr DefaultConstructorOf<T>()
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static unsafe T AllocatorOf<T>()
         {
-            // Codegens must expand this intrinsic to the pointer to the default constructor of T
-            // or to a marker that lets us detect there's no default constructor.
-            // We could implement a fallback with the type loader if we wanted to, but it will be slow and unreliable.
-            throw new NotSupportedException();
+            object instance = RuntimeImports.RhNewObject(MethodTable.Of<T>());
+            return Unsafe.As<object, T>(ref instance);
         }
 
         [Intrinsic]
-        private static IntPtr AllocatorOf<T>()
-        {
-            // Codegens must expand this intrinsic to the pointer to the allocator suitable to allocate an instance of T.
-            // We could implement a fallback with the type loader if we wanted to, but it will be slow and unreliable.
-            throw new NotSupportedException();
-        }
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static void DefaultConstructorOf<T>(object instance) where T : allows ref struct =>
+            RawCalliHelper.Call(GetDefaultConstructorPointer<T>(), instance);
+
+        // Codegens must expand this intrinsic to the pointer to the default constructor of T
+        // or to a marker that lets us detect there's no default constructor.
+        // We could implement a fallback with the type loader if we wanted to, but it will be slow and unreliable.
+        [Intrinsic]
+        private static nint GetDefaultConstructorPointer<T>() where T : allows ref struct => throw new NotSupportedException();
 
         internal static unsafe IntPtr GetFallbackDefaultConstructor()
         {

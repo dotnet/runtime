@@ -133,6 +133,9 @@ enum NamedIntrinsic : unsigned short
     NI_System_Type_GetTypeFromHandle,
     NI_System_Type_GetGenericTypeDefinition,
     NI_System_Activator_CreateInstance_T,
+    NI_System_Activator_AllocatorOf,
+    NI_System_Activator_DefaultConstructorOf,
+    NI_System_Activator_GetDefaultConstructorPointer,
     NI_System_Array_Clone,
     NI_System_Array_GetLength,
     NI_System_Array_GetLowerBound,
@@ -146,9 +149,6 @@ enum NamedIntrinsic : unsigned short
     NI_Array_Address,
     NI_Array_Get,
     NI_Array_Set,
-
-    NI_System_Activator_AllocatorOf,
-    NI_System_Activator_DefaultConstructorOf,
 
     NI_Internal_Runtime_MethodTable_Of,
 
