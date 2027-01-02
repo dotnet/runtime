@@ -10,10 +10,15 @@
 
 #define DATA_SLOT(stub, field) (stub##Code + STUB_PAGE_SIZE + stub##Data__##field)
 
+; The stubs are padded to their CodeSize with breakpoints since each one is copied to a whole stub slot
+
     LEAF_ENTRY StubPrecodeCode
         ldr x10, DATA_SLOT(StubPrecode, Target)
         ldr x12, DATA_SLOT(StubPrecode, SecretParam)
         br x10
+        brk 0xf000
+        brk 0xf000
+        brk 0xf000
     LEAF_END_MARKED StubPrecodeCode
 
     LEAF_ENTRY FixupPrecodeCode
@@ -21,7 +26,8 @@
         br  x11
         ldr x12, DATA_SLOT(FixupPrecode, MethodDesc)
         ldr x11, DATA_SLOT(FixupPrecode, PrecodeFixupThunk)
-        br  x11        
+        br  x11
+        brk 0xf000
     LEAF_END_MARKED FixupPrecodeCode
 
     LEAF_ENTRY CallCountingStubCode
@@ -35,6 +41,7 @@
 CountReachedZero
         ldr  x10, DATA_SLOT(CallCountingStub, TargetForThresholdReached)
         br   x10
+        brk  0xf000
     LEAF_END_MARKED CallCountingStubCode
 
     END

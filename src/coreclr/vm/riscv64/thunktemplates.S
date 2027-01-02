@@ -4,11 +4,17 @@
 #include "unixasmmacros.inc"
 #include "asmconstants.h"
 
+// The stubs are padded to their CodeSize with breakpoints since each one is copied to a whole stub slot.
+// The assembler compresses eligible instructions, so the padding is in 2-byte c.ebreak units.
+
 LEAF_ENTRY StubPrecodeCode
     auipc t1, 0x4
     ld t2, (StubPrecodeData__SecretParam)(t1)
     ld t1, (StubPrecodeData__Target)(t1)
     jr t1
+    .rept 5
+    c.ebreak
+    .endr
 LEAF_END_MARKED StubPrecodeCode
 
 LEAF_ENTRY FixupPrecodeCode
@@ -21,6 +27,8 @@ LEAF_ENTRY FixupPrecodeCode
     ld t1, (FixupPrecodeData__PrecodeFixupThunk - 0xe)(t2)
     ld t2, (FixupPrecodeData__MethodDesc - 0xe)(t2)
     jr t1
+    c.ebreak
+    c.ebreak
 LEAF_END_MARKED FixupPrecodeCode
 
 #ifdef FEATURE_TIERED_COMPILATION
@@ -36,5 +44,8 @@ LEAF_ENTRY CallCountingStubCode
 LOCAL_LABEL(CountReachedZero):
     ld t1, (CallCountingStubData__TargetForThresholdReached)(t2)
     jr t1
+    .rept 3
+    c.ebreak
+    .endr
 LEAF_END_MARKED CallCountingStubCode
 #endif // FEATURE_TIERED_COMPILATION

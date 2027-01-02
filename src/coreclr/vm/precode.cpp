@@ -543,7 +543,7 @@ void StubPrecode::StaticInitialize()
         case size: \
             StubPrecodeCode = StubPrecodeCode##size; \
             StubPrecodeCode_End = StubPrecodeCode##size##_End; \
-            _ASSERTE((SIZE_T)((BYTE*)StubPrecodeCode##size##_End - (BYTE*)StubPrecodeCode##size) <= StubPrecode::CodeSize); \
+            _ASSERTE((SIZE_T)((BYTE*)StubPrecodeCode##size##_End - (BYTE*)StubPrecodeCode##size) == StubPrecode::CodeSize); \
             break;
 
     int pageSize = GetStubCodePageSize();
@@ -562,7 +562,7 @@ void StubPrecode::StaticInitialize()
 
     #undef ENUM_PAGE_SIZE
 #else
-    _ASSERTE((SIZE_T)((BYTE*)StubPrecodeCode_End - (BYTE*)StubPrecodeCode) <= StubPrecode::CodeSize);
+    _ASSERTE((SIZE_T)((BYTE*)StubPrecodeCode_End - (BYTE*)StubPrecodeCode) == StubPrecode::CodeSize);
 #endif
     _ASSERTE(IsStubPrecodeByASM_DAC((PCODE)StubPrecodeCode));
     if (StubPrecodeCodeTemplate != NULL)
@@ -693,7 +693,7 @@ void FixupPrecode::StaticInitialize()
         case size: \
             FixupPrecodeCode = FixupPrecodeCode##size; \
             FixupPrecodeCode_End = FixupPrecodeCode##size##_End; \
-            _ASSERTE((SIZE_T)((BYTE*)FixupPrecodeCode##size##_End - (BYTE*)FixupPrecodeCode##size) <= FixupPrecode::CodeSize); \
+            _ASSERTE((SIZE_T)((BYTE*)FixupPrecodeCode##size##_End - (BYTE*)FixupPrecodeCode##size) == FixupPrecode::CodeSize); \
             break;
 
     int pageSize = GetStubCodePageSize();
@@ -712,7 +712,7 @@ void FixupPrecode::StaticInitialize()
         ThrowHR(COR_E_EXECUTIONENGINE);
     }
 #else
-    _ASSERTE((SIZE_T)((BYTE*)FixupPrecodeCode_End - (BYTE*)FixupPrecodeCode) <= FixupPrecode::CodeSize);
+    _ASSERTE((SIZE_T)((BYTE*)FixupPrecodeCode_End - (BYTE*)FixupPrecodeCode) == FixupPrecode::CodeSize);
 #endif
     _ASSERTE(IsFixupPrecodeByASM_DAC((PCODE)FixupPrecodeCode));
     if (FixupPrecodeCodeTemplate != NULL)

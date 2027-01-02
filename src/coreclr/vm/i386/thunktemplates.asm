@@ -27,11 +27,14 @@ labelValue TEXTEQU @CatStr(<$>, offset, <-_>, stub, <Code@0>)
     PUBLIC labelName
 endm
 
+; The stubs are padded to their CodeSize with breakpoints since each one is copied to a whole stub slot
+
 LEAF_ENTRY _StubPrecodeCode@0
         mov     eax, dword ptr DATA_SLOT(StubPrecode, SecretParam)
 SLOT_ADDRESS_PATCH_LABEL StubPrecode, MethodDesc
         jmp     dword ptr DATA_SLOT(StubPrecode, Target)
 SLOT_ADDRESS_PATCH_LABEL StubPrecode, Target
+        db      13 dup (0CCh)
 LEAF_END_MARKED _StubPrecodeCode@0
 
 EXTERN _ThePreStub@0:PROC
@@ -43,6 +46,7 @@ SLOT_ADDRESS_PATCH_LABEL FixupPrecode, Target
 SLOT_ADDRESS_PATCH_LABEL FixupPrecode, MethodDesc
         jmp     dword ptr DATA_SLOT(FixupPrecode, PrecodeFixupThunk)
 SLOT_ADDRESS_PATCH_LABEL FixupPrecode, PrecodeFixupThunk
+        db      7 dup (0CCh)
 LEAF_END_MARKED _FixupPrecodeCode@0
 
 LEAF_ENTRY _CallCountingStubCode@0
@@ -55,6 +59,7 @@ SLOT_ADDRESS_PATCH_LABEL CallCountingStub, TargetForMethod
 CountReachedZero:
         jmp    dword ptr  DATA_SLOT(CallCountingStub, TargetForThresholdReached)
 SLOT_ADDRESS_PATCH_LABEL CallCountingStub, TargetForThresholdReached
+        db     2 dup (0CCh)
 LEAF_END_MARKED _CallCountingStubCode@0
 
         end
