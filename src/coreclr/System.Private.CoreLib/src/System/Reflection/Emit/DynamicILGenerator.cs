@@ -73,14 +73,6 @@ namespace System.Reflection.Emit
             }
             else
             {
-                // rule out not allowed operations on DynamicMethods
-                if (opcode.Equals(OpCodes.Ldtoken) ||
-                    opcode.Equals(OpCodes.Ldftn) ||
-                    opcode.Equals(OpCodes.Ldvirtftn))
-                {
-                    throw new ArgumentException(SR.Argument_InvalidOpCodeOnDynamicMethod);
-                }
-
                 token = GetTokenFor(dynMeth);
             }
 

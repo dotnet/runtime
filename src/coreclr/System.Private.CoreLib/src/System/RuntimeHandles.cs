@@ -991,7 +991,13 @@ namespace System
         internal static object FromPtr(IntPtr pMD)
         {
             RuntimeMethodHandleInternal handle = new(pMD);
-            return new RuntimeMethodInfoStub(handle, RuntimeMethodHandle.GetLoaderAllocator(handle));
+
+            // ldtoken of a DynamicMethod. It can be collected on its own, so keep its resolver alive,
+            // which keeps the DynamicMethod and its loader allocator alive.
+            object keepalive = RuntimeMethodHandle.IsDynamicMethod(handle)
+                ? RuntimeMethodHandle.GetResolver(handle)
+                : RuntimeMethodHandle.GetLoaderAllocator(handle);
+            return new RuntimeMethodInfoStub(handle, keepalive);
         }
     }
 
