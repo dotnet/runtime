@@ -1321,7 +1321,7 @@ namespace System.Text.Json
             // Vectorized search for either quote, backslash, or any control character.
             // If the first found byte is a quote, we have reached an end of string, and
             // can avoid validation.
-            // Otherwise, in the uncommon case, iterate one character at a time and validate.
+            // Otherwise, validate escapes and reject unescaped control characters.
             int idx = localBuffer.IndexOfQuoteOrAnyControlOrBackSlash();
 
             if (idx >= 0)
@@ -1353,7 +1353,7 @@ namespace System.Text.Json
         }
 
         // Found a backslash or control characters which are considered invalid within a string.
-        // Search through the rest of the string one byte at a time.
+        // Resume the vectorized search between escapes.
         // https://tools.ietf.org/html/rfc8259#section-7
         private bool ConsumeStringAndValidate(ReadOnlySpan<byte> data, int idx)
         {
@@ -1364,65 +1364,74 @@ namespace System.Text.Json
             long prevLineBytePosition = _bytePositionInLine;
 
             // Raw newlines are invalid in strings, so byte positions can be derived from idx.
-            bool nextCharEscaped = false;
-            for (; idx < data.Length; idx++)
+            int unescapedStart = idx;
+            while (idx < data.Length)
             {
                 byte currentByte = data[idx];
                 if (currentByte == JsonConstants.Quote)
                 {
-                    if (!nextCharEscaped)
-                    {
-                        goto Done;
-                    }
-                    nextCharEscaped = false;
+                    goto Done;
                 }
-                else if (currentByte == JsonConstants.BackSlash)
+
+                if (currentByte == JsonConstants.BackSlash)
                 {
-                    nextCharEscaped = !nextCharEscaped;
-                }
-                else if (nextCharEscaped)
-                {
-                    if (!JsonConstants.EscapableChars.Contains(currentByte))
+                    if (++idx == data.Length)
                     {
-                        _bytePositionInLine = prevLineBytePosition + idx + 1;
-                        ThrowHelper.ThrowJsonReaderException(ref this, ExceptionResource.InvalidCharacterAfterEscapeWithinString, currentByte);
+                        break;
                     }
 
-                    if (currentByte == 'u')
+                    byte escaped = data[idx];
+                    if (escaped != JsonConstants.BackSlash && !JsonConstants.EscapableChars.Contains(escaped))
                     {
-                        // Expecting 4 hex digits to follow the escaped 'u'
-                        _bytePositionInLine = prevLineBytePosition + idx + 2;  // move past the 'u'
-                        if (ValidateHexDigits(data, idx + 1))
+                        _bytePositionInLine = prevLineBytePosition + idx + 1;
+                        ThrowHelper.ThrowJsonReaderException(ref this, ExceptionResource.InvalidCharacterAfterEscapeWithinString, escaped);
+                    }
+
+                    idx++;
+                    if (escaped == 'u')
+                    {
+                        _bytePositionInLine = prevLineBytePosition + idx + 1;
+                        if (!ValidateHexDigits(data, idx))
                         {
-                            idx += 4;   // Skip the 4 hex digits, the for loop accounts for idx incrementing past the 'u'
-                        }
-                        else
-                        {
-                            // We found less than 4 hex digits. Check if there is more data to follow, otherwise throw.
-                            idx = data.Length;
                             break;
                         }
 
+                        idx += 4;
                     }
-                    nextCharEscaped = false;
+
+                    unescapedStart = idx;
+                    continue;
                 }
-                else if (currentByte < JsonConstants.Space)
+
+                if (currentByte < JsonConstants.Space)
                 {
                     _bytePositionInLine = prevLineBytePosition + idx + 1;
                     ThrowHelper.ThrowJsonReaderException(ref this, ExceptionResource.InvalidCharacterWithinString, currentByte);
                 }
+
+                // Avoid starting a vectorized search for just a couple of bytes between escapes.
+                idx++;
+                if (idx - unescapedStart <= 2)
+                {
+                    continue;
+                }
+
+                int offset = data.Slice(idx).IndexOfQuoteOrAnyControlOrBackSlash();
+                if (offset < 0)
+                {
+                    break;
+                }
+
+                idx += offset;
             }
 
-            if (idx >= data.Length)
+            if (IsLastSpan)
             {
-                if (IsLastSpan)
-                {
-                    _bytePositionInLine = prevLineBytePosition + data.Length + 1;
-                    ThrowHelper.ThrowJsonReaderException(ref this, ExceptionResource.EndOfStringNotFound);
-                }
-                _bytePositionInLine = prevLineBytePosition;
-                return false;
+                _bytePositionInLine = prevLineBytePosition + data.Length + 1;
+                ThrowHelper.ThrowJsonReaderException(ref this, ExceptionResource.EndOfStringNotFound);
             }
+            _bytePositionInLine = prevLineBytePosition;
+            return false;
 
         Done:
             _bytePositionInLine = prevLineBytePosition + idx + 2; // Add 2 for the start and end quotes

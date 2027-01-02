@@ -3920,6 +3920,43 @@ namespace System.Text.Json.Tests
             }
         }
 
+        [Fact]
+        public static void ReadEscapedStringWithLongUnescapedRuns()
+        {
+            string text = new string('a', 256);
+            byte[] json = Encoding.UTF8.GetBytes($"\"\\n{text}\\\"\\\\\\u0041{text}\\t\"");
+
+            var reader = new Utf8JsonReader(json);
+            Assert.True(reader.Read());
+            Assert.True(reader.ValueIsEscaped);
+            Assert.Equal($"\n{text}\"\\A{text}\t", reader.GetString());
+            Assert.Equal(json.Length, reader.BytesConsumed);
+
+            // Stop inside the Unicode escape and on either side of the long runs.
+            foreach (int length in new[] { 3, 3 + text.Length, 3 + text.Length + 7, json.Length - 1 })
+            {
+                reader = new Utf8JsonReader(json.AsSpan(0, length), isFinalBlock: false, state: default);
+                Assert.False(reader.Read());
+                Assert.Equal(0, reader.BytesConsumed);
+            }
+        }
+
+        [Theory]
+        [InlineData("\u001f", 0)]
+        [InlineData("\\x", 1)]
+        [InlineData("\\u12x4", 4)]
+        public static void ReadInvalidCharacterAfterLongEscapedStringRun(string invalid, int offset)
+        {
+            string prefix = "\"\\n" + new string('a', 256);
+            byte[] json = Encoding.UTF8.GetBytes(prefix + invalid + "\"");
+            JsonException ex = Assert.ThrowsAny<JsonException>(() =>
+            {
+                var reader = new Utf8JsonReader(json);
+                reader.Read();
+            });
+            Assert.Equal(prefix.Length + offset, ex.BytePositionInLine);
+        }
+
         [Theory]
         [InlineData("""
             \"
