@@ -3,8 +3,11 @@
 
 using System.Buffers;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -296,32 +299,50 @@ namespace System.IO.Pipelines.Tests
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
         public async Task CompleteWithLargeWriteThrows()
         {
-            var completeDelay = TimeSpan.FromMilliseconds(10);
-            var testTimeout = TimeSpan.FromMilliseconds(10000);
+            var timeout = TimeSpan.FromSeconds(30);
+            using var startCompletion = new ManualResetEventSlim();
             var pipe = new Pipe();
             pipe.Reader.Complete();
+            var buffer = new byte[10_000_000];
 
-            var task = Task.Run(async () =>
+            // Complete on a separate thread because writes with a completed reader can finish synchronously.
+            // A ThreadPool callback can be delayed while the test repeatedly writes.
+            ExceptionDispatchInfo completionFailure = null;
+            var completingThread = new Thread(() =>
             {
-                await Task.Delay(completeDelay);
-                pipe.Writer.Complete();
-            });
-
-            // Complete while writing
-            await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            {
-                var testStartTime = DateTime.UtcNow;
-                var buffer = new byte[10000000];
-                ulong i = 0;
-                while (true)
+                try
                 {
-                    await pipe.Writer.WriteAsync(buffer);
-
-                    // abort test if we're executing for more than the testTimeout (check every 10000th iteration)
-                    if (i++ % 10000 == 0 && DateTime.UtcNow - testStartTime > testTimeout)
-                        break;
+                    Assert.True(startCompletion.Wait(timeout), "The writing thread did not reach WriteAsync in time.");
+                    pipe.Writer.Complete();
                 }
-            });
+                catch (Exception exception)
+                {
+                    completionFailure = ExceptionDispatchInfo.Capture(exception);
+                }
+            }) { IsBackground = true };
+            completingThread.Start();
+
+            try
+            {
+                // Exercise the completed-reader fast path before allowing Complete to race with subsequent writes.
+                Assert.True((await pipe.Writer.WriteAsync(buffer)).IsCompleted);
+                await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                {
+                    var stopwatch = Stopwatch.StartNew();
+                    startCompletion.Set();
+                    while (stopwatch.Elapsed < timeout)
+                    {
+                        await pipe.Writer.WriteAsync(buffer);
+                    }
+                });
+            }
+            finally
+            {
+                startCompletion.Set();
+                Assert.True(completingThread.Join(timeout), "The completing thread did not exit in time.");
+            }
+
+            completionFailure?.Throw();
         }
 
         [Fact]
