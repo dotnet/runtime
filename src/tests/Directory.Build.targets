@@ -188,7 +188,7 @@
       <MergedWrapperReferenceFiles Include="%(MergedWrapperReferenceFolders.Identity)/*$(LibSuffix)" Condition="'@(MergedWrapperReferenceFolders)' != ''" />
       <!-- WebAssembly links native test code statically, so the wrapper links the archives of the
            tests merged into it (see Common/CLRTest.WasmNativeLibraries.targets). -->
-      <MergedWrapperReferenceFiles Include="%(MergedWrapperReferenceFolders.Identity)/*$(StaticLibSuffix)" Condition="'@(MergedWrapperReferenceFolders)' != '' and '$(TargetArchitecture)' == 'wasm'" />
+      <MergedWrapperReferenceFiles Include="%(MergedWrapperReferenceFolders.Identity)/*$(StaticLibSuffix)" Condition="'@(MergedWrapperReferenceFolders)' != '' and '$(TargetsWasmArch)' == 'true'" />
     </ItemGroup>
     <Copy SourceFiles="@(MergedWrapperReferenceFiles)"
         DestinationFiles="@(MergedWrapperReferenceFiles->'$(OutDir)/%(FileName)%(Extension)')"
