@@ -160,7 +160,7 @@ protected:
 
     // Helper methods
     virtual double DetermineMultiplier();
-    int            DetermineNativeSizeEstimate();
+    virtual int    DetermineNativeSizeEstimate();
     int            DetermineCallsiteNativeSizeEstimate(CORINFO_METHOD_INFO* methodInfo);
 
     // Data members
@@ -226,6 +226,7 @@ public:
         , m_DivByCns(0)
         , m_ArgUnbox(0)
         , m_ArgUnboxExact(0)
+        , m_CallVirtExactArg(0)
         , m_ReturnsStructByValue(false)
         , m_IsFromValueClass(false)
         , m_NonGenericCallsGeneric(false)
@@ -240,6 +241,7 @@ public:
     void NoteDouble(InlineObservation obs, double value) override;
 
     double DetermineMultiplier() override;
+    int    DetermineNativeSizeEstimate() override;
 
     unsigned EstimatedTotalILSize() const override;
 
@@ -281,6 +283,7 @@ protected:
     unsigned m_DivByCns;
     unsigned m_ArgUnbox;
     unsigned m_ArgUnboxExact;
+    unsigned m_CallVirtExactArg;
     bool     m_ReturnsStructByValue       : 1;
     bool     m_IsFromValueClass           : 1;
     bool     m_NonGenericCallsGeneric     : 1;

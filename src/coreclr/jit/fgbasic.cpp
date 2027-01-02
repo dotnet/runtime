@@ -1098,6 +1098,7 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
                 }
 
                 CORINFO_METHOD_HANDLE methodHnd   = nullptr;
+                CORINFO_CLASS_HANDLE  classHnd    = NO_CLASS_HANDLE;
                 bool                  isIntrinsic = false;
                 NamedIntrinsic        ni          = NI_Illegal;
 
@@ -1105,6 +1106,7 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
                 {
                     impResolveToken(codeAddr, &resolvedToken, CORINFO_TOKENKIND_Method);
                     methodHnd   = resolvedToken.hMethod;
+                    classHnd    = resolvedToken.hClass;
                     isIntrinsic = eeIsIntrinsic(methodHnd);
                 }
 
@@ -1533,6 +1535,42 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
                     // If the method has a call followed by a ret, assume that
                     // it is a wrapper method.
                     compInlineResult->Note(InlineObservation::CALLEE_LOOKS_LIKE_WRAPPER);
+                }
+
+                if (resolveTokens && (opcode == CEE_CALLVIRT) && !isIntrinsic && (methodHnd != nullptr) &&
+                    ((prefixFlags & PREFIX_CONSTRAINED) == 0))
+                {
+                    FgStack::FgSlot slot0 = pushedStack.Top(0);
+                    FgStack::FgSlot slot1 = pushedStack.Top(1);
+                    if (FgStack::IsExactArgument(slot0, impInlineInfo) ||
+                        FgStack::IsExactArgument(slot1, impInlineInfo))
+                    {
+                        unsigned methAttribs = info.compCompHnd->getMethodAttribs(methodHnd);
+                        if (((methAttribs & (CORINFO_FLG_VIRTUAL | CORINFO_FLG_FINAL)) == CORINFO_FLG_VIRTUAL) &&
+                            ((classHnd == NO_CLASS_HANDLE) ||
+                             ((info.compCompHnd->getClassAttribs(classHnd) &
+                               (CORINFO_FLG_FINAL | CORINFO_FLG_VALUECLASS)) == 0)))
+                        {
+                            CORINFO_SIG_INFO callSig;
+                            info.compCompHnd->getMethodSig(methodHnd, &callSig, classHnd);
+                            if (callSig.hasImplicitThis() && (callSig.numArgs <= 1))
+                            {
+                                FgStack::FgSlot recvSlot = (callSig.numArgs == 0) ? slot0 : slot1;
+                                if (FgStack::IsExactArgument(recvSlot, impInlineInfo))
+                                {
+                                    const unsigned       argNum  = FgStack::SlotTypeToArgNum(recvSlot);
+                                    const InlLclVarInfo& lclInfo = impInlineInfo->lclVarInfo[argNum];
+                                    if ((lclInfo.lclTypeInfo == TYP_REF) &&
+                                        (lclInfo.lclTypeHandle != NO_CLASS_HANDLE) &&
+                                        ((info.compCompHnd->getClassAttribs(lclInfo.lclTypeHandle) &
+                                          (CORINFO_FLG_FINAL | CORINFO_FLG_VALUECLASS)) == 0))
+                                    {
+                                        compInlineResult->Note(InlineObservation::CALLSITE_CALLVIRT_EXACT_ARG);
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 if (!isIntrinsic && !handled && FgStack::IsArgument(pushedStack.Top()))
