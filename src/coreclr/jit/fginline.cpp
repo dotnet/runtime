@@ -2224,6 +2224,20 @@ void Compiler::fgInsertInlineeArgument(
         }
         else
         {
+            // If no address of the argument survives import, this store is its only
+            // definition. Recover the caller's type for late devirtualization.
+            if (argInfo.argHasLdargaOp && !argInfo.argHasStargOp)
+            {
+                LclVarDsc* tmp = lvaGetDesc(argInfo.argTmpNum);
+                if (tmp->TypeIs(TYP_REF) && (tmp->lvPendingLdargaCount == 0))
+                {
+                    tmp->lvHasLdAddrOp = false;
+                    tmp->lvSingleDef   = true;
+                    lvaUpdateClass(argInfo.argTmpNum, argNode);
+                    hasUpdatedTypeLocals = true;
+                }
+            }
+
             // We're going to assign the argument value to the temp we use for it in the inline body.
             GenTree* store = gtNewTempStore(argInfo.argTmpNum, argNode);
 
