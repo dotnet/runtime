@@ -220,14 +220,21 @@ void CustomAssemblyBinder::PrepareForLoadContextRelease(INT_PTR ptrManagedStrong
     }
     CONTRACTL_END;
 
-    // Add a strong handle so that the managed assembly load context stays alive until the
-    // CustomAssemblyBinder::ReleaseLoadContext is called.
-    // We keep the weak handle as well since this method can be running on one thread (e.g. the finalizer one)
-    // and other thread can be using the weak handle.
-    m_ptrManagedStrongAssemblyLoadContext = ptrManagedStrongAssemblyLoadContext;
-
     _ASSERTE(m_pAssemblyLoaderAllocator != NULL);
     _ASSERTE(m_loaderAllocatorHandle != NULL);
+
+    // Keep the managed assembly load context alive for as long as its managed LoaderAllocator is alive,
+    // until CustomAssemblyBinder::ReleaseLoadContext is called. A dependent handle is used instead of a
+    // strong handle so that references from the context back into its own LoaderAllocator (e.g. a
+    // Resolving handler defined in an assembly loaded into the context) don't keep it alive forever.
+    // We keep the weak handle as well since this method can be running on one thread (e.g. the finalizer one)
+    // and other thread can be using the weak handle.
+    OBJECTHANDLE strongHandle = reinterpret_cast<OBJECTHANDLE>(ptrManagedStrongAssemblyLoadContext);
+    OBJECTHANDLE dependentHandle = GetAppDomain()->CreateDependentHandle(
+        ObjectFromHandle(reinterpret_cast<OBJECTHANDLE>(m_loaderAllocatorHandle)),
+        ObjectFromHandle(strongHandle));
+    DestroyHandle(strongHandle);
+    m_ptrManagedStrongAssemblyLoadContext = reinterpret_cast<INT_PTR>(dependentHandle);
 
     // We cannot delete the binder here as it is used indirectly when comparing assemblies with the same binder
     // It will be deleted when the LoaderAllocator will be deleted
@@ -262,7 +269,7 @@ void CustomAssemblyBinder::ReleaseLoadContext()
     GCX_COOP();
     DestroyLongWeakHandle(handle);
     handle = reinterpret_cast<OBJECTHANDLE>(m_ptrManagedStrongAssemblyLoadContext);
-    DestroyHandle(handle);
+    DestroyDependentHandle(handle);
     SetAssemblyLoadContext((INT_PTR)NULL);
 
     // The AssemblyLoaderAllocator is in a process of shutdown and should not be used 
