@@ -42,7 +42,12 @@ namespace System.Net
                 _ => throw new ArgumentException("Invalid context type", nameof(securityContext))
             };
 
-            if (chainHandle is null || chainHandle.IsInvalid)
+            bool hasTrustChain = chainHandle is { IsInvalid: false };
+            using SafeCFArrayHandle? metadataChain = !hasTrustChain && securityContext is SafeDeleteNwContext { IsHandshakeComplete: true } nw
+                ? CopyNetworkFrameworkPeerCertificates(nw)
+                : null;
+
+            if (!hasTrustChain && (metadataChain is null || metadataChain.IsInvalid))
             {
                 if (securityContext is SafeDeleteSslContext)
                 {
@@ -56,10 +61,18 @@ namespace System.Net
             try
             {
                 long chainSize;
-                // SAFETY: To be audited
-                unsafe
+                if (metadataChain is not null)
                 {
-                    chainSize = Interop.AppleCrypto.X509ChainGetChainSize(chainHandle);
+                    chainSize = Interop.CoreFoundation.CFArrayGetCount(metadataChain);
+                }
+                else
+                {
+                    Debug.Assert(chainHandle is not null);
+                    // SAFETY: The context or this method owns chainHandle.
+                    unsafe
+                    {
+                        chainSize = Interop.AppleCrypto.X509ChainGetChainSize(chainHandle);
+                    }
                 }
 
                 if (retrieveChainCertificates && chainSize > 1)
@@ -71,15 +84,10 @@ namespace System.Net
                     }
 
                     // First certificate is peer's certificate.
-                    // Any any additional intermediate CAs to ExtraStore.
+                    // Add any additional intermediate CAs to ExtraStore.
                     for (int i = 1; i < chainSize; i++)
                     {
-                        // SAFETY: To be audited
-                        unsafe
-                        {
-                            IntPtr certHandle = Interop.AppleCrypto.X509ChainGetCertificateAtIndex(chainHandle, i);
-                            chain.ChainPolicy.ExtraStore.Add(new X509Certificate2(certHandle));
-                        }
+                        chain.ChainPolicy.ExtraStore.Add(GetCertificateAtIndex(i));
                     }
                 }
 
@@ -87,25 +95,56 @@ namespace System.Net
                 // to match what the Windows and Unix PALs do.
                 if (chainSize > 0)
                 {
-                    // SAFETY: To be audited
-                    unsafe
-                    {
-                        IntPtr certHandle = Interop.AppleCrypto.X509ChainGetCertificateAtIndex(chainHandle, 0);
-                        result = new X509Certificate2(certHandle);
-                    }
+                    result = GetCertificateAtIndex(0);
                 }
             }
             finally
             {
                 if (securityContext is SafeDeleteSslContext)
                 {
-                    chainHandle.Dispose();
+                    chainHandle?.Dispose();
                 }
             }
 
             if (NetEventSource.Log.IsEnabled()) NetEventSource.Log.RemoteCertificate(result);
 
             return result;
+
+            X509Certificate2 GetCertificateAtIndex(int index)
+            {
+                // SAFETY: The array or trust chain owns the certificate handle until the constructor retains it.
+                unsafe
+                {
+                    if (metadataChain is not null)
+                    {
+                        return new X509Certificate2(Interop.CoreFoundation.CFArrayGetValueAtIndex(metadataChain, index));
+                    }
+
+                    Debug.Assert(chainHandle is not null);
+                    return new X509Certificate2(Interop.AppleCrypto.X509ChainGetCertificateAtIndex(chainHandle, index));
+                }
+            }
+        }
+
+        private static SafeCFArrayHandle CopyNetworkFrameworkPeerCertificates(SafeDeleteNwContext context)
+        {
+            // Network.framework can skip the verify block on resumption, but still exposes
+            // the peer certificates on the ready connection for managed validation.
+            SafeCFArrayHandle certificates;
+            int result;
+            // SAFETY: the P/Invoke keeps the connection alive and transfers ownership of the array.
+            unsafe
+            {
+                result = Interop.NetworkFramework.Tls.NwCopyPeerCertificates(context.ConnectionHandle, context.StateHandle, out certificates);
+            }
+
+            if (result != 0)
+            {
+                certificates.Dispose();
+                throw Interop.AppleCrypto.CreateExceptionForOSStatus(result);
+            }
+
+            return certificates;
         }
 
         // This is only called when we selected local client certificate.

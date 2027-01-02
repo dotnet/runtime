@@ -4,6 +4,7 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Tests;
 using System.Linq;
 using System.Net.Sockets;
 using System.Net.Test.Common;
@@ -191,6 +192,69 @@ namespace System.Net.Security.Tests
                 Assert.InRange(bytesRead, 1, message.Length);
                 Assert.Contains("HTTP/1.1 200 OK", Encoding.UTF8.GetString(message));
             }
+        }
+
+        [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [PlatformSpecific(TestPlatforms.OSX)]
+        [InlineData(SslProtocols.Tls12, true)]
+        [InlineData(SslProtocols.Tls12, false)]
+        [InlineData(SslProtocols.Tls13, true)]
+        [InlineData(SslProtocols.Tls13, false)]
+        public async Task NetworkFrameworkServer_AllowTlsResume_Authenticates(SslProtocols protocol, bool allowTlsResume)
+        {
+            await RemoteExecutor.Invoke(static async (protocolValue, allowTlsResumeValue) =>
+            {
+                AppContext.SetSwitch("System.Net.Security.UseNetworkFramework", true);
+                SslProtocols protocol = Enum.Parse<SslProtocols>(protocolValue);
+                bool allowTlsResume = bool.Parse(allowTlsResumeValue);
+                (NetworkStream clientTransport, NetworkStream serverTransport) = TestHelper.GetConnectedTcpStreams();
+                using SslStream client = new(clientTransport);
+                using NetworkStream serverNetworkStream = serverTransport;
+                using MemoryStream serverHandshake = new();
+                using DelegateDelegatingStream serverWire = new(serverNetworkStream)
+                {
+                    WriteAsyncMemoryFunc = (buffer, token) =>
+                    {
+                        serverHandshake.Write(buffer.Span);
+                        return serverNetworkStream.WriteAsync(buffer, token);
+                    },
+                };
+                using SslStream server = new(serverWire);
+                using X509Certificate2 certificate = Configuration.Certificates.GetSelfSignedServerCertificate();
+                using CancellationTokenSource cts = new(TestConfiguration.PassingTestTimeout);
+
+                await TestConfiguration.WhenAllOrAnyFailedWithTimeout(
+                    client.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+                    {
+                        TargetHost = "localhost",
+                        EnabledSslProtocols = protocol,
+                        RemoteCertificateValidationCallback = (_, peer, _, _) => certificate.Equals(peer),
+                    }, cts.Token),
+                    server.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
+                    {
+                        ServerCertificateContext = SslStreamCertificateContext.Create(certificate, null, offline: true),
+                        // TLS 1.2 alone would select Secure Transport on the server.
+                        EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
+                        AllowTlsResume = allowTlsResume,
+                    }, cts.Token));
+
+                Assert.Equal(protocol, client.SslProtocol);
+                Assert.Equal(protocol, server.SslProtocol);
+                if (protocol == SslProtocols.Tls12 && !allowTlsResume)
+                {
+                    // TLS 1.2 uses an empty ServerHello session ID when the server won't cache the session.
+                    const int SessionIdLengthOffset = TlsFrameHelper.HeaderSize + 4 + 2 + 32;
+                    byte[] handshake = serverHandshake.ToArray();
+                    TlsFrameHeader header = default;
+                    Assert.True(TlsFrameHelper.TryGetFrameHeader(handshake, ref header));
+                    Assert.Equal(TlsContentType.Handshake, header.Type);
+                    Assert.True(header.Length > SessionIdLengthOffset);
+                    Assert.Equal((byte)TlsHandshakeType.ServerHello, handshake[TlsFrameHelper.HeaderSize]);
+                    Assert.Equal(0, handshake[SessionIdLengthOffset]);
+                }
+
+                await TestHelper.PingPong(client, server, cts.Token);
+            }, protocol.ToString(), allowTlsResume.ToString()).DisposeAsync();
         }
 
         [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]

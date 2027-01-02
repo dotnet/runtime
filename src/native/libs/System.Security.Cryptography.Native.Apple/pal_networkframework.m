@@ -281,14 +281,34 @@ static CFStringRef ExtractNetworkFrameworkError(nw_error_t error, PAL_NetworkFra
 // (connectionless semantics mean the inbound has no upstream peer to depend on).
 static nw_parameters_t BuildTlsParameters(int32_t isServer, void* context, const char* targetName, void* serverIdentity,
     const uint8_t* alpnBuffer, int alpnLength, PAL_SslProtocol minTlsProtocol, PAL_SslProtocol maxTlsProtocol,
-    dispatch_queue_t sessionQueue, int32_t requireClientCert, int32_t allowRenegotiation)
+    dispatch_queue_t sessionQueue, int32_t requireClientCert, int32_t allowRenegotiation, int32_t allowTlsResume)
 {
     nw_parameters_t parameters = nw_parameters_create_secure_udp(
         NW_PARAMETERS_DISABLE_PROTOCOL, NW_PARAMETERS_DEFAULT_CONFIGURATION);
 
+    if (!allowTlsResume)
+    {
+        // The TLS option alone does not prevent reuse of a session already in the shared cache.
+        nw_privacy_context_t privacyContext = nw_privacy_context_create("com.dotnet.networkframework.no-resumption");
+        if (privacyContext == NULL)
+        {
+            LOG_ERROR(context, "Failed to create an isolated TLS session cache");
+            nw_release(parameters);
+            return NULL;
+        }
+
+        nw_parameters_set_privacy_context(parameters, privacyContext);
+        nw_release(privacyContext);
+    }
+
     nw_protocol_options_t tls_options = nw_tls_create_options();
     sec_protocol_options_t sec_options = nw_tls_copy_sec_protocol_options(tls_options);
     sec_protocol_options_set_tls_renegotiation_enabled(sec_options, allowRenegotiation != 0);
+    if (!allowTlsResume)
+    {
+        sec_protocol_options_set_tls_resumption_enabled(sec_options, false);
+        sec_protocol_options_set_tls_tickets_enabled(sec_options, false);
+    }
 
     if (!isServer && targetName != NULL)
     {
@@ -431,13 +451,13 @@ static nw_parameters_t BuildTlsParameters(int32_t isServer, void* context, const
 
 // Forward declaration for server bootstrap.
 static nw_connection_t CreateServerConnection(void* context, void* serverIdentity, const uint8_t* alpnBuffer, int alpnLength, int32_t requireClientCert,
-    PAL_SslProtocol minTlsProtocol, PAL_SslProtocol maxTlsProtocol, int32_t allowRenegotiation);
+    PAL_SslProtocol minTlsProtocol, PAL_SslProtocol maxTlsProtocol, int32_t allowRenegotiation, int32_t allowTlsResume);
 
-PALEXPORT nw_connection_t AppleCryptoNative_NwConnectionCreate(int32_t isServer, void* context, char* targetName, const uint8_t * alpnBuffer, int alpnLength, PAL_SslProtocol minTlsProtocol, PAL_SslProtocol maxTlsProtocol, void* serverIdentity, int32_t requireClientCert, int32_t allowRenegotiation)
+PALEXPORT nw_connection_t AppleCryptoNative_NwConnectionCreate(int32_t isServer, void* context, char* targetName, const uint8_t * alpnBuffer, int alpnLength, PAL_SslProtocol minTlsProtocol, PAL_SslProtocol maxTlsProtocol, void* serverIdentity, int32_t requireClientCert, int32_t allowRenegotiation, int32_t allowTlsResume)
 {
     if (isServer != 0)
     {
-        return CreateServerConnection(context, serverIdentity, alpnBuffer, alpnLength, requireClientCert, minTlsProtocol, maxTlsProtocol, allowRenegotiation);
+        return CreateServerConnection(context, serverIdentity, alpnBuffer, alpnLength, requireClientCert, minTlsProtocol, maxTlsProtocol, allowRenegotiation, allowTlsResume);
     }
 
     // Per-session serial queue targeting the concurrent root. NW serializes all
@@ -446,7 +466,7 @@ PALEXPORT nw_connection_t AppleCryptoNative_NwConnectionCreate(int32_t isServer,
     dispatch_queue_t sessionQueue = dispatch_queue_create_with_target(
         "com.dotnet.networkframework.session", DISPATCH_QUEUE_SERIAL, _tlsQueue);
 
-    nw_parameters_t parameters = BuildTlsParameters(0, context, targetName, NULL, alpnBuffer, alpnLength, minTlsProtocol, maxTlsProtocol, sessionQueue, 0, allowRenegotiation);
+    nw_parameters_t parameters = BuildTlsParameters(0, context, targetName, NULL, alpnBuffer, alpnLength, minTlsProtocol, maxTlsProtocol, sessionQueue, 0, allowRenegotiation, allowTlsResume);
     if (parameters == NULL)
     {
         LOG_ERROR(context, "Failed to build TLS parameters");
@@ -486,7 +506,7 @@ PALEXPORT nw_connection_t AppleCryptoNative_NwConnectionCreate(int32_t isServer,
 // connection survives independently. Net cost: 1 fd per session (the inbound),
 // vs the 3 fds (listener+TCP-trigger+inbound) we held alive previously.
 static nw_connection_t CreateServerConnection(void* context, void* serverIdentity, const uint8_t* alpnBuffer, int alpnLength, int32_t requireClientCert,
-    PAL_SslProtocol minTlsProtocol, PAL_SslProtocol maxTlsProtocol, int32_t allowRenegotiation)
+    PAL_SslProtocol minTlsProtocol, PAL_SslProtocol maxTlsProtocol, int32_t allowRenegotiation, int32_t allowTlsResume)
 {
     if (serverIdentity == NULL)
     {
@@ -500,7 +520,7 @@ static nw_connection_t CreateServerConnection(void* context, void* serverIdentit
     dispatch_queue_t sessionQueue = dispatch_queue_create_with_target(
         "com.dotnet.networkframework.session", DISPATCH_QUEUE_SERIAL, _tlsQueue);
 
-    nw_parameters_t listenerParams = BuildTlsParameters(1, context, NULL, serverIdentity, alpnBuffer, alpnLength, minTlsProtocol, maxTlsProtocol, sessionQueue, requireClientCert, allowRenegotiation);
+    nw_parameters_t listenerParams = BuildTlsParameters(1, context, NULL, serverIdentity, alpnBuffer, alpnLength, minTlsProtocol, maxTlsProtocol, sessionQueue, requireClientCert, allowRenegotiation, allowTlsResume);
     if (listenerParams == NULL)
     {
         LOG_ERROR(context, "Failed to build server TLS parameters");
@@ -954,6 +974,43 @@ PALEXPORT int32_t AppleCryptoNative_GetConnectionInfo(nw_connection_t connection
 
     nw_release(meta);
     sec_release(secMeta);
+    return 0;
+}
+
+PALEXPORT int32_t AppleCryptoNative_NwCopyPeerCertificates(nw_connection_t connection, void* context, CFArrayRef* certificatesOut)
+{
+    *certificatesOut = NULL;
+    nw_protocol_metadata_t metadata = nw_connection_copy_protocol_metadata(connection, _tlsDefinition);
+    if (metadata == NULL)
+    {
+        LOG_ERROR(context, "nw_connection_copy_protocol_metadata returned null");
+        return errSecInternalComponent;
+    }
+
+    sec_protocol_metadata_t tlsMetadata = nw_tls_copy_sec_protocol_metadata(metadata);
+    nw_release(metadata);
+    if (tlsMetadata == NULL)
+    {
+        LOG_ERROR(context, "nw_tls_copy_sec_protocol_metadata returned null");
+        return errSecInternalComponent;
+    }
+
+    CFMutableArrayRef certificates = CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks);
+    if (certificates == NULL)
+    {
+        sec_release(tlsMetadata);
+        return errSecAllocate;
+    }
+
+    sec_protocol_metadata_access_peer_certificate_chain(tlsMetadata, ^(sec_certificate_t certificate)
+    {
+        SecCertificateRef cert = sec_certificate_copy_ref(certificate);
+        CFArrayAppendValue(certificates, cert);
+        CFRelease(cert);
+    });
+    sec_release(tlsMetadata);
+
+    *certificatesOut = certificates;
     return 0;
 }
 
