@@ -894,10 +894,31 @@ HRESULT gc_heap::initialize_gc (size_t soh_segment_size,
         // commit all upfront to simulate the "always committed" property.
         bool use_real_large_pages = use_large_pages_p && !large_pages_emulation_mode_p;
         uint8_t* reserve_range = (uint8_t*)virtual_alloc (reserve_size, use_real_large_pages);
+        if (!reserve_range && !regions_range_from_config_p && !use_large_pages_p)
+        {
+            // The computed range may not fit in the free address space, e.g. on 39-bit VA systems
+            // where another runtime in the same process already reserved its own range. Keep halving
+            // it while it can still hold the initial regions with the same headroom that was used to
+            // choose the region size.
+            size_t min_reserve_size = 2 * ((size_t)1 << min_segment_size_shr) * number_of_heaps * min_regions_per_heap;
+            while (!reserve_range && ((reserve_size / 2) >= min_reserve_size))
+            {
+                reserve_size = align_on_page (reserve_size / 2);
+                reserve_range = (uint8_t*)virtual_alloc (reserve_size, false);
+            }
+
+            if (reserve_range)
+            {
+                dprintf (1, ("Reserving %zd bytes for the regions range failed, reserved %zd bytes instead",
+                    regions_range, reserve_size));
+                regions_range = reserve_size;
+                GCConfig::SetGCRegionRange (regions_range);
+            }
+        }
         if (!reserve_range)
         {
             log_init_error_to_host ("Reserving %zd bytes (%zd GiB) for the regions range failed, do you have a virtual memory limit set on this process?",
-                reserve_size, gib (reserve_size));
+                regions_range, gib (regions_range));
             return E_OUTOFMEMORY;
         }
         if (large_pages_emulation_mode_p)

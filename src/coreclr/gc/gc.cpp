@@ -850,6 +850,8 @@ size_t      gc_heap::heap_hard_limit_oh[total_oh_count];
 
 size_t      gc_heap::regions_range = 0;
 
+bool        gc_heap::regions_range_from_config_p = false;
+
 #endif //USE_REGIONS
 
 bool        affinity_config_specified_p = false;
