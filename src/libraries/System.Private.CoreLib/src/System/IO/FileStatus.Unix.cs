@@ -445,6 +445,19 @@ namespace System.IO
             return EntryExists ? _fileCache.Size : 0;
         }
 
+        internal bool TryGetFileLength(ReadOnlySpan<char> path, out long length)
+        {
+            EnsureCachesInitialized(path);
+            if (!EntryExists || IsDir)
+            {
+                length = 0;
+                return false;
+            }
+
+            length = _fileCache.Size;
+            return true;
+        }
+
         internal UnixFileMode GetUnixFileMode(ReadOnlySpan<char> path, bool continueOnError = false)
             => GetUnixFileMode(handle: null, path, continueOnError);
 

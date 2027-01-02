@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text;
 using Xunit;
 
 namespace System.IO.Tests
@@ -97,6 +98,72 @@ namespace System.IO.Tests
                 {
                     Assert.Equal(FileSize, linkFs.Length);
                 }
+            }
+        }
+
+        [ConditionalFact(typeof(MountHelper), nameof(MountHelper.CanCreateSymbolicLinks))]
+        public void Length_Of_SymbolicLinkToDirectory_ThrowsFileNotFoundException()
+        {
+            string dirPath = GetTestFilePath();
+            string linkPath = GetRandomLinkPath();
+            Directory.CreateDirectory(dirPath);
+
+            Assert.True(MountHelper.CreateSymbolicLink(linkPath, dirPath, isDirectory: true));
+
+            FileInfo linkInfo = new FileInfo(linkPath);
+            Assert.Throws<FileNotFoundException>(() => linkInfo.Length);
+        }
+
+        [ConditionalFact(typeof(MountHelper), nameof(MountHelper.CanCreateSymbolicLinks))]
+        public void Length_Of_BrokenSymbolicLink_DoesNotThrow()
+        {
+            string missingTarget = GetTestFilePath();
+            string linkPath = GetRandomLinkPath();
+
+            Assert.True(MountHelper.CreateSymbolicLink(linkPath, missingTarget, isDirectory: false));
+
+            FileInfo linkInfo = new FileInfo(linkPath);
+            if (OperatingSystem.IsWindows())
+            {
+                Assert.Equal(0, linkInfo.Length);
+            }
+            else
+            {
+                Assert.Equal(Encoding.UTF8.GetByteCount(missingTarget), linkInfo.Length);
+            }
+        }
+
+        [Fact]
+        public void Length_ParentIsFile_ThrowsFileNotFoundException()
+        {
+            string filePath = GetTestFilePath();
+            File.Create(filePath).Dispose();
+
+            FileInfo info = new FileInfo(Path.Combine(filePath, "child"));
+            Assert.Throws<FileNotFoundException>(() => info.Length);
+        }
+
+        [Fact]
+        public void Length_ReadOnlyFile_And_Refresh()
+        {
+            string path = GetTestFilePath();
+            File.WriteAllBytes(path, new byte[42]);
+            File.SetAttributes(path, FileAttributes.ReadOnly);
+            try
+            {
+                FileInfo info = new FileInfo(path);
+                Assert.Equal(42, info.Length);
+
+                File.SetAttributes(path, FileAttributes.Normal);
+                File.WriteAllBytes(path, new byte[128]);
+                Assert.Equal(42, info.Length); // cached
+
+                info.Refresh();
+                Assert.Equal(128, info.Length);
+            }
+            finally
+            {
+                File.SetAttributes(path, FileAttributes.Normal);
             }
         }
     }

@@ -61,7 +61,18 @@ namespace System.IO
             set => _fileStatus.SetLastWriteTime(FullPath, value, _asDirectory);
         }
 
-        internal long LengthCore => _fileStatus.GetLength(FullPath);
+        internal long LengthCore
+        {
+            get
+            {
+                if (!_fileStatus.TryGetFileLength(FullPath, out long length))
+                {
+                    throw new FileNotFoundException(SR.Format(SR.IO_FileNotFound_FileName, FullPath), FullPath);
+                }
+
+                return length;
+            }
+        }
 
         internal UnixFileMode UnixFileModeCore
         {
