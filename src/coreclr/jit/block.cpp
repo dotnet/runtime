@@ -204,7 +204,22 @@ FlowEdge* Compiler::BlockPredsWithEH(BasicBlock* blk)
         return res;
     }
 
-    res               = blk->bbPreds;
+    res = blk->bbPreds;
+#ifdef DEBUG
+    const unsigned hash = SsaStressHashHelper();
+    if (hash != 0)
+    {
+        // ShuffleHelper relinks edges in place. Copy the regular predecessors
+        // so shuffling cannot splice EH edges into the CFG.
+        FlowEdge** tail = &res;
+        for (FlowEdge* const pred : blk->PredEdges())
+        {
+            *tail = new (this, CMK_FlowEdge) FlowEdge(*pred);
+            tail  = (*tail)->getNextPredEdgeRef();
+        }
+    }
+#endif
+
     unsigned tryIndex = blk->getHndIndex();
     // Add all blocks handled by this handler (except for second blocks of BBJ_CALLFINALLY/BBJ_CALLFINALLYRET pairs;
     // these cannot cause transfer to the handler...)
@@ -253,9 +268,18 @@ FlowEdge* Compiler::BlockPredsWithEH(BasicBlock* blk)
     }
 
 #ifdef DEBUG
-    unsigned hash = SsaStressHashHelper();
     if (hash != 0)
     {
+        // Two nonempty predecessor lists share an edge iff they share their last edge.
+        auto lastEdge = [](FlowEdge* edge) {
+            while (edge->getNextPredEdge() != nullptr)
+            {
+                edge = edge->getNextPredEdge();
+            }
+            return edge;
+        };
+        assert((blk->bbPreds == nullptr) || (lastEdge(res) != lastEdge(blk->bbPreds)));
+
         res = ShuffleHelper(hash, res);
     }
 #endif // DEBUG

@@ -35998,6 +35998,9 @@ unsigned* SsaNumInfo::GetOutlinedNumSlot(Compiler* compiler, unsigned index) con
 /* static */ SsaNumInfo SsaNumInfo::Composite(
     SsaNumInfo baseNum, Compiler* compiler, unsigned parentLclNum, unsigned index, unsigned ssaNum)
 {
+    // Compact reads and conversion to outlined storage assume every promoted field has a compact slot.
+    static_assert(MAX_NumOfFieldsInPromotableStruct <= SIMPLE_NUM_COUNT);
+
     assert(baseNum.IsInvalid() || baseNum.IsComposite());
     assert(compiler->lvaGetDesc(parentLclNum)->lvPromoted);
 
