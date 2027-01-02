@@ -55,7 +55,7 @@ namespace Internal.TypeSystem.Ecma
         {
             int hashCode = VersionResilientHashCode.NameHashCode(Namespace, Name);
 
-            DefType containingType = ContainingType;
+            EcmaType containingType = ContainingType;
             if (containingType != null)
             {
                 hashCode = VersionResilientHashCode.NestedTypeHashCode(containingType.GetHashCode(), hashCode);

@@ -137,7 +137,7 @@ namespace ILVerify
             }
         }
 
-        private void PrintVerifyMethodsResult(VerificationResult result, EcmaModule module, string pathOrModuleName)
+        private static void PrintVerifyMethodsResult(VerificationResult result, EcmaModule module, string pathOrModuleName)
         {
             Write("[IL]: Error [");
             if (result.Code != VerifierError.None)
@@ -255,7 +255,7 @@ namespace ILVerify
             if (!metadataReferencesOnly)
             {
                 VerifyMethods(peReader, module, metadataErrors, path, ref numErrors, ref verifiedMethodCounter, ref methodCounter);
-                VerifyTypes(peReader, module, metadataErrors, path, ref numErrors, ref verifiedTypeCounter, ref typeCounter);
+                VerifyTypes(peReader, metadataErrors, ref numErrors, ref verifiedTypeCounter, ref typeCounter);
             }
 
             if (numErrors > 0)
@@ -419,9 +419,7 @@ namespace ILVerify
 
         private void VerifyTypes(
             PEReader peReader,
-            EcmaModule module,
             IReadOnlyCollection<VerificationResult> metadataErrors,
-            string path,
             ref int numErrors,
             ref int verifiedTypeCounter,
             ref int typeCounter)
@@ -468,7 +466,7 @@ namespace ILVerify
         /// <summary>
         /// Returns full class name, includes parent class for nested class.
         /// </summary>
-        private string GetFullClassName(MetadataReader metadataReader, TypeDefinitionHandle typeDefinitionHandle)
+        private static string GetFullClassName(MetadataReader metadataReader, TypeDefinitionHandle typeDefinitionHandle)
         {
             var typeDef = metadataReader.GetTypeDefinition(typeDefinitionHandle);
 
@@ -497,7 +495,7 @@ namespace ILVerify
         /// <summary>
         /// This method returns the fully qualified class name.
         /// </summary>
-        private string GetQualifiedClassName(MetadataReader metadataReader, TypeDefinitionHandle typeHandle)
+        private static string GetQualifiedClassName(MetadataReader metadataReader, TypeDefinitionHandle typeHandle)
         {
             var typeDef = metadataReader.GetTypeDefinition(typeHandle);
             var typeName = metadataReader.GetString(typeDef.Name);
@@ -519,7 +517,7 @@ namespace ILVerify
         /// This method exists to avoid additional assembly resolving, which might be triggered by calling
         /// MethodDesc.ToString().
         /// </summary>
-        private string GetQualifiedMethodName(MetadataReader metadataReader, MethodDefinitionHandle methodHandle)
+        private static string GetQualifiedMethodName(MetadataReader metadataReader, MethodDefinitionHandle methodHandle)
         {
             var methodDef = metadataReader.GetMethodDefinition(methodHandle);
             var typeDef = metadataReader.GetTypeDefinition(methodDef.GetDeclaringType());
@@ -582,8 +580,7 @@ namespace ILVerify
                 return peReader;
             }
 
-            string path = null;
-            if (_inputFilePaths.TryGetValue(simpleName, out path) || _referenceFilePaths.TryGetValue(simpleName, out path))
+            if (_inputFilePaths.TryGetValue(simpleName, out string path) || _referenceFilePaths.TryGetValue(simpleName, out path))
             {
                 PEReader result = new PEReader(File.OpenRead(path));
                 _resolverCache.Add(simpleName, result);

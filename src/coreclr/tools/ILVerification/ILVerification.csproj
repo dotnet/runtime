@@ -9,7 +9,6 @@
     <TargetFramework>$(NetCoreAppMinimum)</TargetFramework>
     <SignAssembly>true</SignAssembly>
     <StrongNameKeyId>Open</StrongNameKeyId>
-    <RunAnalyzers>false</RunAnalyzers>
     <IsPackable>true</IsPackable>
     <IsShipping>true</IsShipping>
     <!-- The included type system exposes public APIs that are not stable. -->

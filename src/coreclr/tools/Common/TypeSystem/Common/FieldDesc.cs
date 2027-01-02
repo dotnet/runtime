@@ -108,7 +108,7 @@ namespace Internal.TypeSystem
         {
             FieldDesc field = this;
 
-            DefType owningType = field.OwningType;
+            MetadataType owningType = field.OwningType;
             TypeDesc instantiatedOwningType = owningType.InstantiateSignature(typeInstantiation, methodInstantiation);
             if (owningType != instantiatedOwningType)
                 field = instantiatedOwningType.Context.GetFieldForInstantiatedType(field.GetTypicalFieldDefinition(), (InstantiatedType)instantiatedOwningType);

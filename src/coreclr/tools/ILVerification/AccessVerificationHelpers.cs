@@ -99,8 +99,7 @@ namespace ILVerify
 
         private static bool CanAccessMember(this MetadataType currentType, TypeDesc targetType, MethodAttributes memberVisibility, TypeDesc instance)
         {
-            if (instance == null)
-                instance = currentType;
+            instance ??= currentType;
 
             // Check access to class defining member
             if (!currentType.CanAccess(targetType))
@@ -196,7 +195,7 @@ namespace ILVerify
             return true;
         }
 
-        private static bool CanAccessFamily(TypeDesc currentType, TypeDesc targetTypeDef, TypeDesc instanceType)
+        private static bool CanAccessFamily(MetadataType currentType, TypeDesc targetTypeDef, TypeDesc instanceType)
         {
             // if instanceType is generics and inherit from targetTypeDef members of targetTypeDef are accessible
             if (instanceType.IsGenericParameter)

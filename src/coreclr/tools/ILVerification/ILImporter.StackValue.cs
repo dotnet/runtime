@@ -3,13 +3,12 @@
 
 using System;
 using System.Diagnostics;
-
-using Internal.TypeSystem;
 using ILVerify;
+using Internal.TypeSystem;
 
 namespace Internal.IL
 {
-    struct StackValue
+    internal struct StackValue : IEquatable<StackValue>
     {
         [Flags]
         public enum StackValueFlags
@@ -86,12 +85,12 @@ namespace Internal.IL
             return CreateFromType(Type);
         }
 
-        static public StackValue CreateUnknown()
+        public static StackValue CreateUnknown()
         {
             return new StackValue(StackValueKind.Unknown);
         }
 
-        static public StackValue CreatePrimitive(StackValueKind kind)
+        public static StackValue CreatePrimitive(StackValueKind kind)
         {
             Debug.Assert(kind == StackValueKind.Int32 ||
                          kind == StackValueKind.Int64 ||
@@ -101,29 +100,29 @@ namespace Internal.IL
             return new StackValue(kind);
         }
 
-        static public StackValue CreateObjRef(TypeDesc type)
+        public static StackValue CreateObjRef(TypeDesc type)
         {
             return new StackValue(StackValueKind.ObjRef, type);
         }
 
-        static public StackValue CreateValueType(TypeDesc type)
+        public static StackValue CreateValueType(TypeDesc type)
         {
             return new StackValue(StackValueKind.ValueType, type);
         }
 
-        static public StackValue CreateByRef(TypeDesc type, bool readOnly = false, bool permanentHome = false)
+        public static StackValue CreateByRef(TypeDesc type, bool readOnly = false, bool permanentHome = false)
         {
             return new StackValue(StackValueKind.ByRef, type, null,
                 (readOnly ? StackValueFlags.ReadOnly : StackValueFlags.None) |
                 (permanentHome ? StackValueFlags.PermanentHome : StackValueFlags.None));
         }
 
-        static public StackValue CreateMethod(MethodDesc method)
+        public static StackValue CreateMethod(MethodDesc method)
         {
             return new StackValue(StackValueKind.NativeInt, null, method);
         }
 
-        static public StackValue CreateFromType(TypeDesc type)
+        public static StackValue CreateFromType(TypeDesc type)
         {
             switch (type.Category)
             {
@@ -159,14 +158,9 @@ namespace Internal.IL
             }
         }
 
-        public override bool Equals(object obj)
-        {
-            if (!(obj is StackValue))
-                return false;
+        public override bool Equals(object obj) => obj is StackValue value && Equals(value);
 
-            var value = (StackValue)obj;
-            return this.Kind == value.Kind && this.Flags == value.Flags && this.Type == value.Type;
-        }
+        public bool Equals(StackValue other) => Kind == other.Kind && Flags == other.Flags && Type == other.Type;
 
         public static bool operator ==(StackValue left, StackValue right)
         {
@@ -182,14 +176,14 @@ namespace Internal.IL
         {
                 const int prime = 17;
                 int hash = 23;
-                hash = (hash * prime) ^ Type.GetHashCode();
+                hash = (hash * prime) ^ (Type?.GetHashCode() ?? 0);
                 hash = (hash * prime) ^ Kind.GetHashCode();
                 hash = (hash * prime) ^ Flags.GetHashCode();
                 return hash;
         }
 
         // For now, match PEVerify type formating to make it easy to compare with baseline
-        static string TypeToStringForByRef(TypeDesc type)
+        private static string TypeToStringForByRef(TypeDesc type)
         {
             switch (type.Category)
             {
@@ -236,7 +230,7 @@ namespace Internal.IL
         }
     }
 
-    partial class ILImporter
+    internal partial class ILImporter
     {
         /// <summary>
         /// Merges two stack values to a common stack value as defined in the ECMA-335
@@ -284,7 +278,7 @@ namespace Internal.IL
         }
 
         // Used to merge stack states.
-        static TypeDesc MergeObjectReferences(TypeDesc classA, TypeDesc classB)
+        private static TypeDesc MergeObjectReferences(TypeDesc classA, TypeDesc classB)
         {
             if (classA == classB)
                 return classA;
@@ -321,7 +315,7 @@ namespace Internal.IL
             return MergeClassWithClass(classA, classB);
         }
 
-        static TypeDesc MergeInterfaceWithInterface(TypeDesc interfA, TypeDesc interfB)
+        private static TypeDesc MergeInterfaceWithInterface(TypeDesc interfA, TypeDesc interfB)
         {
             foreach (var interf in interfA.RuntimeInterfaces)
             {
@@ -349,7 +343,7 @@ namespace Internal.IL
             return interfA.Context.GetWellKnownType(WellKnownType.Object);
         }
 
-        static TypeDesc MergeClassWithClass(TypeDesc classA, TypeDesc classB)
+        private static TypeDesc MergeClassWithClass(TypeDesc classA, TypeDesc classB)
         {
             // Find class hierarchy depth for both classes
             int aDepth = 0;
@@ -387,7 +381,7 @@ namespace Internal.IL
             return classA;
         }
 
-        static TypeDesc MergeClassWithInterface(TypeDesc classType, TypeDesc interfaceType)
+        private static TypeDesc MergeClassWithInterface(TypeDesc classType, TypeDesc interfaceType)
         {
             // Check if class implements interface
             foreach (var interf in classType.RuntimeInterfaces)
@@ -410,7 +404,7 @@ namespace Internal.IL
             return classType.Context.GetWellKnownType(WellKnownType.Object);
         }
 
-        static TypeDesc MergeArrayTypes(ArrayType arrayTypeA, ArrayType arrayTypeB)
+        private static TypeDesc MergeArrayTypes(ArrayType arrayTypeA, ArrayType arrayTypeB)
         {
             if (arrayTypeA == arrayTypeB)
                 return arrayTypeA;
@@ -461,12 +455,12 @@ namespace Internal.IL
                 return arrayTypeA.Context.GetArrayType(mergedElementType, rank);
         }
 
-        static bool IsSameReducedType(TypeDesc src, TypeDesc dst)
+        private static bool IsSameReducedType(TypeDesc src, TypeDesc dst)
         {
             return src.GetReducedType() == dst.GetReducedType();
         }
 
-        bool IsAssignable(TypeDesc src, TypeDesc dst, bool allowSizeEquivalence = false)
+        private static bool IsAssignable(TypeDesc src, TypeDesc dst, bool allowSizeEquivalence = false)
         {
             if (src == dst)
                 return true;
@@ -483,7 +477,7 @@ namespace Internal.IL
             return CastingHelper.CanCastTo(src, dst);
         }
 
-        bool IsAssignable(StackValue src, StackValue dst)
+        private static bool IsAssignable(StackValue src, StackValue dst)
         {
             if (src.Kind == dst.Kind && src.Type == dst.Type && src.IsReadOnly == dst.IsReadOnly)
                 return true;
@@ -621,7 +615,7 @@ namespace Internal.IL
         }
 
 
-        bool IsBinaryComparable(StackValue src, StackValue dst, ILOpcode op)
+        private static bool IsBinaryComparable(StackValue src, StackValue dst, ILOpcode op)
         {
             if (src.Kind == dst.Kind && src.Type == dst.Type)
                 return true;
@@ -687,7 +681,7 @@ namespace Internal.IL
             }
         }
 
-        bool IsByRefLike(StackValue value)
+        private static bool IsByRefLike(StackValue value)
         {
             if (value.Kind == StackValueKind.ByRef)
                 return true;

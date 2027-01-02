@@ -103,7 +103,7 @@ namespace ILVerify
         /// The value of the argument is <see langword="null"/> and <typeparamref name="T"/> is a
         /// non-nullable value type.
         /// </exception>
-        public bool TryGetArgumentValue<T>(string name,out T argumentValue)
+        public bool TryGetArgumentValue<T>(string name, out T argumentValue)
         {
             argumentValue = default;
 
