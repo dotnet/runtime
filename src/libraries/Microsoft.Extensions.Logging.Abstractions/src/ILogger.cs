@@ -32,9 +32,14 @@ namespace Microsoft.Extensions.Logging
         /// <summary>
         /// Begins a logical operation scope.
         /// </summary>
-        /// <param name="state">The identifier for the scope.</param>
-        /// <typeparam name="TState">The type of the state to begin scope for.</typeparam>
+        /// <param name="state">The identifier or structured state object for the scope.</param>
+        /// <typeparam name="TState">The type of the state to begin the scope for. Common types include <see cref="string"/>, <see cref="System.Collections.Generic.IReadOnlyList{T}"/> or <see cref="System.Collections.Generic.Dictionary{TKey, TValue}"/> of <see cref="System.Collections.Generic.KeyValuePair{TKey, TValue}"/> for structured properties, or a custom state object.</typeparam>
         /// <returns>An <see cref="IDisposable"/> that ends the logical operation scope on dispose.</returns>
+        /// <remarks>
+        /// The <paramref name="state"/> value (of type <typeparamref name="TState"/>) is passed to each active logging provider's scope handler and included with log entries emitted while the scope is active.
+        /// For structured logging providers, passing a <see cref="System.Collections.Generic.IReadOnlyCollection{T}"/> of <see cref="System.Collections.Generic.KeyValuePair{TKey, TValue}"/> attaches key-value properties to logs within the scope, while other types are typically formatted via <see cref="object.ToString()"/>.
+        /// For more information, see <see href="https://learn.microsoft.com/dotnet/core/extensions/logging#log-scopes">Log scopes in .NET</see>.
+        /// </remarks>
         IDisposable? BeginScope<TState>(TState state) where TState : notnull;
     }
 }
