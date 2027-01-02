@@ -91,7 +91,7 @@ namespace System.IO.Tests
             string testDirectoryPath = Path.GetFullPath(TestDirectory);
             string shareName = new DirectoryInfo(testDirectoryPath).Name;
             string fileName = GetTestFileName(index, memberName, lineNumber);
-            _testShare = new WindowsTestFileShare(shareName, testDirectoryPath);
+            _testShare ??= new WindowsTestFileShare(shareName, testDirectoryPath);
 
             // now once the folder has been shared we can use "localhost" to access it:
             // both type of slashes are valid, so let's test one for Debug and another for other configs
