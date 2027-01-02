@@ -396,7 +396,7 @@ namespace System
         {
             get
             {
-                if (_cachedInputRecord.EventType == Interop.KEY_EVENT)
+                if (_cachedInputRecord.EventType == Interop.KEY_EVENT && _cachedInputRecord.keyEvent.wRepeatCount > 0)
                     return true;
 
                 while (true)
@@ -449,22 +449,23 @@ namespace System
 
             lock (s_readKeySyncObject)
             {
-                if (_cachedInputRecord.EventType == Interop.KEY_EVENT)
+                if (_cachedInputRecord.EventType == Interop.KEY_EVENT && _cachedInputRecord.keyEvent.wRepeatCount > 0)
                 {
                     // We had a previous keystroke with repeated characters.
                     ir = _cachedInputRecord;
-                    if (_cachedInputRecord.keyEvent.wRepeatCount == 0)
-                        _cachedInputRecord.EventType = 0;
-                    else
-                    {
-                        _cachedInputRecord.keyEvent.wRepeatCount--;
-                    }
                     // We will return one key from this method, so we decrement the
-                    // repeatCount here, leaving the cachedInputRecord in the "queue".
+                    // repeatCount here, leaving the cachedInputRecord in the "queue"
+                    // until its repeat count is exhausted.
+                    if (--_cachedInputRecord.keyEvent.wRepeatCount == 0)
+                    {
+                        _cachedInputRecord.EventType = 0;
+                    }
 
                 }
                 else
                 { // We did NOT have a previous keystroke with repeated characters:
+                    // Discard an exhausted cached record, if any, and read a new record.
+                    _cachedInputRecord.EventType = 0;
 
                     while (true)
                     {
