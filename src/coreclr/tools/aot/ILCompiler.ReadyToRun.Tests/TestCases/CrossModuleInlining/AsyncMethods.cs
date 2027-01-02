@@ -1,6 +1,6 @@
-// Test: Cross-module inlining of async methods
-// Validates that async methods from AsyncInlineableLib are cross-module
-// inlined into this assembly with CHECK_IL_BODY fixups.
+// Test: Cross-module inlining behavior for async methods
+// Validates that TestAsyncInline is not cross-module inlined while a sync
+// method from the same library remains cross-module inlineable.
 using System;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;

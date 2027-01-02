@@ -3400,7 +3400,16 @@ namespace Internal.JitInterface
                     if (pResult->offset > FieldFixupSignature.MaxCheckableOffset)
                         throw new RequiresRuntimeJitException(callerMethod.ToString() + " -> " + field.ToString());
 
-                    AddPrecodeFixup(_compilation.SymbolNodeFactory.CheckFieldOffset(ComputeFieldWithToken(field, ref pResolvedToken)));
+                    FieldWithToken fieldWithToken = ComputeFieldWithToken(field, ref pResolvedToken);
+                    IEcmaModule tokenModule = fieldWithToken.Token.Module;
+                    if (tokenModule is not MutableModule &&
+                        tokenModule != _compilation.NodeFactory.SignatureContext.LocalContext &&
+                        !_compilation.NodeFactory.CompilationModuleGroup.VersionsWithModule((ModuleDesc)tokenModule))
+                    {
+                        throw new RequiresRuntimeJitException($"{callerMethod} -> {field}: field token is not in the version bubble");
+                    }
+
+                    AddPrecodeFixup(_compilation.SymbolNodeFactory.CheckFieldOffset(fieldWithToken));
                     // No-op other than generating the check field offset fixup
                 }
                 else
