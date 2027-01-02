@@ -42,6 +42,11 @@
         "any"
       ]
     },
+    "browser-threads-wasm": {
+      "#import": [
+        "browser"
+      ]
+    },
     "browser-wasm": {
       "#import": [
         "browser"
