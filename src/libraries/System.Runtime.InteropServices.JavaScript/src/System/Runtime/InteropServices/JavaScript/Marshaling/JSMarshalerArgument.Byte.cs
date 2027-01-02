@@ -180,7 +180,7 @@ namespace System.Runtime.InteropServices.JavaScript
             // SAFETY: To be audited
             unsafe
             {
-                slot.Value.GCHandle.Value = ctx.GetJSOwnedObjectGCHandle(value.Array, GCHandleType.Pinned);
+                slot.Value.GCHandle.Value = ctx.CreateJSOwnedPinnedGCHandle(value.Array);
                 var refPtr = (IntPtr)Unsafe.AsPointer(ref MemoryMarshal.GetArrayDataReference(value.Array));
                 slot.Value.IntPtrValue = refPtr + value.Offset;
             }

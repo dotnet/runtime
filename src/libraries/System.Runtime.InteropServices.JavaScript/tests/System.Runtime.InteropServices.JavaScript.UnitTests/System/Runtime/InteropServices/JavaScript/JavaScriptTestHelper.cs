@@ -401,6 +401,11 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [return: JSMarshalAs<JSType.MemoryView>]
         internal static partial ArraySegment<float> echo1_ArraySegmentOfSingle([JSMarshalAs<JSType.MemoryView>] ArraySegment<float> value, [JSMarshalAs<JSType.Boolean>] bool edit);
 
+        [JSImport("disposeArraySegmentsIndependently", Utils.TestHelperModule)]
+        internal static partial bool DisposeArraySegmentsIndependently(
+            [JSMarshalAs<JSType.MemoryView>] ArraySegment<int> first,
+            [JSMarshalAs<JSType.MemoryView>] ArraySegment<int> second);
+
         [JSImport("describeSegment", Utils.TestHelperModule)]
         [return: JSMarshalAs<JSType.String>]
         internal static partial string describeSegment_ArraySegmentOfByte([JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> value);

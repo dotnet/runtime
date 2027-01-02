@@ -902,6 +902,15 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         }
 
         [Fact]
+        public void JsImportArraySegmentsOfSameArrayAreDisposedIndependently()
+        {
+            int[] array = [1, 2, 3];
+            Assert.True(JavaScriptTestHelper.DisposeArraySegmentsIndependently(
+                new ArraySegment<int>(array, 0, 2),
+                new ArraySegment<int>(array, 1, 2)));
+        }
+
+        [Fact]
         public void JsImportArraySegmentOfDouble()
         {
             var expectedDoubles = new double[] { 88.88, 0, 1, -1, double.Pi, 42, double.MaxValue, double.MinValue, double.NaN, double.PositiveInfinity, double.NegativeInfinity };
@@ -1790,6 +1799,18 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal(jsException.Message, actual.Message);
         }
 
+        [Fact]
+        public async Task JsImportPendingTaskRejectsWhenResultMarshallingFails()
+        {
+            JSObject value = JavaScriptTestHelper.createData("disposed");
+            value.Dispose();
+
+            var source = new TaskCompletionSource<object>();
+            Task<object> result = JavaScriptTestHelper.await1(source.Task);
+            source.SetResult(value);
+
+            await Assert.ThrowsAsync<ObjectDisposedException>(() => result.WaitAsync(TimeSpan.FromSeconds(10)));
+        }
 
         [Fact]
         public async Task JsImportTaskAwait()
