@@ -2932,8 +2932,10 @@ RefPosition* LinearScan::BuildDef(GenTree* tree, SingleTypeRegSet dstCandidates,
                (dstCandidates == genSingleTypeRegMask(tree->GetRegByIndex(multiRegIdx))));
     }
 
+    const bool isMultiReg = tree->IsMultiRegNode();
+
     RegisterType type;
-    if (!tree->IsMultiRegNode())
+    if (!isMultiReg)
     {
         type = getDefType(tree);
     }
@@ -2951,7 +2953,7 @@ RefPosition* LinearScan::BuildDef(GenTree* tree, SingleTypeRegSet dstCandidates,
     Interval* interval = newInterval(type);
     if (tree->GetRegNum() != REG_NA)
     {
-        if (!tree->IsMultiRegNode() || (multiRegIdx == 0))
+        if (!isMultiReg || (multiRegIdx == 0))
         {
             assert((dstCandidates == RBM_NONE) || (dstCandidates == genSingleTypeRegMask(tree->GetRegNum())));
             dstCandidates = genSingleTypeRegMask(tree->GetRegNum());
@@ -2979,7 +2981,7 @@ RefPosition* LinearScan::BuildDef(GenTree* tree, SingleTypeRegSet dstCandidates,
     }
     RefPosition* defRefPosition =
         newRefPosition(interval, currentLoc + 1, RefTypeDef, tree, dstCandidates, multiRegIdx);
-    if (tree->IsUnusedValue())
+    if (tree->IsUnusedValue() || (isMultiReg && tree->IsRegUnusedByIdx(multiRegIdx)))
     {
         defRefPosition->isLocalDefUse = true;
         defRefPosition->lastUse       = true;
@@ -3934,11 +3936,10 @@ void LinearScan::BuildStoreLocDef(GenTree* storeLoc, LclVarDsc* varDsc, RefPosit
 //    The number of source registers read.
 //
 // Remarks:
-//    For multi-reg local stores of multi-reg sources, the code generator will read each source
-//    register, and then move it, if needed, to the destination register. These nodes have
-//    2*N locations where N is the number of registers, so that the liveness can
-//    be reflected accordingly. This model is shared by GT_STORE_LCL_VARS and by GT_STORE_LCL_VAR
-//    of a multi-reg local.
+//    After lowering, GT_STORE_LCL_VARS has only multi-register sources.
+//    Interleave each used source register with its corresponding scalar
+//    destination definition, using 2*N locations for N surviving destinations.
+//    Skip unmatched source registers.
 //
 //    The liveness model is as follows:
 //       use reg #0 from src, including any reload or copy
@@ -3975,33 +3976,44 @@ int LinearScan::BuildStoreLclVars(GenTreeStoreLclVars* store)
 {
     GenTree* source = store->Data();
     assert(source->IsMultiRegNode());
-    assert(store->gtCount == source->GetMultiRegCount());
-    for (unsigned i = 0; i < store->gtCount; i++)
+    unsigned regCount  = source->GetMultiRegCount();
+    unsigned destIndex = 0;
+    for (unsigned regIndex = 0; regIndex < regCount; regIndex++)
     {
-        GenTreeStoreLclVars::Destination& def        = store->GetDestination(i);
-        LclVarDsc*                        dsc        = m_compiler->lvaGetDesc(def.LclNum);
-        SingleTypeRegSet                  candidates = RBM_NONE;
+        GenTreeStoreLclVars::Destination* def = store->TryMatchDestinationToRegister(m_compiler, destIndex, regIndex);
+        if (def == nullptr)
+        {
+            // A source register without a destination is unused and has no use.
+            assert(source->IsRegUnusedByIdx(regIndex));
+            continue;
+        }
+
+        LclVarDsc*       dsc        = m_compiler->lvaGetDesc(def->LclNum);
+        SingleTypeRegSet candidates = RBM_NONE;
 #ifdef TARGET_X86
         if (varTypeIsByte(dsc))
         {
             candidates = allByteRegs();
         }
 #endif
-        RefPosition* use = BuildUse(source, candidates, i);
+        RefPosition* use = BuildUse(source, candidates, regIndex);
+
         if (isCandidateVar(dsc))
         {
-            BuildStoreLocDef(store, dsc, use, i);
+            BuildStoreLocDef(store, dsc, use, destIndex);
         }
         else
         {
-            def.RegNum = REG_NA;
+            def->RegNum = REG_NA;
         }
-        if (i + 1 < store->gtCount)
+        destIndex++;
+        if (destIndex < store->gtCount)
         {
             currentLoc += 2;
         }
     }
-    return store->gtCount;
+    assert(destIndex == store->gtCount);
+    return regCount;
 }
 
 //------------------------------------------------------------------------

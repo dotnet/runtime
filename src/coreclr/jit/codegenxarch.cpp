@@ -6034,8 +6034,9 @@ void CodeGen::genCallInstruction(GenTreeCall* call X86_ARG(target_ssize_t stackA
     {
         if (call->HasMultiRegRetVal())
         {
-            params.retSize       = emitTypeSize(retTypeDesc->GetReturnRegType(0));
-            params.secondRetSize = emitTypeSize(retTypeDesc->GetReturnRegType(1));
+            params.retSize = call->IsRegUnusedByIdx(0) ? EA_UNKNOWN : emitTypeSize(retTypeDesc->GetReturnRegType(0));
+            params.secondRetSize =
+                call->IsRegUnusedByIdx(1) ? EA_UNKNOWN : emitTypeSize(retTypeDesc->GetReturnRegType(1));
 
             if (retTypeDesc->GetABIReturnReg(1, call->GetUnmanagedCallConv()) == REG_INTRET)
             {
