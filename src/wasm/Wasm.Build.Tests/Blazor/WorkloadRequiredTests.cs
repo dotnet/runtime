@@ -96,8 +96,16 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
         (_, string publishOutput) = BlazorPublish(info, config, new PublishOptions(
             UseCache: false,
             ExtraMSBuildArgs: "-p:EventSourceSupport=true"));
-        AssertPrelinkedNativeAssets(publishOutput, GetBuildPaths(config, forPublish: true).BinFrameworkDir,
+        RuntimePackAssets runtimePack = AssertPrelinkedNativeAssets(publishOutput, GetBuildPaths(config, forPublish: true).BinFrameworkDir,
             expectDiagnostics: true, expectSymbolMap: false);
+        const string SymbolMap = "dotnet.native.js.symbols";
+        string productionSymbols = Encoding.UTF8.GetString(runtimePack.ReadBytes(RuntimePackAssets.GetPrelinkedNativePath(SymbolMap, diagnostics: false)));
+        string developmentSymbols = Encoding.UTF8.GetString(runtimePack.ReadBytes(RuntimePackAssets.GetPrelinkedNativePath(SymbolMap, diagnostics: true)));
+        Assert.DoesNotContain("BulkTypeEventLogger", productionSymbols, StringComparison.Ordinal);
+        Assert.Contains("BulkTypeEventLogger", developmentSymbols, StringComparison.Ordinal);
+        Assert.DoesNotContain("ds_ipc_stream_write", productionSymbols, StringComparison.Ordinal);
+        Assert.Contains("ds_ipc_stream_write", developmentSymbols, StringComparison.Ordinal);
+
         bool received = false;
         bool receivedDynamic = false;
         bool preservedActivityId = false;
@@ -326,7 +334,7 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
         }
     }
 
-    private static void AssertPrelinkedNativeAssets(string output, string frameworkDir, bool expectDiagnostics, bool expectSymbolMap)
+    private static RuntimePackAssets AssertPrelinkedNativeAssets(string output, string frameworkDir, bool expectDiagnostics, bool expectSymbolMap)
     {
         Assert.DoesNotContain("Linking browser WASM", output);
         string runtimePackDir = ProjectProviderBase.TryGetRuntimePackDirFromBuildOutput(output)
@@ -345,6 +353,8 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
             using FileStream actualStream = File.OpenRead(Assert.Single(files));
             Assert.Equal(SHA256.HashData(runtimePack.ReadBytes(expected)), SHA256.HashData(actualStream));
         }
+
+        return runtimePack;
     }
 
     [Theory, TestCategory("no-workload")]

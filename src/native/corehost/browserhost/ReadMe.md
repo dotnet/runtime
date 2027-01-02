@@ -50,7 +50,7 @@ target. It reuses the configured Browser native build tree and is not built by `
 
 The Production prelink omits:
 
-- Native EventPipe and the diagnostic server.
+- Native VM event tracing, EventPipe, and the diagnostic server.
 - `MetadataUpdater`.
 
 The Production assets are placed alongside the native libraries in `sharedFramework`. Development

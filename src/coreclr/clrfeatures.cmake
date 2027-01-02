@@ -42,7 +42,8 @@ endif()
 # EventPipe write calls, ETW on Windows). Set on all platforms except cross-component WASM builds.
 if(NOT DEFINED FEATURE_EVENT_TRACE)
   if (NOT (CLR_CROSS_COMPONENTS_BUILD AND CLR_CMAKE_TARGET_ARCH_WASMARCH))
-    # To actually disable FEATURE_EVENT_TRACE, also change clr.featuredefines.props
+    # Keep clr.featuredefines.props in sync unless the native build provides
+    # compatible QCalls for shared CoreLib, as the Browser Production prelink does.
     set(FEATURE_EVENT_TRACE 1)
   endif()
 endif(NOT DEFINED FEATURE_EVENT_TRACE)
