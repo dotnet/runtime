@@ -5750,6 +5750,9 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
                 GenTree* value = impPopStack().val;
                 GenTree* addr  = impPopStack().val;
 
+                value = impImplicitIorI4Cast(value, type);
+                value = impImplicitR4orR8Cast(value, type);
+
                 retNode = gtNewStoreIndNode(type, addr, value, GTF_IND_VOLATILE);
                 break;
             }
@@ -10620,7 +10623,7 @@ void Compiler::impTransformDevirtualizedCall(GenTreeCall*            call,
                     }
 
                     call->gtCallMethHnd = unboxedEntryMethod;
-                    INDEBUG(call->gtCallDebugFlags |= GTF_CALL_MD_UNBOXED);
+                    call->gtCallMoreFlags |= GTF_CALL_M_UNBOXED;
 
                     if (unboxedEntrySig.hasTypeArg())
                     {

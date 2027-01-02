@@ -41,6 +41,7 @@ namespace System.MemoryTests
 
         public override MemoryHandle Pin(int elementIndex = 0)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 if (IsDisposed)

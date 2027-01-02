@@ -3139,22 +3139,38 @@ namespace System.Reflection.Tests
 
         public static unsafe bool CallFcnPtr_FP(delegate*<int, bool> fn, int value)
         {
-            return fn(value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return fn(value);
+            }
         }
 
-        public static unsafe bool CallFcnPtr_IntPtr(IntPtr fn, int value)
+        public static bool CallFcnPtr_IntPtr(IntPtr fn, int value)
         {
-            return ((delegate*<int, bool>)fn)(value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ((delegate*<int, bool>)fn)(value);
+            }
         }
 
-        public static unsafe bool CallFcnPtr_UIntPtr(UIntPtr fn, int value)
+        public static bool CallFcnPtr_UIntPtr(UIntPtr fn, int value)
         {
-            return ((delegate*<int, bool>)fn)(value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ((delegate*<int, bool>)fn)(value);
+            }
         }
 
         public static unsafe bool CallFcnPtr_Void(void* fn, int value)
         {
-            return ((delegate*<int, bool>)fn)(value);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return ((delegate*<int, bool>)fn)(value);
+            }
         }
 
         public static unsafe delegate*<int, bool> GetFunctionPointer() => &CallMe;

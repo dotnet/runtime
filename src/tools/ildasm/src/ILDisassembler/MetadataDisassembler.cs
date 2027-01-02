@@ -1,10 +1,10 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-namespace ILDisassembler;
+namespace Microsoft.DotNet.ILDisassembler;
 
 /// <summary>
-/// Where the output of an <see cref="IMetadataDisassembler"/> goes. Those of the same phase run in the order they are given.
+/// Where the output of a <see cref="MetadataDisassembler"/> goes. Those of the same phase run in the order they are given.
 /// </summary>
 internal enum DisassemblyPhase
 {
@@ -25,11 +25,16 @@ internal enum DisassemblyPhase
 }
 
 /// <summary>
-/// An operation over the whole image whose output goes at a fixed place in the disassembly.
+/// An operation over the whole image, such as the headers or statistics, whose output goes at a fixed place in the
+/// disassembly. Those given in <see cref="Options.MetadataDisassemblers"/> run in their order within each place.
 /// </summary>
-internal interface IMetadataDisassembler
+public abstract class MetadataDisassembler
 {
-    DisassemblyPhase Phase { get; }
+    private protected MetadataDisassembler()
+    {
+    }
 
-    void Disassemble(Dasm dasm);
+    internal abstract DisassemblyPhase Phase { get; }
+
+    internal abstract void Disassemble(Dasm dasm);
 }

@@ -803,36 +803,56 @@ namespace System.Numerics
         /// <inheritdoc cref="INumberBase{TSelf}.TryParse(ReadOnlySpan{char}, NumberStyles, IFormatProvider?, out TSelf)" />
         public static bool TryParse(ReadOnlySpan<char> s, NumberStyles style, IFormatProvider? provider, out Complex result)
         {
-            Unsafe.SkipInit(out result);
-            return Complex<double>.TryParse(MemoryMarshal.Cast<char, Utf16Char>(s), style, provider, out Unsafe.As<Complex, Complex<double>>(ref result), out _);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Unsafe.SkipInit(out result);
+                return Complex<double>.TryParse(MemoryMarshal.Cast<char, Utf16Char>(s), style, provider, out Unsafe.As<Complex, Complex<double>>(ref result), out _);
+            }
         }
 
         /// <inheritdoc cref="INumberBase{TSelf}.TryParse(ReadOnlySpan{byte}, NumberStyles, IFormatProvider?, out TSelf)" />
         public static bool TryParse(ReadOnlySpan<byte> utf8Text, NumberStyles style, IFormatProvider? provider, out Complex result)
         {
-            Unsafe.SkipInit(out result);
-            return Complex<double>.TryParse(MemoryMarshal.Cast<byte, Utf8Char>(utf8Text), style, provider, out Unsafe.As<Complex, Complex<double>>(ref result), out _);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Unsafe.SkipInit(out result);
+                return Complex<double>.TryParse(MemoryMarshal.Cast<byte, Utf8Char>(utf8Text), style, provider, out Unsafe.As<Complex, Complex<double>>(ref result), out _);
+            }
         }
 
         /// <inheritdoc cref="INumberBase{TSelf}.TryParsePartial(string, NumberStyles, IFormatProvider?, out TSelf, out int)" />
         public static bool TryParsePartial([NotNullWhen(true)] string? s, NumberStyles style, IFormatProvider? provider, out Complex result, out int charsConsumed)
         {
-            Unsafe.SkipInit(out result);
-            return Complex<double>.TryParsePartial(MemoryMarshal.Cast<char, Utf16Char>(s.AsSpan()), style, provider, out Unsafe.As<Complex, Complex<double>>(ref result), out charsConsumed);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Unsafe.SkipInit(out result);
+                return Complex<double>.TryParsePartial(MemoryMarshal.Cast<char, Utf16Char>(s.AsSpan()), style, provider, out Unsafe.As<Complex, Complex<double>>(ref result), out charsConsumed);
+            }
         }
 
         /// <inheritdoc cref="INumberBase{TSelf}.TryParsePartial(ReadOnlySpan{byte}, NumberStyles, IFormatProvider?, out TSelf, out int)" />
         public static bool TryParsePartial(ReadOnlySpan<byte> utf8Text, NumberStyles style, IFormatProvider? provider, out Complex result, out int bytesConsumed)
         {
-            Unsafe.SkipInit(out result);
-            return Complex<double>.TryParsePartial(MemoryMarshal.Cast<byte, Utf8Char>(utf8Text), style, provider, out Unsafe.As<Complex, Complex<double>>(ref result), out bytesConsumed);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Unsafe.SkipInit(out result);
+                return Complex<double>.TryParsePartial(MemoryMarshal.Cast<byte, Utf8Char>(utf8Text), style, provider, out Unsafe.As<Complex, Complex<double>>(ref result), out bytesConsumed);
+            }
         }
 
         /// <inheritdoc cref="INumberBase{TSelf}.TryParsePartial(ReadOnlySpan{char}, NumberStyles, IFormatProvider?, out TSelf, out int)" />
         public static bool TryParsePartial(ReadOnlySpan<char> s, NumberStyles style, IFormatProvider? provider, out Complex result, out int charsConsumed)
         {
-            Unsafe.SkipInit(out result);
-            return Complex<double>.TryParsePartial(MemoryMarshal.Cast<char, Utf16Char>(s), style, provider, out Unsafe.As<Complex, Complex<double>>(ref result), out charsConsumed);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Unsafe.SkipInit(out result);
+                return Complex<double>.TryParsePartial(MemoryMarshal.Cast<char, Utf16Char>(s), style, provider, out Unsafe.As<Complex, Complex<double>>(ref result), out charsConsumed);
+            }
         }
 
         /// <inheritdoc cref="INumberBase{TSelf}.TryParse(string, NumberStyles, IFormatProvider?, out TSelf)" />
@@ -863,12 +883,24 @@ namespace System.Numerics
         //
 
         /// <inheritdoc cref="ISpanFormattable.TryFormat(Span{char}, out int, ReadOnlySpan{char}, IFormatProvider?)" />
-        public bool TryFormat(Span<char> destination, out int charsWritten, [StringSyntax(StringSyntaxAttribute.NumericFormat)] ReadOnlySpan<char> format = default, IFormatProvider? provider = null) =>
-            TryFormat(MemoryMarshal.Cast<char, Utf16Char>(destination), out charsWritten, format, provider);
+        public bool TryFormat(Span<char> destination, out int charsWritten, [StringSyntax(StringSyntaxAttribute.NumericFormat)] ReadOnlySpan<char> format = default, IFormatProvider? provider = null)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return TryFormat(MemoryMarshal.Cast<char, Utf16Char>(destination), out charsWritten, format, provider);
+            }
+        }
 
         /// <inheritdoc cref="IUtf8SpanFormattable.TryFormat(Span{byte}, out int, ReadOnlySpan{char}, IFormatProvider?)" />
-        public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, [StringSyntax(StringSyntaxAttribute.NumericFormat)] ReadOnlySpan<char> format = default, IFormatProvider? provider = null) =>
-            TryFormat(MemoryMarshal.Cast<byte, Utf8Char>(utf8Destination), out bytesWritten, format, provider);
+        public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, [StringSyntax(StringSyntaxAttribute.NumericFormat)] ReadOnlySpan<char> format = default, IFormatProvider? provider = null)
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                return TryFormat(MemoryMarshal.Cast<byte, Utf8Char>(utf8Destination), out bytesWritten, format, provider);
+            }
+        }
 
         private bool TryFormat<TChar>(Span<TChar> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
             where TChar : unmanaged, IUtfChar<TChar>
@@ -878,29 +910,33 @@ namespace System.Numerics
             // We have at least 6 more characters for: <0; 0>
             if (destination.Length >= 6)
             {
-                if ((typeof(TChar) == typeof(Utf8Char))
-                    ? m_real.TryFormat(Unsafe.BitCast<Span<TChar>, Span<byte>>(destination.Slice(1)), out int realChars, format, provider)
-                    : m_real.TryFormat(Unsafe.BitCast<Span<TChar>, Span<char>>(destination.Slice(1)), out realChars, format, provider))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    destination[0] = TChar.CastFrom('<');
-                    destination = destination.Slice(1 + realChars); // + 1 for <
-
-                    // We have at least 4 more characters for: ; 0>
-                    if (destination.Length >= 4)
+                    if ((typeof(TChar) == typeof(Utf8Char))
+                        ? m_real.TryFormat(Unsafe.BitCast<Span<TChar>, Span<byte>>(destination.Slice(1)), out int realChars, format, provider)
+                        : m_real.TryFormat(Unsafe.BitCast<Span<TChar>, Span<char>>(destination.Slice(1)), out realChars, format, provider))
                     {
-                        if ((typeof(TChar) == typeof(Utf8Char))
-                            ? m_imaginary.TryFormat(Unsafe.BitCast<Span<TChar>, Span<byte>>(destination.Slice(2)), out int imaginaryChars, format, provider)
-                            : m_imaginary.TryFormat(Unsafe.BitCast<Span<TChar>, Span<char>>(destination.Slice(2)), out imaginaryChars, format, provider))
-                        {
-                            // We have 1 more character for: >
-                            if ((uint)(2 + imaginaryChars) < (uint)destination.Length)
-                            {
-                                destination[0] = TChar.CastFrom(';');
-                                destination[1] = TChar.CastFrom(' ');
-                                destination[2 + imaginaryChars] = TChar.CastFrom('>');
+                        destination[0] = TChar.CastFrom('<');
+                        destination = destination.Slice(1 + realChars); // + 1 for <
 
-                                charsWritten = realChars + imaginaryChars + 4;
-                                return true;
+                        // We have at least 4 more characters for: ; 0>
+                        if (destination.Length >= 4)
+                        {
+                            if ((typeof(TChar) == typeof(Utf8Char))
+                                ? m_imaginary.TryFormat(Unsafe.BitCast<Span<TChar>, Span<byte>>(destination.Slice(2)), out int imaginaryChars, format, provider)
+                                : m_imaginary.TryFormat(Unsafe.BitCast<Span<TChar>, Span<char>>(destination.Slice(2)), out imaginaryChars, format, provider))
+                            {
+                                // We have 1 more character for: >
+                                if ((uint)(2 + imaginaryChars) < (uint)destination.Length)
+                                {
+                                    destination[0] = TChar.CastFrom(';');
+                                    destination[1] = TChar.CastFrom(' ');
+                                    destination[2 + imaginaryChars] = TChar.CastFrom('>');
+
+                                    charsWritten = realChars + imaginaryChars + 4;
+                                    return true;
+                                }
                             }
                         }
                     }

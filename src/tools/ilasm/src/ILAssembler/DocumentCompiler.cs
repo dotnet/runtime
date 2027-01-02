@@ -6,6 +6,7 @@ using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using Antlr4.Runtime;
+using Antlr4.Runtime.Atn;
 
 namespace Microsoft.DotNet.ILAssembler;
 public sealed class DocumentCompiler
@@ -57,6 +58,7 @@ public sealed class DocumentCompiler
                 Actions = actions,
                 BuildParseTree = false
             };
+            parser.Interpreter.PredictionMode = PredictionMode.SLL;
             parser.RemoveErrorListeners();
             ImmutableArray<Diagnostic>.Builder parserDiagnostics = ImmutableArray.CreateBuilder<Diagnostic>();
             parser.AddErrorListener(new ParserErrorListener(parserDiagnostics, loadedDocuments, actions.RecordSyntaxError));

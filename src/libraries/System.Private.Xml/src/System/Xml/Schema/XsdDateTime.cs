@@ -524,7 +524,7 @@ namespace System.Xml.Schema
         /// <summary>
         /// Serialization to a string
         /// </summary>
-        public override unsafe string ToString()
+        public override string ToString()
         {
             Span<char> destination = stackalloc char[CharStackBufferSize];
             bool success = TryFormat(destination, out int charsWritten);

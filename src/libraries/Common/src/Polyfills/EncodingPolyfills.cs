@@ -10,6 +10,11 @@ namespace System.Text;
 /// <summary>Provides downlevel polyfills for span-based Encoding APIs.</summary>
 internal static class EncodingPolyfills
 {
+    extension(Encoding)
+    {
+        public static Encoding Latin1 => Encoding.GetEncoding(28591);
+    }
+
     public static unsafe int GetByteCount(this Encoding encoding, ReadOnlySpan<char> chars)
     {
         fixed (char* charsPtr = &GetNonNullPinnableReference(chars))

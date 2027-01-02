@@ -12,14 +12,18 @@ namespace System.Runtime.Caching
     internal abstract partial class MemoryMonitor
     {
 #pragma warning disable CA1810 // explicit static cctor
-        static unsafe MemoryMonitor()
+        static MemoryMonitor()
         {
             Interop.Kernel32.MEMORYSTATUSEX memoryStatus = default;
             memoryStatus.dwLength = (uint)sizeof(Interop.Kernel32.MEMORYSTATUSEX);
-            if (Interop.Kernel32.GlobalMemoryStatusEx(&memoryStatus) != Interop.BOOL.FALSE)
+            // SAFETY: To be audited
+            unsafe
             {
-                s_totalPhysical = (long)memoryStatus.ullTotalPhys;
-                s_totalVirtual = (long)memoryStatus.ullTotalVirtual;
+                if (Interop.Kernel32.GlobalMemoryStatusEx(&memoryStatus) != Interop.BOOL.FALSE)
+                {
+                    s_totalPhysical = (long)memoryStatus.ullTotalPhys;
+                    s_totalVirtual = (long)memoryStatus.ullTotalVirtual;
+                }
             }
         }
 #pragma warning restore CA1810

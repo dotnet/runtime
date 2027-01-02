@@ -87,7 +87,6 @@ class ShuffleIterator
         if (m_currentEightByte < m_argLocDesc->m_eightByteInfo.GetNumEightBytes())
         {
             SystemVClassificationType eightByte = m_argLocDesc->m_eightByteInfo.GetEightByteClassification(m_currentEightByte);
-            unsigned int eightByteSize = m_argLocDesc->m_eightByteInfo.GetEightByteSize(m_currentEightByte);
 
             m_currentEightByte++;
 
@@ -101,10 +100,6 @@ class ShuffleIterator
                 m_currentFloatRegIndex++;
 
                 mask |= ShuffleEntry::FPREGMASK;
-                if (eightByteSize == 4)
-                {
-                    mask |= ShuffleEntry::FPSINGLEMASK;
-                }
             }
             else
             {
@@ -741,9 +736,7 @@ BOOL GenerateShuffleArray(MethodDesc* pInvoke, MethodDesc *pTargetMeth, SArray<S
                 }
                 else if (offset & ShuffleEntry::REGMASK)
                 {
-                    const char* type = (offset & ShuffleEntry::FPREGMASK)
-                        ? ((offset & ShuffleEntry::FPSINGLEMASK) ? "single-FP register" : "FP register")
-                        : "integer register";
+                    const char* type = (offset & ShuffleEntry::FPREGMASK) ? "FP register" : "integer register";
                     return { type, offset & ShuffleEntry::OFSREGMASK };
                 }
                 else

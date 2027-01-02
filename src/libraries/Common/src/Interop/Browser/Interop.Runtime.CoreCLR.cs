@@ -8,29 +8,29 @@ using System.Runtime.InteropServices;
 
 internal static partial class Interop
 {
-    internal static unsafe partial class Runtime
+    internal static partial class Runtime
     {
         [LibraryImport(Libraries.JavaScriptNative, EntryPoint = "SystemInteropJS_BindJSImportST")]
         public static unsafe partial nint BindJSImportST(void* signature);
 
         [LibraryImport(Libraries.JavaScriptNative, EntryPoint = "SystemInteropJS_InvokeJSImportST")]
-        public static partial void InvokeJSImportST(int importHandle, nint args);
+        public static unsafe partial void InvokeJSImportST(int importHandle, nint args);
 
         [LibraryImport(Libraries.JavaScriptNative, EntryPoint = "SystemInteropJS_ReleaseCSOwnedObject")]
-        internal static partial void ReleaseCSOwnedObject(nint jsHandle);
+        internal static unsafe partial void ReleaseCSOwnedObject(nint jsHandle);
 
         [LibraryImport(Libraries.JavaScriptNative, EntryPoint = "SystemInteropJS_InvokeJSFunction")]
-        public static partial void InvokeJSFunction(nint functionHandle, nint data);
+        public static unsafe partial void InvokeJSFunction(nint functionHandle, nint data);
 
         [LibraryImport(Libraries.JavaScriptNative, EntryPoint = "SystemInteropJS_ResolveOrRejectPromise")]
-        public static partial void ResolveOrRejectPromise(nint data);
+        public static unsafe partial void ResolveOrRejectPromise(nint data);
 
         [LibraryImport(Libraries.JavaScriptNative, EntryPoint = "SystemInteropJS_RegisterGCRoot")]
-        public static partial nint RegisterGCRoot(void* start, int bytesSize, IntPtr name);
+        public static unsafe partial nint RegisterGCRoot(void* start, int bytesSize, IntPtr name);
         [LibraryImport(Libraries.JavaScriptNative, EntryPoint = "SystemInteropJS_DeregisterGCRoot")]
-        public static partial void DeregisterGCRoot(nint handle);
+        public static unsafe partial void DeregisterGCRoot(nint handle);
 
         [LibraryImport(Libraries.JavaScriptNative, EntryPoint = "SystemInteropJS_CancelPromise")]
-        public static partial void CancelPromise(nint gcHandle);
+        public static unsafe partial void CancelPromise(nint gcHandle);
     }
 }

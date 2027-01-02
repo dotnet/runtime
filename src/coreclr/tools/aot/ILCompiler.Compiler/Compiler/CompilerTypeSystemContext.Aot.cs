@@ -6,6 +6,8 @@ using System.Diagnostics;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 
+using ILCompiler.DependencyAnalysis;
+
 using Internal.TypeSystem;
 using Internal.IL;
 
@@ -46,6 +48,7 @@ namespace ILCompiler
         private MetadataType _arrayOfTType;
         private MetadataType _arrayOfTEnumeratorType;
         private MetadataType _attributeType;
+        private ExternSymbolMappedField _arrayInterfaceMapField;
 
         public CompilerTypeSystemContext(TargetDetails details, SharedGenericsMode genericsMode, DelegateFeature delegateFeatures,
             int genericCycleDepthCutoff = DefaultGenericCycleDepthCutoff,
@@ -79,6 +82,20 @@ namespace ILCompiler
                 // This type is optional, but it's fine for this cache to be ineffective if that happens.
                 // Those scenarios are rare and typically deal with small compilations.
                 return _arrayOfTEnumeratorType ??= SystemModule.GetType("System"u8, "SZGenericArrayEnumerator`1"u8, throwIfNotFound: false);
+            }
+        }
+
+        /// <summary>
+        /// Gets a field whose address is the interface map shared by all array types.
+        /// </summary>
+        public FieldDesc ArrayInterfaceMapField
+        {
+            get
+            {
+                if (_arrayInterfaceMapField == null)
+                    Interlocked.CompareExchange(ref _arrayInterfaceMapField,
+                        new ExternSymbolMappedField(GetWellKnownType(WellKnownType.IntPtr), ArrayInterfaceMapNode.SymbolName), null);
+                return _arrayInterfaceMapField;
             }
         }
 

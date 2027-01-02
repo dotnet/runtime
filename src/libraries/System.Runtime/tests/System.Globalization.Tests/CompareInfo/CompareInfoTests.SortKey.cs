@@ -15,10 +15,19 @@ namespace System.Globalization.Tests
         private const int NORM_LINGUISTIC_CASING = 0x08000000;       // use linguistic rules for casing
 
         [DllImport("kernel32", CharSet = CharSet.Unicode)]
-        private static extern int CompareStringEx(string lpLocaleName, uint dwCmpFlags, string lpString1, int cchCount1, string lpString2, int cchCount2, IntPtr lpVersionInformation, IntPtr lpReserved, int lParam);
+        private static extern unsafe int CompareStringEx(string lpLocaleName, uint dwCmpFlags, string lpString1, int cchCount1, string lpString2, int cchCount2, IntPtr lpVersionInformation, IntPtr lpReserved, int lParam);
 
-        private static bool WindowsVersionHasTheCompareStringRegression =>
-                    PlatformDetection.IsNlsGlobalization && CompareStringEx("", NORM_LINGUISTIC_CASING, "", 0, "\u200C", 1, IntPtr.Zero, IntPtr.Zero, 0) != 2;
+        private static bool WindowsVersionHasTheCompareStringRegression
+        {
+            get
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return PlatformDetection.IsNlsGlobalization && CompareStringEx("", NORM_LINGUISTIC_CASING, "", 0, "\u200C", 1, IntPtr.Zero, IntPtr.Zero, 0) != 2;
+                }
+            }
+        }
         public static IEnumerable<object[]> SortKey_TestData()
         {
             #region Numeric ordering
@@ -299,7 +308,7 @@ namespace System.Globalization.Tests
             RunSpanSortKeyTest(compareInfo, string1, options, sk1.KeyData);
             RunSpanSortKeyTest(compareInfo, string2, options, sk2.KeyData);
 
-            unsafe static void RunSpanSortKeyTest(CompareInfo compareInfo, ReadOnlySpan<char> source, CompareOptions options, byte[] expectedSortKey)
+            static void RunSpanSortKeyTest(CompareInfo compareInfo, ReadOnlySpan<char> source, CompareOptions options, byte[] expectedSortKey)
             {
                 using BoundedMemory<char> sourceBoundedMemory = BoundedMemory.AllocateFromExistingData(source);
                 sourceBoundedMemory.MakeReadonly();
