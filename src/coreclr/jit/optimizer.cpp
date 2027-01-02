@@ -6080,7 +6080,7 @@ PhaseStatus Compiler::optVNBasedDeadStoreRemoval()
         for (unsigned defIndex = 1; defIndex < defCount; defIndex++)
         {
             LclSsaVarDsc*        defDsc = varDsc->lvPerSsaData.GetSsaDefByIndex(defIndex);
-            GenTreeLclVarCommon* store  = defDsc->GetDefNode();
+            GenTreeLclVarCommon* store  = defDsc->GetDefStore();
 
             if (store != nullptr)
             {

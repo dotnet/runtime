@@ -506,13 +506,9 @@ unsigned SsaBuilder::RenamePushDef(GenTree* defNode, BasicBlock* block, unsigned
     // Promoted variables are not in SSA, only their fields are.
     assert(m_compiler->lvaInSsa(lclNum) && !m_compiler->lvaGetDesc(lclNum)->lvPromoted);
 
+    // Several SSA definitions can share this node for a call or multi-local store.
     LclVarDsc* const varDsc = m_compiler->lvaGetDesc(lclNum);
-    // A multiple definition has individual SSA names, but no single scalar
-    // expression defining each one. As with call-defined locals, optimizations
-    // that follow a scalar defining tree must stop here; VN uses the byte slice.
-    unsigned const ssaNum =
-        varDsc->lvPerSsaData.AllocSsaNum(m_allocator, block,
-                                         defNode->OperIsLocalStore() ? defNode->AsLclVarCommon() : nullptr);
+    unsigned const   ssaNum = varDsc->lvPerSsaData.AllocSsaNum(m_allocator, block, defNode);
 
     if (!isFullDef)
     {
@@ -1445,7 +1441,26 @@ void IncrementalLiveInBuilder::MarkLiveInBackwards(unsigned              lclNum,
         return;
     }
 
-    if (!m_compiler->AddInsertedSsaLiveIn(use.Block, lclNum))
+    // When extending a tracked local's lifetime, update its block sets for
+    // subsequent optimizations. Untracked locals use the SSA side table.
+    LclVarDsc* const dsc        = m_compiler->lvaGetDesc(lclNum);
+    auto             markLiveIn = [=](BasicBlock* block) {
+        if (!dsc->lvTracked)
+        {
+            return m_compiler->AddInsertedSsaLiveIn(block, lclNum);
+        }
+
+        if (VarSetOps::IsMember(m_compiler, block->bbLiveIn, dsc->lvVarIndex))
+        {
+            return false;
+        }
+
+        VarSetOps::AddElemD(m_compiler, block->bbLiveIn, dsc->lvVarIndex);
+        JITDUMP("Marked V%02u as live into " FMT_BB "\n", lclNum, block->bbNum);
+        return true;
+    };
+
+    if (!markLiveIn(use.Block))
     {
         // We've already marked this block as live-in before -- no need to
         // repeat that work (everyone should agree on reaching defs)
@@ -1462,12 +1477,18 @@ void IncrementalLiveInBuilder::MarkLiveInBackwards(unsigned              lclNum,
         for (FlowEdge* edge = m_compiler->BlockPredsWithEH(block); edge != nullptr; edge = edge->getNextPredEdge())
         {
             BasicBlock* pred = edge->getSourceBlock();
+            if (dsc->lvTracked)
+            {
+                // The value is live out even on the block that defines it.
+                VarSetOps::AddElemD(m_compiler, pred->bbLiveOut, dsc->lvVarIndex);
+            }
+
             if (pred == reachingDef.Block)
             {
                 continue;
             }
 
-            if (m_compiler->AddInsertedSsaLiveIn(pred, lclNum))
+            if (markLiveIn(pred))
             {
                 m_queue.Push(pred);
             }
@@ -1697,6 +1718,11 @@ bool IncrementalSsaBuilder::FinalizeDefs()
 
     LclVarDsc* dsc = m_compiler->lvaGetDesc(m_lclNum);
 
+    // This builder assigns SSA names from scratch. Existing definitions
+    // only need their uses and liveness updated.
+    assert(!dsc->lvTracked && !dsc->lvInSsa);
+    assert(dsc->lvPerSsaData.GetCount() == 0);
+
     if (m_defs.Height() == 1)
     {
         // Single-def case, no need to compute flow graph annotations
@@ -1791,7 +1817,7 @@ bool IncrementalSsaBuilder::FinalizeDefs()
 //   through one of the defs in "defs" before any use in "uses" for uses that
 //   are statically reachable.
 //
-void IncrementalSsaBuilder::InsertUse(const UseDefLocation& use)
+LclSsaVarDsc* IncrementalSsaBuilder::InsertUse(const UseDefLocation& use)
 {
     assert(m_finalizedDefs);
 
@@ -1818,9 +1844,14 @@ void IncrementalSsaBuilder::InsertUse(const UseDefLocation& use)
 
     JITDUMP("  Reaching def is [%06u] d:%d\n", Compiler::dspTreeID(reachingDef.Tree), reachingDef.Tree->GetSsaNum());
 
-    use.Tree->SetSsaNum(reachingDef.Tree->GetSsaNum());
-    m_liveInBuilder.MarkLiveInBackwards(m_lclNum, use, reachingDef);
+    return InsertUse(use, reachingDef);
+}
 
-    LclVarDsc* dsc = m_compiler->lvaGetDesc(m_lclNum);
-    dsc->GetPerSsaData(reachingDef.Tree->GetSsaNum())->AddUse(use.Block);
+// Record a use of a known SSA definition without creating new definitions.
+LclSsaVarDsc* IncrementalSsaBuilder::InsertUse(const UseDefLocation& use, const UseDefLocation& reachingDef)
+{
+    assert(use.Tree->GetLclNum() == m_lclNum);
+    assert(reachingDef.Tree->GetLclNum() == m_lclNum);
+    m_liveInBuilder.MarkLiveInBackwards(m_lclNum, use, reachingDef);
+    return m_compiler->lvaGetDesc(m_lclNum)->RecordSsaUse(use.Tree, reachingDef.Tree->GetSsaNum(), use.Block);
 }
