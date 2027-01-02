@@ -1001,6 +1001,36 @@ namespace System.Collections.Tests
             Assert.True(expected.SetEquals(destination));
         }
 
+        [Theory]
+        [InlineData(0)]
+        [InlineData(100)]
+        public void HashSet_Generic_UnionWith_HashSet_IntoEmptiedSet_InvalidatesEnumerator(int sourceCapacity)
+        {
+            HashSet<T> set = (HashSet<T>)GenericISetFactory(1);
+            HashSet<T> source = new HashSet<T>(sourceCapacity, set.Comparer) { CreateT(1), CreateT(2) };
+
+            HashSet<T>.Enumerator enumerator = set.GetEnumerator();
+            Assert.True(enumerator.MoveNext());
+
+            // Removing the elements keeps the enumerator valid, adding new ones does not
+            set.Clear();
+            set.UnionWith(source);
+            Assert.Throws<InvalidOperationException>(() => enumerator.MoveNext());
+        }
+
+        [Fact]
+        public void HashSet_Generic_UnionWith_EmptyHashSet_IntoEmptiedSet_KeepsEnumeratorValid()
+        {
+            HashSet<T> set = (HashSet<T>)GenericISetFactory(1);
+
+            HashSet<T>.Enumerator enumerator = set.GetEnumerator();
+            Assert.True(enumerator.MoveNext());
+
+            set.Clear();
+            set.UnionWith(new HashSet<T>(set.Comparer));
+            Assert.False(enumerator.MoveNext());
+        }
+
         #endregion
     }
 }
