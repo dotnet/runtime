@@ -743,12 +743,14 @@ namespace System.Numerics.Tests
             }
 
             // Decimal Point - end
+            VerifyParseToString("0" + CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator, ns, ((ns & NumberStyles.AllowDecimalPoint) != 0), "0");
             for (int i = 0; i < s_samples; i++)
             {
                 VerifyParseToString(GetDigitSequence(1, 100, random) + CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator, ns, ((ns & NumberStyles.AllowDecimalPoint) != 0));
             }
 
             // Decimal Point - middle
+            VerifyParseToString("0" + CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator + "000", ns, ((ns & NumberStyles.AllowDecimalPoint) != 0), "0");
             for (int i = 0; i < s_samples; i++)
             {
                 string digits = GetDigitSequence(1, 100, random);
@@ -776,6 +778,7 @@ namespace System.Numerics.Tests
             }
 
             // Exponent
+            VerifyParseToString("0e" + CultureInfo.CurrentCulture.NumberFormat.PositiveSign + GetDigitSequence(1, 3, random), ns, ((ns & NumberStyles.AllowExponent) != 0), "0");
             for (int i = 0; i < s_samples; i++)
             {
                 string digits = GetDigitSequence(1, 100, random);
@@ -819,6 +822,17 @@ namespace System.Numerics.Tests
             for (int i = 0; i < s_samples; i++)
             {
                 VerifyParseToString(GetDigitSequence(1, 100, random) + GetRandomInvalidChar(random) + GetDigitSequence(1, 10, random), ns, false);
+            }
+
+            // Negative zeros
+            {
+                bool allowed = (ns & NumberStyles.AllowLeadingSign) != 0;
+                string sign = CultureInfo.CurrentCulture.NumberFormat.NegativeSign;
+                VerifyParseToString(sign + "0", ns, allowed, "0");
+                VerifyParseToString(sign + "0" + CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator, ns, allowed && ((ns & NumberStyles.AllowDecimalPoint) != 0), "0");
+                VerifyParseToString(sign + "0" + CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator + "000", ns, allowed && ((ns & NumberStyles.AllowDecimalPoint) != 0), "0");
+                VerifyParseToString(sign + "0e" + CultureInfo.CurrentCulture.NumberFormat.PositiveSign + GetDigitSequence(1, 3, random), ns, allowed && ((ns & NumberStyles.AllowExponent) != 0), "0");
+                VerifyParseToString(sign + "0e" + CultureInfo.CurrentCulture.NumberFormat.NegativeSign + GetDigitSequence(1, 3, random), ns, allowed && ((ns & NumberStyles.AllowExponent) != 0), "0");
             }
         }
 
