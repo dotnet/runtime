@@ -12,27 +12,27 @@ namespace Microsoft.Diagnostics.Tools.Pgo
 
     /********
      * This class find the minimum-cost circulation on a circulation graph.
-     * 
+     *
      * The CirculationGraph object that this acts on seeks to minimize the value of
      * TotalCirculationCost() while maintaining flow invariants (that the flow into a node
      * equals the flow out of a node.)
-     * 
+     *
      * The standard way to solve this problem is to start with a consistent circulation
      * which probably has a non-minimum cost, then to find cycles where all the edges
-     * 
+     *
      * (1) All have positive capacities.
      * (2) Have a negative sum of costs.
-     * 
+     *
      * Then the algorithm will force as much flow around this cycle as possible, thus decreasing
      * the cost. It is possible to prove that iterating this algorithm until no negative cycles
      * exist will always find the optimal solution as long as the costs/capacities are integers.
-     * 
+     *
      * In this implementation, Bellman-Ford's minimum cost path-finding algorithm is used to find
      * negative cycles (it is able to detect whether and where a negative cycle exists if it does not
      * halt in a consistent state, since graphs with negative cycle will not have "shortest path"
      * well-defined for all pairs of nodes.)
-     * 
-     * This algorithm is by far the worst in the literature in terms of asymptotic runtime complexity, 
+     *
+     * This algorithm is by far the worst in the literature in terms of asymptotic runtime complexity,
      * but very simple to implement. If the process of finding min-cost circulations become a
      * bottleneck, much more efficient algorithms exist.
      ********/

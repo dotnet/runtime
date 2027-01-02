@@ -2,28 +2,27 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
-using System.Diagnostics;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-
 using Internal.Text;
 using Internal.TypeSystem;
 
 namespace Microsoft.Diagnostics.Tools.Pgo.TypeRefTypeSystem
 {
-    class TypeRefTypeSystemType : MetadataType
+    internal class TypeRefTypeSystemType : MetadataType
     {
-        TypeRefTypeSystemModule _module;
-        List<TypeRefTypeSystemMethod> _methods = new List<TypeRefTypeSystemMethod>();
-        List<TypeRefTypeSystemField> _fields = new List<TypeRefTypeSystemField>();
-        bool? _isValueType;
-        Instantiation? _instantiation;
-        byte[] _name;
-        byte[] _namespace;
-        Dictionary<string, TypeRefTypeSystemType> _nestedType;
-        TypeRefTypeSystemType _containingType;
+        private TypeRefTypeSystemModule _module;
+        private List<TypeRefTypeSystemMethod> _methods = new List<TypeRefTypeSystemMethod>();
+        private List<TypeRefTypeSystemField> _fields = new List<TypeRefTypeSystemField>();
+        private bool? _isValueType;
+        private Instantiation? _instantiation;
+        private byte[] _name;
+        private byte[] _namespace;
+        private Dictionary<string, TypeRefTypeSystemType> _nestedType;
+        private TypeRefTypeSystemType _containingType;
 
         public TypeRefTypeSystemType(ReadOnlySpan<byte> nameSpace, ReadOnlySpan<byte> name, TypeRefTypeSystemModule module)
         {
@@ -94,10 +93,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo.TypeRefTypeSystem
 
         public TypeRefTypeSystemType GetOrAddNestedType(string name)
         {
-            if (_nestedType == null)
-            {
-                _nestedType = new Dictionary<string, TypeRefTypeSystemType>();
-            }
+            _nestedType ??= new Dictionary<string, TypeRefTypeSystemType>();
 
             if (!_nestedType.TryGetValue(name, out TypeRefTypeSystemType type))
             {
@@ -190,7 +186,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo.TypeRefTypeSystem
         public override ClassLayoutMetadata GetClassLayout() => throw new NotImplementedException();
         public override int GetHashCode()
         {
-            var hash = new HashCode();
+            var hash = default(HashCode);
             hash.AddBytes(Namespace.AsSpan());
             hash.AddBytes(Name.AsSpan());
             hash.Add(Module);

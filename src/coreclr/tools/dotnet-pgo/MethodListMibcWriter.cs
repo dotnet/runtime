@@ -18,6 +18,14 @@ namespace Microsoft.Diagnostics.Tools.Pgo
 {
     internal static class MethodListMibcWriter
     {
+        private static readonly JsonSerializerOptions s_readerOptions = new()
+        {
+            AllowTrailingCommas = true,
+            PropertyNameCaseInsensitive = true,
+            ReadCommentHandling = JsonCommentHandling.Skip,
+            UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        };
+
         private sealed class MethodListDocument
         {
             public string Runtime { get; set; }
@@ -94,13 +102,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
         {
             MethodListDocument document = JsonSerializer.Deserialize<MethodListDocument>(
                 File.ReadAllText(methodListPath),
-                new JsonSerializerOptions
-                {
-                    AllowTrailingCommas = true,
-                    PropertyNameCaseInsensitive = true,
-                    ReadCommentHandling = JsonCommentHandling.Skip,
-                    UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-                });
+                s_readerOptions);
 
             if (document is null)
             {

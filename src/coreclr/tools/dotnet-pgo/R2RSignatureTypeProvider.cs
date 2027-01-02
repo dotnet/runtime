@@ -13,19 +13,19 @@ using Internal.TypeSystem.Ecma;
 
 namespace Microsoft.Diagnostics.Tools.Pgo
 {
-    struct R2RSigProviderContext
+    internal struct R2RSigProviderContext
     {
 
     }
 
-    class R2RSignatureTypeProvider : IR2RSignatureTypeProvider<TypeDesc, MethodDesc, R2RSigProviderContext>
+    internal class R2RSignatureTypeProvider : IR2RSignatureTypeProvider<TypeDesc, MethodDesc, R2RSigProviderContext>
     {
         public R2RSignatureTypeProvider(TraceTypeSystemContext tsc)
         {
             _tsc = tsc;
         }
 
-        TraceTypeSystemContext _tsc;
+        private TraceTypeSystemContext _tsc;
 
         TypeDesc IConstructedTypeProvider<TypeDesc>.GetArrayType(TypeDesc elementType, ArrayShape shape)
         {
@@ -248,7 +248,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
         }
     }
 
-    class R2RSignatureTypeProviderForGlobalTables : R2RSignatureTypeProvider, IR2RSignatureTypeProvider<TypeDesc, MethodDesc, R2RSigProviderContext>
+    internal class R2RSignatureTypeProviderForGlobalTables : R2RSignatureTypeProvider, IR2RSignatureTypeProvider<TypeDesc, MethodDesc, R2RSigProviderContext>
     {
         public R2RSignatureTypeProviderForGlobalTables(TraceTypeSystemContext tsc) : base(tsc)
         {

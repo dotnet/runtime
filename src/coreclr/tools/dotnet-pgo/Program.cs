@@ -19,25 +19,22 @@ using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using System.Runtime.Serialization.Json;
 using System.Text;
-using System.Text.Json;
 using System.Text.Encodings.Web;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
-
+using ILCompiler;
+using ILCompiler.IBC;
+using ILCompiler.Reflection.ReadyToRun;
+using Internal.IL;
+using Internal.Pgo;
+using Internal.TypeSystem;
+using Internal.TypeSystem.Ecma;
 using Microsoft.Diagnostics.Tools.Pgo;
 using Microsoft.Diagnostics.Tracing;
 using Microsoft.Diagnostics.Tracing.Etlx;
 using Microsoft.Diagnostics.Tracing.Parsers.Clr;
 using Microsoft.Diagnostics.Tracing.Parsers.Kernel;
-
-using ILCompiler;
-using ILCompiler.IBC;
-using ILCompiler.Reflection.ReadyToRun;
-
-using Internal.IL;
-using Internal.Pgo;
-using Internal.TypeSystem;
-using Internal.TypeSystem.Ecma;
 
 namespace Microsoft.Diagnostics.Tools.Pgo
 {
@@ -55,7 +52,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
         showtimestamp = 2,
     }
 
-    class MethodChunks
+    internal class MethodChunks
     {
         // The runtime reports each instrumentation allocation for a method as its own chunk sequence.
         public List<byte[]> CompletedData = new List<byte[]>();
@@ -65,7 +62,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
         public double PresenceTimestamp;
     }
 
-    class PgoDataLoader : IPgoSchemaDataLoader<TypeSystemEntityOrUnknown, TypeSystemEntityOrUnknown>
+    internal class PgoDataLoader : IPgoSchemaDataLoader<TypeSystemEntityOrUnknown, TypeSystemEntityOrUnknown>
     {
         private TraceRuntimeDescToTypeSystemDesc _idParser;
 
@@ -118,7 +115,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
         }
     }
 
-    struct ProcessedMethodData
+    internal struct ProcessedMethodData
     {
         public ProcessedMethodData(double millisecond, MethodDesc method, string reason)
         {
@@ -276,12 +273,12 @@ namespace Microsoft.Diagnostics.Tools.Pgo
 
         public static void PrintWarning(string warning)
         {
-            s_logger.PrintWarning(warning);
+            Logger.PrintWarning(warning);
         }
 
         public static void PrintError(string error)
         {
-            s_logger.PrintError(error);
+            Logger.PrintError(error);
         }
 
         public static void PrintMessage(string message)
@@ -296,7 +293,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
 
         public static void PrintOutput(string output)
         {
-            s_logger.PrintOutput(output);
+            Logger.PrintOutput(output);
         }
 
         internal static void UnZipIfNecessary(ref string inputFileName, TextWriter log)
@@ -404,7 +401,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
 
             using (FileStream outputFile = new FileStream(outputPath, FileMode.Create, FileAccess.Write))
             {
-                JsonWriterOptions options = new JsonWriterOptions();
+                JsonWriterOptions options = default(JsonWriterOptions);
                 options.Indented = true;
                 options.SkipValidation = false;
                 options.Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping;
@@ -948,7 +945,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
         private static void PrintMibcStats(ProfileData data)
         {
             PrintOutput(data.Config?.ToString());
-            List <MethodProfileData> methods = data.GetAllMethodProfileData().ToList();
+            List<MethodProfileData> methods = data.GetAllMethodProfileData().ToList();
             List<MethodProfileData> profiledMethods = methods.Where(spd => spd.SchemaData != null).ToList();
             PrintOutput($"# Methods: {methods.Count}");
             PrintOutput($"# Methods with any profile data: {profiledMethods.Count(spd => spd.SchemaData.Length > 0)}");
@@ -1196,7 +1193,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                     List<TraceProcess> matchingProcesses = new List<TraceProcess>();
                     foreach (TraceProcess proc in traceLog.Processes)
                     {
-                        if (String.Compare(proc.Name, processName, StringComparison.OrdinalIgnoreCase) == 0)
+                        if (string.Equals(proc.Name, processName, StringComparison.OrdinalIgnoreCase))
                         {
                             matchingProcesses.Add(proc);
                         }
@@ -1427,13 +1424,13 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                                 if (modulesLoadedViaReference.Contains(ecmaModule) && duplicateModuleAnalysis[ecmaModule.Assembly.GetName().Name].Count > 1)
                                 {
                                     // This is the case where a duplicate dll mismatch was avoided by specifying a -reference parameter
-                                    PrintMessage($"Disabling load of assembly data from assembly located at \"{e.ModuleILPath}\" during trace collection as module \"{tsc.PEReaderToFilePath(ecmaModule.PEReader)}\" is preferred, and does not match");
+                                    PrintMessage($"Disabling load of assembly data from assembly located at \"{e.ModuleILPath}\" during trace collection as module \"{TraceTypeSystemContext.PEReaderToFilePath(ecmaModule.PEReader)}\" is preferred, and does not match");
                                     idParser.RemoveModuleIDFromLoader(e.ModuleID);
                                     mismatchHandled = true;
                                 }
                                 else
                                 {
-                                    PrintError($"Dll mismatch between assembly located at \"{e.ModuleILPath}\" during trace collection and module \"{tsc.PEReaderToFilePath(ecmaModule.PEReader)}\"");
+                                    PrintError($"Dll mismatch between assembly located at \"{e.ModuleILPath}\" during trace collection and module \"{TraceTypeSystemContext.PEReaderToFilePath(ecmaModule.PEReader)}\"");
                                     mismatchErrors++;
                                     mismatch = true;
                                 }
@@ -1448,7 +1445,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
 
                     if (!matched && !mismatch && !mismatchHandled)
                     {
-                        PrintMessage($"Unable to validate match between assembly located at \"{e.ModuleILPath}\" during trace collection and module \"{tsc.PEReaderToFilePath(ecmaModule.PEReader)}\"");
+                        PrintMessage($"Unable to validate match between assembly located at \"{e.ModuleILPath}\" during trace collection and module \"{TraceTypeSystemContext.PEReaderToFilePath(ecmaModule.PEReader)}\"");
                     }
 
                     // TODO find some way to match on MVID as only some dlls have managed pdbs, and this won't find issues with embedded pdbs
@@ -1656,21 +1653,8 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                 }
 
                 MethodMemoryMap methodMemMap = null;
-                MethodMemoryMap GetMethodMemMap()
-                {
-                    if (methodMemMap == null)
-                    {
-                        methodMemMap = new MethodMemoryMap(
-                            p,
-                            tsc,
-                            idParser,
-                            clrInstanceId,
-                            Get(_command.PreciseDebugInfoFile),
-                            s_logger);
-                    }
-
-                    return methodMemMap;
-                }
+                MethodMemoryMap GetMethodMemMap() => methodMemMap ??= new MethodMemoryMap(
+                    p, tsc, idParser, clrInstanceId, Get(_command.PreciseDebugInfoFile));
 
                 Dictionary<MethodDesc, Dictionary<MethodDesc, int>> callGraph = null;
                 Dictionary<MethodDesc, int> exclusiveSamples = null;
@@ -1706,9 +1690,8 @@ namespace Microsoft.Diagnostics.Tools.Pgo
 
                         if (topOfStackMethod != null)
                         {
-                            if (!methodsListedToPrepare.Contains(topOfStackMethod))
+                            if (methodsListedToPrepare.Add(topOfStackMethod))
                             {
-                                methodsListedToPrepare.Add(topOfStackMethod);
                                 methodsToAttemptToPrepare.Add((int)e.EventIndex, new ProcessedMethodData(e.TimeStampRelativeMSec, topOfStackMethod, "SampleMethod"));
                             }
 
@@ -1724,9 +1707,8 @@ namespace Microsoft.Diagnostics.Tools.Pgo
 
                         if (topOfStackMethod != null && nextMethod != null)
                         {
-                            if (!methodsListedToPrepare.Contains(nextMethod))
+                            if (methodsListedToPrepare.Add(nextMethod))
                             {
-                                methodsListedToPrepare.Add(nextMethod);
                                 methodsToAttemptToPrepare.Add(0x100000000 + (int)e.EventIndex, new ProcessedMethodData(e.TimeStampRelativeMSec, nextMethod, "SampleMethodCaller"));
                             }
 
@@ -2061,7 +2043,6 @@ namespace Microsoft.Diagnostics.Tools.Pgo
             foreach (var entry in methodsToAttemptToPrepare)
             {
                 MethodDesc method = entry.Method;
-                string reason = entry.Reason;
                 double time = entry.Millisecond;
 
                 methodPrepareInstruction.Clear();
@@ -2076,21 +2057,21 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                         timeStampAddon = time.ToString("F4") + "-";
 
                     methodPrepareInstruction.Append(CsvEscape(timeStampAddon + method.ToString(), outerCsvEscapeChar));
-                    methodPrepareInstruction.Append(outerCsvEscapeChar);
+                    methodPrepareInstruction.Append(outerCsvEscapeChar[0]);
                     methodPrepareInstruction.Append(CsvEscape(GetStringForType(method.OwningType, typeStringCache), outerCsvEscapeChar));
-                    methodPrepareInstruction.Append(outerCsvEscapeChar);
+                    methodPrepareInstruction.Append(outerCsvEscapeChar[0]);
                     methodPrepareInstruction.Append(method.Signature.Length);
-                    methodPrepareInstruction.Append(outerCsvEscapeChar);
+                    methodPrepareInstruction.Append(outerCsvEscapeChar[0]);
 
                     instantiationBuilder.Append(method.Instantiation.Length);
                     foreach (TypeDesc methodInstantiationType in method.Instantiation)
                     {
-                        instantiationBuilder.Append(innerCsvEscapeChar);
+                        instantiationBuilder.Append(innerCsvEscapeChar[0]);
                         instantiationBuilder.Append(CsvEscape(GetStringForType(methodInstantiationType, typeStringCache), innerCsvEscapeChar));
                     }
 
                     methodPrepareInstruction.Append(CsvEscape(instantiationBuilder.ToString(), outerCsvEscapeChar));
-                    methodPrepareInstruction.Append(outerCsvEscapeChar);
+                    methodPrepareInstruction.Append(outerCsvEscapeChar[0]);
                     methodPrepareInstruction.Append(CsvEscape(method.GetName(), outerCsvEscapeChar));
                 }
                 catch (Exception ex)
@@ -2100,9 +2081,8 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                 }
 
                 string prepareInstruction = methodPrepareInstruction.ToString();
-                if (!prepareMethods.Contains(prepareInstruction))
+                if (prepareMethods.Add(prepareInstruction))
                 {
-                    prepareMethods.Add(prepareInstruction);
                     methodsToPrepare.Add(prepareInstruction);
                 }
             }
@@ -2112,7 +2092,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                 methodsToPrepare.Sort();
             }
 
-            using (TextWriter tw = new StreamWriter(outputFileName.FullName))
+            using (StreamWriter tw = new StreamWriter(outputFileName.FullName))
             {
                 foreach (string methodString in methodsToPrepare)
                 {

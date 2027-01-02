@@ -9,7 +9,7 @@ using Internal.TypeSystem;
 
 namespace Microsoft.Diagnostics.Tools.Pgo.TypeRefTypeSystem
 {
-    partial class TypeRefTypeSystemContext
+    internal partial class TypeRefTypeSystemContext
     {
         // Used only to ensure that the various type flags are set properly on TypeRef types
         private class TypeRefSignatureParserProvider : ISignatureTypeProvider<TypeDesc, object>

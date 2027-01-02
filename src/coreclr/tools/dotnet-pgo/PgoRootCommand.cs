@@ -44,9 +44,9 @@ namespace Microsoft.Diagnostics.Tools.Pgo
         public Option<bool> IncludeFullGraphs { get; } =
             new("--include-full-graphs") { Description = "Include all blocks and edges in the written .mibc file, regardless of profile counts" };
         public Option<double> ExcludeEventsBefore { get; } =
-            new("--exclude-events-before") { DefaultValueFactory = _ => Double.MinValue, Description = "Exclude data from events before specified time. Time is specified as milliseconds from the start of the trace" };
+            new("--exclude-events-before") { DefaultValueFactory = _ => double.MinValue, Description = "Exclude data from events before specified time. Time is specified as milliseconds from the start of the trace" };
         public Option<double> ExcludeEventsAfter { get; } =
-            new("--exclude-events-after") { DefaultValueFactory = _ => Double.MaxValue, Description = "Exclude data from events after specified time. Time is specified as milliseconds from the start of the trace" };
+            new("--exclude-events-after") { DefaultValueFactory = _ => double.MaxValue, Description = "Exclude data from events after specified time. Time is specified as milliseconds from the start of the trace" };
         public Option<string> ExcludeEventsBeforeJittingMethod { get; } =
             new("--exclude-events-before-jitting-method") { DefaultValueFactory = _ => string.Empty, Description = "Exclude data from events before observing a specific method getting jitted. Method is matched using a regular expression against the method name. Note that the method name is formatted the same as in PerfView which includes typed parameters." };
         public Option<string> ExcludeEventsAfterJittingMethod { get; } =
@@ -161,7 +161,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
 
             JitTraceOptions = JitTraceOptions.none;
 #if DEBUG
-            Command createJitTraceCommand = new("create-jittrace","Transform a trace file into a jittrace runtime file")
+            Command createJitTraceCommand = new("create-jittrace", "Transform a trace file into a jittrace runtime file")
             {
                 TraceFilePath,
                 OutputFilePath,

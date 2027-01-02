@@ -12,12 +12,12 @@ using Internal.TypeSystem;
 
 namespace Microsoft.Diagnostics.Tools.Pgo.TypeRefTypeSystem
 {
-    class TypeRefTypeSystemMethod : MethodDesc
+    internal class TypeRefTypeSystemMethod : MethodDesc
     {
-        TypeRefTypeSystemType _type;
-        byte[] _name;
-        MethodSignature _signature;
-        Instantiation _instantiation;
+        private TypeRefTypeSystemType _type;
+        private byte[] _name;
+        private MethodSignature _signature;
+        private Instantiation _instantiation;
 
         public TypeRefTypeSystemMethod(TypeRefTypeSystemType type, ReadOnlySpan<byte> name, MethodSignature signature)
         {

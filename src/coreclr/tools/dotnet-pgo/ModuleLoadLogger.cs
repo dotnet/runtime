@@ -7,19 +7,19 @@ using System.Text;
 
 namespace Microsoft.Diagnostics.Tools.Pgo
 {
-    class ModuleLoadLogger
+    internal class ModuleLoadLogger
     {
-        HashSet<string> _simpleNamesReported = new HashSet<string>();
+        private HashSet<string> _simpleNamesReported = new HashSet<string>();
 
         public ModuleLoadLogger(Logger logger)
         {
             _logger = logger;
         }
 
-        Logger _logger;
+        private Logger _logger;
 
         [ThreadStatic]
-        private static int s_loadFailuresAreErrors = 0;
+        private static int s_loadFailuresAreErrors;
 
         public class LoadFailuresAsErrors : IDisposable
         {
@@ -39,13 +39,13 @@ namespace Microsoft.Diagnostics.Tools.Pgo
             {
                 string str = $"Failed to load assembly '{simpleName}' from '{filePath}'";
 
-                if (s_loadFailuresAreErrors != 0 || String.Compare("System.Private.CoreLib", simpleName, StringComparison.OrdinalIgnoreCase) == 0)
+                if (s_loadFailuresAreErrors != 0 || string.Equals("System.Private.CoreLib", simpleName, StringComparison.OrdinalIgnoreCase))
                 {
-                    _logger.PrintError(str);
+                    Logger.PrintError(str);
                 }
                 else
                 {
-                    _logger.PrintWarning(str);
+                    Logger.PrintWarning(str);
                 }
             }
         }
@@ -56,13 +56,13 @@ namespace Microsoft.Diagnostics.Tools.Pgo
             {
                 string str = $"Failed to load assembly '{simpleName}'";
 
-                if (s_loadFailuresAreErrors != 0 || String.Compare("System.Private.CoreLib", simpleName, StringComparison.OrdinalIgnoreCase) == 0)
+                if (s_loadFailuresAreErrors != 0 || string.Equals("System.Private.CoreLib", simpleName, StringComparison.OrdinalIgnoreCase))
                 {
-                    _logger.PrintError(str);
+                    Logger.PrintError(str);
                 }
                 else
                 {
-                    _logger.PrintWarning(str);
+                    Logger.PrintWarning(str);
                 }
             }
         }

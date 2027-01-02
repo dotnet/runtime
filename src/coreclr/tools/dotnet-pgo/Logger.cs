@@ -7,12 +7,12 @@ using System.Text;
 
 namespace Microsoft.Diagnostics.Tools.Pgo
 {
-    class Logger
+    internal sealed class Logger
     {
         private bool _hideMessages;
         private bool _hideDetailedMessages;
 
-        public void PrintWarning(string warning)
+        public static void PrintWarning(string warning)
         {
             ConsoleColor oldColor = Console.ForegroundColor;
             Console.ForegroundColor = ConsoleColor.Yellow;
@@ -20,7 +20,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
             Console.ForegroundColor = oldColor;
         }
 
-        public void PrintError(string error)
+        public static void PrintError(string error)
         {
             ConsoleColor oldColor = Console.ForegroundColor;
             Console.ForegroundColor = ConsoleColor.Red;
@@ -50,7 +50,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                 Console.WriteLine(message);
         }
 
-        public void PrintOutput(string message)
+        public static void PrintOutput(string message)
         {
             Console.WriteLine(message);
         }

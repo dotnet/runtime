@@ -30,15 +30,15 @@ using ILCompiler;
 
 namespace Microsoft.Diagnostics.Tools.Pgo
 {
-    static class MibcEmitter
+    internal static class MibcEmitter
     {
         private static readonly DateTimeOffset s_deterministicZipTimestamp = new(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
-        class MIbcGroup : IPgoEncodedValueEmitter<TypeSystemEntityOrUnknown, TypeSystemEntityOrUnknown>
+        private class MIbcGroup : IPgoEncodedValueEmitter<TypeSystemEntityOrUnknown, TypeSystemEntityOrUnknown>
         {
             // Zero represents an empty sample, not a sample whose target is unknown.
             private const int FilteredHandle = 1;
-            private static int s_emitCount = 0;
+            private static int s_emitCount;
             private readonly HashSet<string> _includedAssemblies;
 
             public MIbcGroup(string name, TypeSystemMetadataEmitter emitter, HashSet<string> includedAssemblies)
@@ -59,7 +59,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
             {
                 MethodDesc method = processedMethodData.Method;
 
-                // Format is 
+                // Format is
                 // ldtoken method
                 // variable amount of extra metadata about the method, Extension data is encoded via ldstr "id"
                 // pop
@@ -441,7 +441,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                 return 0;
         }
 
-        static int ValidateMIbcData(TypeSystemContext tsc, FileInfo outputFileName, byte[] moduleBytes, IEnumerable<MethodProfileData> methodsToAttemptToPrepare)
+        private static int ValidateMIbcData(TypeSystemContext tsc, FileInfo outputFileName, byte[] moduleBytes, IEnumerable<MethodProfileData> methodsToAttemptToPrepare)
         {
             var peReader = new System.Reflection.PortableExecutable.PEReader(System.Collections.Immutable.ImmutableArray.Create<byte>(moduleBytes));
             var profileData = MIbcProfileParser.ParseMIbcFile(tsc, peReader, null, null);

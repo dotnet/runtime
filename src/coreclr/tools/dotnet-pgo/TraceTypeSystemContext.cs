@@ -2,32 +2,31 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
-using System.Diagnostics;
-using System.Reflection.PortableExecutable;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Diagnostics;
+using System.IO;
+using System.IO.MemoryMappedFiles;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
+using System.Runtime.CompilerServices;
 using System.Text;
+using ILCompiler.Reflection.ReadyToRun;
 using Internal.TypeSystem;
 using Internal.TypeSystem.Ecma;
 using Microsoft.Diagnostics.Tracing.Etlx;
-using System.IO;
-using System.IO.MemoryMappedFiles;
-
 using Microsoft.Diagnostics.Tracing.Parsers.Clr;
-using System.Reflection.Metadata;
-using ILCompiler.Reflection.ReadyToRun;
-using System.Runtime.CompilerServices;
 
 namespace Microsoft.Diagnostics.Tools.Pgo
 {
-    class TraceTypeSystemContext : MetadataTypeSystemContext, IMetadataStringDecoderProvider, IAssemblyResolver
+    internal class TraceTypeSystemContext : MetadataTypeSystemContext, IMetadataStringDecoderProvider, IAssemblyResolver
     {
         private readonly PgoTraceProcess _pgoTraceProcess;
         private readonly ModuleLoadLogger _moduleLoadLogger;
         private int _clrInstanceID;
         private bool _automaticReferences;
 
-        public readonly Dictionary<string,string> _normalizedFilePathToFilePath = new Dictionary<string,string> (StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string, string> _normalizedFilePathToFilePath = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         public TraceTypeSystemContext(PgoTraceProcess traceProcess, int clrInstanceID, Logger logger, bool automaticReferences)
         {
@@ -79,11 +78,11 @@ namespace Microsoft.Diagnostics.Tools.Pgo
             }
             protected override bool CompareKeyToValue(EcmaModule key, ModuleData value)
             {
-                return Object.ReferenceEquals(key, value.Module);
+                return object.ReferenceEquals(key, value.Module);
             }
             protected override bool CompareValueToValue(ModuleData value1, ModuleData value2)
             {
-                return Object.ReferenceEquals(value1.Module, value2.Module);
+                return object.ReferenceEquals(value1.Module, value2.Module);
             }
             protected override ModuleData CreateValueFromKey(EcmaModule key)
             {
@@ -164,7 +163,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                 bool succeededOrReportedError = false;
                 try
                 {
-                    ModuleDesc returnValue = AddModule(filePath, simpleName, null, true);
+                    ModuleDesc returnValue = AddModule(filePath, null, true);
                     _moduleLoadLogger.LogModuleLoadSuccess(simpleName, filePath);
                     succeededOrReportedError = true;
                     return returnValue;
@@ -214,7 +213,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
             bool succeeded = false;
             try
             {
-                EcmaModule returnValue = AddModule(filePath, null, moduleData, useForBinding, throwIfNotLoadable: throwIfNotLoadable);
+                EcmaModule returnValue = AddModule(filePath, moduleData, useForBinding, throwIfNotLoadable: throwIfNotLoadable);
                 if (returnValue != null)
                 {
                     _moduleLoadLogger.LogModuleLoadSuccess(returnValue.Assembly.GetName().Name, filePath);
@@ -235,7 +234,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
         private static ConditionalWeakTable<PEReader, string> s_peReaderToPath = new ConditionalWeakTable<PEReader, string>();
 
         // Get the file path used to load a PEReader or "Memory" if it wasn't loaded from a file
-        public string PEReaderToFilePath(PEReader reader)
+        public static string PEReaderToFilePath(PEReader reader)
         {
             if (!s_peReaderToPath.TryGetValue(reader, out string filepath))
             {
@@ -289,7 +288,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
             }
         }
 
-        private EcmaModule AddModule(string filePath, string expectedSimpleName, byte[] moduleDataBytes, bool useForBinding, bool throwIfNotLoadable = true)
+        private EcmaModule AddModule(string filePath, byte[] moduleDataBytes, bool useForBinding, bool throwIfNotLoadable = true)
         {
             MemoryMappedViewAccessor mappedViewAccessor = null;
             PdbSymbolReader pdbReader = null;
@@ -399,9 +398,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
 
         public MetadataStringDecoder GetMetadataStringDecoder()
         {
-            if (_metadataStringDecoder == null)
-                _metadataStringDecoder = new CachingMetadataStringDecoder(0x10000); // TODO: Tune the size
-            return _metadataStringDecoder;
+            return _metadataStringDecoder ??= new CachingMetadataStringDecoder(0x10000); // TODO: Tune the size
         }
 
         IAssemblyMetadata IAssemblyResolver.FindAssembly(MetadataReader metadataReader, AssemblyReferenceHandle assemblyReferenceHandle, string parentFile)
