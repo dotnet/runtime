@@ -17,6 +17,24 @@ namespace System.Text.Json.SourceGeneration
 {
     public sealed partial class JsonSourceGenerator
     {
+        private static Dictionary<TypeRef, string> GetContextHintNames(IEnumerable<TypeRef> contextTypes)
+        {
+            Dictionary<TypeRef, string> names = new();
+            foreach (var group in contextTypes.GroupBy(type => type.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                // Keep the existing hint name when possible. Order collisions by type identity so
+                // reordering source files does not change the names of generated files.
+                int index = 0;
+                foreach (TypeRef type in group.OrderBy(type => type.FullyQualifiedName, StringComparer.Ordinal))
+                {
+                    names[type] = index == 0 ? type.Name : type.Name + "." + index.ToString(CultureInfo.InvariantCulture);
+                    index++;
+                }
+            }
+
+            return names;
+        }
+
         private sealed partial class Emitter
         {
             private static readonly AssemblyName s_assemblyName = typeof(Emitter).Assembly.GetName();
@@ -97,7 +115,7 @@ namespace System.Text.Json.SourceGeneration
             /// </summary>
             private partial void AddSource(string hintName, SourceText sourceText);
 
-            public void Emit(ContextGenerationSpec contextGenerationSpec)
+            public void Emit(ContextGenerationSpec contextGenerationSpec, string contextHintName)
             {
                 Debug.Assert(_typeIndex.Count == 0);
                 Debug.Assert(_propertyNames.Count == 0);
@@ -113,20 +131,18 @@ namespace System.Text.Json.SourceGeneration
                     SourceText? sourceText = GenerateTypeInfo(contextGenerationSpec, typeGenerationSpec);
                     if (sourceText != null)
                     {
-                        AddSource($"{contextGenerationSpec.ContextType.Name}.{typeGenerationSpec.TypeInfoPropertyName}.g.cs", sourceText);
+                        AddSource($"{contextHintName}.{typeGenerationSpec.TypeInfoPropertyName}.g.cs", sourceText);
                     }
                 }
 
-                string contextName = contextGenerationSpec.ContextType.Name;
-
                 // Add root context implementation.
-                AddSource($"{contextName}.g.cs", GetRootJsonContextImplementation(contextGenerationSpec, _emitGetConverterForNullablePropertyMethod, _emitValueTypeSetterDelegate, _emitByteArrayValueHelper));
+                AddSource($"{contextHintName}.g.cs", GetRootJsonContextImplementation(contextGenerationSpec, _emitGetConverterForNullablePropertyMethod, _emitValueTypeSetterDelegate, _emitByteArrayValueHelper));
 
                 // Add GetJsonTypeInfo override implementation.
-                AddSource($"{contextName}.GetJsonTypeInfo.g.cs", GetGetTypeInfoImplementation(contextGenerationSpec));
+                AddSource($"{contextHintName}.GetJsonTypeInfo.g.cs", GetGetTypeInfoImplementation(contextGenerationSpec));
 
                 // Add property name initialization.
-                AddSource($"{contextName}.PropertyNames.g.cs", GetPropertyNameInitialization(contextGenerationSpec));
+                AddSource($"{contextHintName}.PropertyNames.g.cs", GetPropertyNameInitialization(contextGenerationSpec));
 
                 _emitGetConverterForNullablePropertyMethod = false;
                 _emitValueTypeSetterDelegate = false;
