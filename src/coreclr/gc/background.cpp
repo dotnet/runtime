@@ -219,6 +219,55 @@ void gc_heap::set_background_overflow_p (uint8_t* oo)
 
 #endif //USE_REGIONS
 
+// Prefetches a newly marked object and parks it in the queue. If the queue is full, returns the object that
+// has been in it the longest, whose memory is hopefully in the cache by now. Otherwise returns nullptr.
+FORCEINLINE
+uint8_t* gc_heap::background_queue_marked (uint8_t* o)
+{
+#ifdef PREFETCH
+    Prefetch (o);
+
+    size_t slot_index = background_mark_queue_index;
+    uint8_t* old_o = nullptr;
+    if (background_mark_queue_count == background_mark_queue_slot_count)
+    {
+        // The queue is full, so the next slot to write holds the oldest object.
+        old_o = background_mark_queue[slot_index];
+    }
+    else
+    {
+        background_mark_queue_count++;
+    }
+    background_mark_queue[slot_index] = o;
+    background_mark_queue_index = (slot_index + 1) % background_mark_queue_slot_count;
+    return old_o;
+#else //PREFETCH
+    // Without prefetching there is nothing to wait for, so the queue is not used and stays empty.
+    return o;
+#endif //PREFETCH
+}
+
+// Returns the slot of the oldest object in the queue.
+inline
+size_t gc_heap::background_mark_queue_oldest_index ()
+{
+    return (background_mark_queue_index + background_mark_queue_slot_count - background_mark_queue_count) % background_mark_queue_slot_count;
+}
+
+// Removes the oldest object from the queue. Returns nullptr if the queue is empty.
+inline
+uint8_t* gc_heap::background_dequeue_marked ()
+{
+    if (background_mark_queue_count == 0)
+    {
+        return nullptr;
+    }
+
+    uint8_t* o = background_mark_queue[background_mark_queue_oldest_index ()];
+    background_mark_queue_count--;
+    return o;
+}
+
 void gc_heap::background_mark_simple1 (uint8_t* oo THREAD_NUMBER_DCL)
 {
     uint8_t** mark_stack_limit = &background_mark_stack_array[background_mark_stack_array_length];
@@ -262,10 +311,10 @@ void gc_heap::background_mark_simple1 (uint8_t* oo THREAD_NUMBER_DCL)
                     go_through_object_cl (method_table(oo), oo, s, ppslot,
                     {
                         uint8_t* o = *ppslot;
-                        Prefetch(o);
                         if (background_mark (o,
                                              background_saved_lowest_address,
-                                             background_saved_highest_address))
+                                             background_saved_highest_address) &&
+                            ((o = background_queue_marked (o)) != nullptr))
                         {
                             //m_boundary (o);
                             size_t obj_size = size (o);
@@ -361,11 +410,11 @@ void gc_heap::background_mark_simple1 (uint8_t* oo THREAD_NUMBER_DCL)
                                        start, use_start, (oo + s),
                     {
                         uint8_t* o = *ppslot;
-                        Prefetch(o);
 
                         if (background_mark (o,
                                             background_saved_lowest_address,
-                                            background_saved_highest_address))
+                                            background_saved_highest_address) &&
+                            ((o = background_queue_marked (o)) != nullptr))
                         {
                             //m_boundary (o);
                             size_t obj_size = size (o);
@@ -420,10 +469,22 @@ next_level:
             oo = *(--background_mark_stack_tos);
         }
         else
-            break;
+        {
+            // The mark stack is empty, continue with the objects that are still in the queue.
+            while ((oo = background_dequeue_marked ()) != nullptr)
+            {
+                bpromoted_bytes (thread) += size (oo);
+                if (contain_pointers_or_collectible (oo))
+                    break;
+            }
+
+            if (oo == nullptr)
+                break;
+        }
     }
 
     assert (background_mark_stack_tos == background_mark_stack_array);
+    assert (background_mark_queue_count == 0);
 
 
 }
@@ -616,6 +677,17 @@ gc_heap::scan_background_roots (promote_func* fn, int hn, ScanContext *pSC)
         dprintf(3,("background root %zx", (size_t)*finger));
         (*fn) ((Object**)finger, pSC, 0);
         finger++;
+    }
+
+    //scan the mark queue
+    dprintf (3, ("Scanning background mark queue"));
+
+    size_t slot_index = background_mark_queue_oldest_index ();
+    for (size_t i = 0; i < background_mark_queue_count; i++)
+    {
+        dprintf(3,("background root %zx", (size_t)background_mark_queue[slot_index]));
+        (*fn) ((Object**)&background_mark_queue[slot_index], pSC, 0);
+        slot_index = (slot_index + 1) % background_mark_queue_slot_count;
     }
 }
 
