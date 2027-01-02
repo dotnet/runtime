@@ -1531,7 +1531,7 @@ namespace System.Threading.ThreadPools.Tests
             return useWindowsThreadPool;
         }
 
-        private static bool UseWindowsThreadPool { get; } = GetUseWindowsThreadPool();
-        private static bool UsePortableThreadPool { get; } = !UseWindowsThreadPool;
+        public static bool UseWindowsThreadPool { get; } = GetUseWindowsThreadPool();
+        public static bool UsePortableThreadPool { get; } = !UseWindowsThreadPool;
     }
 }
