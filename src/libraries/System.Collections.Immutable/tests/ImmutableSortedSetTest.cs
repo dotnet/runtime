@@ -168,6 +168,109 @@ namespace System.Collections.Immutable.Tests
         }
 
         [Fact]
+        public void IsProperSupersetOfWithDuplicateElements()
+        {
+            ImmutableSortedSet<int> set = ImmutableSortedSet.Create(1, 2);
+
+            Assert.True(set.IsProperSupersetOf(new[] { 1, 1 }));
+        }
+
+        [Fact]
+        public void IsProperSupersetOfWithDuplicateElementsUsingCustomComparer()
+        {
+            ImmutableSortedSet<string> set = ImmutableSortedSet.Create(
+                StringComparer.OrdinalIgnoreCase, "a", "b");
+
+            Assert.True(set.IsProperSupersetOf(new[] { "a", "A" }));
+        }
+
+        [Fact]
+        public void IsProperSupersetOfWithImmutableSortedSet()
+        {
+            ImmutableSortedSet<int> set = ImmutableSortedSet.Create(1, 2, 3);
+            ImmutableSortedSet<int> other = ImmutableSortedSet.Create(1, 2);
+
+            Assert.True(set.IsProperSupersetOf(other));
+        }
+
+        [Fact]
+        public void IsProperSupersetOfWithSortedSet()
+        {
+            ImmutableSortedSet<int> set = ImmutableSortedSet.Create(1, 2, 3);
+            SortedSet<int> other = new() { 1, 2 };
+
+            Assert.True(set.IsProperSupersetOf(other));
+        }
+
+        [Fact]
+        public void IsProperSupersetOfWithDifferentComparers()
+        {
+            ImmutableSortedSet<string> set = ImmutableSortedSet.Create(
+                StringComparer.OrdinalIgnoreCase, "a", "b");
+
+            SortedSet<string> other = new(StringComparer.Ordinal)
+            {
+                "a",
+                "A"
+            };
+
+            Assert.True(set.IsProperSupersetOf(other));
+        }
+
+        [Fact]
+        public void IsProperSupersetOfWithEqualCount()
+        {
+            ImmutableSortedSet<int> set = ImmutableSortedSet.Create(1, 2);
+            SortedSet<int> other = new() { 1, 2 };
+
+            Assert.False(set.IsProperSupersetOf(other));
+        }
+
+        [Fact]
+        public void IsProperSupersetOfWithDifferentComparersAndLargerInputCount()
+        {
+            ImmutableSortedSet<string> set = ImmutableSortedSet.Create(
+                StringComparer.OrdinalIgnoreCase,
+                "a", "b", "c");
+
+            SortedSet<string> other = new(StringComparer.Ordinal)
+            {
+                "A",
+                "a",
+                "B",
+                "b"
+            };
+
+            Assert.True(set.IsProperSupersetOf(other));
+        }
+
+        [Fact]
+        public void IsProperSupersetOfWithDifferentComparersAndEqualDistinctCount()
+        {
+            ImmutableSortedSet<string> set = ImmutableSortedSet.Create(
+                StringComparer.OrdinalIgnoreCase,
+                "a", "b");
+
+            SortedSet<string> other = new(StringComparer.Ordinal)
+            {
+                "A",
+                "a",
+                "B"
+            };
+
+            Assert.False(set.IsProperSupersetOf(other));
+        }
+
+        [Fact]
+        public void IsProperSupersetOfWithCollectionContainingMoreDuplicateElements()
+        {
+            ImmutableSortedSet<int> set = ImmutableSortedSet.Create(1, 2, 3);
+            int[] other = { 1, 1, 1, 1, 2 };
+
+            Assert.True(set.IsProperSupersetOf(other));
+        }
+
+        [Fact]
         public void CustomSort()
         {
             this.CustomSortTestHelper(
