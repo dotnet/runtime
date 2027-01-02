@@ -191,7 +191,7 @@ LOCAL_LABEL(StringSizeOverflow):
         // 32-bit value. We are going to tail-call to a managed helper that will throw
         // an OOM exception that the caller of this allocator understands.
 
-        li    a1, 1                  // Indicate that we should throw OverflowException
+        li    a1, 0                  // Indicate that we should throw OOM.
         tail  C_FUNC(RhExceptionHandling_FailedAllocation)
 
     LEAF_END RhNewString, _TEXT
