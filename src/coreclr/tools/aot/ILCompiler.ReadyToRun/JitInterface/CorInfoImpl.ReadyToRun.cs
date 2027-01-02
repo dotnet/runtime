@@ -1513,18 +1513,46 @@ namespace Internal.JitInterface
         private void getFunctionEntryPoint(CORINFO_METHOD_STRUCT_* ftn, ref CORINFO_CONST_LOOKUP pResult, CORINFO_ACCESS_FLAGS accessFlags)
         {
             var method = HandleToObject(ftn);
+            var methodWithToken = new MethodWithToken(
+                method,
+                _compilation.NodeFactory.Resolver.GetModuleTokenForMethod(method, true, true),
+                null,
+                false,
+                MethodBeingCompiled);
 
-            var entrypoint = _compilation.NodeFactory.MethodEntrypoint(
-                new MethodWithToken(
-                    method,
-                    _compilation.NodeFactory.Resolver.GetModuleTokenForMethod(method, true, true),
-                    null,
-                    false,
-                    MethodBeingCompiled),
+            ISymbolNode entrypoint = _compilation.NodeFactory.MethodEntrypoint(
+                methodWithToken,
                 false,
                 false,
                 false);
+
+            // The JIT requests these entry points for the calls it creates. A deferred call is only valid as a
+            // call target, so keep the import for virtual methods, whose entry points can be compared with
+            // vtable slots by guarded devirtualization.
+            if (_compilation.DeferredWasmCalls is not null && !_isCompilationProbe && !method.IsVirtual)
+            {
+                entrypoint = GetDeferredWasmCallTarget(methodWithToken, entrypoint);
+            }
+
             pResult = CreateConstLookupToSymbol(entrypoint);
+        }
+
+        // Represent an eligible call with a compiled target and the ordinary import as a fallback.
+        // The JIT emits a rewritable call bundle; finalization chooses direct calls once the call
+        // graph and callee activation guarantees are known, expanding rejected calls into indirect calls.
+        // Preserve each target's first import-time activation token separately:
+        // surviving call sites may carry different tokens after JIT transformations.
+        // See #DeferredWasmCallFinalization and #DeferredWasmCallRewriting.
+        private ISymbolNode GetDeferredWasmCallTarget(MethodWithToken method, ISymbolNode fallback)
+        {
+            ISymbolNode target = _compilation.DeferredWasmCalls.GetCall(method, fallback);
+            if (target is DeferredWasmCallNode deferredCall)
+            {
+                _deferredWasmActivationImports ??= new Dictionary<MethodWithGCInfo, DelayLoadMethodImport>();
+                _deferredWasmActivationImports.TryAdd(deferredCall.Target, deferredCall.Fallback);
+            }
+
+            return target;
         }
 
         private bool CanReferenceDelegateProfileTarget(MethodDesc method)
@@ -2851,25 +2879,13 @@ namespace Internal.JitInterface
                             !useInstantiatingStub &&
                             (flags & CORINFO_CALLINFO_FLAGS.CORINFO_CALLINFO_LDFTN) == 0)
                         {
-                            // Represent eligible calls with a compiled target and the ordinary import
-                            // as a fallback. The JIT emits a rewritable call bundle; finalization
-                            // chooses direct calls once the call graph and callee activation guarantees
-                            // are known, expanding rejected calls into indirect calls.
-                            // Preserve each target's first import-time activation token separately:
-                            // surviving call sites may carry different tokens after JIT transformations.
-                            // See #DeferredWasmCallFinalization and #DeferredWasmCallRewriting.
                             MethodWithToken targetMethodWithToken = ComputeMethodWithToken(
                                 nonUnboxingMethod, ref resolvedToken, constrainedType, unboxing: false);
                             ISymbolNode fallback = _compilation.NodeFactory.MethodEntrypoint(
                                 targetMethodWithToken, isInstantiatingStub: false,
                                 isPrecodeImportRequired: false, isJumpableImportRequired: false);
-                            ISymbolNode deferredTarget = _compilation.DeferredWasmCalls.GetCall(targetMethodWithToken, fallback);
-                            if (deferredTarget is DeferredWasmCallNode deferredCall)
-                            {
-                                _deferredWasmActivationImports ??= new Dictionary<MethodWithGCInfo, DelayLoadMethodImport>();
-                                _deferredWasmActivationImports.TryAdd(deferredCall.Target, deferredCall.Fallback);
-                            }
-                            pResult->codePointerOrStubLookup.constLookup = CreateConstLookupToSymbol(deferredTarget);
+                            pResult->codePointerOrStubLookup.constLookup = CreateConstLookupToSymbol(
+                                GetDeferredWasmCallTarget(targetMethodWithToken, fallback));
                         }
                         else
                         {

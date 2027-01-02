@@ -226,20 +226,22 @@ public class R2RTestSuites
                     method => method.SignatureString.Contains(".DeferredCallArgumentOrder(", StringComparison.Ordinal));
                 ReadyToRunMethod callee = Assert.Single(methods,
                     method => method.SignatureString.Contains("+DeferredCallReceiver.Read(", StringComparison.Ordinal));
-                WebcilImageReader webcilReader = Assert.IsType<WebcilImageReader>(reader.CompositeReader);
-                WebcilImageReader.WasmFunctionInfo body = ResolveWasmBody(reader, webcilReader, caller);
-                uint tableIndex = checked(reader.WasmMinFunctionTableIndex + (uint)callee.EntryPointRuntimeFunctionId);
-                int functionIndex = webcilReader.GetFunctionIndexFromTableIndex(tableIndex);
-                Assert.True(functionIndex >= 0);
-                Span<byte> pattern = stackalloc byte[12];
-                int length = 0;
-                pattern[length++] = 0x41; // i32.const
-                length += DwarfHelper.WriteSLEB128(pattern[length..],
-                    checked(-(callee.EntryPointRuntimeFunctionId * 2 + 1)));
-                pattern[length++] = 0x10; // call
-                length += DwarfHelper.WriteULEB128(pattern[length..], (uint)functionIndex);
-                Assert.True(body.Image.AsSpan(body.InstructionOffset, body.InstructionLength).IndexOf(pattern[..length]) >= 0,
+                Assert.True(ContainsDirectCall(reader, caller, callee),
                     "The deferred call must generate its frame identity after argument evaluation and the receiver null check.");
+            }
+
+            // The JIT creates these calls itself instead of importing them from IL.
+            foreach ((string callerName, string calleeName) in new[]
+            {
+                ("System.ReadOnlySpan`1<int>.CopyTo(", "System.SpanHelpers.Memmove("),
+                (".CreateStaticDelegate(", "System.Delegate.DelegateConstruct("),
+            })
+            {
+                ReadyToRunMethod caller = Assert.Single(methods,
+                    method => method.SignatureString.Contains(callerName, StringComparison.Ordinal));
+                ReadyToRunMethod callee = Assert.Single(methods,
+                    method => method.SignatureString.Contains(calleeName, StringComparison.Ordinal));
+                Assert.Equal(!disableDeferredWasmCalls, ContainsDirectCall(reader, caller, callee));
             }
 
             foreach (string name in new[]
@@ -305,6 +307,23 @@ public class R2RTestSuites
                 }
             }
         }
+    }
+
+    // Matches the frame identity and call emitted for a same-image target.
+    private static bool ContainsDirectCall(ReadyToRunReader reader, ReadyToRunMethod caller, ReadyToRunMethod callee)
+    {
+        WebcilImageReader webcilReader = Assert.IsType<WebcilImageReader>(reader.CompositeReader);
+        WebcilImageReader.WasmFunctionInfo body = ResolveWasmBody(reader, webcilReader, caller);
+        uint tableIndex = checked(reader.WasmMinFunctionTableIndex + (uint)callee.EntryPointRuntimeFunctionId);
+        int functionIndex = webcilReader.GetFunctionIndexFromTableIndex(tableIndex);
+        Assert.True(functionIndex >= 0);
+        Span<byte> pattern = stackalloc byte[12];
+        int length = 0;
+        pattern[length++] = 0x41; // i32.const
+        length += DwarfHelper.WriteSLEB128(pattern[length..], checked(-(callee.EntryPointRuntimeFunctionId * 2 + 1)));
+        pattern[length++] = 0x10; // call
+        length += DwarfHelper.WriteULEB128(pattern[length..], (uint)functionIndex);
+        return body.Image.AsSpan(body.InstructionOffset, body.InstructionLength).IndexOf(pattern[..length]) >= 0;
     }
 
     [ConditionalTheory(typeof(TestPaths), nameof(TestPaths.IsWasmTarget))]

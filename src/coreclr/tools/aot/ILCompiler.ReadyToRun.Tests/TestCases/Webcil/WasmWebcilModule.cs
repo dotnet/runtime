@@ -14,6 +14,12 @@ public static class WasmWebcilModule
 {
     public static string FixupLeaf() => "transitive-precode-string";
 
+    public static void CopySpan(ReadOnlySpan<int> source, Span<int> destination) => source.CopyTo(destination);
+
+    public static Func<int> CreateStaticDelegate() => StaticDelegateTarget;
+
+    private static int StaticDelegateTarget() => 42;
+
     public static void StoreReference(ref object location, object value)
     {
         location = value;
