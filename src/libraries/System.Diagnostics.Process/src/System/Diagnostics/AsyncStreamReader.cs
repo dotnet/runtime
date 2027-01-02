@@ -154,10 +154,14 @@ namespace System.Diagnostics
 
             // skip a beginning '\n' character of new block if last block ended
             // with '\r'
-            if (_bLastCarriageReturn && (len > 0) && _sb[0] == '\n')
+            if (_bLastCarriageReturn && (len > 0))
             {
-                currentIndex = 1;
-                lineStart = 1;
+                if (_sb[0] == '\n')
+                {
+                    currentIndex = 1;
+                    lineStart = 1;
+                }
+
                 _bLastCarriageReturn = false;
             }
 
