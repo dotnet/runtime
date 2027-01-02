@@ -128,6 +128,25 @@ namespace System.Threading
             _lockID = Interlocked.Increment(ref s_nextLockID);
         }
 
+        /// <summary>
+        /// Initializes a new non-recursive instance of the <see cref="ReaderWriterLockSlim"/> class, optionally using trivial waits.
+        /// </summary>
+        /// <param name="useTrivialWaits">
+        /// Whether waiting for the lock must not run any other code on the waiting thread (such as by pumping messages on an STA
+        /// thread, by forwarding the wait to the current <see cref="SynchronizationContext"/>, or by running APCs), and must not
+        /// be interruptible.
+        /// </param>
+        /// <remarks>
+        /// A waiting writer blocks new readers. If other code runs on its thread during that wait, and tries to enter the same
+        /// lock, the thread deadlocks with itself. Trivial waits avoid that, for locks where callers can't rule it out. Interrupts
+        /// and APCs can still be observed while spinning before such a wait, but the thread isn't blocking others at that point.
+        /// </remarks>
+        internal ReaderWriterLockSlim(bool useTrivialWaits)
+            : this(LockRecursionPolicy.NoRecursion)
+        {
+            _spinLock = new SpinLock(useTrivialWaits);
+        }
+
         private bool HasNoWaiters
         {
             get
@@ -890,7 +909,9 @@ namespace System.Threading
 
             try
             {
-                waitSuccessful = waitEvent.WaitOne(timeout.RemainingMilliseconds);
+                waitSuccessful = _spinLock.UseTrivialWaits
+                    ? waitEvent.WaitOneUninterruptible(timeout.RemainingMilliseconds)
+                    : waitEvent.WaitOne(timeout.RemainingMilliseconds);
             }
             finally
             {
@@ -1296,6 +1317,10 @@ namespace System.Threading
         {
             private bool _isLocked;
 
+            // Whether the reader/writer lock uses trivial waits. This is stored here so that it's available when spinning, without
+            // having to pass it to every method entering this lock.
+            private readonly bool _useTrivialWaits;
+
             /// <summary>
             /// Used to deprioritize threads attempting to enter the lock when they would not make progress after doing so.
             /// <see cref="EnterSpin(EnterSpinLockReason)"/> avoids acquiring the lock as long as the operation for which it
@@ -1315,6 +1340,13 @@ namespace System.Threading
             private const int LockSpinCycles = 20;
             private const int LockSleep0SpinThreshold = 10;
             private const int ReprioritizeLockSpinThreshold = LockSleep0SpinThreshold + 60;
+
+            public SpinLock(bool useTrivialWaits)
+            {
+                _useTrivialWaits = useTrivialWaits;
+            }
+
+            public readonly bool UseTrivialWaits => _useTrivialWaits;
 
             private static int GetEnterDeprioritizationStateChange(EnterSpinLockReason reason)
             {
@@ -1448,6 +1480,12 @@ namespace System.Threading
                             LockSpinCycles *
                             (spinIndex < LockSleep0SpinThreshold ? (int)spinIndex + 1 : LockSleep0SpinThreshold));
                     }
+                    else if (_useTrivialWaits)
+                    {
+                        // This lock is also entered to exit the reader/writer lock, and to unregister a waiter. An interrupt or an
+                        // APC must not get in the way of that.
+                        UninterruptibleSleep0();
+                    }
                     else
                     {
                         Thread.Sleep(0);
@@ -1480,6 +1518,14 @@ namespace System.Threading
                         spinIndex = uint.MaxValue;
                     }
                 }
+            }
+
+            // Not inlined, so that 'EnterSpin' doesn't have to set up a frame for the P/Invoke. That would slow it down for all
+            // contended locks, including those that don't use trivial waits.
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            private static void UninterruptibleSleep0()
+            {
+                Thread.UninterruptibleSleep0();
             }
 
             public void Exit()

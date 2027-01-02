@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime;
 using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 
 namespace System.Threading
 {
@@ -126,6 +127,67 @@ namespace System.Threading
         internal static unsafe int WaitOneCore(IntPtr handle, int millisecondsTimeout, bool useTrivialWaits)
         {
             return WaitForMultipleObjectsIgnoringSyncContext(&handle, 1, false, millisecondsTimeout, useTrivialWaits);
+        }
+
+        /// <summary>
+        /// Waits for this handle to be signaled, without allowing any other code to run on the current thread during the wait.
+        /// </summary>
+        /// <remarks>
+        /// Unlike other waits, including trivial ones, this is not alertable, so it also doesn't run APCs.
+        /// </remarks>
+        internal bool WaitOneUninterruptible(int millisecondsTimeout)
+        {
+            Debug.Assert(millisecondsTimeout >= -1);
+
+            SafeWaitHandle? waitHandle = _waitHandle;
+            ObjectDisposedException.ThrowIf(waitHandle is null, this);
+
+            bool success = false;
+            try
+            {
+                waitHandle.DangerousAddRef(ref success);
+
+                // This can run from a callback dispatched by another wait on this thread, such as one pumping messages. In that
+                // case, the state belongs to that wait, which could no longer be interrupted if the state was cleared here.
+                Thread currentThread = Thread.CurrentThread;
+                bool isNestedWait = (currentThread.ThreadState & ThreadState.WaitSleepJoin) != 0;
+                if (!isNestedWait)
+                {
+                    currentThread.SetWaitSleepJoinState();
+                }
+
+                int result;
+                try
+                {
+                    result = (int)Interop.Kernel32.WaitForSingleObjectEx(waitHandle.DangerousGetHandle(), (uint)millisecondsTimeout, Interop.BOOL.FALSE);
+                }
+                finally
+                {
+                    if (!isNestedWait)
+                    {
+                        currentThread.ClearWaitSleepJoinState();
+                    }
+                }
+
+                switch (result)
+                {
+                    case Interop.Kernel32.WAIT_FAILED:
+                        ThrowWaitFailedException(Interop.Kernel32.GetLastError());
+                        break;
+
+                    case WaitAbandoned:
+                        throw new AbandonedMutexException();
+                }
+
+                return result != WaitTimeout;
+            }
+            finally
+            {
+                if (success)
+                {
+                    waitHandle.DangerousRelease();
+                }
+            }
         }
 
         private static int SignalAndWaitCore(IntPtr handleToSignal, IntPtr handleToWaitOn, int millisecondsTimeout)
