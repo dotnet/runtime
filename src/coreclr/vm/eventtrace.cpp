@@ -2356,6 +2356,33 @@ VOID ParseFilterDataClientSequenceNumber(
 }
 #endif // !defined(HOST_UNIX)
 
+// Forwards the provider's enabled level and keywords to the GC, which keeps its own copy.
+static void RecordGCEventStateChange(DOTNET_TRACE_CONTEXT * ctx, bool isPublicProvider)
+{
+    LIMITED_METHOD_CONTRACT;
+
+#if !defined(HOST_UNIX)
+    // On Windows, consolidate level and keywords across event pipe and ETW contexts -
+    // ETW may still want to see events that event pipe doesn't care about and vice versa
+    GCEventKeyword keywords = static_cast<GCEventKeyword>(ctx->EventPipeProvider.EnabledKeywordsBitmask |
+                                                          ctx->EtwProvider->MatchAnyKeyword);
+    GCEventLevel level = static_cast<GCEventLevel>(max(ctx->EventPipeProvider.Level,
+                                                       ctx->EtwProvider->Level));
+#else
+    GCEventKeyword keywords = static_cast<GCEventKeyword>(ctx->EventPipeProvider.EnabledKeywordsBitmask);
+    GCEventLevel level = static_cast<GCEventLevel>(ctx->EventPipeProvider.Level);
+#endif
+    GCHeapUtilities::RecordEventStateChange(isPublicProvider, keywords, level);
+}
+
+// Defined in the generated EventPipe provider code.
+extern EventPipeProvider * EventPipeProviderDotNETRuntime;
+extern EventPipeProvider * EventPipeProviderDotNETRuntimeRundown;
+extern EventPipeProvider * EventPipeProviderDotNETRuntimePrivate;
+extern EventPipeProvider * EventPipeProviderDotNETRuntimeStress;
+
+static void UpdateEventPipeProviderContext(EventPipeProvider * provider, DOTNET_TRACE_CONTEXT * ctx, bool recordGCState, bool isPublicProvider);
+
 // Common handler for all ETW or EventPipe event notifications. Based on the provider that
 // was enabled/disabled, this implementation forwards the event state change onto GCHeapUtilities
 // which will inform the GC to update its local state about what events are enabled.
@@ -2381,53 +2408,47 @@ VOID EtwCallbackCommon(
 #endif // !defined(HOST_UNIX)
 
     DOTNET_TRACE_CONTEXT * ctxToUpdate;
+    EventPipeProvider * eventPipeProvider;
     switch(ProviderIndex)
     {
     case DotNETRuntime:
         ctxToUpdate = &MICROSOFT_WINDOWS_DOTNETRUNTIME_PROVIDER_DOTNET_Context;
+        eventPipeProvider = EventPipeProviderDotNETRuntime;
         break;
     case DotNETRuntimeRundown:
         ctxToUpdate = &MICROSOFT_WINDOWS_DOTNETRUNTIME_RUNDOWN_PROVIDER_DOTNET_Context;
+        eventPipeProvider = EventPipeProviderDotNETRuntimeRundown;
         break;
     case DotNETRuntimePrivate:
         ctxToUpdate = &MICROSOFT_WINDOWS_DOTNETRUNTIME_PRIVATE_PROVIDER_DOTNET_Context;
+        eventPipeProvider = EventPipeProviderDotNETRuntimePrivate;
         break;
     case DotNETRuntimeStress:
         ctxToUpdate = &MICROSOFT_WINDOWS_DOTNETRUNTIME_STRESS_PROVIDER_DOTNET_Context;
+        eventPipeProvider = EventPipeProviderDotNETRuntimeStress;
         break;
     default:
         _ASSERTE(!"EtwCallbackCommon was called with invalid context");
         return;
     }
 
+    bool recordGCState = ProviderIndex == DotNETRuntime || ProviderIndex == DotNETRuntimePrivate;
+
     // This callback gets called on both ETW/EventPipe session enable/disable.
     // We need toupdate the EventPipe provider context if we are in a callback
     // from EventPipe, but not from ETW.
     if (Change == EventPipeSessionEnable || Change == EventPipeSessionDisable)
     {
-        ctxToUpdate->EventPipeProvider.Level = Level;
-        ctxToUpdate->EventPipeProvider.EnabledKeywordsBitmask = MatchAnyKeyword;
-        ctxToUpdate->EventPipeProvider.IsEnabled = ControlCode;
-
         // For EventPipe, ControlCode can only be either 0 or 1.
         _ASSERTE(ControlCode == EVENT_CONTROL_CODE_DISABLE_PROVIDER || ControlCode == EVENT_CONTROL_CODE_ENABLE_PROVIDER);
-    }
 
-    if ((ControlCode == EVENT_CONTROL_CODE_ENABLE_PROVIDER || ControlCode == EVENT_CONTROL_CODE_DISABLE_PROVIDER) &&
-        (ProviderIndex == DotNETRuntime || ProviderIndex == DotNETRuntimePrivate))
+        // EventPipe callbacks for different sessions can run concurrently and finish out of order, so the
+        // arguments may already be stale. Copy the provider's current state instead.
+        UpdateEventPipeProviderContext(eventPipeProvider, ctxToUpdate, recordGCState, bIsPublicTraceHandle);
+    }
+    else if ((ControlCode == EVENT_CONTROL_CODE_ENABLE_PROVIDER || ControlCode == EVENT_CONTROL_CODE_DISABLE_PROVIDER) && recordGCState)
     {
-#if !defined(HOST_UNIX)
-        // On Windows, consolidate level and keywords across event pipe and ETW contexts -
-        // ETW may still want to see events that event pipe doesn't care about and vice versa
-        GCEventKeyword keywords = static_cast<GCEventKeyword>(ctxToUpdate->EventPipeProvider.EnabledKeywordsBitmask |
-                                                              ctxToUpdate->EtwProvider->MatchAnyKeyword);
-        GCEventLevel level = static_cast<GCEventLevel>(max(ctxToUpdate->EventPipeProvider.Level,
-                                                           ctxToUpdate->EtwProvider->Level));
-#else
-        GCEventKeyword keywords = static_cast<GCEventKeyword>(ctxToUpdate->EventPipeProvider.EnabledKeywordsBitmask);
-        GCEventLevel level = static_cast<GCEventLevel>(ctxToUpdate->EventPipeProvider.Level);
-#endif
-        GCHeapUtilities::RecordEventStateChange(bIsPublicTraceHandle, keywords, level);
+        RecordGCEventStateChange(ctxToUpdate, bIsPublicTraceHandle);
     }
 
     // Special check for a profiler requested GC.
@@ -5733,6 +5754,36 @@ bool EventPipeHelper::IsEnabled(DOTNET_TRACE_CONTEXT Context, UCHAR Level, ULONG
     }
 
     return false;
+}
+
+struct EventPipeProviderContextUpdate
+{
+    DOTNET_TRACE_CONTEXT * Context;
+    bool RecordGCState;
+    bool IsPublicProvider;
+};
+
+// Called by EventPipe with its lock held.
+static void ApplyEventPipeProviderState(bool isEnabled, int64_t keywords, EventPipeEventLevel level, void * userData)
+{
+    LIMITED_METHOD_CONTRACT;
+
+    EventPipeProviderContextUpdate * update = static_cast<EventPipeProviderContextUpdate *>(userData);
+    update->Context->EventPipeProvider.Level = static_cast<UCHAR>(level);
+    update->Context->EventPipeProvider.EnabledKeywordsBitmask = static_cast<ULONGLONG>(keywords);
+    update->Context->EventPipeProvider.IsEnabled = isEnabled;
+    if (update->RecordGCState)
+        RecordGCEventStateChange(update->Context, update->IsPublicProvider);
+}
+
+// Copies the provider's current EventPipe state into ctx, and into the GC if requested, under the EventPipe lock.
+static void UpdateEventPipeProviderContext(EventPipeProvider * provider, DOTNET_TRACE_CONTEXT * ctx, bool recordGCState, bool isPublicProvider)
+{
+    LIMITED_METHOD_CONTRACT;
+
+    _ASSERTE(provider != NULL);
+    EventPipeProviderContextUpdate update = { ctx, recordGCState, isPublicProvider };
+    ep_provider_apply_current_state(provider, ApplyEventPipeProviderState, &update);
 }
 #endif // FEATURE_PERFTRACING
 
