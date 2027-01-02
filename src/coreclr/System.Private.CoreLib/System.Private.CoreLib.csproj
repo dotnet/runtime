@@ -309,7 +309,7 @@
   </ItemGroup>
 
   <!-- Setup eventing file generation -->
-  <ItemGroup Condition="'$(FeaturePerfTracing)' == 'true'">
+  <ItemGroup>
     <AdditionalFiles Include="$(CoreClrProjectRoot)vm/ClrEtwAll.man" />
   </ItemGroup>
 

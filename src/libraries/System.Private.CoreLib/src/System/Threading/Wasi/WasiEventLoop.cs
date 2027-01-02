@@ -58,7 +58,7 @@ namespace System.Threading
                 s_mainTask = mainTask;
                 while (!mainTask.IsCompleted)
                 {
-#if FEATURE_PERFTRACING && CORECLR && !FEATURE_MULTITHREADING
+#if CORECLR && !FEATURE_MULTITHREADING
                     // Before Dispatch, which can block in wasi:io/poll, so the pump's timer is registered first.
                     WasiEventPipeJobs.Pump();
 #endif
@@ -84,7 +84,7 @@ namespace System.Threading
                 s_mainTask = mainTask;
                 while (!mainTask.IsCompleted)
                 {
-#if FEATURE_PERFTRACING && CORECLR && !FEATURE_MULTITHREADING
+#if CORECLR && !FEATURE_MULTITHREADING
                     // Before Dispatch, which can block in wasi:io/poll, so the pump's timer is registered first.
                     WasiEventPipeJobs.Pump();
 #endif

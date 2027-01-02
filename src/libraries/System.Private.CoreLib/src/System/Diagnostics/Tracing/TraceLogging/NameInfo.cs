@@ -70,7 +70,6 @@ namespace System.Diagnostics.Tracing
             return result;
         }
 
-#if FEATURE_PERFTRACING
         public IntPtr GetOrCreateEventHandle(EventProvider provider, TraceLoggingEventHandleTable eventHandleTable, EventDescriptor descriptor, TraceLoggingEventTypes eventTypes)
         {
             if (provider._eventProvider is EventPipeEventProvider { IsRegistered: false })
@@ -118,6 +117,5 @@ namespace System.Diagnostics.Tracing
 
             return eventHandle;
         }
-#endif
     }
 }

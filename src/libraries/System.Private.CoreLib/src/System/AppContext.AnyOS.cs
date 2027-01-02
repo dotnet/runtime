@@ -36,7 +36,7 @@ namespace System
         }
 #endif
 
-#if FEATURE_PERFTRACING && !TARGET_BROWSER
+#if !TARGET_BROWSER
         internal static void LogSwitchValues(RuntimeEventSource ev)
         {
             if (s_switches is not null)
@@ -83,6 +83,6 @@ namespace System
                 }
             }
         }
-#endif // FEATURE_PERFTRACING
+#endif
     }
 }

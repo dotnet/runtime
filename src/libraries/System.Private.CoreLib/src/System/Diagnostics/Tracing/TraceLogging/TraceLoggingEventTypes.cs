@@ -13,9 +13,7 @@ namespace System.Diagnostics.Tracing
     internal sealed class TraceLoggingEventTypes
     {
         internal readonly TraceLoggingTypeInfo[] typeInfos;
-#if FEATURE_PERFTRACING
         internal readonly string[]? paramNames;
-#endif
         internal readonly string name;
         internal readonly EventTags tags;
         internal readonly byte level;
@@ -86,9 +84,7 @@ namespace System.Diagnostics.Tracing
             ArgumentNullException.ThrowIfNull(name);
 
             this.typeInfos = MakeArray(paramInfos);
-#if FEATURE_PERFTRACING
             this.paramNames = MakeParamNameArray(paramInfos);
-#endif
             this.name = name;
             this.tags = tags;
             this.level = Statics.DefaultLevel;
@@ -208,7 +204,6 @@ namespace System.Diagnostics.Tracing
             return (TraceLoggingTypeInfo[])typeInfos.Clone();
         }
 
-#if FEATURE_PERFTRACING
         private static string[] MakeParamNameArray(
             Reflection.ParameterInfo[] paramInfos)
         {
@@ -220,6 +215,5 @@ namespace System.Diagnostics.Tracing
 
             return paramNames;
         }
-#endif
     }
 }

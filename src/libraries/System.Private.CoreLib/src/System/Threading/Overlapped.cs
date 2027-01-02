@@ -188,10 +188,8 @@ namespace System.Threading
                 // Tracing needs _pNativeOverlapped to be initialized
                 _pNativeOverlapped = pNativeOverlapped;
 
-#if FEATURE_PERFTRACING
                 if (EventSource.IsSupported && NativeRuntimeEventSource.Log.IsEnabled())
                     NativeRuntimeEventSource.Log.ThreadPoolIOPack(pNativeOverlapped);
-#endif
 
                 NativeOverlapped* pRet = pNativeOverlapped;
                 pNativeOverlapped = null;

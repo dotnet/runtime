@@ -33,7 +33,6 @@ namespace System.Diagnostics.Tracing
         // pools would be in moderate use.
         private const ushort DefaultClrInstanceId = 0;
 
-#if FEATURE_PERFTRACING
         /// <summary>
         /// Dispatch a single event with the specified event ID and payload.
         /// </summary>
@@ -70,6 +69,5 @@ namespace System.Diagnostics.Tracing
 
             DispatchToAllListeners(eventCallbackArgs);
         }
-#endif // FEATURE_PERFTRACING
     }
 }

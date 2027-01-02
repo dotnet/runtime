@@ -22,9 +22,7 @@ namespace System.Diagnostics.Tracing
         private const string EventSourceRequiresUnreferenceMessage = "EventSource will serialize the whole object graph. Trimmer will not safely handle this case because properties may be trimmed. This can be suppressed if the object is a primitive type";
         private const string EventSourceSuppressMessage = "Parameters to this method are primitive and are trimmer safe";
 
-#if FEATURE_PERFTRACING
         private readonly TraceLoggingEventHandleTable m_eventHandleTable = null!;
-#endif
 
         /// <summary>
         /// Construct an EventSource with a given name for non-contract based events (e.g. those using the Write() API).
@@ -415,11 +413,7 @@ namespace System.Diagnostics.Tracing
             identity = nameInfo.identity;
             EventDescriptor descriptor = new EventDescriptor(identity, level, opcode, (long)keywords);
 
-#if FEATURE_PERFTRACING
             IntPtr eventHandle = nameInfo.GetOrCreateEventHandle(m_eventPipeProvider, m_eventHandleTable, descriptor, eventTypes);
-#else
-            IntPtr eventHandle = IntPtr.Zero;
-#endif
 
             int pinCount = eventTypes.pinCount;
             byte* scratch = stackalloc byte[eventTypes.scratchSize];
@@ -524,11 +518,7 @@ namespace System.Diagnostics.Tracing
                     return;
                 }
 
-#if FEATURE_PERFTRACING
                 IntPtr eventHandle = nameInfo.GetOrCreateEventHandle(m_eventPipeProvider, m_eventHandleTable, descriptor, eventTypes);
-#else
-                IntPtr eventHandle = IntPtr.Zero;
-#endif
 
                 // We make a descriptor for each EventData, and because we morph strings to counted strings
                 // we may have 2 for each arg, so we allocate enough for this.
@@ -591,11 +581,7 @@ namespace System.Diagnostics.Tracing
                         return;
                     }
 
-#if FEATURE_PERFTRACING
                     IntPtr eventHandle = nameInfo.GetOrCreateEventHandle(m_eventPipeProvider, m_eventHandleTable, descriptor, eventTypes);
-#else
-                    IntPtr eventHandle = IntPtr.Zero;
-#endif
 
                     int pinCount = eventTypes.pinCount;
                     byte* scratch = stackalloc byte[eventTypes.scratchSize];

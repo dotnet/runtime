@@ -63,12 +63,6 @@
     <FeatureMultithreading Condition="('$(TargetsBrowser)' != 'true' and '$(TargetsWasi)' != 'true') or '$(WasmEnableThreads)' == 'true'">true</FeatureMultithreading>
     <DefineConstants Condition="'$(FeatureMultithreading)' == 'true'">FEATURE_MULTITHREADING;$(DefineConstants)</DefineConstants>
   </PropertyGroup>
-  <PropertyGroup>
-    <FeaturePerfTracing>true</FeaturePerfTracing>
-  </PropertyGroup>
-  <PropertyGroup>
-    <DefineConstants Condition="'$(FeaturePerfTracing)' == 'true'">FEATURE_PERFTRACING;$(DefineConstants)</DefineConstants>
-  </PropertyGroup>
   <PropertyGroup Condition="'$(TargetsAndroid)' == 'true' OR '$(Configuration)' == 'debug' OR '$(Configuration)' == 'checked'">
     <FeatureJavaMarshal>true</FeatureJavaMarshal>
     <DefineConstants>FEATURE_JAVAMARSHAL;$(DefineConstants)</DefineConstants>

@@ -5,7 +5,6 @@ using System.Threading;
 
 namespace System.Diagnostics.Tracing
 {
-#if FEATURE_PERFTRACING
     /// <summary>
     /// Per-EventSource data structure for caching EventPipe EventHandles associated with TraceLogging events.
     /// </summary>
@@ -56,5 +55,4 @@ namespace System.Diagnostics.Tracing
             m_innerTable[eventID] = eventHandle;
         }
     }
-#endif
 }
