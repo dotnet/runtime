@@ -3061,6 +3061,7 @@ namespace System.Text.Json.Tests
                 (nameof(Utf8JsonWriter.WriteBooleanValue), writer => writer.WriteBooleanValue(true)),
                 (nameof(Utf8JsonWriter.WriteBoolean), writer => writer.WriteBoolean("foo", true)),
                 (nameof(Utf8JsonWriter.WriteCommentValue), writer => writer.WriteCommentValue("comment")),
+                    (nameof(Utf8JsonWriter.WriteCommentValue) + " (ReadOnlySpan<byte>)", writer => writer.WriteCommentValue("comment"u8)),
                 (nameof(Utf8JsonWriter.WriteNullValue), writer => writer.WriteNullValue()),
                 (nameof(Utf8JsonWriter.WriteStringValue), writer => writer.WriteStringValue("foo")),
                 (nameof(Utf8JsonWriter.WritePropertyName), writer => writer.WritePropertyName("foo")),
