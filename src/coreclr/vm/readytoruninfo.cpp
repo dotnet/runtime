@@ -810,15 +810,29 @@ PTR_ReadyToRunInfo ReadyToRunInfo::ComputeAlternateGenericLocationForR2RCode(Met
         resultModule = ComputeAlternateGenericLocationForR2RCodeFromInstantiation(pDefinitionModule, pMethod->GetClassInstantiation());
     }
 
-    if (resultModule != NULL)
-    {
-        // This may return NULL, if resultModule is not an R2R module. That is OK and intended.
-        return resultModule->GetReadyToRunInfo();
-    }
-    else
+    if (resultModule == NULL)
     {
         return NULL;
     }
+
+    // This may return NULL, if resultModule is not an R2R module. That is OK and intended.
+    PTR_ReadyToRunInfo pInfo = resultModule->GetReadyToRunInfo();
+    if (pInfo != NULL)
+    {
+        // Code published from this image runs against the image's eager import cells, which are
+        // only initialized once the module reaches FILE_LOAD_EAGER_FIXUPS. The instantiation only
+        // guarantees that the module is loaded, and full activation here would run its module
+        // initializer merely because code was taken from its image. Bring the module to the
+        // eager-fixups level without activating it, and skip the image when loader reentrancy
+        // leaves the level short.
+        Assembly* pAssembly = resultModule->GetAssembly();
+        pAssembly->EnsureLoadLevel(FILE_LOAD_EAGER_FIXUPS);
+        if (pAssembly->GetLoadLevel() < FILE_LOAD_EAGER_FIXUPS)
+        {
+            return NULL;
+        }
+    }
+    return pInfo;
 }
 
 ReadyToRunInfo::ReadyToRunInfo(Module * pModule, LoaderAllocator* pLoaderAllocator, READYTORUN_HEADER * pHeader, NativeImage *pNativeImage, ReadyToRunLoadedImage * pLayout, AllocMemTracker *pamTracker)
