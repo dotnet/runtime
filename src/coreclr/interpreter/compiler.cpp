@@ -2385,6 +2385,9 @@ bool InterpCompiler::CompileMethod()
     if (m_emitInterpPGO)
         InstrumentBlockCounts();
 
+    if (!m_corJitFlags.IsSet(CORJIT_FLAGS::CORJIT_FLAG_DEBUG_CODE))
+        OptimizeCode();
+
     AllocOffsets();
     PatchInitLocals(m_methodInfo);
 
@@ -7247,6 +7250,7 @@ void InterpCompiler::EmitLdLocA(int32_t var)
 
     if (m_pCBB->clauseType == BBClauseFilter)
     {
+        m_pVars[var].addressExposed = true;
         AddIns(INTOP_LOAD_FRAMEVAR);
         PushInterpType(InterpTypeI, NULL);
         m_pLastNewIns->SetDVar(m_pStackPointer[-1].var);
@@ -7260,6 +7264,14 @@ void InterpCompiler::EmitLdLocA(int32_t var)
         return;
     }
 
+    EmitLdLocAIns(var);
+}
+
+// Takes the address of a var in the current frame. Unlike EmitLdLocA, this doesn't redirect to the
+// parent frame inside filters, so it can also be used for temporaries owned by the current funclet.
+void InterpCompiler::EmitLdLocAIns(int32_t var)
+{
+    m_pVars[var].addressExposed = true;
     AddIns(INTOP_LDLOCA);
     m_pLastNewIns->SetSVar(var);
     PushInterpType(InterpTypeByRef, NULL);
@@ -9203,27 +9215,15 @@ void InterpCompiler::GenerateCode(CORINFO_METHOD_INFO* methodInfo)
     if (m_isAsyncMethodWithContextSaveRestore)
     {
         // Load the address of the thread/execution context/sync context locals, and call AsyncHelpers.CaptureContexts
-        AddIns(INTOP_LDLOCA);
-        m_pLastNewIns->SetSVar(m_threadObjVarIndex);
-        PushInterpType(InterpTypeByRef, NULL);
-        m_pStackPointer[-1].SetAsLocalVariableAddress();
-        m_pLastNewIns->SetDVar(m_pStackPointer[-1].var);
+        EmitLdLocAIns(m_threadObjVarIndex);
         int32_t threadAddressVar = m_pStackPointer[-1].var;
         m_pStackPointer--;
 
-        AddIns(INTOP_LDLOCA);
-        m_pLastNewIns->SetSVar(m_execContextVarIndex);
-        PushInterpType(InterpTypeByRef, NULL);
-        m_pStackPointer[-1].SetAsLocalVariableAddress();
-        m_pLastNewIns->SetDVar(m_pStackPointer[-1].var);
+        EmitLdLocAIns(m_execContextVarIndex);
         int32_t execContextAddressVar = m_pStackPointer[-1].var;
         m_pStackPointer--;
 
-        AddIns(INTOP_LDLOCA);
-        m_pLastNewIns->SetSVar(m_syncContextVarIndex);
-        PushInterpType(InterpTypeByRef, NULL);
-        m_pStackPointer[-1].SetAsLocalVariableAddress();
-        m_pLastNewIns->SetDVar(m_pStackPointer[-1].var);
+        EmitLdLocAIns(m_syncContextVarIndex);
         int32_t syncContextAddressVar = m_pStackPointer[-1].var;
         m_pStackPointer--;
 
@@ -11201,11 +11201,8 @@ retry_emit:
                 AddIns(INTOP_DEF);
                 m_pLastNewIns->SetDVar(typedByRefVar);
 
-                AddIns(INTOP_LDLOCA);
-                m_pLastNewIns->SetSVar(typedByRefVar);
-                PushInterpType(InterpTypeByRef, NULL);
+                EmitLdLocAIns(typedByRefVar);
                 int byrefOfTypedRefVar = m_pStackPointer[-1].var;
-                m_pLastNewIns->SetDVar(byrefOfTypedRefVar);
                 m_pStackPointer--;
 
                 AddIns(GetStindForType(InterpTypeByRef));

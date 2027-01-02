@@ -199,9 +199,21 @@ class InterpDumpScope
         if (t_interpDump)           \
             printf(__VA_ARGS__);    \
     }
+#define INTERP_DUMP_INS_INDENTED(ins, indent) \
+    do                                        \
+    {                                         \
+        if (t_interpDump)                     \
+        {                                     \
+            printf("%s", (indent));           \
+            PrintIns(ins);                    \
+            printf("\n");                     \
+        }                                     \
+    } while (0)
 #else // !DEBUG
 #define INTERP_DUMP(...)
+#define INTERP_DUMP_INS_INDENTED(ins, indent)
 #endif // DEBUG
+#define INTERP_DUMP_INS(ins) INTERP_DUMP_INS_INDENTED(ins, "")
 
 #ifdef DEBUG
 static const char* const PointerIsClassHandle = (const char*)0x1;
@@ -411,6 +423,8 @@ struct InterpVar
     unsigned int ILGlobal : 1; // Args and IL locals
     unsigned int alive : 1; // Used internally by the var offset allocator
     unsigned int pinned : 1; // Indicates that the var had the 'pinned' modifier in IL
+    unsigned int addressExposed : 1; // Address taken via ldloca
+    unsigned int usedAsCallArg : 1; // Appears in the argument list of a call
 
     InterpVar(InterpType interpType, CORINFO_CLASS_HANDLE clsHnd, int size)
     {
@@ -426,6 +440,8 @@ struct InterpVar
         ILGlobal = false;
         alive = false;
         pinned = false;
+        addressExposed = false;
+        usedAsCallArg = false;
     }
 };
 
@@ -910,7 +926,7 @@ private:
     // This is the index of the first such variable.
     int32_t m_continuationArgIndex = -1; // Index of the continuation argument in the m_pVars array for async methods.
     int32_t m_clauseVarsIndex = 0;
-    
+
     int32_t m_synchronizedOrAsyncPostFinallyOffset = -1; // If the method is synchronized/async, this is the offset of the instruction after the finally which does the actual return
 
     bool m_isSynchronized = false;
@@ -1043,6 +1059,7 @@ private:
     void    EmitStaticFieldAddress(CORINFO_FIELD_INFO *pFieldInfo, CORINFO_RESOLVED_TOKEN *pResolvedToken);
     void    EmitStaticFieldAccess(InterpType interpFieldType, CORINFO_FIELD_INFO *pFieldInfo, CORINFO_RESOLVED_TOKEN *pResolvedToken, bool isLoad);
     void    EmitLdLocA(int32_t var);
+    void    EmitLdLocAIns(int32_t var);
     void    EmitBox(StackInfo* pStackInfo, const CORINFO_GENERICHANDLE_RESULT &boxType, bool argByRef);
     void    EmitLeave(int32_t ilOffset, int32_t target);
     void    EmitPushSyncObject();
@@ -1057,6 +1074,7 @@ private:
     TArray<InterpInst*, MemPoolAllocator> *m_pActiveCalls;
     TArray<int32_t, MemPoolAllocator> *m_pActiveVars;
     TSList<InterpInst*> *m_pDeferredCalls;
+    bool m_globalVarsInitialized = false;
 
     int32_t AllocGlobalVarOffset(int var);
     void    SetVarLiveRange(int32_t var, InterpInst* ins);
@@ -1085,6 +1103,9 @@ private:
     int32_t* m_pDebugMethodEnterSeqPointSlot = nullptr; // fixup slot for first seq point offset in INTOP_DEBUG_METHOD_ENTER
 
     void FixLocallocRet();
+    void OptimizeCode();
+    void CopyProp();
+    void MarkVarLiveCB(int32_t *pVar, void *pData);
     void AllocOffsets();
     int32_t ComputeCodeSize();
     void EmitCode();

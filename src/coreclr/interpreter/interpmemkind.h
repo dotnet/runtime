@@ -17,6 +17,7 @@ InterpMemKindMacro(BasicBlock)        // InterpBasicBlock allocations
 InterpMemKindMacro(CallDependencies)  // Call dependency tracking
 InterpMemKindMacro(CallInfo)          // Call metadata (InterpCallInfo)
 InterpMemKindMacro(ConservativeRange) // Conservative GC range tracking
+InterpMemKindMacro(CopyProp)          // Block-local copy propagation
 InterpMemKindMacro(DataItem)          // Data items array
 InterpMemKindMacro(DebugOnly)         // Debug-only allocations
 InterpMemKindMacro(DelegateCtorPeep)  // Ldftn delegate constructor peep info
