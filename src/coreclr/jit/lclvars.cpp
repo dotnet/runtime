@@ -4411,6 +4411,9 @@ void Compiler::lvaAssignFrameOffsets(FrameLayoutState curState)
     // Modify the stack offset for fields of promoted structs.
     lvaAssignFrameOffsetsToPromotedStructs();
 
+    assert((lvaAsyncReportedGenericContextVar == BAD_VAR_NUM) ||
+           (lvaGetDesc(lvaAsyncReportedGenericContextVar)->GetStackOffset() == lvaCachedGenericContextArgOffs));
+
     /*-------------------------------------------------------------------------
      *
      * Finalize
@@ -5141,6 +5144,12 @@ void Compiler::lvaAssignVirtualFrameOffsetsToLocals()
             stkOffs -= TARGET_POINTER_SIZE;
             lvaCachedGenericContextArgOffs = stkOffs;
         }
+
+        // Async methods update the reported slot via this local when restoring the context on resumption.
+        if (lvaAsyncReportedGenericContextVar != BAD_VAR_NUM)
+        {
+            lvaGetDesc(lvaAsyncReportedGenericContextVar)->SetStackOffset(lvaCachedGenericContextArgOffs);
+        }
     }
 #ifndef JIT32_GCENCODER
     else if (lvaKeepAliveAndReportThis())
@@ -5397,7 +5406,8 @@ void Compiler::lvaAssignVirtualFrameOffsetsToLocals()
             }
 
             if ((lclNum == lvaMonAcquired) || (lclNum == lvaResumedIndicator) || (lclNum == lvaAsyncThreadObjectVar) ||
-                (lclNum == lvaAsyncExecutionContextVar) || (lclNum == lvaAsyncSynchronizationContextVar))
+                (lclNum == lvaAsyncExecutionContextVar) || (lclNum == lvaAsyncSynchronizationContextVar) ||
+                (lclNum == lvaAsyncReportedGenericContextVar))
             {
                 continue;
             }
