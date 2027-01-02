@@ -26,7 +26,8 @@ namespace ILLink.Shared.DataFlow
 
         public DefaultValueDictionary<TKey, TValue> Meet(DefaultValueDictionary<TKey, TValue> left, DefaultValueDictionary<TKey, TValue> right)
         {
-            var met = new DefaultValueDictionary<TKey, TValue>(left);
+            // When left is empty, the result is a copy of right: allocate it at its final size.
+            var met = new DefaultValueDictionary<TKey, TValue>(left, capacityIfEmpty: right.Count);
             foreach (var kvp in right)
             {
                 TKey key = kvp.Key;

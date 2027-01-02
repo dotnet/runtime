@@ -34,6 +34,16 @@ namespace ILLink.Shared.DataFlow
             DefaultValue = other.DefaultValue;
         }
 
+        // Copies the dictionary. If there's none to copy, preallocates room for the given number of entries instead.
+        public DefaultValueDictionary(DefaultValueDictionary<TKey, TValue> other, int capacityIfEmpty)
+        {
+            if (other.Dictionary != null)
+                Dictionary = new Dictionary<TKey, TValue>(other.Dictionary);
+            else if (capacityIfEmpty > 0)
+                Dictionary = new Dictionary<TKey, TValue>(capacityIfEmpty);
+            DefaultValue = other.DefaultValue;
+        }
+
         public TValue Get(TKey key) => Dictionary?.TryGetValue(key, out var value) == true ? value : DefaultValue;
 
         public void Set(TKey key, TValue value)
@@ -49,11 +59,12 @@ namespace ILLink.Shared.DataFlow
             if (!DefaultValue.Equals(other.DefaultValue))
                 return false;
 
-            if (Dictionary == null)
-                return other.Dictionary == null;
+            // A dictionary that is null and one that is empty both map every key to the default value.
+            if (Dictionary is not { Count: > 0 } || other.Dictionary is not { Count: > 0 })
+                return Count == other.Count;
 
-            if (other.Dictionary == null)
-                return false;
+            if (ReferenceEquals(Dictionary, other.Dictionary))
+                return true;
 
             if (Dictionary.Count != other.Dictionary.Count)
                 return false;
