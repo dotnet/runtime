@@ -430,7 +430,6 @@ namespace ILCompiler
                     return false;
             }
 
-            // Everything else can go in the mapping table.
             return true;
         }
 
@@ -446,7 +445,7 @@ namespace ILCompiler
         }
 
         /// <summary>
-        /// Is there a reflection invoke stub for a method that is invokable?
+        /// Should a method be included in the reflection invoke map?
         /// </summary>
         public bool ShouldMethodBeInInvokeMap(MethodDesc method)
         {
@@ -456,6 +455,10 @@ namespace ILCompiler
 
             // We have a method body, we have a metadata token, but we can't get an invoke stub. Bail.
             if (!IsReflectionInvokable(method))
+                return false;
+
+            // Static abstract methods have no body to invoke, but still need reflection dependency tracking.
+            if (method is { IsAbstract: true, Signature.IsStatic: true })
                 return false;
 
             return true;
