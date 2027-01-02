@@ -1001,7 +1001,8 @@ regMaskTP LinearScan::getKillSetForNode(GenTree* tree)
             break;
 
         case GT_RETURNTRAP:
-            killMask = m_compiler->compHelperCallKillSet(CORINFO_HELP_STOP_FOR_GC);
+        case GT_GCPOLL:
+            killMask = m_compiler->compHelperCallKillSet(tree->GetGCPollHelper());
             break;
 
         case GT_CALL:

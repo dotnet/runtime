@@ -5737,9 +5737,9 @@ typedef JitHashTable<unsigned, JitSmallPrimitiveKeyFuncs<unsigned>, unsigned> Lc
 //      2. If the following conditions are true:
 //            the store is to a local (and not a field),
 //            the local is not lvLiveInOutOfHndlr or no exceptions can be thrown between the prolog and the store,
-//            either the local has no gc pointers or there are no gc-safe points between the prolog and the store,
-//         then the local is marked with lvHasExplicitInit which tells the codegen not to insert zero initialization
-//         for this local in the prolog.
+//            either the local has no GC pointers or there are no GC safepoint calls between the prolog and the store,
+//         then the local is marked with lvHasExplicitInit, allowing codegen to omit prolog zeroing unless
+//         the local has GC pointers and the method is fully interruptible.
 //
 void Compiler::optRemoveRedundantZeroInits()
 {
@@ -5970,11 +5970,11 @@ void Compiler::optRemoveRedundantZeroInits()
                             // insert a call to CORINFO_HELP_INIT_PINVOKE_FRAME but that is not a gc-safe point.
                             assert(s_helperCallProperties.IsNoGC(CORINFO_HELP_INIT_PINVOKE_FRAME));
 
-                            if (!lclDsc->HasGCPtr() || (!GetInterruptible() && !hasGCSafePoint))
+                            // Interruptibility is not known yet. genCheckUseBlockInit still zeroes GC locals
+                            // in the prolog if the method is fully interruptible.
+                            if (!lclDsc->HasGCPtr() || !hasGCSafePoint)
                             {
-                                // The local hasn't been used and won't be reported to the gc between
-                                // the prolog and this explicit initialization. Therefore, it doesn't
-                                // require zero initialization in the prolog.
+                                // The local is unused, and no GC safepoint call precedes this init for GC locals.
                                 lclDsc->lvHasExplicitInit = 1;
                                 lclNode->gtFlags |= GTF_VAR_EXPLICIT_INIT;
                                 JITDUMP("Marking V%02u as having an explicit init\n", lclNum);

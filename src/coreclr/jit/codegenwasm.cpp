@@ -1288,6 +1288,10 @@ void CodeGen::genCodeForTreeNode(GenTree* treeNode)
             genCodeForNullCheck(treeNode->AsIndir());
             break;
 
+        case GT_GCPOLL:
+            genCodeForGCPoll(treeNode->AsOp());
+            break;
+
         case GT_BOUNDS_CHECK:
             genRangeCheck(treeNode);
             break;
@@ -2676,6 +2680,25 @@ void CodeGen::genJumpToThrowHlpBlk(SpecialCodeKind codeKind, bool unconditional)
     }
 }
 
+//------------------------------------------------------------------------
+// genCodeForGCPoll: Produce code for a GT_GCPOLL node.
+//
+// Arguments:
+//    tree - the node
+//
+void CodeGen::genCodeForGCPoll(GenTreeOp* tree)
+{
+    assert(tree->OperIs(GT_GCPOLL));
+
+    genConsumeRegs(tree->gtGetOp1());
+    genEmitIf();
+
+    // The helper is managed, so it takes the stack pointer.
+    GetEmitter()->emitIns_I(INS_local_get, EA_PTRSIZE, GetStackPointerRegIndex());
+    genEmitHelperCall(CORINFO_HELP_POLL_GC, 0, EA_UNKNOWN);
+    genEmitEndIf();
+}
+
 //---------------------------------------------------------------------
 // genCodeForNullCheck - generate code for a GT_NULLCHECK node
 //
@@ -3722,6 +3745,8 @@ void CodeGen::genEmitHelperCall(unsigned helper, int argSize, emitAttr retSize, 
                    CORINFO_WASM_TYPE_I /* sp */, CORINFO_WASM_TYPE_I /* pep */);
         HELPER_SIG(CORINFO_HELP_THROW_TYPE_NOT_SUPPORTED, MANAGED, CORINFO_WASM_TYPE_VOID /* retval */,
                    CORINFO_WASM_TYPE_I /* sp */, CORINFO_WASM_TYPE_I /* pep */);
+        HELPER_SIG(CORINFO_HELP_POLL_GC, MANAGED, CORINFO_WASM_TYPE_VOID /* retval */, CORINFO_WASM_TYPE_I /* sp */,
+                   CORINFO_WASM_TYPE_I /* pep */);
         // RhpAssignRef
         HELPER_SIG(CORINFO_HELP_ASSIGN_REF, UNMANAGED, CORINFO_WASM_TYPE_VOID /* retval */, CORINFO_WASM_TYPE_I,
                    CORINFO_WASM_TYPE_I);

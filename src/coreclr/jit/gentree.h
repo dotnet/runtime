@@ -1813,6 +1813,12 @@ public:
         return OperIs(GT_JTRUE, GT_JCMP, GT_JTEST, GT_JCC, GT_WASM_JEXCEPT);
     }
 
+    CorInfoHelpFunc GetGCPollHelper() const
+    {
+        assert(OperIs(GT_RETURNTRAP, GT_GCPOLL));
+        return OperIs(GT_GCPOLL) ? CORINFO_HELP_POLL_GC : CORINFO_HELP_STOP_FOR_GC;
+    }
+
     bool OperConsumesFlags() const
     {
 #if !defined(TARGET_64BIT)
@@ -4322,7 +4328,7 @@ enum GenTreeCallFlags : unsigned int
     GTF_CALL_M_RETBUFFARG              = 0x00000001, // the ABI dictates that this call needs a ret buffer
     GTF_CALL_M_RETBUFFARG_LCLOPT       = 0x00000002, // Does this call have a local ret buffer that we are optimizing?
     GTF_CALL_M_DELEGATE_INV            = 0x00000004, // call to Delegate.Invoke
-    GTF_CALL_M_NOGCCHECK               = 0x00000008, // not a call for computing full interruptability and therefore no GC check is required.
+    GTF_CALL_M_GC_SAFEPOINT            = 0x00000008, // callee is known to give GC a chance to run
     GTF_CALL_M_SPECIAL_INTRINSIC       = 0x00000010, // function that could be optimized as an intrinsic
                                                      // in special cases. Used to optimize fast way out in morphing
     GTF_CALL_M_VIRTSTUB_REL_INDIRECT   = 0x00000020, // the virtstub is indirected through a relative address (only for GTF_CALL_VIRT_STUB)

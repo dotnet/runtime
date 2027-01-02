@@ -508,6 +508,11 @@ GenTree* Lowering::LowerNode(GenTree* node)
             ContainCheckReturnTrap(node->AsOp());
             break;
 
+        case GT_GCPOLL:
+            RequireOutgoingArgSpace(node, MIN_ARG_AREA_FOR_CALL);
+            ContainCheckReturnTrap(node->AsOp());
+            break;
+
         case GT_CAST:
         {
             GenTree* nextNode = node->gtNext;
@@ -2870,6 +2875,27 @@ GenTree* Lowering::LowerCall(GenTree* node)
         return nextNode;
     }
 #endif
+
+    if (call->IsHelperCall(CORINFO_HELP_POLL_GC))
+    {
+        // A later poll makes the previous poll in this block redundant.
+        if (m_gcPollCall != nullptr)
+        {
+            BlockRange().Remove(m_gcPollCall, /* markOperandsUnused */ true);
+        }
+
+        m_gcPollCall = call;
+        m_block->SetFlags(BBF_GC_SAFE_POINT);
+        return nullptr;
+    }
+
+    // Record the safepoint before transformations below can turn the call into a helper call (e.g. CFG dispatch).
+    if (Compiler::IsGcSafePoint(call))
+    {
+        m_block->SetFlags(BBF_GC_SAFE_POINT);
+    }
+
+    m_hasUnmanagedTransition |= call->IsUnmanaged() && !call->IsSuppressGCTransition();
 
     call->gtDirectCallAddress = nullptr; // Clear out any stale data from the union.
     call->ClearOtherRegs();
@@ -9766,7 +9792,9 @@ void Lowering::LowerBlock(BasicBlock* block)
     assert(block == m_compiler->compCurBB); // compCurBB must already be set.
     assert(block->isEmpty() || block->IsLIR());
 
-    m_block = block;
+    m_block                  = block;
+    m_gcPollCall             = nullptr;
+    m_hasUnmanagedTransition = false;
 #ifdef TARGET_ARM64
     m_blockIndirs.Reset();
     m_ffrTrashed = true;
@@ -9785,7 +9813,57 @@ void Lowering::LowerBlock(BasicBlock* block)
         node = LowerNode(node);
     }
 
+    LowerGCPolls();
+
     assert(CheckBlock(m_compiler, block));
+}
+
+//------------------------------------------------------------------------
+// LowerGCPolls: Expand or remove the current block's pending GC poll call, then
+//    insert an x86 slow tail call poll if required.
+//
+void Lowering::LowerGCPolls()
+{
+    if (m_gcPollCall != nullptr)
+    {
+        if (!m_hasUnmanagedTransition)
+        {
+            InsertGCPoll(m_gcPollCall);
+        }
+
+        BlockRange().Remove(m_gcPollCall, /* markOperandsUnused */ true);
+    }
+
+#ifdef TARGET_X86
+    // The x86 tail call helper undoes return address hijacking and never returns.
+    // Slow tail call loops through method entry therefore need a poll unless
+    // the tail call block or entry block already has a safepoint.
+    if (m_block->KindIs(BBJ_THROW) && !m_block->HasFlag(BBF_GC_SAFE_POINT) &&
+        !m_compiler->fgFirstBB->HasFlag(BBF_GC_SAFE_POINT))
+    {
+        GenTree* const lastNode = BlockRange().LastNode();
+        if ((lastNode != nullptr) && lastNode->IsCall() && lastNode->AsCall()->IsTailCallViaJitHelper())
+        {
+            // Poll before call arguments are set up in registers or on the stack.
+            InsertGCPoll(BlockRange().FirstNode());
+            m_block->SetFlags(BBF_GC_SAFE_POINT);
+        }
+    }
+#endif // TARGET_X86
+}
+
+//------------------------------------------------------------------------
+// InsertGCPoll: Create, insert, and lower a GC poll before the specified node.
+//
+// Arguments:
+//    insertBefore - The node to insert before.
+//
+void Lowering::InsertGCPoll(GenTree* insertBefore)
+{
+    LIR::Range         range = LIR::SeqTree(m_compiler, m_compiler->gtNewGCPollNode());
+    LIR::ReadOnlyRange pollRange(range.FirstNode(), range.LastNode());
+    BlockRange().InsertBefore(insertBefore, std::move(range));
+    LowerRange(pollRange);
 }
 
 #ifndef TARGET_WASMARCH
@@ -10012,6 +10090,7 @@ void Lowering::ContainCheckNode(GenTree* node)
             ContainCheckRet(node->AsOp());
             break;
         case GT_RETURNTRAP:
+        case GT_GCPOLL:
             ContainCheckReturnTrap(node->AsOp());
             break;
         case GT_STOREIND:
@@ -10058,7 +10137,7 @@ void Lowering::ContainCheckNode(GenTree* node)
 void Lowering::ContainCheckReturnTrap(GenTreeOp* node)
 {
 #ifdef TARGET_XARCH
-    assert(node->OperIs(GT_RETURNTRAP));
+    assert(node->OperIs(GT_RETURNTRAP, GT_GCPOLL));
     // This just turns into a compare of its child with an int + a conditional call
     if (node->gtOp1->isIndir())
     {

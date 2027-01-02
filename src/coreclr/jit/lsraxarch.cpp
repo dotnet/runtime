@@ -327,12 +327,13 @@ int LinearScan::BuildNode(GenTree* tree)
             break;
 
         case GT_RETURNTRAP:
+        case GT_GCPOLL:
         {
             // This just turns into a compare of its child with an int + a conditional call.
             RefPosition* internalDef = buildInternalIntRegisterDefForNode(tree);
             srcCount                 = BuildOperandUses(tree->gtGetOp1());
             buildInternalRegisterUses();
-            killMask = m_compiler->compHelperCallKillSet(CORINFO_HELP_STOP_FOR_GC);
+            killMask = m_compiler->compHelperCallKillSet(tree->GetGCPollHelper());
             BuildKills(tree, killMask);
         }
         break;

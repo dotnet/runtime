@@ -413,7 +413,8 @@ void CodeGen::genCodeForTreeNode(GenTree* treeNode)
             break;
 
         case GT_RETURNTRAP:
-            genCodeForReturnTrap(treeNode->AsOp());
+        case GT_GCPOLL:
+            genCodeForGCPoll(treeNode->AsOp());
             break;
 
         case GT_STOREIND:

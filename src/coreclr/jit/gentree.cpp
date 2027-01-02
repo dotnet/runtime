@@ -2912,7 +2912,6 @@ AGAIN:
             case GT_LABEL:
             case GT_FTN_ENTRY:
             case GT_SWIFT_ERROR:
-            case GT_GCPOLL:
             case GT_WASM_THROW_REF:
                 return true;
 
@@ -6626,7 +6625,6 @@ unsigned Compiler::gtSetEvalOrder(GenTree* tree)
                 break;
 
             case GT_NOP:
-            case GT_GCPOLL:
                 level  = 0;
                 costEx = 0;
                 costSz = 0;
@@ -10556,6 +10554,47 @@ GenTreeLclFld* Compiler::gtNewStoreLclFldNode(
     return store;
 }
 
+//------------------------------------------------------------------------
+// gtNewGCPollNode: Create a GC poll.
+//
+// Return Value:
+//    The new node.
+//
+GenTree* Compiler::gtNewGCPollNode()
+{
+    void* indirAddr = nullptr;
+    void* addr      = info.compCompHnd->getAddrOfCaptureThreadGlobal(&indirAddr);
+
+    GenTree* flagAddr;
+    if (indirAddr != nullptr)
+    {
+        flagAddr = gtNewIndOfIconHandleNode(TYP_I_IMPL, (size_t)indirAddr, GTF_ICON_CONST_PTR);
+    }
+    else
+    {
+        flagAddr = gtNewIconHandleNode((size_t)addr, GTF_ICON_GLOBAL_PTR);
+    }
+
+    return gtNewOperNode(GT_GCPOLL, TYP_VOID, gtNewIndir(TYP_INT, flagAddr, GTF_IND_NONFAULTING));
+}
+
+//------------------------------------------------------------------------
+// gtNewIndCallNode: Create a new indirect (CT_INDIRECT) call node.
+//
+// Arguments:
+//   addr - The target address of the call.
+//   type - The return type of the call.
+//   di   - Debug info to associate with the call.
+//
+// Return Value:
+//   The new call node.
+//
+// Remarks:
+//   The call is not counted as a GC safepoint when deciding full interruptibility
+//   unless the caller sets GTF_CALL_M_GC_SAFEPOINT. Set this only if the callee is
+//   known to give the GC a chance to run. Leaving it unset is always safe; it can
+//   only make the method fully interruptible unnecessarily.
+//
 GenTreeCall* Compiler::gtNewIndCallNode(GenTree* addr, var_types type, const DebugInfo& di)
 {
     return gtNewCallNode(CT_INDIRECT, (CORINFO_METHOD_HANDLE)addr, type, di);
@@ -10669,6 +10708,11 @@ GenTreeCall* Compiler::gtNewCallNode(gtCallTypes           callType,
 //   call so that it is marked R2R-relative-indirect. This is required for
 //   JIT-synthesized calls that do not otherwise get an entrypoint assigned
 //   through the importer. It is a no-op when not compiling for Ready-to-Run.
+//
+//   The call is not counted as a GC safepoint when deciding full interruptibility
+//   unless the caller sets GTF_CALL_M_GC_SAFEPOINT. Set this only if the callee is
+//   known to give the GC a chance to run. Leaving it unset is always safe; it can
+//   only make the method fully interruptible unnecessarily.
 //
 GenTreeCall* Compiler::gtNewUserCallNode(CORINFO_METHOD_HANDLE handle, var_types type, const DebugInfo& di)
 {
@@ -11751,7 +11795,6 @@ GenTree* Compiler::gtCloneExpr(GenTree* tree)
             case GT_LABEL:
             case GT_FTN_ENTRY:
             case GT_SWIFT_ERROR:
-            case GT_GCPOLL:
             case GT_WASM_THROW_REF:
                 copy = new (this, oper) GenTree(oper, tree->gtType);
                 goto DONE;
@@ -12564,7 +12607,6 @@ GenTreeUseEdgeIterator::GenTreeUseEdgeIterator(GenTree* node)
         case GT_RECORD_ASYNC_RESUME:
         case GT_NOP:
         case GT_SWIFT_ERROR:
-        case GT_GCPOLL:
         case GT_WASM_THROW_REF:
         case GT_WASM_JEXCEPT:
             m_state = -1;
@@ -12602,6 +12644,7 @@ GenTreeUseEdgeIterator::GenTreeUseEdgeIterator(GenTree* node)
         case GT_KEEPALIVE:
         case GT_INC_SATURATE:
         case GT_RETURNTRAP:
+        case GT_GCPOLL:
         case GT_RETURN_SUSPEND:
         case GT_RETFILT:
         case GT_PATCHPOINT_FORCED:
@@ -14772,7 +14815,6 @@ void Compiler::gtDispLeaf(GenTree* tree, IndentStack* indentStack)
         case GT_MEMORYBARRIER:
         case GT_JMPTABLE:
         case GT_SWIFT_ERROR:
-        case GT_GCPOLL:
         case GT_WASM_THROW_REF:
         case GT_WASM_JEXCEPT:
             break;

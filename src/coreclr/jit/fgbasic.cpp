@@ -4725,15 +4725,6 @@ BasicBlock* Compiler::fgSplitBlockAtEnd(BasicBlock* curr)
         newBlock->RemoveFlags(BBF_DONT_REMOVE);
     }
 
-    // Remove the GC safe bit on the new block. It seems clear that if we split 'curr' at the end,
-    // such that all the code is left in 'curr', and 'newBlock' just gets the control flow, then
-    // both 'curr' and 'newBlock' could accurately retain an existing GC safe bit. However, callers
-    // use this function to split blocks in the middle, or at the beginning, and they don't seem to
-    // be careful about updating this flag appropriately. So, removing the GC safe bit is simply
-    // conservative: some functions might end up being fully interruptible that could be partially
-    // interruptible if we exercised more care here.
-    newBlock->RemoveFlags(BBF_GC_SAFE_POINT);
-
     // The new block has no code, so we leave bbCodeOffs/bbCodeOffsEnd set to BAD_IL_OFFSET. If a caller
     // puts code in the block, then it needs to update these.
 
@@ -4846,8 +4837,8 @@ BasicBlock* Compiler::fgSplitBlockBeforeTree(
     }
 
     // We split a block, possibly, in the middle - we need to propagate some flags
-    prevBb->SetFlagsRaw(originalFlags & (~(BBF_SPLIT_LOST | BBF_RETLESS_CALL) | BBF_GC_SAFE_POINT));
-    block->SetFlags(originalFlags & (BBF_SPLIT_GAINED | BBF_IMPORTED | BBF_GC_SAFE_POINT | BBF_RETLESS_CALL));
+    prevBb->SetFlagsRaw(originalFlags & ~(BBF_SPLIT_LOST | BBF_RETLESS_CALL));
+    block->SetFlags(originalFlags & (BBF_SPLIT_GAINED | BBF_IMPORTED | BBF_RETLESS_CALL));
 
     // prevBb should flow into block
     assert(prevBb->KindIs(BBJ_ALWAYS) && prevBb->JumpsToNext() && prevBb->NextIs(block));
@@ -4986,12 +4977,6 @@ BasicBlock* Compiler::fgSplitBlockAtBeginning(BasicBlock* curr)
 
     curr->bbCodeOffs    = BAD_IL_OFFSET;
     curr->bbCodeOffsEnd = BAD_IL_OFFSET;
-
-    // fgSplitBlockAtEnd conservatively removes the BBF_GC_SAFE_POINT flag from the new block.
-    // Since we moved all of the code back into the new block, set the flag again, if applicable.
-    // For the same reason as fgSplitBlockAtEnd, we will conservatively remove the flag from 'curr'.
-    newBlock->CopyFlags(curr, BBF_GC_SAFE_POINT);
-    curr->RemoveFlags(BBF_GC_SAFE_POINT);
 
     return newBlock;
 }

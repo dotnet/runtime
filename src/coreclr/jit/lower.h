@@ -140,6 +140,8 @@ private:
     void MapParameterRegisterLocals();
 
     void     LowerBlock(BasicBlock* block);
+    void     LowerGCPolls();
+    void     InsertGCPoll(GenTree* insertBefore);
     void     AfterLowerBlocks();
     GenTree* LowerNode(GenTree* node);
 
@@ -671,6 +673,8 @@ private:
     unsigned              vtableCallTemp;       // local variable we use as a temp for vtable calls
     mutable SideEffectSet m_scratchSideEffects; // SideEffectSet used for IsSafeToContainMem and isRMWIndirCandidate
     BasicBlock*           m_block;
+    GenTreeCall*          m_gcPollCall = nullptr; // Latest GC poll helper call in the current block.
+    bool m_hasUnmanagedTransition      = false;   // Current block has a P/Invoke with an unsuppressed GC transition.
 
 #ifdef FEATURE_FIXED_OUT_ARGS
     unsigned m_outgoingArgSpaceSize = 0;

@@ -4020,6 +4020,8 @@ public:
 
     GenTree* gtNewNothingNode();
 
+    GenTree* gtNewGCPollNode();
+
     GenTree* gtUnusedValNode(GenTree* expr);
 
     GenTree* gtNewKeepAliveNode(GenTree* op);
@@ -6870,13 +6872,6 @@ protected:
     PhaseStatus fgComputeDominators(); // Compute dominators
 
 public:
-    enum GCPollType
-    {
-        GCPOLL_NONE,
-        GCPOLL_CALL,
-        GCPOLL_INLINE
-    };
-
     PhaseStatus StressSplitTree();
     void SplitTreesRandomly();
     void SplitTreesRemoveCommas();
@@ -6906,9 +6901,6 @@ public:
 
     PhaseStatus fgLateCastExpansion();
     bool fgLateCastExpansionForCall(BasicBlock** pBlock, Statement* stmt, GenTreeCall* call);
-
-    PhaseStatus fgInsertGCPolls();
-    BasicBlock* fgCreateGCPoll(GCPollType pollType, BasicBlock* block);
 
     BasicBlock* fgFirstBlockOfHandler(BasicBlock* block);
 
@@ -7113,7 +7105,8 @@ public:
 #endif // TARGET_WASMARCH
 
     PhaseStatus fgSetBlockOrder();
-    bool fgHasCycleWithoutGCSafePoint();
+    bool HasCycleWithoutGCSafePoint();
+    PhaseStatus DetermineInterruptibility();
 
     template <typename SuccessorEnumerator, typename VisitPreorder, typename VisitPostorder, typename VisitEdge, const bool useProfile = false>
     unsigned fgRunDfs(VisitPreorder assignPreorder, VisitPostorder assignPostorder, VisitEdge visitEdge, jitstd::vector<BasicBlock*>& entries);
@@ -8253,7 +8246,6 @@ public:
 #define OMF_HAS_GUARDEDDEVIRT                  0x00000040 // Method contains guarded devirtualization candidate
 #define OMF_HAS_EXPRUNTIMELOOKUP               0x00000080 // Method contains a runtime lookup to an expandable dictionary.
 #define OMF_HAS_PATCHPOINT                     0x00000100 // Method contains patchpoints
-#define OMF_NEEDS_GCPOLLS                      0x00000200 // Method needs GC polls
 #define OMF_HAS_TAILCALL_SUCCESSOR             0x00001000 // Method has potential tail call in a non BBJ_RETURN block
 #define OMF_HAS_MDNEWARRAY                     0x00002000 // Method contains 'new' of an MD array
 #define OMF_HAS_MDARRAYREF                     0x00004000 // Method contains multi-dimensional intrinsic array element loads or stores.

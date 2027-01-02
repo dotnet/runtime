@@ -317,6 +317,7 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
 
     // We only need to cast the return value of pinvoke inlined calls that return small types
 
+    bool needsGCPoll        = false;
     bool checkForSmallType  = false;
     bool bIntrinsicImported = false;
 
@@ -353,6 +354,8 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
         callRetTyp = JITtype2varType(calliSig.retType);
 
         call = impImportIndirectCall(&calliSig, di);
+        // Managed callees and unsuppressed unmanaged transitions give GC a chance to run.
+        call->AsCall()->gtCallMoreFlags |= GTF_CALL_M_GC_SAFEPOINT;
 
         // We don't know the target method, so we have to infer the flags, or
         // assume the worst-case.
@@ -626,6 +629,8 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
                 // OK, We've been told to call via LDVIRTFTN, so just
                 // take the call now....
                 call = gtNewIndCallNode(nullptr, callRetTyp, di);
+                // Set this here because the ldvirtftn path skips the shared flag setup below.
+                call->AsCall()->gtCallMoreFlags |= GTF_CALL_M_GC_SAFEPOINT;
 
                 if (sig->isAsyncCall())
                 {
@@ -806,9 +811,11 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
 
         assert(call != nullptr);
 
-        if (mflags & CORINFO_FLG_NOGCCHECK)
+        // GenTreeCall::HasSideEffects treats Type.GetTypeFromHandle as side-effect-free, so the JIT may delete the call
+        // when its result is unused. A call that can disappear must not be counted as a GC safepoint.
+        if (((mflags & CORINFO_FLG_NOGCCHECK) == 0) && (ni != NI_System_Type_GetTypeFromHandle))
         {
-            call->AsCall()->gtCallMoreFlags |= GTF_CALL_M_NOGCCHECK;
+            call->AsCall()->gtCallMoreFlags |= GTF_CALL_M_GC_SAFEPOINT;
         }
 
         // Mark call if it's one of the ones we will maybe treat as an intrinsic
@@ -903,6 +910,7 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
     // If this is a call to a PInvoke method, we may be able to inline the invocation frame.
     //
     impCheckForPInvokeCall(call->AsCall(), methHnd, sig, mflags, compCurBB);
+    needsGCPoll = call->AsCall()->IsUnmanaged() && call->AsCall()->IsSuppressGCTransition();
 
     if (call->gtFlags & GTF_CALL_UNMANAGED)
     {
@@ -1749,6 +1757,11 @@ DONE_CALL:
         impAppendSwiftErrorStore(swiftErrorNode);
     }
 #endif // SWIFT_SUPPORT
+
+    if (needsGCPoll)
+    {
+        impAppendTree(gtNewHelperCallNode(CORINFO_HELP_POLL_GC, TYP_VOID), CHECK_SPILL_ALL, impCurStmtDI);
+    }
 
     return callRetTyp;
 }
@@ -4473,17 +4486,7 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
 
             case NI_System_Threading_Thread_FastPollGC:
             {
-                optMethodFlags |= OMF_NEEDS_GCPOLLS;
-                compCurBB->SetFlags(BBF_NEEDS_GCPOLL);
-
-                GenTree* gcpoll = new (this, GT_GCPOLL) GenTree(GT_GCPOLL, TYP_VOID);
-                // Prevent both reordering and removal. Invalid optimizations of Thread.FastPollGC are
-                // very subtle and hard to observe. Thus we are conservatively marking it with both
-                // GTF_CALL and GTF_GLOB_REF side-effects even though it may be more than strictly
-                // necessary. The conservative side-effects are unlikely to have negative impact
-                // on code quality in this case.
-                gcpoll->gtFlags |= (GTF_CALL | GTF_GLOB_REF);
-                retNode = gcpoll;
+                retNode = gtNewHelperCallNode(CORINFO_HELP_POLL_GC, TYP_VOID);
                 break;
             }
 
@@ -9247,6 +9250,12 @@ void Compiler::impConvertToUserCallAndMarkForInlining(GenTreeCall* call)
         hCallInfo.hMethod           = managedCallHnd;
         hCallInfo.methodFlags       = info.compCompHnd->getMethodAttribs(hCallInfo.hMethod);
         impMarkInlineCandidate(call, nullptr, &hCallInfo, compInlineContext);
+
+        // Classify the managed callee, since helpers are not generally counted as GC safepoints.
+        if ((hCallInfo.methodFlags & CORINFO_FLG_NOGCCHECK) == 0)
+        {
+            call->gtCallMoreFlags |= GTF_CALL_M_GC_SAFEPOINT;
+        }
 
 #if DEBUG
         CORINFO_METHOD_HANDLE existingValue = NO_METHOD_HANDLE;
