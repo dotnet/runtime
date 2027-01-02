@@ -1399,6 +1399,9 @@ void ResumableFrame::UpdateRegDisplay_Impl(const PREGDISPLAY pRD, bool updateFlo
     pRD->IsCallerContextValid = FALSE;
 }
 
+// PUSH_PROBE_FRAME pushes a frame of this size
+static_assert(sizeof(HijackArgs) == 96, "Update PUSH_PROBE_FRAME");
+
 void HijackFrame::UpdateRegDisplay_Impl(const PREGDISPLAY pRD, bool updateFloats)
 {
      CONTRACTL {

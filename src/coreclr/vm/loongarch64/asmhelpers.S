@@ -519,49 +519,12 @@ NESTED_END ResolveWorkerAsmStub, _TEXT
 // ------------------------------------------------------------------
 // Hijack function for functions which return a scalar type or a struct (value type)
 NESTED_ENTRY OnHijackTripThread, _TEXT, NoHandler
-    //                             $fp,$ra
-    PROLOG_SAVE_REG_PAIR_INDEXED   22, 1, 0x80
-
-    // Spill callee saved registers
-    //                    $s0,$s1
-    PROLOG_SAVE_REG_PAIR   23, 24, 16
-    PROLOG_SAVE_REG_PAIR   25, 26, 32
-    PROLOG_SAVE_REG_PAIR   27, 28, 48
-    PROLOG_SAVE_REG_PAIR   29, 30, 64
-    PROLOG_SAVE_REG        31,     80
-
-    // save any integral return value(s)
-    st.d  $a0, $sp, 88
-    st.d  $a1, $sp, 96
-    // save async continuation return value
-    st.d  $a2, $sp, 104
-
-    // save any FP return value(s)
-    fst.d  $f0, $sp, 112
-    fst.d  $f1, $sp, 120
+    PUSH_PROBE_FRAME $zero, $t0, $zero
 
     ori  $a0, $sp, 0
     bl C_FUNC(OnHijackWorker)
 
-    // restore callee saved registers
-
-    // restore any integral return value(s)
-    ld.d  $a0, $sp, 88
-    ld.d  $a1, $sp, 96
-    // restore async continuation return value
-    ld.d  $a2, $sp, 104
-
-    // restore any FP return value(s)
-    fld.d  $f0, $sp, 112
-    fld.d  $f1, $sp, 120
-
-    EPILOG_RESTORE_REG_PAIR   23, 24, 16
-    EPILOG_RESTORE_REG_PAIR   25, 26, 32
-    EPILOG_RESTORE_REG_PAIR   27, 28, 48
-    EPILOG_RESTORE_REG_PAIR   29, 30, 64
-    EPILOG_RESTORE_REG        31,     80
-    //                              $fp,$ra
-    EPILOG_RESTORE_REG_PAIR_INDEXED  22, 1, 0x80
+    POP_PROBE_FRAME
     EPILOG_RETURN
 NESTED_END OnHijackTripThread, _TEXT
 

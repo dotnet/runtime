@@ -402,3 +402,88 @@ __PWTB_TransitionBlockSize SETA __PWTB_ArgumentRegister_FirstArg + 8 * 8 - __PWT
         EPILOG_RESTORE_REG_PAIR   x27, x28, #80
         EPILOG_RESTORE_REG_PAIR   fp, lr, #(__PWTB_TransitionBlockSize)!
     MEND
+
+    ; Frame of the GC suspension hijack targets. NativeAOT links it into the Thread as a PInvokeTransitionFrame
+    ; described by BITMASK (see rhbinder.h). CoreCLR's HijackArgs mirrors this layout.
+    ; 4 * 8  for fixed part of PInvokeTransitionFrame (fp, lr, m_pThread, m_Flags) +
+    ; 10 * 8 for callee saved registers +
+    ; 1 * 8  for caller SP +
+    ; 8 * 8  for int return/argument regs (x0..x7) +
+    ; 1 * 8  for padding (16-byte alignment for q regs) +
+    ; 8 * 16 for FP argument registers (q0..q7)
+#define PROBE_FRAME_SIZE 0x140
+
+    ; Call this macro first in the method (no further prolog instructions can be added after this).
+    ;
+    ;  $threadReg     : register containing the Thread* (this will be preserved).
+    ;  $trashReg      : register that can be trashed by this macro
+    ;  $BITMASK       : value to initialize m_dwFlags field with (register or #constant)
+    MACRO
+        PUSH_PROBE_FRAME $threadReg, $trashReg, $BITMASK
+
+        ; Define the method prolog, allocating enough stack space for the PInvokeTransitionFrame and saving
+        ; incoming register values into it.
+
+        ; First create PInvokeTransitionFrame
+        PROLOG_SAVE_REG_PAIR   fp, lr, #-(PROBE_FRAME_SIZE)!      ; Push down stack pointer and store FP and LR
+
+        ; Slot at [sp, #0x10] is reserved for Thread *
+        ; Slot at [sp, #0x18] is reserved for bitmask of saved registers
+
+        ; Save callee saved registers
+        PROLOG_SAVE_REG_PAIR   x19, x20, #0x20
+        PROLOG_SAVE_REG_PAIR   x21, x22, #0x30
+        PROLOG_SAVE_REG_PAIR   x23, x24, #0x40
+        PROLOG_SAVE_REG_PAIR   x25, x26, #0x50
+        PROLOG_SAVE_REG_PAIR   x27, x28, #0x60
+
+        ; Slot at [sp, #0x70] is reserved for caller sp
+
+        ; Save the integer return/argument registers
+        PROLOG_NOP stp         x0, x1,   [sp, #0x78]
+        PROLOG_NOP stp         x2, x3,   [sp, #0x88]
+        PROLOG_NOP stp         x4, x5,   [sp, #0x98]
+        PROLOG_NOP stp         x6, x7,   [sp, #0xA8]
+
+        ; Save the FP argument registers
+        PROLOG_NOP stp         q0, q1,   [sp, #0xC0]
+        PROLOG_NOP stp         q2, q3,   [sp, #0xE0]
+        PROLOG_NOP stp         q4, q5,   [sp, #0x100]
+        PROLOG_NOP stp         q6, q7,   [sp, #0x120]
+
+        ; Save the Thread * (unused by stackwalker) and the register bitmask passed in by caller
+        stp         $threadReg, $BITMASK, [sp, #0x10]
+
+        add         $trashReg, sp,  #PROBE_FRAME_SIZE                                   ; recover value of caller's SP
+        str         $trashReg, [sp, #0x70]                                              ; save caller's SP
+    MEND
+
+;
+; Remove the frame from a previous call to PUSH_PROBE_FRAME from the top of the stack and restore preserved
+; registers and return value to their values from before the probe was called (while also updating any
+; object refs or byrefs).
+;
+    MACRO
+        POP_PROBE_FRAME
+
+        ; Restore the integer return/argument registers
+        PROLOG_NOP ldp          x0, x1,   [sp, #0x78]
+        PROLOG_NOP ldp          x2, x3,   [sp, #0x88]
+        PROLOG_NOP ldp          x4, x5,   [sp, #0x98]
+        PROLOG_NOP ldp          x6, x7,   [sp, #0xA8]
+
+        ; Restore the FP argument registers
+        EPILOG_NOP ldp          q0, q1,   [sp, #0xC0]
+        EPILOG_NOP ldp          q2, q3,   [sp, #0xE0]
+        EPILOG_NOP ldp          q4, q5,   [sp, #0x100]
+        EPILOG_NOP ldp          q6, q7,   [sp, #0x120]
+
+        ; Restore callee saved registers
+        EPILOG_RESTORE_REG_PAIR x19, x20, #0x20
+        EPILOG_RESTORE_REG_PAIR x21, x22, #0x30
+        EPILOG_RESTORE_REG_PAIR x23, x24, #0x40
+        EPILOG_RESTORE_REG_PAIR x25, x26, #0x50
+        EPILOG_RESTORE_REG_PAIR x27, x28, #0x60
+
+        EPILOG_RESTORE_REG_PAIR fp, lr, #(PROBE_FRAME_SIZE)!
+    MEND

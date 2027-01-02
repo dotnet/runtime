@@ -1402,10 +1402,10 @@ CDAC_TYPE_BEGIN(HijackArgs)
 CDAC_TYPE_SIZE(sizeof(HijackArgs))
 #if defined(TARGET_AMD64)
 
-CDAC_TYPE_FIELD(HijackArgs, TYPE(CalleeSavedRegisters), CalleeSavedRegisters, offsetof(HijackArgs, Regs))
-#ifdef TARGET_WINDOWS
-CDAC_TYPE_FIELD(HijackArgs, T_POINTER, Rsp, offsetof(HijackArgs, Rsp))
-#endif // TARGET_WINDOWS
+#define CALLEE_SAVED_REGISTER(regname) \
+    CDAC_TYPE_FIELD(HijackArgs, T_NUINT, regname, offsetof(HijackArgs, regname))
+ENUM_CALLEE_SAVED_REGISTERS()
+#undef CALLEE_SAVED_REGISTER
 
 #elif defined(TARGET_ARM64)
 
@@ -1463,8 +1463,6 @@ CDAC_TYPE_FIELD(HijackArgs, T_POINTER, S8, offsetof(HijackArgs, S8))
 CDAC_TYPE_FIELD(HijackArgs, T_POINTER, S9, offsetof(HijackArgs, S9))
 CDAC_TYPE_FIELD(HijackArgs, T_POINTER, S10, offsetof(HijackArgs, S10))
 CDAC_TYPE_FIELD(HijackArgs, T_POINTER, S11, offsetof(HijackArgs, S11))
-CDAC_TYPE_FIELD(HijackArgs, T_POINTER, Gp, offsetof(HijackArgs, Gp))
-CDAC_TYPE_FIELD(HijackArgs, T_POINTER, Tp, offsetof(HijackArgs, Tp))
 CDAC_TYPE_FIELD(HijackArgs, T_POINTER, A0, offsetof(HijackArgs, A0))
 CDAC_TYPE_FIELD(HijackArgs, T_POINTER, A1, offsetof(HijackArgs, A1))
 

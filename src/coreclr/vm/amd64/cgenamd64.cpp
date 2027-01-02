@@ -307,6 +307,13 @@ void ResumableFrame::UpdateRegDisplay_Impl(const PREGDISPLAY pRD, bool updateFlo
 
 }
 
+// HijackArgs mirrors the frame that PUSH_PROBE_FRAME pushes in OnHijackTripThread
+#ifdef UNIX_AMD64_ABI
+static_assert(sizeof(HijackArgs) == 0x80 + 18 * 8, "Update PUSH_PROBE_FRAME");
+#else
+static_assert(sizeof(HijackArgs) == 0x40 + 18 * 8, "Update PUSH_PROBE_FRAME");
+#endif
+
 // The HijackFrame has to know the registers that are pushed by OnHijackTripThread
 void HijackFrame::UpdateRegDisplay_Impl(const PREGDISPLAY pRD, bool updateFloats)
 {
@@ -320,19 +327,17 @@ void HijackFrame::UpdateRegDisplay_Impl(const PREGDISPLAY pRD, bool updateFloats
     pRD->IsCallerContextValid = FALSE;
 
     pRD->pCurrentContext->Rip = m_ReturnAddress;
-#ifdef TARGET_WINDOWS
-    pRD->pCurrentContext->Rsp = m_Args->Rsp;
-#else
     pRD->pCurrentContext->Rsp = PTR_TO_MEMBER_TADDR(HijackArgs, m_Args, Rip) + sizeof(void *);
-#endif
 
-    UpdateRegDisplayFromCalleeSavedRegisters(pRD, &(m_Args->Regs));
+#define CALLEE_SAVED_REGISTER(regname) \
+    pRD->pCurrentContext->regname = m_Args->regname; \
+    pRD->pCurrentContextPointers->regname = (PULONG64)&m_Args->regname;
+    ENUM_CALLEE_SAVED_REGISTERS();
+#undef CALLEE_SAVED_REGISTER
 
 #ifdef UNIX_AMD64_ABI
     pRD->pCurrentContextPointers->Rsi = NULL;
     pRD->pCurrentContextPointers->Rdi = NULL;
-#endif
-#ifdef UNIX_AMD64_ABI
     pRD->pCurrentContextPointers->Rdx = (PULONG64)&m_Args->Rdx;
 #else // UNIX_AMD64_ABI
     pRD->pCurrentContextPointers->Rdx = NULL;

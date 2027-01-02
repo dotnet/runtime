@@ -93,40 +93,16 @@ NESTED_END JIT_RareDisableHelper, _TEXT
 //
 NESTED_ENTRY OnHijackTripThread, _TEXT, NoHandler
 
-    // Make room for the real return address (rip)
+    // Make room for the real return address (rip), OnHijackWorker stores it
     push_register rax
 
-    PUSH_CALLEE_SAVED_REGISTERS
-
-    // Push rcx for the async continuation
-    push_register rcx
-    // Push rdx for the second half of the return value
-    push_register rdx
-    // Push rax again - this is where integer/pointer return values are returned
-    push_register rax
-
-    mov                 rdi, rsp
-
-    alloc_stack         0x20
-
-    // First float return register
-    movdqa              [rsp], xmm0
-    // Second float return register
-    movdqa              [rsp+0x10], xmm1
-
+    PUSH_PROBE_FRAME rax, rax, 0
     END_PROLOGUE
 
+    mov                 rdi, rsp
     call                C_FUNC(OnHijackWorker)
 
-    movdqa              xmm0, [rsp]
-    movdqa              xmm1, [rsp+0x10]
-    free_stack          0x20
-
-    pop_register        rax
-    pop_register        rdx
-    pop_register        rcx
-
-    POP_CALLEE_SAVED_REGISTERS
+    POP_PROBE_FRAME
     ret
 
 NESTED_END OnHijackTripThread, _TEXT

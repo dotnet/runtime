@@ -931,6 +931,14 @@ Otherwise they use the same metadata-only lookup. Import maps on
 
 The runtime publishes Version 2 when ReadyToRun imports can leave signature layouts unloaded.
 An older reader must not apply Version 1's signature-only algorithm to such a target.
+
+Version 2 also changes how x64 HijackFrames are read. The runtime's x64 `HijackArgs` mirrors the
+frame that the GC suspension hijack targets of both CoreCLR and NativeAOT push, so it no longer
+embeds a `CalleeSavedRegisters` struct or, on Windows, an `Rsp` field. Instead it describes each
+saved nonvolatile register with its own field, in the same way as arm64. The reader copies these
+register values to the working context. HijackArgs ends with the return address on the stack on
+all x64 platforms, so the SP is `&hijackArgs + sizeof(HijackArgs)`.
+
 The API surface and all other stack-walking algorithms are unchanged.
 
 ### Contextual receiver token

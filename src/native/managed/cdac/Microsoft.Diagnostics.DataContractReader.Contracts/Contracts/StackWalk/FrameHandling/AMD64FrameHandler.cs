@@ -31,23 +31,32 @@ internal class AMD64FrameHandler(Target target, ContextHolder<AMD64Context> cont
 
     public void HandleHijackFrame(HijackFrame frame)
     {
-        HijackArgsAMD64 args = _target.ProcessedData.GetOrAdd<Data.HijackArgsAMD64>(frame.HijackArgsPtr);
-
         _holder.InstructionPointer = frame.ReturnAddress;
-        if (args.Rsp is TargetPointer rsp)
+
+        if (_target.Contracts.TryGetContractVersion<IStackWalk>(out string? version) && version == "c1")
         {
-            // Windows case, Rsp is passed directly
-            _holder.StackPointer = rsp;
-        }
-        else
-        {
-            // Non-Windows case, the stack pointer is the address immediately following HijacksArgs
-            uint hijackArgsSize = Data.HijackArgs.GetSize(_target);
-            _holder.StackPointer = frame.HijackArgsPtr + hijackArgsSize;
+            HijackArgsAMD64 legacyArgs = _target.ProcessedData.GetOrAdd<Data.HijackArgsAMD64>(frame.HijackArgsPtr);
+            if (legacyArgs.Rsp is TargetPointer rsp)
+            {
+                // Windows case, Rsp is passed directly
+                _holder.StackPointer = rsp;
+            }
+            else
+            {
+                // Non-Windows case, the stack pointer is the address immediately following HijacksArgs
+                _holder.StackPointer = frame.HijackArgsPtr + Data.HijackArgs.GetSize(_target);
+            }
+
+            Data.CalleeSavedRegisters calleeSavedRegisters = _target.ProcessedData.GetOrAdd<Data.CalleeSavedRegisters>(legacyArgs.CalleeSavedRegisters);
+            UpdateFromRegisterDict(calleeSavedRegisters.Registers);
+            return;
         }
 
-        Data.CalleeSavedRegisters calleeSavedRegisters = _target.ProcessedData.GetOrAdd<Data.CalleeSavedRegisters>(args.CalleeSavedRegisters);
-        UpdateFromRegisterDict(calleeSavedRegisters.Registers);
+        // HijackArgs holds one field per saved nonvolatile register and ends with the return address,
+        // so the stack pointer is the address immediately following it.
+        HijackArgs args = _target.ProcessedData.GetOrAdd<Data.HijackArgs>(frame.HijackArgsPtr);
+        _holder.StackPointer = frame.HijackArgsPtr + Data.HijackArgs.GetSize(_target);
+        UpdateFromRegisterDict(args.Registers);
     }
 
     public override void HandleFaultingExceptionFrame(FaultingExceptionFrame frame)

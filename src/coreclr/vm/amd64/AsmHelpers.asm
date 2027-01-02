@@ -107,32 +107,17 @@ NESTED_END JIT_RareDisableHelper, _TEXT
 ; VOID OnHijackTripThread()
 NESTED_ENTRY OnHijackTripThread, _TEXT
 
-        ; Don't fiddle with this unless you change HijackFrame::UpdateRegDisplay
-        ; and HijackArgs
-        mov                 rdx, rsp
-        push                rax ; make room for the real return address (Rip)
-        push                rdx
-        PUSH_CALLEE_SAVED_REGISTERS
-        push_vol_reg        rcx
+        ; Make room for the real return address (Rip), OnHijackWorker stores it
         push_vol_reg        rax
-        mov                 rcx, rsp
 
-        alloc_stack         30h ; make extra room for xmm0 and argument home slots
-        save_xmm128_postrsp xmm0, 20h
-
-
+        PUSH_PROBE_FRAME    rax, rax, 0
         END_PROLOGUE
 
+        lea                 rcx, [rsp + 20h]    ; HijackArgs starts above the home space
         call                OnHijackWorker
 
-        movdqa              xmm0, [rsp + 20h]
-
-        add                 rsp, 30h
-        pop                 rax
-        pop                 rcx
-        POP_CALLEE_SAVED_REGISTERS
-        pop                 rdx
-        ret                 ; return to the correct place, adjusted by our caller
+        POP_PROBE_FRAME
+        ret
 NESTED_END OnHijackTripThread, _TEXT
 
 
