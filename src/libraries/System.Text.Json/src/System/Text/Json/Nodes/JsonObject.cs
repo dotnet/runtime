@@ -38,10 +38,26 @@ namespace System.Text.Json.Nodes
             int capacity = properties is ICollection<KeyValuePair<string, JsonNode?>> propertiesCollection ? propertiesCollection.Count : 0;
             OrderedDictionary<string, JsonNode?> dictionary = CreateDictionary(options, capacity);
 
-            foreach (KeyValuePair<string, JsonNode?> node in properties)
+            try
             {
-                dictionary.Add(node.Key, node.Value);
-                node.Value?.AssignParent(this);
+                foreach (KeyValuePair<string, JsonNode?> node in properties)
+                {
+                    dictionary.Add(node.Key, node.Value);
+                    node.Value?.AssignParent(this);
+                }
+            }
+            catch
+            {
+                // Construction failed, so detach any nodes that were already attached to this object.
+                foreach (JsonNode? node in dictionary.Values)
+                {
+                    if (node?.Parent == this)
+                    {
+                        node.Parent = null;
+                    }
+                }
+
+                throw;
             }
 
             _dictionary = dictionary;
@@ -287,9 +303,32 @@ namespace System.Text.Json.Nodes
 
                 DetachParent(replacedValue);
                 dict.SetAt(index, value);
+
+                try
+                {
+                    value?.AssignParent(this);
+                }
+                catch
+                {
+                    // Assigning the new node failed, so restore the previous value.
+                    dict.SetAt(index, replacedValue);
+                    replacedValue?.Parent = this;
+                    throw;
+                }
+
+                return;
             }
 
-            value?.AssignParent(this);
+            try
+            {
+                value?.AssignParent(this);
+            }
+            catch
+            {
+                // Assigning the node failed, so undo the insertion to leave the object unchanged.
+                dict.Remove(propertyName);
+                throw;
+            }
         }
 
         private void DetachParent(JsonNode? item)

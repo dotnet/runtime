@@ -149,12 +149,7 @@ namespace System.Text.Json.Nodes
         private void InitializeFromArray(JsonNode?[] items)
         {
             var list = new List<JsonNode?>(items);
-
-            for (int i = 0; i < list.Count; i++)
-            {
-                list[i]?.AssignParent(this);
-            }
-
+            AssignParents(list);
             _list = list;
         }
 
@@ -164,12 +159,33 @@ namespace System.Text.Json.Nodes
 
             list.AddRange(items);
 
-            for (int i = 0; i < list.Count; i++)
-            {
-                list[i]?.AssignParent(this);
-            }
-
+            AssignParents(list);
             _list = list;
+        }
+
+        private void AssignParents(List<JsonNode?> list)
+        {
+            try
+            {
+                for (int i = 0; i < list.Count; i++)
+                {
+                    list[i]?.AssignParent(this);
+                }
+            }
+            catch
+            {
+                // Construction failed, so detach any nodes that were already attached to this array.
+                for (int i = 0; i < list.Count; i++)
+                {
+                    JsonNode? node = list[i];
+                    if (node?.Parent == this)
+                    {
+                        node.Parent = null;
+                    }
+                }
+
+                throw;
+            }
         }
 
         /// <summary>
@@ -227,8 +243,23 @@ namespace System.Text.Json.Nodes
         private protected override void SetItem(int index, JsonNode? value)
         {
             value?.AssignParent(this);
-            DetachParent(List[index]);
-            List[index] = value;
+
+            List<JsonNode?> list;
+            JsonNode? existing;
+            try
+            {
+                list = List;
+                existing = list[index];
+            }
+            catch
+            {
+                // Getting the list or the existing item failed, so detach the node again to leave it unchanged.
+                DetachParent(value);
+                throw;
+            }
+
+            DetachParent(existing);
+            list[index] = value;
         }
 
         internal override void GetPath(ref ValueStringBuilder path, JsonNode? child)
