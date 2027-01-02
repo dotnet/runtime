@@ -344,8 +344,9 @@ namespace System.Net.Sockets
 
         private SocketError FinishOperationAccept(SocketAddress remoteSocketAddress)
         {
-            new ReadOnlySpan<byte>(_acceptBuffer, 0, _acceptAddressBufferCount).CopyTo(remoteSocketAddress.Buffer.Span);
-            remoteSocketAddress.Size = _acceptAddressBufferCount;
+            int addressSize = Math.Min(_acceptAddressBufferCount, remoteSocketAddress.Buffer.Length);
+            new ReadOnlySpan<byte>(_acceptBuffer, 0, addressSize).CopyTo(remoteSocketAddress.Buffer.Span);
+            remoteSocketAddress.Size = addressSize;
 
             // on macOS accept can sometimes return empty remote address even when it returns successfully.
             Socket acceptedSocket = _currentSocket!.CreateAcceptSocket(
