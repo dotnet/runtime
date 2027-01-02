@@ -48,8 +48,6 @@ System.Security.Cryptography.Xml.XmlDsigExcC14NWithCommentsTransform
 System.Security.Cryptography.Xml.XmlDsigXPathTransform
 System.Security.Cryptography.Xml.XmlDsigXsltTransform
 System.Security.Cryptography.Xml.XmlLicenseTransform</PackageDescription>
-    <!-- TODO: Add package README file: https://github.com/dotnet/runtime/issues/99358 -->
-    <EnableDefaultPackageReadmeFile>false</EnableDefaultPackageReadmeFile>
     <IncludeSpanPolyfills>true</IncludeSpanPolyfills>
   </PropertyGroup>
 
