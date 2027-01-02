@@ -1752,7 +1752,7 @@ static bool IsDstSrcImmAvxInstruction(instruction ins)
 // in use, since that encoding does not require an additional byte.
 bool emitter::Is4ByteSSEInstruction(instruction ins) const
 {
-    return !UseVEXEncoding() && EncodedBySSE38orSSE3A(ins);
+    return !UseVEXEncoding() && IsSimdInstruction(ins) && EncodedBySSE38orSSE3A(ins);
 }
 
 #ifdef DEBUG
@@ -2270,6 +2270,12 @@ static bool HasRewrittenBuiltInRexPrefix(instruction ins)
 #else
     return false;
 #endif
+}
+
+// These scalar instructions have a mandatory prefix before 0F 38 and always use legacy encoding.
+static bool IsPrefixedLegacyMap38(instruction ins)
+{
+    return (ins == INS_crc32) || (ins == INS_adcx) || (ins == INS_adox);
 }
 
 // Intel AVX-512 encoding is defined in "Intel 64 and ia-32 architectures software developer's manual volume 2", Section
@@ -3928,9 +3934,9 @@ unsigned emitter::emitGetAdjustedSize(instrDesc* id, code_t code) const
 #endif // TARGET_AMD64
     else
     {
-        if (ins == INS_crc32)
+        if (IsPrefixedLegacyMap38(ins))
         {
-            // Adjust code size for CRC32 that has 4-byte opcode but does not use SSE38 or EES3A encoding.
+            // The four-byte opcode leaves no space for the ModRM byte.
             adjustedSize++;
         }
 
@@ -4586,7 +4592,8 @@ insTupleType emitter::insTupleTypeInfo(instruction ins)
 }
 
 // Return true if the instruction uses the SSE38 or SSE3A macro in instrsXArch.h.
-bool emitter::EncodedBySSE38orSSE3A(instruction ins) const
+// Keep one copy of this check for the different addressing modes.
+NOINLINE bool emitter::EncodedBySSE38orSSE3A(instruction ins) const
 {
     const size_t SSE38 = 0x0F000038;
     const size_t SSE3A = 0x0F00003A;
@@ -4596,7 +4603,7 @@ bool emitter::EncodedBySSE38orSSE3A(instruction ins) const
 
     if (!IsSimdInstruction(ins))
     {
-        return false;
+        return (ins == INS_adcx) || (ins == INS_adox);
     }
 
     if (hasCodeRM(ins))
@@ -4633,7 +4640,7 @@ bool emitter::EncodedBySSE38orSSE3A(instruction ins) const
  *  part of an opcode.
  */
 
-inline unsigned emitter::insEncodeReg012(const instrDesc* id, regNumber reg, emitAttr size, code_t* code)
+DEBUG_NOINLINE unsigned emitter::insEncodeReg012(const instrDesc* id, regNumber reg, emitAttr size, code_t* code)
 {
     assert(reg < REG_STK);
 
@@ -5284,10 +5291,11 @@ inline UNATIVE_OFFSET emitter::emitInsSizeRR(instrDesc* id)
     if ((code & 0xFF00) != 0)
     {
         sz += emitInsSize(id, code, includeRexPrefixSize);
-        if (!IsSimdInstruction(ins) && !TakesEvexPrefix(id) && (ins != INS_crc32) && ((code & 0xFF00) != 0xC000))
+        if (!IsSimdInstruction(ins) && !TakesEvexPrefix(id) && !IsPrefixedLegacyMap38(ins) &&
+            ((code & 0xFF00) != 0xC000))
         {
             // Non-SIMD two-byte opcodes generally emit a separate ModRM byte; 0xC000 already includes it.
-            // CRC32 accounts for its ModRM byte in emitGetAdjustedSize.
+            // emitGetAdjustedSize already includes the ModRM byte for prefixed legacy 0F 38 opcodes.
             sz++;
         }
     }
@@ -14513,7 +14521,7 @@ BYTE* emitter::emitOutputAM(BYTE* dst, instrDesc* id, code_t code, CnsVal* addc)
 
         dst += emitOutputRexOrSimdPrefixIfNeeded(ins, dst, code);
 
-        if (UseSimdEncoding() && (ins != INS_crc32))
+        if (UseSimdEncoding() && !IsPrefixedLegacyMap38(ins))
         {
             // Emit last opcode byte
             // TODO-XArch-CQ: Right now support 4-byte opcode instructions only
@@ -15392,7 +15400,7 @@ BYTE* emitter::emitOutputSV(BYTE* dst, instrDesc* id, code_t code, CnsVal* addc)
 
         dst += emitOutputRexOrSimdPrefixIfNeeded(ins, dst, code);
 
-        if (UseSimdEncoding() && (ins != INS_crc32))
+        if (UseSimdEncoding() && !IsPrefixedLegacyMap38(ins))
         {
             // Emit last opcode byte
             // TODO-XArch-CQ: Right now support 4-byte opcode instructions only
@@ -15966,7 +15974,7 @@ BYTE* emitter::emitOutputCV(BYTE* dst, instrDesc* id, code_t code, CnsVal* addc)
 
         dst += emitOutputRexOrSimdPrefixIfNeeded(ins, dst, code);
 
-        if (UseVEXEncoding() && (ins != INS_crc32))
+        if (UseVEXEncoding() && !IsPrefixedLegacyMap38(ins))
         {
             // Emit last opcode byte
             // TODO-XArch-CQ: Right now support 4-byte opcode instructions only
@@ -16734,8 +16742,8 @@ BYTE* emitter::emitOutputRR(BYTE* dst, instrDesc* id)
 #endif // TARGET_AMD64
     }
 #ifdef FEATURE_HW_INTRINSICS
-    else if ((ins == INS_bsf) || (ins == INS_bsr) || (ins == INS_crc32) || (ins == INS_lzcnt) || (ins == INS_popcnt) ||
-             (ins == INS_tzcnt)
+    else if ((ins == INS_bsf) || (ins == INS_bsr) || IsPrefixedLegacyMap38(ins) || (ins == INS_lzcnt) ||
+             (ins == INS_popcnt) || (ins == INS_tzcnt)
 #ifdef TARGET_AMD64
              || (ins == INS_lzcnt_apx) || (ins == INS_tzcnt_apx) || (ins == INS_popcnt_apx) || (ins == INS_crc32_apx)
 #endif // TARGET_AMD64

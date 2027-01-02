@@ -258,6 +258,14 @@ namespace System.Numerics
             Debug.Assert(valueLength <= value.Length);
             Debug.Assert(temp.Length >= valueLength + valueLength);
 
+            if (nint.Size == 8 && value.Length == 2 && valueLength == 1)
+            {
+                ulong high = Math.BigMul(value[0], value[0], out ulong low);
+                value[0] = (nuint)low;
+                value[1] = (nuint)high;
+                return high != 0 ? 2 : low != 0 ? 1 : 0;
+            }
+
             int resultLength = valueLength + valueLength;
 
             Square(value.Slice(0, valueLength), temp.Slice(0, resultLength));
@@ -792,8 +800,9 @@ namespace System.Numerics
                     wValue >>= trailingZeros;
                     wLen -= trailingZeros;
 
-                    // Square for each bit in the window
-                    for (int i = 0; i < wLen; i++)
+                    // Skip the initial squarings of one.
+                    int squares = bitPos == expBitLength - 1 ? 0 : wLen;
+                    for (int i = 0; i < squares; i++)
                     {
                         SquareSelf(ref bits, resultLen, ref temp);
                         resultLen = MontgomeryReduce(bits, modulus, n0inv);
@@ -813,7 +822,6 @@ namespace System.Numerics
             ArrayPool<nuint>.Shared.Return(tablePool);
 
             // Convert result from Montgomery form: REDC(montResult)
-            bits.Slice(resultLen).Clear();
             resultLen = MontgomeryReduce(bits, modulus, n0inv);
 
             // Copy result back to the original output buffer
@@ -850,62 +858,60 @@ namespace System.Numerics
             int k = modulus.Length;
             Debug.Assert(value.Length >= 2 * k);
 
+            if (nint.Size == 8 && k == 1 && value.Length == 2)
+            {
+                // Negate the multiplier so the product's low limb equals value[0].
+                nuint high = (nuint)(Math.BigMul(0 - value[0] * n0inv, modulus[0]) >> 64);
+                nuint adjusted = value[1] + modulus[0];
+                nuint result = (value[1] < high ? adjusted : value[1]) - high;
+                value[0] = result;
+                value[1] = 0;
+                return result == 0 ? 0 : 1;
+            }
+
+            Span<nuint> lower = value[..k];
+            Span<nuint> tail = value[k..];
+            Span<nuint> upper = tail[..k];
             nuint overflow = 0;
 
-            for (int i = 0; i < k; i++)
+            for (int i = 0; i < upper.Length; i++)
             {
                 nuint m = value[i] * n0inv;
-                nuint carry = 0;
-
-                for (int j = 0; j < k; j++)
-                {
-                    if (nint.Size == 8)
-                    {
-                        UInt128 p = (UInt128)m * modulus[j] + value[i + j] + carry;
-                        value[i + j] = (nuint)(ulong)p;
-                        carry = (nuint)(ulong)(p >> 64);
-                    }
-                    else
-                    {
-                        ulong p = (ulong)m * modulus[j] + value[i + j] + carry;
-                        value[i + j] = (uint)p;
-                        carry = (uint)(p >> 32);
-                    }
-                }
-
-                for (int idx = i + k; carry != 0 && idx < 2 * k; idx++)
-                {
-                    nuint sum = value[idx] + carry;
-                    carry = (sum < value[idx]) ? (nuint)1 : 0;
-                    value[idx] = sum;
-                }
-
-                overflow += carry;
+                nuint carry = MulAdd(value[i..], m, modulus, unrollBy8: false);
+                // Add any overflow from the previous row.
+                nuint sum = AddWithCarry(carry, upper[i], overflow, out overflow);
+                upper[i] = sum;
             }
 
             // The mathematical bound guarantees T' < 2*n*R, so T'/R < 2n,
             // meaning overflow past the 2k-limb buffer is at most 1.
             Debug.Assert(overflow <= 1);
 
-            Span<nuint> upper = value.Slice(k, k);
-
-            if (overflow != 0 || Compare(upper, modulus) >= 0)
+            // Subtract into the canceled low half. A borrow first cancels any overflow.
+            nuint borrow = 0;
+            for (int j = 0; j < upper.Length; j++)
             {
-                // When overflow != 0, the true value is 2^(BitsPerLimb*k) + upper,
-                // which always exceeds modulus. The subtraction borrow cancels the overflow.
-                nuint borrow = 0;
-                for (int j = 0; j < k; j++)
-                {
-                    upper[j] = SubWithBorrow(upper[j], modulus[j], borrow, out borrow);
-                }
-
-                Debug.Assert(overflow >= borrow);
+                nuint diff = SubWithBorrow(upper[j], modulus[j], borrow, out borrow);
+                lower[j] = diff;
             }
 
-            upper.CopyTo(value);
-            value.Slice(k).Clear();
+            Debug.Assert(overflow <= borrow);
+            if (borrow > overflow)
+            {
+                for (int j = 0; j < upper.Length; j++)
+                {
+                    lower[j] = upper[j];
+                }
+            }
 
-            return ActualLength(value.Slice(0, k));
+            tail.Clear();
+
+            while (k > 0 && lower[k - 1] == 0)
+            {
+                k--;
+            }
+
+            return k;
         }
 
         private static Span<nuint> PowCore(Span<nuint> value, int valueLength,

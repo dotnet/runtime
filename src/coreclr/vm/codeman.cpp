@@ -1577,6 +1577,11 @@ void EEJitManager::SetCpuInfo()
     {
         CPUCompileFlags.Set(InstructionSet_APX);
     }
+
+    if (((cpuFeatures & XArchIntrinsicConstants_Adx) != 0) && CLRConfig::GetConfigValue(CLRConfig::EXTERNAL_EnableADX))
+    {
+        CPUCompileFlags.Set(InstructionSet_ADX);
+    }
 #endif  // TARGET_AMD64
 
     // Unversioned

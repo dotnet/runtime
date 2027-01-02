@@ -2398,13 +2398,14 @@ namespace System.Numerics
             }
 
             BigInteger result;
+            scoped RentedBuffer bitsBuffer;
 
             if (trivialLeft)
             {
                 Debug.Assert(!rightBits.IsEmpty);
 
                 int size = rightBits.Length + 1;
-                Span<nuint> bits = RentedBuffer.Create(size, out RentedBuffer bitsBuffer);
+                Span<nuint> bits = RentedBuffer.Create(size, out bitsBuffer);
 
                 BigIntegerCalculator.Add(rightBits, NumericsHelpers.Abs(leftSign), bits);
                 result = new BigInteger(bits, leftSign < 0);
@@ -2415,7 +2416,7 @@ namespace System.Numerics
                 Debug.Assert(!leftBits.IsEmpty);
 
                 int size = leftBits.Length + 1;
-                Span<nuint> bits = RentedBuffer.Create(size, out RentedBuffer bitsBuffer);
+                Span<nuint> bits = RentedBuffer.Create(size, out bitsBuffer);
 
                 BigIntegerCalculator.Add(leftBits, NumericsHelpers.Abs(rightSign), bits);
                 result = new BigInteger(bits, leftSign < 0);
@@ -2426,7 +2427,7 @@ namespace System.Numerics
                 Debug.Assert(!leftBits.IsEmpty && !rightBits.IsEmpty);
 
                 int size = rightBits.Length + 1;
-                Span<nuint> bits = RentedBuffer.Create(size, out RentedBuffer bitsBuffer);
+                Span<nuint> bits = RentedBuffer.Create(size, out bitsBuffer);
 
                 BigIntegerCalculator.Add(rightBits, leftBits, bits);
                 result = new BigInteger(bits, leftSign < 0);
@@ -2437,7 +2438,7 @@ namespace System.Numerics
                 Debug.Assert(!leftBits.IsEmpty && !rightBits.IsEmpty);
 
                 int size = leftBits.Length + 1;
-                Span<nuint> bits = RentedBuffer.Create(size, out RentedBuffer bitsBuffer);
+                Span<nuint> bits = RentedBuffer.Create(size, out bitsBuffer);
 
                 BigIntegerCalculator.Add(leftBits, rightBits, bits);
                 result = new BigInteger(bits, leftSign < 0);
@@ -2476,13 +2477,14 @@ namespace System.Numerics
             }
 
             BigInteger result;
+            scoped RentedBuffer bitsBuffer;
 
             if (trivialLeft)
             {
                 Debug.Assert(!rightBits.IsEmpty);
 
                 int size = rightBits.Length;
-                Span<nuint> bits = RentedBuffer.Create(size, out RentedBuffer bitsBuffer);
+                Span<nuint> bits = RentedBuffer.Create(size, out bitsBuffer);
 
                 BigIntegerCalculator.Subtract(rightBits, NumericsHelpers.Abs(leftSign), bits);
                 result = new BigInteger(bits, leftSign >= 0);
@@ -2493,7 +2495,7 @@ namespace System.Numerics
                 Debug.Assert(!leftBits.IsEmpty);
 
                 int size = leftBits.Length;
-                Span<nuint> bits = RentedBuffer.Create(size, out RentedBuffer bitsBuffer);
+                Span<nuint> bits = RentedBuffer.Create(size, out bitsBuffer);
 
                 BigIntegerCalculator.Subtract(leftBits, NumericsHelpers.Abs(rightSign), bits);
                 result = new BigInteger(bits, leftSign < 0);
@@ -2502,7 +2504,7 @@ namespace System.Numerics
             else if (BigIntegerCalculator.Compare(leftBits, rightBits) < 0)
             {
                 int size = rightBits.Length;
-                Span<nuint> bits = RentedBuffer.Create(size, out RentedBuffer bitsBuffer);
+                Span<nuint> bits = RentedBuffer.Create(size, out bitsBuffer);
 
                 BigIntegerCalculator.Subtract(rightBits, leftBits, bits);
                 result = new BigInteger(bits, leftSign >= 0);
@@ -2513,7 +2515,7 @@ namespace System.Numerics
                 Debug.Assert(!leftBits.IsEmpty && !rightBits.IsEmpty);
 
                 int size = leftBits.Length;
-                Span<nuint> bits = RentedBuffer.Create(size, out RentedBuffer bitsBuffer);
+                Span<nuint> bits = RentedBuffer.Create(size, out bitsBuffer);
 
                 BigIntegerCalculator.Subtract(leftBits, rightBits, bits);
                 result = new BigInteger(bits, leftSign < 0);
@@ -3648,13 +3650,14 @@ namespace System.Numerics
             Debug.Assert(!(trivialLeft && trivialRight), "Trivial cases should be handled on the caller operator");
 
             BigInteger result;
+            scoped RentedBuffer bitsBuffer;
 
             if (trivialLeft)
             {
                 Debug.Assert(!right.IsEmpty);
 
                 int size = right.Length + 1;
-                Span<nuint> bits = RentedBuffer.Create(size, out RentedBuffer bitsBuffer);
+                Span<nuint> bits = RentedBuffer.Create(size, out bitsBuffer);
 
                 BigIntegerCalculator.Multiply(right, NumericsHelpers.Abs(leftSign), bits);
                 result = new BigInteger(bits, (leftSign < 0) ^ (rightSign < 0));
@@ -3665,7 +3668,7 @@ namespace System.Numerics
                 Debug.Assert(!left.IsEmpty);
 
                 int size = left.Length + 1;
-                Span<nuint> bits = RentedBuffer.Create(size, out RentedBuffer bitsBuffer);
+                Span<nuint> bits = RentedBuffer.Create(size, out bitsBuffer);
 
                 BigIntegerCalculator.Multiply(left, NumericsHelpers.Abs(rightSign), bits);
                 result = new BigInteger(bits, (leftSign < 0) ^ (rightSign < 0));
@@ -3674,7 +3677,7 @@ namespace System.Numerics
             else if (left == right)
             {
                 int size = left.Length + right.Length;
-                Span<nuint> bits = RentedBuffer.Create(size, out RentedBuffer bitsBuffer);
+                Span<nuint> bits = RentedBuffer.Create(size, out bitsBuffer);
 
                 BigIntegerCalculator.Square(left, bits);
                 result = new BigInteger(bits, (leftSign < 0) ^ (rightSign < 0));
@@ -3685,7 +3688,7 @@ namespace System.Numerics
                 Debug.Assert(!left.IsEmpty && !right.IsEmpty);
 
                 int size = left.Length + right.Length;
-                Span<nuint> bits = RentedBuffer.Create(size, out RentedBuffer bitsBuffer);
+                Span<nuint> bits = RentedBuffer.Create(size, out bitsBuffer);
 
                 BigIntegerCalculator.Multiply(left, right, bits);
                 result = new BigInteger(bits, (leftSign < 0) ^ (rightSign < 0));

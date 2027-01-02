@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using System.Runtime.Intrinsics.X86;
 
@@ -291,22 +292,25 @@ namespace System.Numerics
             }
         }
 
+        // Mul1 and SubMul1 pass the multiplier in RDX for MULX.
+
         /// <summary>
         /// Multiply by scalar: result[0..left.Length] = left * multiplier.
         /// Returns the carry out. Unrolled by 4 on 64-bit.
         /// Unlike MulAdd1, this writes to result rather than accumulating.
         /// </summary>
-        internal static nuint Mul1(Span<nuint> result, ReadOnlySpan<nuint> left, nuint multiplier)
+        internal static nuint Mul1(Span<nuint> result, nuint multiplier, ReadOnlySpan<nuint> left)
         {
             Debug.Assert(result.Length >= left.Length);
 
             int length = left.Length;
+            result = result[..length];
             int i = 0;
             nuint carry = 0;
 
             if (nint.Size == 8)
             {
-                for (; i + 3 < length; i += 4)
+                for (; i < length - 3; i += 4)
                 {
                     UInt128 p0 = (UInt128)(ulong)left[i] * (ulong)multiplier + (ulong)carry;
                     result[i] = (nuint)(ulong)p0;
@@ -345,36 +349,88 @@ namespace System.Numerics
 
         /// <summary>
         /// Fused multiply-accumulate by scalar: result[0..left.Length] += left * multiplier.
-        /// Returns the carry out. Unrolled by 4 on 64-bit to overlap multiply latencies.
+        /// Returns the carry out.
         /// </summary>
         internal static nuint MulAdd1(Span<nuint> result, ReadOnlySpan<nuint> left, nuint multiplier)
+        {
+            return MulAdd(result, multiplier, left, unrollBy8: true);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static nuint MulAdd(Span<nuint> result, nuint multiplier, ReadOnlySpan<nuint> left, bool unrollBy8)
         {
             Debug.Assert(result.Length >= left.Length);
 
             int length = left.Length;
+            result = result[..length];
             int i = 0;
             nuint carry = 0;
 
             if (nint.Size == 8)
             {
+                if (unrollBy8)
+                {
+                    // SAFETY: dst advances with src inside the checked result span.
+                    unsafe
+                    {
+                        ReadOnlySpan<nuint> src = left;
+                        ref nuint dst = ref MemoryMarshal.GetReference(result);
+
+                        // Advancing by four clears the tested bit. A loop avoids extra moves.
+                        while ((src.Length & 4) != 0 && src.Length >= 4)
+                        {
+                            result = MemoryMarshal.CreateSpan(ref dst, 4);
+                            carry = MulAdd4(result, multiplier, src, 0, carry: 0);
+                            src = src[4..];
+                            dst = ref Unsafe.Add(ref dst, 4);
+
+                            if (src.IsEmpty)
+                            {
+                                return carry;
+                            }
+                        }
+
+                        while (src.Length >= 8)
+                        {
+                            result = MemoryMarshal.CreateSpan(ref dst, 8);
+                            carry = MulAdd4(result, multiplier, src, 0, carry);
+                            carry = MulAdd4(result, multiplier, src, 4, carry);
+                            src = src[8..];
+                            dst = ref Unsafe.Add(ref dst, 8);
+                        }
+
+                        length = src.Length;
+                        result = MemoryMarshal.CreateSpan(ref dst, length);
+                        left = src;
+                    }
+                }
+                else
+                {
+                    for (; i < length - 3; i += 4)
+                    {
+                        carry = MulAdd4(result, multiplier, left, i, carry);
+                    }
+                }
+
                 // Unroll by 4: mulx has 3-5 cycle latency but 1 cycle throughput,
                 // so issuing 4 multiplies allows the CPU to pipeline them while
                 // carry chains complete sequentially behind.
-                for (; i + 3 < length; i += 4)
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                static nuint MulAdd4(Span<nuint> result, nuint multiplier, ReadOnlySpan<nuint> left, int i, nuint carry)
                 {
-                    UInt128 p0 = (UInt128)(ulong)left[i] * (ulong)multiplier + (ulong)result[i] + (ulong)carry;
+                    UInt128 p0 = Math.BigMul(left[i], multiplier) + result[i] + carry;
                     result[i] = (nuint)(ulong)p0;
 
-                    UInt128 p1 = (UInt128)(ulong)left[i + 1] * (ulong)multiplier + (ulong)result[i + 1] + (ulong)(p0 >> 64);
+                    UInt128 p1 = Math.BigMul(left[i + 1], multiplier) + result[i + 1] + (p0 >>> 64);
                     result[i + 1] = (nuint)(ulong)p1;
 
-                    UInt128 p2 = (UInt128)(ulong)left[i + 2] * (ulong)multiplier + (ulong)result[i + 2] + (ulong)(p1 >> 64);
+                    UInt128 p2 = Math.BigMul(left[i + 2], multiplier) + result[i + 2] + (p1 >>> 64);
                     result[i + 2] = (nuint)(ulong)p2;
 
-                    UInt128 p3 = (UInt128)(ulong)left[i + 3] * (ulong)multiplier + (ulong)result[i + 3] + (ulong)(p2 >> 64);
+                    UInt128 p3 = Math.BigMul(left[i + 3], multiplier) + result[i + 3] + (p2 >>> 64);
                     result[i + 3] = (nuint)(ulong)p3;
 
-                    carry = (nuint)(ulong)(p3 >> 64);
+                    return (nuint)(p3 >>> 64);
                 }
 
                 for (; i < length; i++)
@@ -402,17 +458,18 @@ namespace System.Numerics
         /// Fused subtract-multiply by scalar: result[0..right.Length] -= right * multiplier.
         /// Returns the borrow out. Unrolled by 4 on 64-bit.
         /// </summary>
-        internal static nuint SubMul1(Span<nuint> result, ReadOnlySpan<nuint> right, nuint multiplier)
+        internal static nuint SubMul1(Span<nuint> result, nuint multiplier, ReadOnlySpan<nuint> right)
         {
             Debug.Assert(result.Length >= right.Length);
 
             int length = right.Length;
+            result = result[..length];
             int i = 0;
             nuint carry = 0;
 
             if (nint.Size == 8)
             {
-                for (; i + 3 < length; i += 4)
+                for (; i < length - 3; i += 4)
                 {
                     UInt128 prod0 = (UInt128)(ulong)right[i] * (ulong)multiplier + (ulong)carry;
                     nuint lo0 = (nuint)(ulong)prod0;
@@ -517,14 +574,15 @@ namespace System.Numerics
 
             // Establish cross-span length relationships so the JIT can
             // elide bounds checks for left[i] and bits[i] in the loop.
-            _ = left[right.Length - 1];
-            _ = bits[right.Length];
+            Span<nuint> bitsLow = bits[..right.Length];
+            ReadOnlySpan<nuint> leftLow = left[..right.Length];
 
             nuint carry = 0;
 
             for (int i = 0; i < right.Length; i++)
             {
-                bits[i] = AddWithCarry(left[i], right[i], carry, out carry);
+                nuint sum = AddWithCarry(leftLow[i], right[i], carry, out carry);
+                bitsLow[i] = sum;
             }
 
             Add(left, bits, startIndex: right.Length, initialCarry: carry);
@@ -586,17 +644,15 @@ namespace System.Numerics
             int i = 0;
             nuint carry = 0;
 
-            if (right.Length != 0)
-            {
-                _ = left[right.Length - 1];
-            }
+            Span<nuint> low = left[..right.Length];
 
             for (; i < right.Length; i++)
             {
-                left[i] = AddWithCarry(left[i], right[i], carry, out carry);
+                nuint sum = AddWithCarry(low[i], right[i], carry, out carry);
+                low[i] = sum;
             }
 
-            for (; carry != 0 && i < left.Length; i++)
+            for (i = right.Length; carry != 0 && i < left.Length; i++)
             {
                 nuint sum = left[i] + carry;
                 carry = (sum < carry) ? 1 : (nuint)0;
@@ -630,14 +686,15 @@ namespace System.Numerics
                 return;
             }
 
-            _ = left[right.Length - 1];
-            _ = bits[right.Length - 1];
+            Span<nuint> bitsLow = bits[..right.Length];
+            ReadOnlySpan<nuint> leftLow = left[..right.Length];
 
             nuint borrow = 0;
 
             for (int i = 0; i < right.Length; i++)
             {
-                bits[i] = SubWithBorrow(left[i], right[i], borrow, out borrow);
+                nuint diff = SubWithBorrow(leftLow[i], right[i], borrow, out borrow);
+                bitsLow[i] = diff;
             }
 
             Subtract(left, bits, startIndex: right.Length, initialBorrow: borrow);
@@ -650,17 +707,15 @@ namespace System.Numerics
             int i = 0;
             nuint borrow = 0;
 
-            if (right.Length != 0)
-            {
-                _ = left[right.Length - 1];
-            }
+            Span<nuint> low = left[..right.Length];
 
             for (; i < right.Length; i++)
             {
-                left[i] = SubWithBorrow(left[i], right[i], borrow, out borrow);
+                nuint diff = SubWithBorrow(low[i], right[i], borrow, out borrow);
+                low[i] = diff;
             }
 
-            for (; borrow != 0 && i < left.Length; i++)
+            for (i = right.Length; borrow != 0 && i < left.Length; i++)
             {
                 nuint val = left[i];
                 left[i] = val - borrow;
@@ -678,7 +733,8 @@ namespace System.Numerics
             int i = startIndex;
             nuint carry = initialCarry;
 
-            _ = bits[left.Length];
+            ref nuint high = ref bits[left.Length];
+            bits = bits[..left.Length];
 
             if (left.Length <= CopyToThreshold)
             {
@@ -689,11 +745,11 @@ namespace System.Numerics
                     bits[i] = sum;
                 }
 
-                bits[left.Length] = carry;
+                high = carry;
             }
             else
             {
-                for (; i < left.Length;)
+                for (; (uint)i < (uint)left.Length;)
                 {
                     nuint sum = left[i] + carry;
                     carry = (sum < carry) ? 1 : (nuint)0;
@@ -708,7 +764,7 @@ namespace System.Numerics
                     }
                 }
 
-                bits[left.Length] = carry;
+                high = carry;
 
                 if (i < left.Length)
                 {
@@ -725,10 +781,7 @@ namespace System.Numerics
             int i = startIndex;
             nuint borrow = initialBorrow;
 
-            if (left.Length != 0)
-            {
-                _ = bits[left.Length - 1];
-            }
+            bits = bits[..left.Length];
 
             if (left.Length <= CopyToThreshold)
             {
@@ -742,7 +795,7 @@ namespace System.Numerics
             }
             else
             {
-                for (; i < left.Length;)
+                for (; (uint)i < (uint)left.Length;)
                 {
                     nuint val = left[i];
                     nuint diff = val - borrow;
@@ -779,7 +832,8 @@ namespace System.Numerics
 
             for (int i = 0; i < right.Length; i++)
             {
-                nuint carry = MulAdd1(bits.Slice(i), left, right[i]);
+                nuint multiplier = right[i];
+                nuint carry = MulAdd1(bits.Slice(i), left, multiplier);
                 bits[i + left.Length] = carry;
             }
         }
@@ -1130,7 +1184,7 @@ namespace System.Numerics
                 return;
             }
 
-            nuint carry = Mul1(bits, left, right);
+            nuint carry = Mul1(bits, right, left);
             bits[left.Length] = carry;
         }
 
@@ -1757,9 +1811,10 @@ namespace System.Numerics
         {
             Debug.Assert(left.Length >= right.Length);
 
-            return SubMul1(left, right, q);
+            return SubMul1(left, q, right);
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static bool DivideGuessTooBig(nuint q, nuint valHi1, nuint valHi0,
                                               nuint valLo, nuint divHi, nuint divLo)
         {

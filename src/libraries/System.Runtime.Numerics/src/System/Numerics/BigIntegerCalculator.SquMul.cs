@@ -199,13 +199,11 @@ namespace System.Numerics
 
                         for (int j = 0; j < i; j++)
                         {
-                            UInt128 digit1 = (UInt128)(ulong)bits[i + j] + carry;
-                            UInt128 digit2 = (UInt128)(ulong)value[j] * (ulong)v;
-                            bits[i + j] = (nuint)(ulong)(digit1 + (digit2 << 1));
-                            // We need digit1 + 2*digit2, but that could overflow UInt128.
-                            // Instead, compute (digit2 + digit1/2) >> 63 which gives the
-                            // same carry without needing an extra bit of precision.
-                            carry = (digit2 + (digit1 >> 1)) >> 63;
+                            // Double the halves separately to preserve bit 128.
+                            ulong high = Math.BigMul(value[j], v, out ulong low);
+                            UInt128 sum = ((UInt128)low << 1) + bits[i + j] + carry;
+                            bits[i + j] = (nuint)(ulong)sum;
+                            carry = ((UInt128)high << 1) + (sum >> 64);
                         }
 
                         UInt128 digits = (UInt128)(ulong)v * (ulong)v + carry;

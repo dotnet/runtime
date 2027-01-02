@@ -2518,12 +2518,11 @@ void Compiler::fgRemoveConditionalJump(BasicBlock* block)
         unsigned           sideEffects;
         LIR::ReadOnlyRange jmpRange;
 
-        if (jmp->OperIs(GT_JCC))
+        // A carry-producing operation can also feed an intervening store.
+        // Include the flags producer only when it is adjacent to the jump.
+        if (jmp->OperIs(GT_JCC) && jmp->gtPrev->gtSetFlags())
         {
-            // For JCC we have an invariant until resolution that the
-            // previous node sets those CPU flags.
             GenTree* prevNode = jmp->gtPrev;
-            assert((prevNode != nullptr) && ((prevNode->gtFlags & GTF_SET_FLAGS) != 0));
             prevNode->gtFlags &= ~GTF_SET_FLAGS;
             jmpRange = blockRange.GetTreeRange(prevNode, &isClosed, &sideEffects);
             jmpRange = LIR::ReadOnlyRange(jmpRange.FirstNode(), jmp);

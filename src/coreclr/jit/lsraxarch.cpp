@@ -173,8 +173,9 @@ int LinearScan::BuildNode(GenTree* tree)
             assert(dstCount == 1);
             assert(!tree->IsReuseRegVal());
 
-            RefPosition* def               = BuildDef(tree);
-            def->getInterval()->isConstant = true;
+            RefPosition* def = BuildDef(tree);
+            // An XOR that initializes the carry flags cannot reuse a previous zero.
+            def->getInterval()->isConstant = !tree->gtSetFlags();
             break;
         }
 
@@ -307,12 +308,18 @@ int LinearScan::BuildNode(GenTree* tree)
         }
         break;
 
-#if !defined(TARGET_64BIT)
+#ifdef TARGET_AMD64
+        case GT_ADCX:
+        case GT_ADOX:
+            srcCount = BuildBinaryUses(tree->AsOp(), lowGprRegs);
+            BuildDef(tree, lowGprRegs);
+            break;
+#endif
+
         case GT_ADD_LO:
         case GT_ADD_HI:
         case GT_SUB_LO:
         case GT_SUB_HI:
-#endif
         case GT_ADD:
         case GT_SUB:
         case GT_AND:
@@ -2405,6 +2412,18 @@ int LinearScan::BuildHWIntrinsic(GenTreeHWIntrinsic* intrinsicTree, int* pDstCou
                 assert(dstCount == 2);
                 assert(isRMW);
                 assert(!op1->isContained());
+
+                if ((intrinsicTree->gtFlags & GTF_HW_MULX) != 0)
+                {
+                    // MULX reads RDX but leaves it available for the next product.
+                    SingleTypeRegSet regs = lowGprRegs & ~SRBM_EDX;
+                    srcCount              = BuildOperandUses(op1, SRBM_EDX);
+                    srcCount += BuildOperandUses(op2, regs);
+                    BuildDef(intrinsicTree, regs, 0);
+                    BuildDef(intrinsicTree, regs, 1);
+                    buildUses = false;
+                    break;
+                }
 
                 SingleTypeRegSet apxAwareRegCandidates =
                     ForceLowGprForApxIfNeeded(op1, RBM_NONE, canHWIntrinsicUseApxRegs);

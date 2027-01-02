@@ -186,17 +186,23 @@ GTNODE(LEA              , GenTreeAddrMode    ,0,0,GTK_BINOP|GTK_EXOP|DBK_NOTHIR)
 // during the decomposing of longs; others are handled by codegen as operands of
 // nodes such as calls, returns and stores of long lclVars.
 GTNODE(LONG             , GenTreeOp          ,0,0,GTK_BINOP|DBK_NOTHIR)
+#endif
 
-// The following are nodes representing x86/arm32 specific long operators, including
-// high operators of a 64-bit operations that requires a carry/borrow, which are
-// named GT_XXX_HI for consistency, low operators of 64-bit operations that need
-// to not be modified in phases post-decompose, and operators that return 64-bit
-// results in one instruction.
+#if !defined(TARGET_64BIT) || defined(TARGET_AMD64) || defined(TARGET_ARM64)
+// The low word sets carry/borrow and the high word consumes it.
 GTNODE(ADD_LO           , GenTreeOp          ,1,0,GTK_BINOP|DBK_NOTHIR)
 GTNODE(ADD_HI           , GenTreeOp          ,1,0,GTK_BINOP|DBK_NOTHIR)
 GTNODE(SUB_LO           , GenTreeOp          ,0,0,GTK_BINOP|DBK_NOTHIR)
 GTNODE(SUB_HI           , GenTreeOp          ,0,0,GTK_BINOP|DBK_NOTHIR)
+#endif
 
+#ifdef TARGET_AMD64
+// Independent carry chains using CF and OF, respectively.
+GTNODE(ADCX             , GenTreeOp          ,1,0,GTK_BINOP|DBK_NOTHIR)
+GTNODE(ADOX             , GenTreeOp          ,1,0,GTK_BINOP|DBK_NOTHIR)
+#endif
+
+#if !defined(TARGET_64BIT)
 // The following are nodes that specify shifts that take a GT_LONG op1. The GT_LONG
 // contains the hi and lo parts of three operand shift form where one op will be
 // shifted into the other op as part of the operation (LSH_HI will shift

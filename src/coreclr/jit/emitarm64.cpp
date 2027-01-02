@@ -516,7 +516,7 @@ void emitter::emitInsSanityCheck(instrDesc* id)
             }
             else
             {
-                assert(isGeneralRegister(id->idReg3()));
+                assert(isGeneralRegisterOrZR(id->idReg3()));
             }
             assert(insOptsNone(id->idInsOpt()));
             break;
@@ -6166,8 +6166,9 @@ void emitter::emitIns_R_R_R(instruction     ins,
             assert(insOptsNone(opt));
             assert(isValidGeneralDatasize(size));
             assert(isGeneralRegister(reg1));
-            assert(isGeneralRegister(reg2));
-            assert(isGeneralRegister(reg3));
+            assert(isGeneralRegister(reg2) || ((reg2 == REG_ZR) && (ins == INS_sbc)));
+            assert(isGeneralRegister(reg3) || ((reg3 == REG_ZR) && ((ins == INS_adc) || (ins == INS_adcs) ||
+                                                                    (ins == INS_sbc) || (ins == INS_sbcs))));
             if (ins == INS_smull || ins == INS_smnegl || ins == INS_smulh || ins == INS_umull || ins == INS_umnegl ||
                 ins == INS_umulh)
             {

@@ -5,7 +5,6 @@
 // FROM /src/coreclr/tools/Common/JitInterface/ThunkGenerator/InstructionSetDesc.txt
 // using /src/coreclr/tools/Common/JitInterface/ThunkGenerator/gen.bat
 
-using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -119,6 +118,7 @@ namespace Internal.JitInterface
         X64_SHA_X64 = InstructionSet_X64.SHA_X64,
         X64_WAITPKG_X64 = InstructionSet_X64.WAITPKG_X64,
         X64_X86Serialize_X64 = InstructionSet_X64.X86Serialize_X64,
+        X64_ADX = InstructionSet_X64.ADX,
         X86_X86Base = InstructionSet_X86.X86Base,
         X86_AVX = InstructionSet_X86.AVX,
         X86_AVX2 = InstructionSet_X86.AVX2,
@@ -296,6 +296,7 @@ namespace Internal.JitInterface
         SHA_X64 = 44,
         WAITPKG_X64 = 45,
         X86Serialize_X64 = 46,
+        ADX = 47,
     }
 
     public enum InstructionSet_X86
@@ -796,6 +797,8 @@ namespace Internal.JitInterface
                             resultflags.AddInstructionSet(InstructionSet.X64_AVX2);
                         if (resultflags.HasInstructionSet(InstructionSet.X64_VectorT512))
                             resultflags.AddInstructionSet(InstructionSet.X64_AVX512);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_ADX))
+                            resultflags.AddInstructionSet(InstructionSet.X64_X86Base);
                         break;
 
                     case TargetArchitecture.X86:
@@ -1091,6 +1094,8 @@ namespace Internal.JitInterface
                             resultflags.AddInstructionSet(InstructionSet.X64_VectorT256);
                         if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512))
                             resultflags.AddInstructionSet(InstructionSet.X64_VectorT512);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_X86Base))
+                            resultflags.AddInstructionSet(InstructionSet.X64_ADX);
                         break;
 
                     case TargetArchitecture.X86:
@@ -1338,6 +1343,7 @@ namespace Internal.JitInterface
                     yield return new InstructionSetInfo("avxvnniint_v512", "AvxVnniInt8_V512", InstructionSet.X64_AVXVNNIINT_V512, true);
                     yield return new InstructionSetInfo("avxvnniint", "AvxVnniInt16", InstructionSet.X64_AVXVNNIINT, true);
                     yield return new InstructionSetInfo("avxvnniint_v512", "AvxVnniInt16_V512", InstructionSet.X64_AVXVNNIINT_V512, true);
+                    yield return new InstructionSetInfo("adx", "", InstructionSet.X64_ADX, true);
                     break;
 
                 case TargetArchitecture.X86:

@@ -954,8 +954,9 @@ void CodeGen::genCodeForBinary(GenTreeOp* treeNode)
     else
     {
         isValidOper |= treeNode->OperIs(GT_AND, GT_OR, GT_XOR);
-#ifndef TARGET_64BIT
         isValidOper |= treeNode->OperIs(GT_ADD_LO, GT_ADD_HI, GT_SUB_LO, GT_SUB_HI);
+#ifdef TARGET_AMD64
+        isValidOper |= treeNode->OperIs(GT_ADCX, GT_ADOX);
 #endif
     }
     assert(isValidOper);
@@ -1924,12 +1925,14 @@ void CodeGen::genCodeForTreeNode(GenTree* treeNode)
 
             FALLTHROUGH;
 
-#if !defined(TARGET_64BIT)
+#ifdef TARGET_AMD64
+        case GT_ADCX:
+        case GT_ADOX:
+#endif
         case GT_ADD_LO:
         case GT_ADD_HI:
         case GT_SUB_LO:
         case GT_SUB_HI:
-#endif // !defined(TARGET_64BIT)
 
         case GT_ADD:
         case GT_SUB:
@@ -4570,7 +4573,6 @@ instruction CodeGen::genGetInsForOper(genTreeOps oper, var_types type)
         case GT_XOR:
             ins = INS_xor;
             break;
-#if !defined(TARGET_64BIT)
         case GT_ADD_LO:
             ins = INS_add;
             break;
@@ -4583,6 +4585,15 @@ instruction CodeGen::genGetInsForOper(genTreeOps oper, var_types type)
         case GT_SUB_HI:
             ins = INS_sbb;
             break;
+#ifdef TARGET_AMD64
+        case GT_ADCX:
+            ins = INS_adcx;
+            break;
+        case GT_ADOX:
+            ins = INS_adox;
+            break;
+#endif
+#if !defined(TARGET_64BIT)
         case GT_LSH_HI:
             ins = INS_shld;
             break;
