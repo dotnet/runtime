@@ -626,6 +626,13 @@ namespace System.Text.RegularExpressions.Symbolic
                 return CreateEffect(builder, CreateConcat(builder, leftContext._left, right), leftContext._right);
             }
 
+            // Keep concatenations right-associative: (XY)Z => X(YZ).
+            // The priority of nullability is only correct in this form.
+            if (leftContext._kind == SymbolicRegexNodeKind.Concat)
+            {
+                return CreateConcat(builder, leftContext._left, CreateConcat(builder, leftContext._right, right));
+            }
+
             return Create(builder, SymbolicRegexNodeKind.Concat, left, right, -1, -1, default, SymbolicRegexInfo.Concat(leftContext._info, rightContext._info));
         }
 
@@ -1463,6 +1470,13 @@ namespace System.Text.RegularExpressions.Symbolic
                             // If the left side is not nullable then the character must be consumed there.
                             // For example, Da(ab) = Da(a)b = b.
                             derivative = builder.CreateConcat(left.CreateDerivative(builder, elem, context), right);
+                        }
+                        else if (left._kind == SymbolicRegexNodeKind.Alternate)
+                        {
+                            // (X|Y)Z => XZ|YZ, so that each branch keeps its own backtracking priority
+                            derivative = CreateAlternate(builder,
+                                builder.CreateConcat(left._left!, right).CreateDerivative(builder, elem, context),
+                                builder.CreateConcat(left._right!, right).CreateDerivative(builder, elem, context));
                         }
                         else
                         {
