@@ -108,6 +108,22 @@ namespace TestStackOverflow
             InfiniteRecursionA2();
         }
 
+        static Func<int, int> s_delegateRecursion;
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static int InfiniteDelegateRecursion(int depth)
+        {
+            // The addition prevents a tail call
+            return s_delegateRecursion(depth + 1) + 1;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static void DelegateTest()
+        {
+            s_delegateRecursion = InfiniteDelegateRecursion;
+            s_delegateRecursion(0);
+        }
+
         [MethodImpl(MethodImplOptions.NoInlining)]
         static void Test(bool smallframe)
         {
@@ -140,6 +156,12 @@ namespace TestStackOverflow
         {
             // Ensure that the OS doesn't generate core dump for this intentionally crashing process
             Utilities.DisableOSCoreDump();
+
+            if (args[0] == "delegate")
+            {
+                DelegateTest();
+                return;
+            }
 
             bool smallframe = (args[0] == "smallframe");
             if (args[1] == "secondary")
