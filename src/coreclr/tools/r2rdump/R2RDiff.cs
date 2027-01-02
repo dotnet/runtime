@@ -74,7 +74,7 @@ namespace R2RDump
             }
         }
 
-        private IEnumerable<ReadyToRunMethod> TryGetMethods(ReadyToRunReader reader, int moduleIndex)
+        private static List<ReadyToRunMethod> TryGetMethods(ReadyToRunReader reader, int moduleIndex)
         {
             List<ReadyToRunMethod> methods = new List<ReadyToRunMethod>();
             switch (moduleIndex)
@@ -316,7 +316,7 @@ namespace R2RDump
         /// </summary>
         /// <param name="reader">R2R image to scan</param>
         /// <returns></returns>
-        private Dictionary<string, int> GetImageSectionMap(ReadyToRunReader reader)
+        private static Dictionary<string, int> GetImageSectionMap(ReadyToRunReader reader)
         {
             return reader.CompositeReader.GetSections();
         }
@@ -326,7 +326,7 @@ namespace R2RDump
         /// </summary>
         /// <param name="reader">R2R image to scan</param>
         /// <returns></returns>
-        private Dictionary<string, int> GetR2RSectionMap(ReadyToRunReader reader)
+        private static Dictionary<string, int> GetR2RSectionMap(ReadyToRunReader reader)
         {
             Dictionary<string, int> sectionMap = new Dictionary<string, int>();
 
@@ -339,14 +339,12 @@ namespace R2RDump
             return sectionMap;
         }
 
-        private static ReadyToRunSectionType[] s_methodSections = new[] { ReadyToRunSectionType.MethodDefEntryPoints, ReadyToRunSectionType.InstanceMethodEntryPoints };
-
         /// <summary>
         /// Read the R2R method map for a given R2R image.
         /// </summary>
         /// <param name="reader">R2R image to scan</param>
         /// <returns></returns>
-        private Dictionary<string, int> GetR2RMethodMap(ReadyToRunReader reader, int moduleIndex)
+        private static Dictionary<string, int> GetR2RMethodMap(ReadyToRunReader reader, int moduleIndex)
         {
             Dictionary<string, int> methodMap = new Dictionary<string, int>();
             foreach (ReadyToRunMethod method in TryGetMethods(reader, moduleIndex))
@@ -361,7 +359,7 @@ namespace R2RDump
         /// </summary>
         /// <param name="dumper">Output dumper to use</param>
         /// <param name="signatureFilter">Set of common signatures of methods to dump</param>
-        private void DumpCommonMethods(Dumper dumper, int moduleIndex, Dictionary<string, MethodPair> signatureFilter)
+        private static void DumpCommonMethods(Dumper dumper, int moduleIndex, Dictionary<string, MethodPair> signatureFilter)
         {
             IEnumerable<ReadyToRunMethod> filteredMethods = TryGetMethods(dumper.Reader, moduleIndex)
                 .Where(method => signatureFilter.ContainsKey(method.SignatureString))
@@ -448,7 +446,7 @@ namespace R2RDump
             }
         }
 
-        struct MethodPair
+        private struct MethodPair
         {
             public readonly ReadyToRunMethod LeftMethod;
             public readonly ReadyToRunMethod RightMethod;

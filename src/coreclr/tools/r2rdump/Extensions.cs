@@ -166,7 +166,7 @@ namespace R2RDump
             writer.WriteLine($"Number of RuntimeFunctions: {theThis.RuntimeFunctions.Count}");
             if (theThis.Fixups != null)
             {
-                writer.WriteLine($"Number of fixups: {theThis.Fixups.Count()}");
+                writer.WriteLine($"Number of fixups: {theThis.Fixups.Count}");
                 IEnumerable<FixupCell> fixups = theThis.Fixups;
                 if (model.Normalize)
                 {

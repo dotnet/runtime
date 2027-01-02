@@ -41,7 +41,7 @@ namespace R2RDump
         [DllImport(_dll, CallingConvention = CallingConvention.Cdecl)]
         public static extern void FinishDisasm(IntPtr Disasm);
 
-        public unsafe static int GetInstruction(IntPtr Disasm, RuntimeFunction rtf, int imageOffset, int rtfOffset, byte[] image, out string instr)
+        public static unsafe int GetInstruction(IntPtr Disasm, RuntimeFunction rtf, int imageOffset, int rtfOffset, byte[] image, out string instr)
         {
             int instrSize;
             fixed (byte* p = image)
@@ -259,7 +259,7 @@ namespace R2RDump
             int lineStartIndex = 0;
 
             // Remove this foreach wrapper and line* variables after the aforementioned LLVM issue is fixed
-            foreach (string line in instruction.Split(new char[] { '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            foreach (string line in instruction.Split('\n', StringSplitOptions.RemoveEmptyEntries))
             {
                 int colonIndex = line.IndexOf(':');
                 int tab1Index = line.IndexOf('\t');
@@ -401,7 +401,7 @@ namespace R2RDump
             return false;
         }
 
-        const string RelIPTag = "[rip ";
+        private const string RelIPTag = "[rip ";
 
         /// <summary>
         /// Translate RIP-relative offsets to RVA's and convert cell addresses to symbol names
@@ -542,7 +542,7 @@ namespace R2RDump
 
                     if (_model.Naked && haveImportCell)
                     {
-                        ReplaceRelativeOffset(ref instruction, $@"qword ptr [{importCellName}]", rtf);
+                        ReplaceRelativeOffset(ref instruction, $@"qword ptr [{importCellName}]");
                     }
                     else
                     {
@@ -561,12 +561,12 @@ namespace R2RDump
 
                     if (_model.Naked)
                     {
-                        ReplaceRelativeOffset(ref instruction, runtimeFunctionName, rtf);
+                        ReplaceRelativeOffset(ref instruction, runtimeFunctionName);
                     }
                     else
                     {
                         ReplaceRelativeOffset(ref instruction, targetRVA, rtf);
-                        StringBuilder builder = new StringBuilder(instruction,capacity: 256);
+                        StringBuilder builder = new StringBuilder(instruction, capacity: 256);
                         AppendComment(builder, runtimeFunctionName);
                         instruction = builder.ToString();
                     }
@@ -591,7 +591,7 @@ namespace R2RDump
         /// <param name="rightBracketPlusOne">Index of the right bracket in the instruction plus one</param>
         /// <param name="displacement">Value of the absolute address</param>
         /// <returns></returns>
-        private bool TryParseAbsoluteAddress(string instruction, out int leftBracket, out int rightBracketPlusOne, out int absoluteAddress)
+        private static bool TryParseAbsoluteAddress(string instruction, out int leftBracket, out int rightBracketPlusOne, out int absoluteAddress)
         {
             int start = instruction.IndexOf('[', StringComparison.Ordinal);
             int current = start + 1;
@@ -623,7 +623,7 @@ namespace R2RDump
         /// <param name="rightBracketPlusOne">Index of the right bracket in the instruction plus one</param>
         /// <param name="displacement">Value of the IP-relative delta</param>
         /// <returns></returns>
-        private bool TryParseRipRelative(string instruction, out int leftBracket, out int rightBracketPlusOne, out int displacement)
+        private static bool TryParseRipRelative(string instruction, out int leftBracket, out int rightBracketPlusOne, out int displacement)
         {
             int relip = instruction.IndexOf(RelIPTag, StringComparison.Ordinal);
             if (relip >= 0 && instruction.Length >= relip + RelIPTag.Length + 3)
@@ -687,7 +687,7 @@ namespace R2RDump
             {
                 outputOffset = outputOffset - rtf.StartAddress + rtf.CodeOffset;
             }
-            ReplaceRelativeOffset(ref instruction, string.Format("0x{0:x4}", outputOffset), rtf);
+            ReplaceRelativeOffset(ref instruction, string.Format("0x{0:x4}", outputOffset));
         }
 
         /// <summary>
@@ -696,7 +696,7 @@ namespace R2RDump
         /// <param name="instruction">Disassembled instruction to modify</param>
         /// <param name="replacementString">String to replace offset with</param>
         /// <param name="rtf">Runtime function being disassembled</param>
-        private static void ReplaceRelativeOffset(ref string instruction, string replacementString, RuntimeFunction rtf)
+        private static void ReplaceRelativeOffset(ref string instruction, string replacementString)
         {
             int number = instruction.Length;
             while (number > 0)
@@ -1256,7 +1256,7 @@ namespace R2RDump
         /// <param name="rd">Destination register</param>
         /// <param name="imm">Immediate value</param>
         /// <returns>Whether the instruction is an auipc</returns>
-        private bool AnalyzeRiscV64Auipc(uint instruction, ref uint rd, out int imm)
+        private static bool AnalyzeRiscV64Auipc(uint instruction, ref uint rd, out int imm)
         {
             // U-type    31                12   11    7   6      0
             //          [        imm         ] [   rd  ] [ opcode ]
@@ -1279,7 +1279,7 @@ namespace R2RDump
         /// <param name="addrReg">address register</param>
         /// <param name="imm">Immediate value</param>
         /// <returns>Whether the instruction is an interesting I-type</returns>
-        private bool AnalyzeRiscV64Itype(uint instruction, uint addrReg, out int imm)
+        private static bool AnalyzeRiscV64Itype(uint instruction, uint addrReg, out int imm)
         {
             // I-type    31      20   19   15   14    12   11    7   6      0
             //          [    imm   ] [  rs1  ] [ funct3 ] [   rd  ] [ opcode ]
@@ -1385,7 +1385,7 @@ namespace R2RDump
         /// Determine whether a given instruction is a BCond(BEQ, BNE, BLT[U], BGE[U]).
         /// </summary>
         /// <param name="ins">Assembly code of instruction</param>
-        private bool IsLoongArch64BCondInstruction(uint ins, out int offs)
+        private static bool IsLoongArch64BCondInstruction(uint ins, out int offs)
         {
             uint Opcode = (ins >> 26) & 0x3f;
             offs = 0;
@@ -1402,7 +1402,7 @@ namespace R2RDump
         /// Determine whether a given instruction is a B or a BL.
         /// </summary>
         /// <param name="ins">Assembly code of instruction</param>
-        private bool IsLoongArch64BOrBlInstruction(uint ins, out int offs)
+        private static bool IsLoongArch64BOrBlInstruction(uint ins, out int offs)
         {
             uint Opcode = (ins >> 26) & 0x3f;
             offs = 0;
@@ -1419,7 +1419,7 @@ namespace R2RDump
         /// Determine whether a given instruction is a BZ(BEQZ, BNEZ, BCEQZ, BCNEZ).
         /// </summary>
         /// <param name="ins">Assembly code of instruction</param>
-        private bool IsLoongArch64BZInstruction(uint ins, out int offs)
+        private static bool IsLoongArch64BZInstruction(uint ins, out int offs)
         {
             uint Opcode = (ins >> 26) & 0x3f;
             offs = 0;
@@ -1436,7 +1436,7 @@ namespace R2RDump
         /// Determine whether a given instruction is a JIRL RA.
         /// </summary>
         /// <param name="ins">Assembly code of instruction</param>
-        private bool IsLoongArch64JirlRAInstruction(uint ins, out uint rj, out int offs)
+        private static bool IsLoongArch64JirlRAInstruction(uint ins, out uint rj, out int offs)
         {
             rj   = 0;
             offs = 0;
@@ -1454,7 +1454,7 @@ namespace R2RDump
         /// Determine whether a given instruction is a PCALAU12I.
         /// </summary>
         /// <param name="ins">Assembly code of instruction</param>
-        private bool IsLoongArch64Pcalau12iInstruction(uint ins, out uint rd, out int imm)
+        private static bool IsLoongArch64Pcalau12iInstruction(uint ins, out uint rd, out int imm)
         {
             rd = 0;
             imm = 0;
@@ -1471,7 +1471,7 @@ namespace R2RDump
         /// Determine whether a given instruction is a LD.D or ADDI.D.
         /// </summary>
         /// <param name="ins">Assembly code of instruction</param>
-        private bool IsLoongArch64Ld_dOrAddi_dInstruction(uint ins, out uint rd, out uint rj, out int imm)
+        private static bool IsLoongArch64Ld_dOrAddi_dInstruction(uint ins, out uint rd, out uint rj, out int imm)
         {
             imm = 0;
             rd = rj = 0;
@@ -1491,7 +1491,7 @@ namespace R2RDump
         /// Determine whether a given instruction is a FLD.D.
         /// </summary>
         /// <param name="ins">Assembly code of instruction</param>
-        private bool IsLoongArch64Fld_dInstruction(uint ins)
+        private static bool IsLoongArch64Fld_dInstruction(uint ins)
         {
             if (((ins >> 22) & 0x3ff) == 0xae)
             {

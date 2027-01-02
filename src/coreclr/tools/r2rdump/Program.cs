@@ -22,10 +22,9 @@ namespace R2RDump
     internal sealed class Program
     {
         private readonly R2RDumpRootCommand _command;
-        private readonly Dictionary<ReadyToRunSectionType, bool> _selectedSections = new();
         private readonly Encoding _encoding;
         private readonly TextWriter _writer;
-        private Dumper _dumper;
+        private TextDumper _dumper;
 
         public Program(R2RDumpRootCommand command)
         {
@@ -63,7 +62,7 @@ namespace R2RDump
             arg = arg.Trim();
             if (arg.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
             {
-                return int.TryParse(arg.Substring(2), System.Globalization.NumberStyles.HexNumber, null, out n);
+                return int.TryParse(arg.AsSpan(2), System.Globalization.NumberStyles.HexNumber, null, out n);
             }
             return int.TryParse(arg, out n);
         }
@@ -84,9 +83,9 @@ namespace R2RDump
         /// <param name="title">The title to print, "R2R Methods by Query" or "R2R Methods by Keyword"</param>
         /// <param name="queries">The keywords/ids to search for</param>
         /// <param name="exact">Specifies whether to look for methods with names/signatures/ids matching the method exactly or partially</param>
-        private void QueryMethod(ReadyToRunReader r2r, string title, IReadOnlyList<string> queries, bool exact)
+        private void QueryMethod(ReadyToRunReader r2r, string title, string[] queries, bool exact)
         {
-            if (queries.Count > 0)
+            if (queries.Length > 0)
             {
                 _dumper.WriteDivider(title);
             }
@@ -106,9 +105,9 @@ namespace R2RDump
         /// </summary>
         /// <param name="r2r">Contains all the extracted info about the ReadyToRun image</param>
         /// <param name="queries">The names/values to search for</param>
-        private void QuerySection(ReadyToRunReader r2r, IReadOnlyList<string> queries)
+        private void QuerySection(ReadyToRunReader r2r, string[] queries)
         {
-            if (queries.Count > 0)
+            if (queries.Length > 0)
             {
                 _dumper.WriteDivider("R2R Section");
             }
@@ -252,12 +251,12 @@ namespace R2RDump
                 if (createPDB)
                 {
                     string pdbPath = Get(_command.PdbPath);
-                    if (String.IsNullOrEmpty(pdbPath))
+                    if (string.IsNullOrEmpty(pdbPath))
                     {
                         pdbPath = Path.GetDirectoryName(r2r.Filename);
                     }
                     var pdbWriter = new PdbWriter(pdbPath, PDBExtraData.None, details);
-                    pdbWriter.WritePDBData(r2r.Filename, ProduceDebugInfoMethods(r2r));
+                    pdbWriter.WritePDBData(r2r.Filename, ProduceDebugInfoMethods());
                 }
 
                 if (createPerfmap)
@@ -267,7 +266,7 @@ namespace R2RDump
                     {
                         perfmapPath = Path.ChangeExtension(r2r.Filename, ".r2rmap");
                     }
-                    PerfMapWriter.Write(perfmapPath, Get(_command.PerfmapFormatVersion), ProduceDebugInfoMethods(r2r), ProduceDebugInfoAssemblies(r2r), details);
+                    PerfMapWriter.Write(perfmapPath, Get(_command.PerfmapFormatVersion), ProduceDebugInfoMethods(), ProduceDebugInfoAssemblies(r2r), details);
                 }
 
                 if (standardDump)
@@ -280,7 +279,7 @@ namespace R2RDump
             _dumper.End();
         }
 
-        IEnumerable<MethodInfo> ProduceDebugInfoMethods(ReadyToRunReader r2r)
+        private IEnumerable<MethodInfo> ProduceDebugInfoMethods()
         {
             foreach (var method in _dumper.NormalizedMethods())
             {
@@ -297,7 +296,7 @@ namespace R2RDump
             }
         }
 
-        IEnumerable<AssemblyInfo> ProduceDebugInfoAssemblies(ReadyToRunReader r2r)
+        private static IEnumerable<AssemblyInfo> ProduceDebugInfoAssemblies(ReadyToRunReader r2r)
         {
             if (r2r.Composite)
             {
@@ -317,13 +316,13 @@ namespace R2RDump
         /// </summary>
         /// <param name="exact">Specifies exact or partial match</param>
         /// <remarks>Case-insensitive and ignores whitespace</remarks>
-        private bool Match(ReadyToRunMethod method, string query, bool exact)
+        private static bool Match(ReadyToRunMethod method, string query, bool exact)
         {
             int id;
             bool isNum = ArgStringToInt(query, out id);
             bool idMatch = isNum && (method.Rid == id || MetadataTokens.GetRowNumber(method.ComponentReader.MetadataReader, method.MethodHandle) == id);
 
-            bool sigMatch = false;
+            bool sigMatch;
             if (exact)
             {
                 sigMatch = method.Name.Equals(query, StringComparison.OrdinalIgnoreCase);
@@ -338,7 +337,7 @@ namespace R2RDump
             else
             {
                 string sig = method.Signature.ReturnType + method.SignatureString.Replace(" ", "");
-                sigMatch = (sig.IndexOf(query.Replace(" ", ""), StringComparison.OrdinalIgnoreCase) >= 0);
+                sigMatch = sig.Contains(query.Replace(" ", ""), StringComparison.OrdinalIgnoreCase);
             }
 
             return idMatch || sigMatch;
@@ -348,13 +347,13 @@ namespace R2RDump
         /// Returns true if the name or value of the ReadyToRunSectionType of <param>section</param> matches <param>query</param>
         /// </summary>
         /// <remarks>Case-insensitive</remarks>
-        private bool Match(ReadyToRunSection section, string query)
+        private static bool Match(ReadyToRunSection section, string query)
         {
             int queryInt;
             bool isNum = ArgStringToInt(query, out queryInt);
             string typeName = Enum.GetName(typeof(ReadyToRunSectionType), section.Type);
 
-            return (isNum && (int)section.Type == queryInt) || typeName.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+            return (isNum && (int)section.Type == queryInt) || typeName.Contains(query, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>
@@ -365,7 +364,7 @@ namespace R2RDump
         /// <param name="exact">Specifies exact or partial match</param>
         /// <out name="res">List of all matching methods</out>
         /// <remarks>Case-insensitive and ignores whitespace</remarks>
-        public IList<ReadyToRunMethod> FindMethod(ReadyToRunReader r2r, string query, bool exact)
+        public static IList<ReadyToRunMethod> FindMethod(ReadyToRunReader r2r, string query, bool exact)
         {
             List<ReadyToRunMethod> res = new();
             foreach (ReadyToRunMethod method in r2r.Methods)
@@ -385,7 +384,7 @@ namespace R2RDump
         /// <param name="query">The name or value to search for</param>
         /// <out name="res">List of all matching sections</out>
         /// <remarks>Case-insensitive</remarks>
-        public IList<ReadyToRunSection> FindSection(ReadyToRunReader r2r, string query)
+        public static IList<ReadyToRunSection> FindSection(ReadyToRunReader r2r, string query)
         {
             List<ReadyToRunSection> res = new();
             foreach (ReadyToRunSection section in r2r.ReadyToRunHeader.Sections.Values)
@@ -403,7 +402,7 @@ namespace R2RDump
         /// </summary>
         /// <param name="r2r">Contains all extracted info about the ReadyToRun image</param>
         /// <param name="rtfQuery">The name or value to search for</param>
-        public RuntimeFunction FindRuntimeFunction(ReadyToRunReader r2r, int rtfQuery)
+        public static RuntimeFunction FindRuntimeFunction(ReadyToRunReader r2r, int rtfQuery)
         {
             foreach (ReadyToRunMethod m in r2r.Methods)
             {
