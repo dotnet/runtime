@@ -130,6 +130,12 @@ namespace System.Text.Json
             }
 
             PolymorphicSerializationState = PolymorphicSerializationState.PolymorphicReEntryStarted;
+
+            // PolymorphicTypeInfo also doubles as a cache of the previous element/property type, but a
+            // completed polymorphic dispatch overwrites it with the derived JsonTypeInfo. When the cached
+            // entry is such a derived type, map it back to the polymorphic base contract so that the
+            // type discriminator is still emitted for repeated instances of the same runtime type.
+            PolymorphicTypeInfo = PolymorphicTypeInfo.AncestorPolymorphicType ?? PolymorphicTypeInfo;
             return PolymorphicTypeInfo;
         }
 

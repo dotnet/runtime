@@ -711,5 +711,92 @@ namespace System.Text.Json.Serialization.Tests
 
             public class Derived : PolymorphicTypeWithExtensionDataConflictingPropertyName;
         }
+
+        [Fact]
+        public async Task PolymorphicObjectArray_RepeatedRuntimeType_WritesDiscriminatorForEachElement()
+        {
+            // Regression test for https://github.com/dotnet/runtime/issues/138202.
+            // The write stack caches the JsonTypeInfo of the previous object-typed element; once a
+            // polymorphic dispatch completes, that cache holds the derived contract, which must not
+            // prevent the discriminator from being written for the next element of the same runtime type.
+            PolymorphicClass first = new PolymorphicClass.DerivedClass2_TypeDiscriminator { Number = 1 };
+            PolymorphicClass second = new PolymorphicClass.DerivedClass2_TypeDiscriminator { Number = 2 };
+            PolymorphicClass other = new PolymorphicClass.DerivedClass_IntegerTypeDiscriminator { Number = 3 };
+
+            string json = await Serializer.SerializeWrapper<object?[]>([first, second]);
+            JsonTestHelper.AssertJsonEqual(
+                """[{"$type":"derivedClass2","Number":1,"Boolean":false},{"$type":"derivedClass2","Number":2,"Boolean":false}]""", json);
+
+            json = await Serializer.SerializeWrapper<object?[]>([first, null, second]);
+            JsonTestHelper.AssertJsonEqual(
+                """[{"$type":"derivedClass2","Number":1,"Boolean":false},null,{"$type":"derivedClass2","Number":2,"Boolean":false}]""", json);
+
+            json = await Serializer.SerializeWrapper<object?[]>([first, null, null, second, null, second]);
+            JsonTestHelper.AssertJsonEqual(
+                """[{"$type":"derivedClass2","Number":1,"Boolean":false},null,null,{"$type":"derivedClass2","Number":2,"Boolean":false},null,{"$type":"derivedClass2","Number":2,"Boolean":false}]""", json);
+
+            json = await Serializer.SerializeWrapper<object?[]>([first, other, second, second]);
+            JsonTestHelper.AssertJsonEqual(
+                """[{"$type":"derivedClass2","Number":1,"Boolean":false},{"$type":-1,"Number":3,"String":null},{"$type":"derivedClass2","Number":2,"Boolean":false},{"$type":"derivedClass2","Number":2,"Boolean":false}]""", json);
+        }
+
+        [Fact]
+        public async Task PolymorphicObjectList_RepeatedRuntimeType_WritesDiscriminatorForEachElement()
+        {
+            PolymorphicClass first = new PolymorphicClass.DerivedClass2_TypeDiscriminator { Number = 1 };
+            PolymorphicClass second = new PolymorphicClass.DerivedClass2_TypeDiscriminator { Number = 2 };
+
+            string json = await Serializer.SerializeWrapper(new List<object?> { first, null, second, second }, typeof(List<object>));
+            JsonTestHelper.AssertJsonEqual(
+                """[{"$type":"derivedClass2","Number":1,"Boolean":false},null,{"$type":"derivedClass2","Number":2,"Boolean":false},{"$type":"derivedClass2","Number":2,"Boolean":false}]""", json);
+
+            json = await Serializer.SerializeWrapper(new Dictionary<string, object?> { ["a"] = first, ["b"] = null, ["c"] = second }, typeof(Dictionary<string, object>));
+            JsonTestHelper.AssertJsonEqual(
+                """{"a":{"$type":"derivedClass2","Number":1,"Boolean":false},"b":null,"c":{"$type":"derivedClass2","Number":2,"Boolean":false}}""", json);
+        }
+
+        [Fact]
+        public async Task PolymorphicObjectProperties_RepeatedRuntimeType_WritesDiscriminatorForEachProperty()
+        {
+            PolymorphicClass first = new PolymorphicClass.DerivedClass2_TypeDiscriminator { Number = 1 };
+            PolymorphicClass second = new PolymorphicClass.DerivedClass2_TypeDiscriminator { Number = 2 };
+
+            var value = new ObjectWithObjectProperties { Address = first, List = null, Array = second };
+            string json = await Serializer.SerializeWrapper(value);
+            using JsonDocument document = JsonDocument.Parse(json);
+            JsonElement root = document.RootElement;
+
+            Assert.Equal("derivedClass2", root.GetProperty("Address").GetProperty("$type").GetString());
+            Assert.Equal(JsonValueKind.Null, root.GetProperty("List").ValueKind);
+            Assert.Equal("derivedClass2", root.GetProperty("Array").GetProperty("$type").GetString());
+            Assert.Equal(2, root.GetProperty("Array").GetProperty("Number").GetInt32());
+        }
+
+        [Fact]
+        public async Task PolymorphicInterfaceObjectArray_RepeatedRuntimeType_WritesDiscriminatorForEachElement()
+        {
+            PolymorphicInterface first = new PolymorphicInterface.DerivedClass_TypeDiscriminator { Number = 1 };
+            PolymorphicInterface second = new PolymorphicInterface.DerivedClass_TypeDiscriminator { Number = 2 };
+
+            string json = await Serializer.SerializeWrapper<object?[]>([first, null, second]);
+            JsonTestHelper.AssertJsonEqual(
+                """[{"$type":"derivedClass","Number":1,"String":null},null,{"$type":"derivedClass","Number":2,"String":null}]""", json);
+        }
+
+        [Fact]
+        public async Task NestedPolymorphicObjectArray_RepeatedRuntimeType_WritesDiscriminatorForEachElement()
+        {
+            // The derived type declares its own polymorphic configuration with a custom discriminator property.
+            PolymorphicClass first = new PolymorphicClass.DerivedClass1_TypeDiscriminator.DerivedClass { Number = 1 };
+            PolymorphicClass second = new PolymorphicClass.DerivedClass1_TypeDiscriminator.DerivedClass { Number = 2 };
+
+            string json = await Serializer.SerializeWrapper<object?[]>([first, null, second]);
+            JsonTestHelper.AssertJsonEqual(
+                """[{"$case":"derivedClassOfDerivedClass1","ExtraProperty":null,"String":null,"Number":1},null,{"$case":"derivedClassOfDerivedClass1","ExtraProperty":null,"String":null,"Number":2}]""", json);
+
+            json = await Serializer.SerializeWrapper<object?[]>([new object?[] { first, null, second }, first]);
+            JsonTestHelper.AssertJsonEqual(
+                """[[{"$case":"derivedClassOfDerivedClass1","ExtraProperty":null,"String":null,"Number":1},null,{"$case":"derivedClassOfDerivedClass1","ExtraProperty":null,"String":null,"Number":2}],{"$case":"derivedClassOfDerivedClass1","ExtraProperty":null,"String":null,"Number":1}]""", json);
+        }
     }
 }
