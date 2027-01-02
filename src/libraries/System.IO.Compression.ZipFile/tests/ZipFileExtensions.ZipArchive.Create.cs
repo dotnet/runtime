@@ -29,21 +29,40 @@ namespace System.IO.Compression.Tests
             {
                 ZipArchive archive = await CallZipFileOpen(async, testArchive.Path, ZipArchiveMode.Update);
 
-                    string entryName = "added.txt";
-                    string sourceFilePath = zmodified(Path.Combine("addFile", entryName));
+                string entryName = "added.txt";
+                string sourceFilePath = zmodified(Path.Combine("addFile", entryName));
 
-                    await Assert.ThrowsAsync<ArgumentNullException>(() => CallZipFileExtensionsCreateEntryFromFile(async, (ZipArchive)null, sourceFilePath, entryName));
-                    await Assert.ThrowsAsync<ArgumentNullException>(() => CallZipFileExtensionsCreateEntryFromFile(async, archive, null, entryName));
-                    await Assert.ThrowsAsync<ArgumentNullException>(() => CallZipFileExtensionsCreateEntryFromFile(async, archive, sourceFilePath, null));
+                await Assert.ThrowsAsync<ArgumentNullException>(() => CallZipFileExtensionsCreateEntryFromFile(async, (ZipArchive)null, sourceFilePath, entryName));
+                await Assert.ThrowsAsync<ArgumentNullException>(() => CallZipFileExtensionsCreateEntryFromFile(async, archive, null, entryName));
+                await Assert.ThrowsAsync<ArgumentNullException>(() => CallZipFileExtensionsCreateEntryFromFile(async, archive, sourceFilePath, null));
 
-                    ZipArchiveEntry e = withCompressionLevel ?
-                        await CallZipFileExtensionsCreateEntryFromFile(async, archive, sourceFilePath, entryName) :
-                        await CallZipFileExtensionsCreateEntryFromFile(async, archive, sourceFilePath, entryName, CompressionLevel.Fastest);
-                    Assert.NotNull(e);
+                ZipArchiveEntry e = withCompressionLevel ?
+                    await CallZipFileExtensionsCreateEntryFromFile(async, archive, sourceFilePath, entryName) :
+                    await CallZipFileExtensionsCreateEntryFromFile(async, archive, sourceFilePath, entryName, CompressionLevel.Fastest);
+                Assert.NotNull(e);
 
                 await DisposeZipArchive(async, archive);
 
                 await IsZipSameAsDir(testArchive.Path, zmodified("addFile"), ZipArchiveMode.Read, requireExplicit: false, checkTimes: false, async);
+            }
+        }
+
+        [Theory]
+        [MemberData(nameof(Get_Booleans_Data))]
+        public async Task CreateEntryFromFile_EmptyEntryName_ClosesSourceFileStream(bool async)
+        {
+            using (TempFile testArchive = CreateTempCopyFile(zfile("normal.zip"), GetTestFilePath()))
+            {
+                ZipArchive archive = await CallZipFileOpen(async, testArchive.Path, ZipArchiveMode.Update);
+                string sourceFilePath = zmodified(Path.Combine("addFile", "added.txt"));
+                await Assert.ThrowsAsync<ArgumentException>(() => CallZipFileExtensionsCreateEntryFromFile(async, archive, sourceFilePath, string.Empty));
+
+                // The source file must no longer be held open: opening it exclusively must succeed.
+                using (File.Open(sourceFilePath, FileMode.Open, FileAccess.Read, FileShare.None))
+                {
+                }
+
+                await DisposeZipArchive(async, archive);
             }
         }
     }
