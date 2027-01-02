@@ -639,7 +639,7 @@ void gc_heap::adjust_ephemeral_limits ()
 
 #ifndef MULTIPLE_HEAPS
     // This updates the write barrier helpers with the new info.
-    stomp_write_barrier_ephemeral(ephemeral_low, ephemeral_high);
+    stomp_write_barrier_ephemeral(ephemeral_low, ephemeral_high, true);
 #endif // MULTIPLE_HEAPS
 #endif //USE_REGIONS
 }

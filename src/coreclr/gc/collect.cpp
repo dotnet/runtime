@@ -633,7 +633,7 @@ void gc_heap::gc1()
             verify_region_to_generation_map ();
             compute_gc_and_ephemeral_range (settings.condemned_generation, true);
             stomp_write_barrier_ephemeral (ephemeral_low, ephemeral_high,
-                                           map_region_to_generation_skewed, (uint8_t)min_segment_size_shr);
+                                           map_region_to_generation_skewed, (uint8_t)min_segment_size_shr, true);
 #endif //USE_REGIONS
 
 #ifdef FEATURE_LOH_COMPACTION
@@ -714,7 +714,7 @@ void gc_heap::gc1()
         verify_region_to_generation_map ();
         compute_gc_and_ephemeral_range (settings.condemned_generation, true);
         stomp_write_barrier_ephemeral (ephemeral_low, ephemeral_high,
-                                        map_region_to_generation_skewed, (uint8_t)min_segment_size_shr);
+                                        map_region_to_generation_skewed, (uint8_t)min_segment_size_shr, true);
         distribute_free_regions();
         age_free_regions ("END");
 #endif //USE_REGIONS

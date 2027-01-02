@@ -1105,10 +1105,12 @@ void GCToEEInterface::StompWriteBarrier(WriteBarrierParameters* args)
         return; // unlike other branches we have already done cleanup so bailing out here
 
     case WriteBarrierOp::StompEphemeral:
-        assert(args->is_runtime_suspended && "the runtime must be suspended here!");
+        // The GC caller supplies the suspension state; region allocation can run on a mutator thread.
+
         // StompEphemeral requires a new ephemeral low and a new ephemeral high
         assert(args->ephemeral_low != nullptr);
         assert(args->ephemeral_high != nullptr);
+
         g_ephemeral_low = args->ephemeral_low;
         g_ephemeral_high = args->ephemeral_high;
         g_region_to_generation_table = args->region_to_generation_table;
@@ -1121,7 +1123,17 @@ void GCToEEInterface::StompWriteBarrier(WriteBarrierParameters* args)
             g_region_use_bitwise_write_barrier = false;
         }
 #endif
-        stompWBCompleteActions |= ::StompWriteBarrierEphemeral(args->is_runtime_suspended);
+        stompWBCompleteActions |= ::StompWriteBarrierEphemeral(is_runtime_suspended);
+
+#if defined(HOST_ARM64) || defined(HOST_ARM) || defined(HOST_LOONGARCH64) || defined(HOST_RISCV64)
+        // Ensure the newly published ephemeral bounds are visible before subsequent
+        // mutator allocations can use them. If changing the write barrier requires an EE
+        // restart, RestartEE provides this process-wide ordering before managed threads resume.
+        if (!is_runtime_suspended && !(stompWBCompleteActions & SWB_EE_RESTART))
+        {
+            minipal_memory_barrier_process_wide();
+        }
+#endif
         break;
 
     case WriteBarrierOp::Initialize:

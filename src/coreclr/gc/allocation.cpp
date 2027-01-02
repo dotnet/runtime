@@ -975,6 +975,9 @@ gc_heap::get_uoh_segment (int gen_number, size_t size, BOOL* did_full_compact_gc
     }
 
     heap_segment* res = get_segment_for_uoh (gen_number, size
+#ifdef USE_REGIONS
+                                            , false
+#endif //USE_REGIONS
 #ifdef MULTIPLE_HEAPS
                                             , this
 #endif //MULTIPLE_HEAPS
@@ -2935,7 +2938,7 @@ BOOL gc_heap::soh_try_fit (int gen_number,
                 if (!next_seg)
                 {
                     assert (ephemeral_heap_segment == generation_tail_region (generation_of (gen_number)));
-                    next_seg = get_new_region (gen_number);
+                    next_seg = get_new_region (gen_number, false);
                     new_seg = true;
                 }
 

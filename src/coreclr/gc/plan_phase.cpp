@@ -682,7 +682,7 @@ bool gc_heap::try_get_new_free_region()
     }
     else
     {
-        region = allocate_new_region (__this, 0, false);
+        region = allocate_new_region (__this, 0, false, true);
         if (region)
         {
             if (init_table_for_region (0, region))
@@ -2692,7 +2692,7 @@ void gc_heap::process_last_np_surv_region (generation* consing_gen,
                 if (settings.promotion)
                 {
                     assert (next_plan_gen_num == 0);
-                    next_region = get_new_region (0);
+                    next_region = get_new_region (0, true);
                     if (next_region)
                     {
                         dprintf (REGIONS_LOG, ("h%d getting a new region for gen0 plan start seg to %p",
@@ -3057,7 +3057,7 @@ void gc_heap::process_remaining_regions (int current_plan_gen_num, generation* c
 
         plan_regions_needed -= to_be_empty_regions;
 
-        while (plan_regions_needed && get_new_region (0))
+        while (plan_regions_needed && get_new_region (0, true))
         {
             new_regions_in_prr++;
             plan_regions_needed--;
@@ -5536,7 +5536,7 @@ heap_segment* gc_heap::find_first_valid_region (heap_segment* region, bool compa
 
             dprintf (REGIONS_LOG, ("  set region %p(%p) gen num to %d",
                 current_region, heap_segment_mem (current_region), plan_gen_num));
-            set_region_gen_num (current_region, plan_gen_num);
+            set_region_gen_num (current_region, plan_gen_num, true);
             break;
         }
     } while (current_region);
@@ -5688,7 +5688,7 @@ void gc_heap::thread_final_regions (bool compact_p)
         }
         else
         {
-            start_region = get_free_region (gen_idx);
+            start_region = get_free_region (gen_idx, true);
             if (start_region == NULL)
             {
                 dprintf (REGIONS_LOG, ("OOM creating new gen%d region", gen_idx));
@@ -5745,9 +5745,9 @@ void gc_heap::thread_start_region (generation* gen, heap_segment* region)
     generation_tail_region (gen) = region;
 }
 
-heap_segment* gc_heap::get_new_region (int gen_number, size_t size)
+heap_segment* gc_heap::get_new_region (int gen_number, bool is_runtime_suspended, size_t size)
 {
-    heap_segment* new_region = get_free_region (gen_number, size);
+    heap_segment* new_region = get_free_region (gen_number, is_runtime_suspended, size);
 
     if (new_region)
     {
@@ -5901,7 +5901,7 @@ bool gc_heap::should_sweep_in_plan (heap_segment* region)
             assert (get_region_gen_num (region) == 0);
             assert (new_gen_num < max_generation);
 
-            heap_segment* reserved_free_region = get_free_region (gen_num);
+            heap_segment* reserved_free_region = get_free_region (gen_num, true);
             if (reserved_free_region)
             {
                 dprintf (REGIONS_LOG, ("all regions in gen%d -> SIP 2, get a new region for it %p",
