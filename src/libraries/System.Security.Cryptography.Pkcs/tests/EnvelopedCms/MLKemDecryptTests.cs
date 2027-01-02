@@ -4,6 +4,7 @@
 using System.Security.Cryptography.Tests;
 using System.Security.Cryptography.X509Certificates;
 
+using Test.Cryptography;
 using Xunit;
 
 namespace System.Security.Cryptography.Pkcs.EnvelopedCmsTests.Tests
@@ -29,12 +30,24 @@ namespace System.Security.Cryptography.Pkcs.EnvelopedCmsTests.Tests
             KemTestDocuments.MlKem768HkdfSha3_512,
         };
 
-        public static TheoryData<byte[], byte[]> MlKemParameterSetDocuments { get; } = new TheoryData<byte[], byte[]>
+        public static TheoryData<byte[], byte[]> MlKemParameterSetDocuments
         {
-            { KemTestDocuments.MlKem512, MLKemTestData.IetfMlKem512PrivateKeySeed },
-            { KemTestDocuments.MlKem768, MLKemTestData.IetfMlKem768PrivateKeySeed },
-            { KemTestDocuments.MlKem1024, MLKemTestData.IetfMlKem1024PrivateKeySeed },
-        };
+            get
+            {
+                TheoryData<byte[], byte[]> data = new()
+                {
+                    { KemTestDocuments.MlKem768, MLKemTestData.IetfMlKem768PrivateKeySeed },
+                    { KemTestDocuments.MlKem1024, MLKemTestData.IetfMlKem1024PrivateKeySeed },
+                };
+
+                if (PlatformSupport.IsMLKem512Supported)
+                {
+                    data.Add(KemTestDocuments.MlKem512, MLKemTestData.IetfMlKem512PrivateKeySeed);
+                }
+
+                return data;
+            }
+        }
 
         public static TheoryData<byte[], byte[]?> UkmDocuments { get; } = new TheoryData<byte[], byte[]?>
         {
@@ -83,7 +96,7 @@ namespace System.Security.Cryptography.Pkcs.EnvelopedCmsTests.Tests
             }
         }
 
-        [Fact]
+        [ConditionalFact(typeof(PlatformSupport), nameof(PlatformSupport.IsPqcMLKemX509Supported))]
         public static void DecryptWithCertificatePrivateKey()
         {
             using (X509Certificate2 certificate = X509Certificate2.CreateFromPem(

@@ -8,6 +8,7 @@ namespace System.Security.Cryptography
     internal sealed partial class MLKemImplementation : MLKem
     {
         internal static new bool IsSupported => false;
+        internal static bool ExpandedPrivateKeySupported => false;
 
         internal static bool IsAlgorithmSupported(MLKemAlgorithm _) => false;
 

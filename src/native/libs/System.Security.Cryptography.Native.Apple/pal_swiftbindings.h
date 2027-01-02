@@ -29,6 +29,15 @@ EXTERN_C void* AppleCryptoNative_DigestOneShot;
 EXTERN_C void* AppleCryptoNative_DigestReset;
 EXTERN_C void* AppleCryptoNative_DigestClone;
 
+EXTERN_C void* AppleCryptoNative_MLKemDecapsulate;
+EXTERN_C void* AppleCryptoNative_MLKemEncapsulate;
+EXTERN_C void* AppleCryptoNative_MLKemExportEncapsulationKey;
+EXTERN_C void* AppleCryptoNative_MLKemExportPrivateSeed;
+EXTERN_C void* AppleCryptoNative_MLKemFreeKey;
+EXTERN_C void* AppleCryptoNative_MLKemGenerateKey;
+EXTERN_C void* AppleCryptoNative_MLKemImportEncapsulationKey;
+EXTERN_C void* AppleCryptoNative_MLKemImportPrivateSeed;
+
 EXTERN_C void* AppleCryptoNative_X25519DeriveRawSecretAgreement;
 EXTERN_C void* AppleCryptoNative_X25519DeriveRawSecretAgreementWithBytes;
 EXTERN_C void* AppleCryptoNative_X25519ExportPrivateKey;

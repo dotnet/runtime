@@ -4,6 +4,7 @@
 using System.Security.Cryptography.Tests;
 using System.Security.Cryptography.X509Certificates;
 
+using Test.Cryptography;
 using Xunit;
 
 using TestCertificates = System.Security.Cryptography.Pkcs.Tests.Certificates;
@@ -15,28 +16,38 @@ namespace System.Security.Cryptography.Pkcs.EnvelopedCmsTests.Tests
     [ConditionalClass(typeof(MLKem), nameof(MLKem.IsSupported))]
     public static class MLKemEncryptTests
     {
-        public static TheoryData<string, byte[], string, int> MlKemParameterSets { get; } =
-            new TheoryData<string, byte[], string, int>
+        public static TheoryData<string, byte[], string, int> MlKemParameterSets
+        {
+            get
             {
+                TheoryData<string, byte[], string, int> data = new()
                 {
-                    MLKemTestData.IetfMlKem512CertificatePem,
-                    MLKemTestData.IetfMlKem512PrivateKeySeed,
-                    TestOids.MLKem512,
-                    768
-                },
+                    {
+                        MLKemTestData.IetfMlKem768CertificatePem,
+                        MLKemTestData.IetfMlKem768PrivateKeySeed,
+                        TestOids.MLKem768,
+                        1088
+                    },
+                    {
+                        MLKemTestData.IetfMlKem1024CertificatePem,
+                        MLKemTestData.IetfMlKem1024PrivateKeySeed,
+                        TestOids.MLKem1024,
+                        1568
+                    },
+                };
+
+                if (PlatformSupport.IsMLKem512Supported)
                 {
-                    MLKemTestData.IetfMlKem768CertificatePem,
-                    MLKemTestData.IetfMlKem768PrivateKeySeed,
-                    TestOids.MLKem768,
-                    1088
-                },
-                {
-                    MLKemTestData.IetfMlKem1024CertificatePem,
-                    MLKemTestData.IetfMlKem1024PrivateKeySeed,
-                    TestOids.MLKem1024,
-                    1568
-                },
-            };
+                    data.Add(
+                        MLKemTestData.IetfMlKem512CertificatePem,
+                        MLKemTestData.IetfMlKem512PrivateKeySeed,
+                        TestOids.MLKem512,
+                        768);
+                }
+
+                return data;
+            }
+        }
 
         [Theory]
         [InlineData(TestOids.Aes128, 16)]

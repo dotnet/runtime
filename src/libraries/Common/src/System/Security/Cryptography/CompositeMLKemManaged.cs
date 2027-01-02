@@ -34,7 +34,7 @@ namespace System.Security.Cryptography
                 {
                     AlgorithmMetadata metadata = s_algorithmMetadata[alg];
 
-                    return MLKemImplementation.IsAlgorithmSupported(metadata.MLKemAlgorithm) && metadata.TraditionalKemAlgorithm switch
+                    return SHA3_256.IsSupported && MLKemImplementation.IsAlgorithmSupported(metadata.MLKemAlgorithm) && metadata.TraditionalKemAlgorithm switch
                     {
                         RsaKemAlgorithm rsaAlgorithm => RsaKem.IsAlgorithmSupported(rsaAlgorithm),
                         ECDiffieHellmanKemAlgorithm ecdhAlgorithm => ECDiffieHellmanKem.IsAlgorithmSupported(ecdhAlgorithm),
