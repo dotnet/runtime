@@ -4,6 +4,7 @@
 using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
+using System.Text.Json.Tests;
 using Xunit;
 
 namespace System.Text.Json.Serialization.Tests
@@ -281,6 +282,141 @@ namespace System.Text.Json.Serialization.Tests
             Assert.Equal(JsonTokenType.EndObject, reader.TokenType);
             Assert.Equal(new int[] { 1, 2, 3 }, instance.Foo);
             Assert.Equal(utf8.Length - 1, reader.BytesConsumed);
+
+            Assert.True(reader.Read());
+            Assert.Equal(JsonTokenType.EndArray, reader.TokenType);
+            Assert.False(reader.Read());
+        }
+
+        [Theory]
+        [InlineData("{}")]
+        [InlineData("{\"a\":[1,2]}")]
+        [InlineData("[1,{\"a\":2}]")]
+        [InlineData("\"\"")]
+        [InlineData("\"value\"")]
+        [InlineData("\"val\\u0075e\"")]
+        public static void ReadValueMultiSegment_DoesNotVisitPrecedingSegments(string json)
+        {
+            byte[] utf8 = Encoding.UTF8.GetBytes("[" + new string(' ', 3 * (json.Length + 2)) + json + "]");
+
+            foreach (int segmentCount in new[] { 4, utf8.Length })
+            {
+                ReadOnlySequence<byte> sequence = JsonTestHelper.SegmentInto(utf8, segmentCount);
+                var reader = new Utf8JsonReader(sequence);
+                Assert.True(reader.Read());
+                Assert.True(reader.Read());
+
+                Utf8JsonReader documentReader = reader;
+                DetachSecondSegment(sequence);
+
+                JsonElement element = JsonSerializer.Deserialize<JsonElement>(ref reader);
+                Assert.Equal(json, element.GetRawText());
+                Assert.True(reader.Read());
+                Assert.Equal(JsonTokenType.EndArray, reader.TokenType);
+
+                using JsonDocument document = JsonDocument.ParseValue(ref documentReader);
+                Assert.Equal(json, document.RootElement.GetRawText());
+                Assert.True(documentReader.Read());
+                Assert.Equal(JsonTokenType.EndArray, documentReader.TokenType);
+            }
+        }
+
+        [Fact]
+        public static void ReadValueMultiSegment_ParameterizedConstructor_DoesNotVisitPrecedingSegments()
+        {
+            string properties = "\"Deferred\":{\"a\":\"b\"},\"Id\":1}";
+            byte[] utf8 = Encoding.UTF8.GetBytes("{" + new string(' ', 3 * (properties.Length + 1)) + properties);
+
+            foreach (int segmentCount in new[] { 4, utf8.Length })
+            {
+                ReadOnlySequence<byte> sequence = JsonTestHelper.SegmentInto(utf8, segmentCount);
+                var options = new JsonSerializerOptions
+                {
+                    Converters = { new CallbackInt32Converter(() => DetachSecondSegment(sequence)) }
+                };
+
+                var reader = new Utf8JsonReader(sequence);
+                ClassWithDeferredProperty result = JsonSerializer.Deserialize<ClassWithDeferredProperty>(ref reader, options);
+
+                Assert.Equal(1, result.Id);
+                Assert.Equal("{\"a\":\"b\"}", result.Deferred.GetRawText());
+            }
+        }
+
+        [Fact]
+        public static void ReadValueMultiSegment_AfterReadReturnsFalse()
+        {
+            byte[] utf8 = "[\"\""u8.ToArray();
+            var reader = new Utf8JsonReader(JsonTestHelper.SegmentInto(utf8, utf8.Length), isFinalBlock: false, state: default);
+            Assert.True(reader.Read());
+            Assert.True(reader.Read());
+            Assert.False(reader.Read());
+            Assert.Equal(JsonTokenType.String, reader.TokenType);
+
+            Utf8JsonReader documentReader = reader;
+            Assert.Equal("", JsonSerializer.Deserialize<string>(ref reader));
+
+            using JsonDocument document = JsonDocument.ParseValue(ref documentReader);
+            Assert.Equal("\"\"", document.RootElement.GetRawText());
+        }
+
+        private static void DetachSecondSegment(ReadOnlySequence<byte> sequence)
+        {
+            var first = (BufferSegment<byte>)sequence.Start.GetObject();
+            ((BufferSegment<byte>)first.Next).DetachNext();
+        }
+
+        private sealed class ClassWithDeferredProperty
+        {
+            public ClassWithDeferredProperty(int id) => Id = id;
+
+            public int Id { get; }
+            public JsonElement Deferred { get; set; }
+        }
+
+        private sealed class CallbackInt32Converter(Action callback) : JsonConverter<int>
+        {
+            public override int Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+            {
+                callback();
+                return reader.GetInt32();
+            }
+
+            public override void Write(Utf8JsonWriter writer, int value, JsonSerializerOptions options) => throw new NotImplementedException();
+        }
+
+        [Theory]
+        [InlineData(1)]
+        [InlineData(2)]
+        [InlineData(3)]
+        [InlineData(7)]
+        [InlineData(64)]
+        public static void ReadValueMultiSegment_EmptySegmentsAndNonZeroStart(int segmentSize)
+        {
+            string[] values = ["{}", "[]", "\"\"", "\"a\"", "\"a\\\"b\\u0063\"", "{\"a\":[1,\"b\"]}", "[\"\",{\"c\":null}]", "12.5", "true", "null"];
+            ReadOnlyMemory<byte> utf8 = Encoding.UTF8.GetBytes("xx[" + string.Join(" , ", values) + "]");
+
+            var first = new BufferSegment<byte>(utf8.Slice(0, 2));
+            BufferSegment<byte> last = first.Append(ReadOnlyMemory<byte>.Empty);
+            for (int i = 2; i < utf8.Length; i += segmentSize)
+            {
+                last = last.Append(utf8.Slice(i, Math.Min(segmentSize, utf8.Length - i))).Append(ReadOnlyMemory<byte>.Empty);
+            }
+
+            var reader = new Utf8JsonReader(new ReadOnlySequence<byte>(first, 2, last, 0));
+            Assert.True(reader.Read());
+
+            foreach (string value in values)
+            {
+                Assert.True(reader.Read());
+                Utf8JsonReader documentReader = reader;
+
+                Assert.Equal(value, JsonSerializer.Deserialize<JsonElement>(ref reader).GetRawText());
+
+                using JsonDocument document = JsonDocument.ParseValue(ref documentReader);
+                Assert.Equal(value, document.RootElement.GetRawText());
+                Assert.Equal(documentReader.BytesConsumed, reader.BytesConsumed);
+            }
 
             Assert.True(reader.Read());
             Assert.Equal(JsonTokenType.EndArray, reader.TokenType);

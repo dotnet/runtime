@@ -496,6 +496,7 @@ namespace System.Text.Json
                     case JsonTokenType.StartArray:
                     {
                         long startingOffset = reader.TokenStartIndex;
+                        SequencePosition startingPosition = reader.TokenStartPosition;
 
                         if (!reader.TrySkip())
                         {
@@ -522,7 +523,7 @@ namespace System.Text.Json
                         }
                         else
                         {
-                            valueSequence = sequence.Slice(startingOffset, totalLength);
+                            valueSequence = sequence.Slice(startingPosition, totalLength);
                         }
 
                         Debug.Assert(
@@ -603,7 +604,7 @@ namespace System.Text.Json
                                 payloadLength += reader.ValueSpan.Length;
                             }
 
-                            valueSequence = sequence.Slice(reader.TokenStartIndex, payloadLength);
+                            valueSequence = sequence.Slice(reader.TokenStartPosition, payloadLength);
                             Debug.Assert(
                                 valueSequence.FirstSpan[0] == (byte)'"',
                                 $"Calculated sequence starts with {valueSequence.FirstSpan[0]}");
