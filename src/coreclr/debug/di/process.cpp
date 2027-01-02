@@ -5005,7 +5005,9 @@ void CordbProcess::RawDispatchEvent(
 
     case DB_IPCE_FIRST_LOG_MESSAGE:
         {
-            _ASSERTE(pThread != NULL);
+            // A log message may come from a thread the runtime has never seen, such as one
+            // reporting an unclaimed native breakpoint. It then has no ICorDebugThread.
+            _ASSERTE((pThread != NULL) || pEvent->vmThread.IsNull());
             _ASSERTE(pAppDomain != NULL);
 
             // Read category and content strings from target memory using

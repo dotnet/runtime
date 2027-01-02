@@ -2260,6 +2260,10 @@ public:
                          SString * pSwitchName,
                          SString * pMessage);
 
+    void NotifyUnclaimedNativeBreakpoint(EXCEPTION_RECORD * pExceptionRecord,
+                                         CONTEXT * pContext,
+                                         Thread * pThread);
+
     bool IsLoggingEnabled (void)
     {
         LIMITED_METHOD_CONTRACT;
