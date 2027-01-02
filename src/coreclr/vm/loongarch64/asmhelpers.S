@@ -350,14 +350,6 @@ NESTED_ENTRY PInvokeImportThunk, _TEXT, NoHandler
     EPILOG_BRANCH_REG  $t4
 NESTED_END PInvokeImportThunk, _TEXT
 
-// ------------------------------------------------------------------
-// ThePreStubPatch()
-LEAF_ENTRY ThePreStubPatch, _TEXT
-.globl C_FUNC(ThePreStubPatchLabel)
-C_FUNC(ThePreStubPatchLabel):
-    jirl  $r0, $ra, 0
-LEAF_END ThePreStubPatch, _TEXT
-
 //
 // $t2 = UMEntryThunkData*
 //
