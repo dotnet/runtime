@@ -1517,6 +1517,10 @@ GenTree* Compiler::getRuntimeContextTree(CORINFO_RUNTIME_LOOKUP_KIND kind)
         ctxTree               = impInlineFetchArg(*impInlineInfo->inlInstParamArgInfo, lclInfo);
         assert(ctxTree != nullptr);
         assert(ctxTree->TypeIs(TYP_I_IMPL));
+        if (ctxTree->OperIs(GT_LCL_VAR) && impIsRuntimeContextAlwaysValid())
+        {
+            lvaGetDesc(ctxTree->AsLclVar())->lvIsAlwaysValidContext = 1;
+        }
         // We don't need to worry about GTF_VAR_CONTEXT here, it should be set on the callsite anyway.
     }
     else if (kind == CORINFO_LOOKUP_THISOBJ)
@@ -1553,6 +1557,55 @@ GenTree* Compiler::getRuntimeContextTree(CORINFO_RUNTIME_LOOKUP_KIND kind)
         ctxTree->gtFlags |= GTF_VAR_CONTEXT;
     }
     return ctxTree;
+}
+
+//------------------------------------------------------------------------
+// impIsRuntimeContextAlwaysValid: check if runtime lookups in the method being
+//    imported are valid anywhere in the root method
+//
+// Return Value:
+//    True if the generic context doesn't depend on control flow in the root method.
+//
+// Notes:
+//    A context loaded from an object is only valid if the object has the expected
+//    type, which may depend on a check in the caller.
+//
+bool Compiler::impIsRuntimeContextAlwaysValid()
+{
+    if (!compIsForInlining())
+    {
+        return true;
+    }
+
+    if (impInlineInfo->inlInstParamArgInfo == nullptr)
+    {
+        // The context comes from "this". The root method's own "this" is only known to have the root method's class.
+        const InlArgInfo& thisArg = impInlineInfo->inlArgInfo[0];
+        return (impInlineInfo->argCnt > 0) && thisArg.argIsThis && thisArg.arg->GetNode()->OperIs(GT_LCL_VAR) &&
+               (thisArg.arg->GetNode()->AsLclVar()->GetLclNum() == impInlineRoot()->info.compThisArg) &&
+               (info.compClassHnd == impInlineRoot()->info.compClassHnd);
+    }
+
+    GenTree* context = impInlineInfo->inlInstParamArgInfo->arg->GetNode();
+    if (context->OperIs(GT_RUNTIMELOOKUP))
+    {
+        context = context->AsRuntimeLookup()->Lookup();
+    }
+
+    switch (context->OperGet())
+    {
+        case GT_CNS_INT:
+            return true;
+        case GT_IND:
+            return context->AsIndir()->Addr()->IsIconHandle();
+        case GT_LCL_VAR:
+            return (context->AsLclVar()->GetLclNum() == impInlineRoot()->info.compTypeCtxtArg) ||
+                   lvaGetDesc(context->AsLclVar())->lvIsAlwaysValidContext;
+        case GT_CALL:
+            return context->OperSupportsOrderingSideEffect() && ((context->gtFlags & GTF_ORDER_SIDEEFF) == 0);
+        default:
+            return false;
+    }
 }
 
 /*****************************************************************************/
@@ -1602,6 +1655,7 @@ GenTree* Compiler::impRuntimeLookupToTree(CORINFO_LOOKUP* pLookup, void* compile
         // Spilling it to a temp improves CQ (mainly in Tier0)
         unsigned callLclNum = lvaGrabTemp(true DEBUGARG("spilling helperCall"));
         impStoreToTemp(callLclNum, helperCall, CHECK_SPILL_NONE);
+        lvaGetDesc(callLclNum)->lvIsAlwaysValidContext = impIsRuntimeContextAlwaysValid();
         return gtNewLclvNode(callLclNum, helperCall->TypeGet());
     }
 

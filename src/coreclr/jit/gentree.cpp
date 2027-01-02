@@ -9232,6 +9232,18 @@ bool GenTree::OperSupportsOrderingSideEffect() const
         case GT_NONLOCAL_JMP:
         case GT_SWIFT_ERROR:
             return true;
+        // A runtime lookup is modeled as non-throwing, but is only valid if its context has the dictionary slot
+        // it reads. In an inlinee, a check in the caller may be what ensures that.
+        case GT_CALL:
+            switch (AsCall()->GetHelperNum())
+            {
+                case CORINFO_HELP_RUNTIMEHANDLE_METHOD:
+                case CORINFO_HELP_RUNTIMEHANDLE_CLASS:
+                case CORINFO_HELP_READYTORUN_GENERIC_HANDLE:
+                    return true;
+                default:
+                    return false;
+            }
 #ifdef FEATURE_HW_INTRINSICS
         // Vector element access with a non-constant index is only in range due to
         // its bounds check. Once that check is removed, the access must stay below
