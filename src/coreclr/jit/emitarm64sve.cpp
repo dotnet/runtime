@@ -6072,7 +6072,9 @@ void emitter::emitInsSve_R_R_R_R(instruction     ins,
             // Embedded masked convert instructions
             assert(isValidMovprfxReg(mopt, reg1, reg3, reg4));
             emitInsSve_Mov(INS_sve_movprfx, EA_SCALABLE, reg1, reg3, /* canSkip */ true,
-                           insOptsScalableStandard(opt) ? opt : optGetSveInsOpt(optGetDstsize(opt)), mopt, reg2);
+                           insOptsScalableStandard(opt) ? opt
+                                                        : optGetSveInsOpt(max(optGetDstsize(opt), optGetSrcsize(opt))),
+                           mopt, reg2);
             emitInsSve_R_R_R(ins, attr, reg1, reg2, reg4, opt, sopt);
             return;
 
@@ -19339,10 +19341,11 @@ void emitter::emitInsPairSanityCheck(instrDesc* firstId, instrDesc* secondId)
         assert(isPredicateRegister(secondId->idReg2()));
         assert(firstId->idReg2() == secondId->idReg2());
 
-        // "predicated using the same governing predicate register and source element size as this instruction."
+        // The prefix must use the larger of the source and destination element sizes.
         emitAttr dstSize1 = optGetSveElemsize(firstId->idInsOpt());
-        emitAttr dstSize2 = insOptsScalableStandard(secondId->idInsOpt()) ? optGetSveElemsize(secondId->idInsOpt())
-                                                                          : optGetDstsize(secondId->idInsOpt());
+        emitAttr dstSize2 = insOptsScalableStandard(secondId->idInsOpt())
+                                ? optGetSveElemsize(secondId->idInsOpt())
+                                : max(optGetDstsize(secondId->idInsOpt()), optGetSrcsize(secondId->idInsOpt()));
         assert(dstSize1 == dstSize2);
     }
 
