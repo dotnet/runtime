@@ -5172,7 +5172,9 @@ regNumber emitter::emitInsTernary(instruction ins, emitAttr attr, GenTree* dst, 
 
         if (needCheckOv)
         {
-            emitIns_R_R(INS_mov, attr, tempReg, nonIntReg->GetRegNum());
+            // The upper 32 bits of an (u)int operand are not guaranteed to be sign-extended, so normalize the copy used
+            // in the full-register comparisons below
+            emitIns_R_R((attr == EA_4BYTE) ? INS_sext_w : INS_mov, attr, tempReg, nonIntReg->GetRegNum());
         }
 
         emitIns_R_R_I(ins, attr, dstReg, nonIntReg->GetRegNum(), imm);
@@ -5222,6 +5224,29 @@ regNumber emitter::emitInsTernary(instruction ins, emitAttr attr, GenTree* dst, 
     {
         regNumber tempReg = needCheckOv ? codeGen->internalRegisters.Extract(dst) : REG_NA;
 
+        if (needCheckOv && (attr == EA_4BYTE) && !dst->IsUnsigned())
+        {
+            assert(dst->OperIs(GT_ADD, GT_SUB, GT_MUL));
+            assert(!src1->TypeIs(TYP_LONG));
+            assert(!src2->TypeIs(TYP_LONG));
+
+            regNumber tempReg2 = codeGen->internalRegisters.GetSingle(dst);
+            assert((tempReg != dstReg) && (tempReg != src1Reg) && (tempReg != src2Reg));
+            assert((tempReg2 != dstReg) && (tempReg2 != src1Reg) && (tempReg2 != src2Reg));
+            assert(tempReg != tempReg2);
+
+            // The upper 32 bits of an int operand are not guaranteed to be sign-extended (e.g. an int field of a struct
+            // passed in a register shares it with the next field), so normalize the operands first. The 64-bit
+            // operation is then exact, and it overflows 32 bits iff sign-extending the lower half changes the value.
+            instruction ins64 = dst->OperIs(GT_ADD) ? INS_add : (dst->OperIs(GT_SUB) ? INS_sub : INS_mul);
+            emitIns_R_R(INS_sext_w, EA_4BYTE, tempReg, src1Reg);
+            emitIns_R_R(INS_sext_w, EA_4BYTE, tempReg2, src2Reg);
+            emitIns_R_R_R(ins64, EA_8BYTE, tempReg, tempReg, tempReg2);
+            emitIns_R_R(INS_sext_w, EA_4BYTE, dstReg, tempReg);
+            codeGen->genJumpToThrowHlpBlk_la(SCK_OVERFLOW, INS_bne, dstReg, nullptr, tempReg);
+            return dstReg;
+        }
+
         switch (dst->OperGet())
         {
             case GT_MUL:
@@ -5258,15 +5283,8 @@ regNumber emitter::emitInsTernary(instruction ins, emitAttr attr, GenTree* dst, 
                         }
                         else
                         {
-                            if (attr == EA_4BYTE)
-                            {
-                                emitIns_R_R_R(INS_mul, EA_8BYTE, tempReg, src1Reg, src2Reg);
-                                emitIns_R_R_I(INS_srai, attr, tempReg, tempReg, 32);
-                            }
-                            else
-                            {
-                                emitIns_R_R_R(INS_mulh, attr, tempReg, src1Reg, src2Reg);
-                            }
+                            assert(attr == EA_8BYTE);
+                            emitIns_R_R_R(INS_mulh, attr, tempReg, src1Reg, src2Reg);
                         }
                     }
 
@@ -5289,9 +5307,7 @@ regNumber emitter::emitInsTernary(instruction ins, emitAttr attr, GenTree* dst, 
                             assert(tempReg2 != dstReg);
                             assert(tempReg2 != src1Reg);
                             assert(tempReg2 != src2Reg);
-                            size_t imm = (EA_SIZE(attr) == EA_8BYTE) ? 63 : 31;
-                            emitIns_R_R_I(EA_SIZE(attr) == EA_8BYTE ? INS_srai : INS_sraiw, attr, tempReg2, dstReg,
-                                          imm);
+                            emitIns_R_R_I(INS_srai, attr, tempReg2, dstReg, 63);
                             codeGen->genJumpToThrowHlpBlk_la(SCK_OVERFLOW, INS_bne, tempReg, nullptr, tempReg2);
                         }
                     }
@@ -5320,6 +5336,23 @@ regNumber emitter::emitInsTernary(instruction ins, emitAttr attr, GenTree* dst, 
             case GT_ADD:
             case GT_SUB:
             {
+                if (needCheckOv && (attr == EA_4BYTE))
+                {
+                    assert(dst->IsUnsigned());
+                    assert((tempReg != dstReg) && (tempReg != src1Reg) && (tempReg != src2Reg));
+
+                    // The upper 32 bits of a uint operand are not guaranteed to be sign-extended like the result is.
+                    // Normalize the first one; sign-extending both sides preserves the order of an unsigned comparison.
+                    emitIns_R_R(INS_sext_w, EA_4BYTE, tempReg, src1Reg);
+                    emitIns_R_R_R(ins, attr, dstReg, src1Reg, src2Reg);
+
+                    // A = B + C overflows iff A < B, A = B - C overflows iff B < A
+                    bool isAdd = dst->OperIs(GT_ADD);
+                    codeGen->genJumpToThrowHlpBlk_la(SCK_OVERFLOW, INS_bltu, isAdd ? dstReg : tempReg, nullptr,
+                                                     isAdd ? tempReg : dstReg);
+                    break;
+                }
+
                 regNumber regOp1       = src1Reg;
                 regNumber regOp2       = src2Reg;
                 regNumber saveOperReg1 = REG_NA;
@@ -5418,31 +5451,17 @@ regNumber emitter::emitInsTernary(instruction ins, emitAttr attr, GenTree* dst, 
 
                         branchIns = INS_bne;
 
-                        if (attr == EA_4BYTE)
-                        {
-                            assert(!src1->TypeIs(TYP_LONG));
-                            assert(!src2->TypeIs(TYP_LONG));
+                        assert(attr == EA_8BYTE);
+                        assert(tempReg != tempReg1);
+                        // When the tempReg2 is being used then the tempReg has to be already dead
+                        regNumber tempReg2 = tempReg;
 
-                            emitIns_R_R_R(INS_add, attr, tempReg1, regOp1, regOp2);
+                        emitIns_R_R_R(INS_slt, attr, tempReg1, resultReg, regOp1);
+                        emitIns_R_R_I(INS_slti, attr, tempReg2, regOp2, 0);
 
-                            // if 64-bit addition is not equal to 32-bit addition for 32-bit operands then overflow
-                            branchReg1 = resultReg;
-                            branchReg2 = tempReg1;
-                        }
-                        else
-                        {
-                            assert(attr == EA_8BYTE);
-                            assert(tempReg != tempReg1);
-                            // When the tempReg2 is being used then the tempReg has to be already dead
-                            regNumber tempReg2 = tempReg;
-
-                            emitIns_R_R_R(INS_slt, attr, tempReg1, resultReg, regOp1);
-                            emitIns_R_R_I(INS_slti, attr, tempReg2, regOp2, 0);
-
-                            // if ((A < B) != (C < 0)) then overflow
-                            branchReg1 = tempReg1;
-                            branchReg2 = tempReg2;
-                        }
+                        // if ((A < B) != (C < 0)) then overflow
+                        branchReg1 = tempReg1;
+                        branchReg2 = tempReg2;
                     }
 
                     codeGen->genJumpToThrowHlpBlk_la(SCK_OVERFLOW, branchIns, branchReg1, nullptr, branchReg2);
