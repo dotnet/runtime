@@ -7711,7 +7711,7 @@ private:
     void fgMarkDemotedImplicitByRefArgs();
 
     PhaseStatus fgLocalMorph();
-    bool fgExposeUnpropagatedLocals(bool propagatedAny, class LocalEqualsLocalAddrAssertions* assertions);
+    bool fgExposeUnpropagatedLocals(class LocalEqualsLocalAddrAssertions* assertions);
     PhaseStatus fgUnpinNonMovableLocals();
     void fgExposeLocalsInBitVec(BitVec_ValArg_T bitVec);
 
