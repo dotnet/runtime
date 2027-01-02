@@ -828,6 +828,13 @@ namespace System
                         Unsafe.BitCast<T, long>(value),
                         span.Length);
                 }
+                else if (sizeof(T) == sizeof(Vector128<long>) && Vector128.IsHardwareAccelerated)
+                {
+                    return SpanHelpers.IndexOfAnyExceptValueType(
+                        ref Unsafe.As<T, Vector128<long>>(ref MemoryMarshal.GetReference(span)),
+                        Unsafe.BitCast<T, Vector128<long>>(value),
+                        span.Length);
+                }
             }
 
             return SpanHelpers.IndexOfAnyExcept(ref MemoryMarshal.GetReference(span), value, span.Length);
@@ -875,6 +882,13 @@ namespace System
                         return SpanHelpers.IndexOfAnyExceptValueType(
                             ref Unsafe.As<T, long>(ref MemoryMarshal.GetReference(span)),
                             Unsafe.BitCast<T, long>(value),
+                            span.Length);
+                    }
+                    else if (sizeof(T) == sizeof(Vector128<long>) && Vector128.IsHardwareAccelerated)
+                    {
+                        return SpanHelpers.IndexOfAnyExceptValueType(
+                            ref Unsafe.As<T, Vector128<long>>(ref MemoryMarshal.GetReference(span)),
+                            Unsafe.BitCast<T, Vector128<long>>(value),
                             span.Length);
                     }
                 }

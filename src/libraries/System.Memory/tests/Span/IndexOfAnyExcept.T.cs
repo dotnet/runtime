@@ -13,6 +13,9 @@ namespace System.SpanTests
     public class IndexOfAnyExceptTests_Char : IndexOfAnyExceptTests<char> { protected override char Create(int value) => (char)value; }
     public class IndexOfAnyExceptTests_Int32 : IndexOfAnyExceptTests<int> { protected override int Create(int value) => value; }
     public class IndexOfAnyExceptTests_Int64 : IndexOfAnyExceptTests<long> { protected override long Create(int value) => value; }
+    public class IndexOfAnyExceptTests_Int128 : IndexOfAnyExceptTests<Int128> { protected override Int128 Create(int value) => value; }
+    public class IndexOfAnyExceptTests_UInt128 : IndexOfAnyExceptTests<UInt128> { protected override UInt128 Create(int value) => new UInt128((ulong)value, 0); }
+    public class IndexOfAnyExceptTests_Guid : IndexOfAnyExceptTests<Guid> { protected override Guid Create(int value) => new Guid(value, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0); }
     public class IndexOfAnyExceptTests_Record : IndexOfAnyExceptTests<SimpleRecord> { protected override SimpleRecord Create(int value) => new SimpleRecord(value); }
     public class IndexOfAnyExceptTests_String : IndexOfAnyExceptTests<string>
     {
@@ -54,6 +57,28 @@ namespace System.SpanTests
                     Assert.Equal(expected, input.AsSpan().IndexOfAnyExcept(targets[0], targets[1], targets[2]));
                     break;
             }
+        }
+    }
+
+    public class IndexOfAnyExceptTests_StructWithoutIEquatable
+    {
+        [Theory]
+        [InlineData(1, 0)]
+        [InlineData(0, 1)]
+        public void SomeElementsDontMatch_ReturnsOffset(long first, long second)
+        {
+            var values = new SimpleStruct[5];
+            ReadOnlySpan<SimpleStruct> span = values;
+            Assert.Equal(-1, span.IndexOfAnyExcept(default(SimpleStruct)));
+
+            values[3] = new SimpleStruct { First = first, Second = second };
+            Assert.Equal(3, span.IndexOfAnyExcept(default(SimpleStruct)));
+        }
+
+        private struct SimpleStruct
+        {
+            public long First;
+            public long Second;
         }
     }
 
@@ -181,6 +206,8 @@ namespace System.SpanTests
         {
             int result = MemoryExtensions.IndexOfAnyExcept(span, value);
             Assert.Equal(result, MemoryExtensions.IndexOfAnyExcept((ReadOnlySpan<T>)span, value));
+            Assert.Equal(result, MemoryExtensions.IndexOfAnyExcept((ReadOnlySpan<T>)span, value, comparer: null));
+            Assert.Equal(result, MemoryExtensions.IndexOfAnyExcept((ReadOnlySpan<T>)span, value, EqualityComparer<T>.Default));
             Assert.Equal(result, MemoryExtensions.IndexOfAnyExcept((Span<T>)span, new[] { value }));
             Assert.Equal(result, MemoryExtensions.IndexOfAnyExcept((ReadOnlySpan<T>)span, new[] { value }));
             Assert.Equal(result >= 0, MemoryExtensions.ContainsAnyExcept(span, value));
