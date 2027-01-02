@@ -662,28 +662,23 @@ PhaseStatus Compiler::SaveAsyncContexts()
             newReturnBB->inheritWeightPercentage(block, 0);
         }
 
-        // When inlining we do merging during import, so we do not need to do
-        // any storing there.
-        if (!compIsForInlining())
+        // Store return value to common local
+        Statement* retStmt = block->lastStmt();
+        assert((retStmt != nullptr) && retStmt->GetRootNode()->OperIs(GT_RETURN));
+
+        if (mergedReturnLcl != BAD_VAR_NUM)
         {
-            // Store return value to common local
-            Statement* retStmt = block->lastStmt();
-            assert((retStmt != nullptr) && retStmt->GetRootNode()->OperIs(GT_RETURN));
-
-            if (mergedReturnLcl != BAD_VAR_NUM)
-            {
-                GenTree*   retVal      = retStmt->GetRootNode()->AsOp()->GetReturnValue();
-                Statement* insertAfter = retStmt;
-                GenTree*   storeRetVal = gtNewTempStore(mergedReturnLcl, retVal, CHECK_SPILL_NONE, &insertAfter,
-                                                        retStmt->GetDebugInfo(), block);
-                Statement* storeStmt   = fgNewStmtFromTree(storeRetVal);
-                fgInsertStmtAtEnd(block, storeStmt);
-                JITDUMP("Inserted store to common return local\n");
-                DISPSTMT(storeStmt);
-            }
-
-            retStmt->GetRootNode()->gtBashToNOP();
+            GenTree*   retVal      = retStmt->GetRootNode()->AsOp()->GetReturnValue();
+            Statement* insertAfter = retStmt;
+            GenTree*   storeRetVal =
+                gtNewTempStore(mergedReturnLcl, retVal, CHECK_SPILL_NONE, &insertAfter, retStmt->GetDebugInfo(), block);
+            Statement* storeStmt = fgNewStmtFromTree(storeRetVal);
+            fgInsertStmtAtEnd(block, storeStmt);
+            JITDUMP("Inserted store to common return local\n");
+            DISPSTMT(storeStmt);
         }
+
+        retStmt->GetRootNode()->gtBashToNOP();
 
         // Jump to new shared restore + return block
         block->SetKindAndTargetEdge(BBJ_ALWAYS, fgAddRefPred(newReturnBB, block));
@@ -909,45 +904,42 @@ BasicBlock* Compiler::CreateReturnBB(unsigned* mergedReturnLcl)
     JITDUMP("Inserted restore statement in return block\n");
     DISPSTMT(restoreStmt);
 
-    if (!compIsForInlining())
+    *mergedReturnLcl = BAD_VAR_NUM;
+
+    GenTree* ret;
+    if (compMethodHasRetVal())
     {
-        *mergedReturnLcl = BAD_VAR_NUM;
+        *mergedReturnLcl = lvaGrabTemp(false DEBUGARG("Async merged return local"));
 
-        GenTree* ret;
-        if (compMethodHasRetVal())
+        var_types retLclType = compMethodReturnsRetBufAddr() ? TYP_BYREF : genActualType(info.compRetType);
+
+        if (varTypeIsStruct(retLclType))
         {
-            *mergedReturnLcl = lvaGrabTemp(false DEBUGARG("Async merged return local"));
+            lvaSetStruct(*mergedReturnLcl, info.compMethodInfo->args.retTypeClass, false);
 
-            var_types retLclType = compMethodReturnsRetBufAddr() ? TYP_BYREF : genActualType(info.compRetType);
-
-            if (varTypeIsStruct(retLclType))
+            if (compMethodReturnsMultiRegRetType())
             {
-                lvaSetStruct(*mergedReturnLcl, info.compMethodInfo->args.retTypeClass, false);
-
-                if (compMethodReturnsMultiRegRetType())
-                {
-                    lvaGetDesc(*mergedReturnLcl)->lvIsMultiRegRet = true;
-                }
+                lvaGetDesc(*mergedReturnLcl)->lvIsMultiRegRet = true;
             }
-            else
-            {
-                lvaGetDesc(*mergedReturnLcl)->lvType = retLclType;
-            }
-
-            GenTree* retTemp = gtNewLclVarNode(*mergedReturnLcl);
-            ret              = gtNewOperNode(GT_RETURN, retTemp->TypeGet(), retTemp);
         }
         else
         {
-            ret = new (this, GT_RETURN) GenTreeOp(GT_RETURN, TYP_VOID);
+            lvaGetDesc(*mergedReturnLcl)->lvType = retLclType;
         }
 
-        Statement* retStmt = fgNewStmtFromTree(ret);
-
-        fgInsertStmtAtEnd(newReturnBB, retStmt);
-        JITDUMP("Inserted return statement in return block\n");
-        DISPSTMT(retStmt);
+        GenTree* retTemp = gtNewLclVarNode(*mergedReturnLcl);
+        ret              = gtNewOperNode(GT_RETURN, retTemp->TypeGet(), retTemp);
     }
+    else
+    {
+        ret = new (this, GT_RETURN) GenTreeOp(GT_RETURN, TYP_VOID);
+    }
+
+    Statement* retStmt = fgNewStmtFromTree(ret);
+
+    fgInsertStmtAtEnd(newReturnBB, retStmt);
+    JITDUMP("Inserted return statement in return block\n");
+    DISPSTMT(retStmt);
 
     return newReturnBB;
 }
