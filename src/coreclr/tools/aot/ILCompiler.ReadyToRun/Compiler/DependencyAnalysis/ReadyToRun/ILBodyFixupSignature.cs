@@ -62,6 +62,32 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         public override int ClassCode => 308579267;
 
+        internal override bool ValidateForCoreLib(NodeFactory factory, CoreLibFixupValidator validator)
+        {
+            EcmaMethod method = ILMethod;
+            if (!validator.CheckModule(method.Module))
+            {
+                return false;
+            }
+
+            // The product CoreLib is self-contained. A custom system module may still reference other types.
+            if (method.MetadataReader.AssemblyReferences.Count == 0 && method.MetadataReader.AssemblyFiles.Count == 0)
+            {
+                return true;
+            }
+
+            var metadata = ReadyToRunStandaloneMethodMetadata.Compute(method);
+            foreach (TypeDesc type in metadata.TypeRefs)
+            {
+                if (!validator.CheckType(type))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         protected override void OnMarked(NodeFactory context)
         {
             context.AddMarkedILBodyFixupSignature(this);

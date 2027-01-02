@@ -308,14 +308,15 @@ public class R2RTestSuites
     }
 
     [ConditionalTheory(typeof(TestPaths), nameof(TestPaths.IsWasmTarget))]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void StartupEagerMethodsHaveNoPrecodeFixups(bool rootCoreLib)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void StartupEagerMethodsHaveNoPrecodeFixups(bool rootCoreLib, bool useProfile)
     {
         List<string> additionalArgs = rootCoreLib
-            ? [TestPaths.SystemPrivateCoreLibPath, "--parallelism", "2", "--codegenopt", "JitNoInline=1"]
-            : ["--unrooted-input-file-paths", TestPaths.SystemPrivateCoreLibPath, "--parallelism", "2",
-                "--codegenopt", "JitNoInline=1"];
+            ? [TestPaths.SystemPrivateCoreLibPath, "--parallelism", "2"]
+            : ["--unrooted-input-file-paths", TestPaths.SystemPrivateCoreLibPath, "--parallelism", "2"];
+        additionalArgs.Add(useProfile ? "--synthesize-random-mibc" : "--codegenopt:JitNoInline=1");
         CompiledAssembly input = new()
         {
             AssemblyName = nameof(StartupEagerMethodsHaveNoPrecodeFixups),
@@ -334,7 +335,7 @@ public class R2RTestSuites
                 },
             ]));
 
-        static void Validate(ReadyToRunReader reader)
+        void Validate(ReadyToRunReader reader)
         {
             List<ReadyToRunMethod> methods = R2RAssert.GetAllMethods(reader);
             foreach (string name in new[]
@@ -390,6 +391,12 @@ public class R2RTestSuites
                     }
                 }
             }
+            if (useProfile)
+            {
+                // Inlining can eliminate the external dispose call and change the direct-call graph.
+                return;
+            }
+
             Assert.True(foundExternalSignature);
             Assert.NotEmpty(eagerSpanConstructors);
             Assert.All(eagerSpanConstructors, signature =>

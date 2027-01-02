@@ -39,6 +39,11 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         public override int ClassCode => 1092747257;
 
+        internal override bool ValidateForCoreLib(NodeFactory factory, CoreLibFixupValidator validator) =>
+            validator.CheckMethod(_declMethod) &&
+            validator.CheckType(_implType) &&
+            (_implMethod is null || validator.CheckMethod(_implMethod));
+
         public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
         {
             ObjectDataSignatureBuilder dataBuilder = new ObjectDataSignatureBuilder(factory, relocsOnly);

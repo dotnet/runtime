@@ -14,6 +14,9 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         public IEcmaModule Module { get; } = module;
 
+        internal override bool ValidateForCoreLib(NodeFactory factory, CoreLibFixupValidator validator) =>
+            validator.CheckModule(Module);
+
         public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
         {
             ObjectDataSignatureBuilder builder = new(factory, relocsOnly);

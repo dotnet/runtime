@@ -44,6 +44,9 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         public override int ClassCode => 150063500;
 
+        internal override bool ValidateForCoreLib(NodeFactory factory, CoreLibFixupValidator validator) =>
+            validator.CheckMethod(_method);
+
         public override int CompareToImpl(ISortableNode other, CompilerComparer comparer)
         {
             PgoInstrumentationDataSignature signature = (PgoInstrumentationDataSignature)other;

@@ -34,6 +34,9 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         public override int ClassCode => 99885741;
 
+        internal override bool ValidateForCoreLib(NodeFactory factory, CoreLibFixupValidator validator) =>
+            validator.CheckMethod(_methodToken) && validator.CheckType(_delegateType);
+
         // The delegate target is always called with its own signature, regardless of the delegate shape.
         protected override void BuildGCRefMap(GCRefMapBuilder builder)
         {
