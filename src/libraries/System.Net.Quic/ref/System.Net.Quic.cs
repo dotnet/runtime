@@ -51,8 +51,10 @@ namespace System.Net.Quic
         public System.TimeSpan IdleTimeout { get { throw null; } set { } }
         public System.Net.Quic.QuicReceiveWindowSizes InitialReceiveWindowSizes { get { throw null; } set { } }
         public System.TimeSpan KeepAliveInterval { get { throw null; } set { } }
+        public int MaximumMtu { get { throw null; } set { } }
         public int MaxInboundBidirectionalStreams { get { throw null; } set { } }
         public int MaxInboundUnidirectionalStreams { get { throw null; } set { } }
+        public int MinimumMtu { get { throw null; } set { } }
         public System.Action<System.Net.Quic.QuicConnection, System.Net.Quic.QuicStreamCapacityChangedArgs>? StreamCapacityCallback { get { throw null; } set { } }
     }
     public enum QuicError

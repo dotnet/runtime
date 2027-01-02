@@ -816,6 +816,63 @@ namespace System.Net.Quic.Tests
             Assert.Equal(SocketError.HostNotFound, ex.SocketErrorCode);
         }
 
+        [Theory]
+        [InlineData(0, 0, 0, 0)]
+        [InlineData(1320, 1420, 1360, 1360)]
+        [InlineData(1320, 0, 0, 1420)]
+        [InlineData(0, 1390, 1310, 0)]
+        public async Task ConnectAsync_MtuBounds_AppliedPerEndpoint(int clientMin, int clientMax, int serverMin, int serverMax)
+        {
+            await using QuicListener listener = await CreateQuicListener(changeServerOptions: options =>
+            {
+                options.MinimumMtu = serverMin;
+                options.MaximumMtu = serverMax;
+            });
+            var clientOptions = CreateQuicClientOptions(listener.LocalEndPoint);
+            clientOptions.MinimumMtu = clientMin;
+            clientOptions.MaximumMtu = clientMax;
+
+            (QuicConnection client, QuicConnection server) = await CreateConnectedQuicConnection(clientOptions, listener);
+            await using (client)
+            await using (server)
+            {
+                AssertMtu(client, clientMin, clientMax);
+                AssertMtu(server, serverMin, serverMax);
+            }
+
+            static void AssertMtu(QuicConnection connection, int minimum, int maximum)
+            {
+                Microsoft.Quic.QUIC_SETTINGS settings = QuicTestCollection.GetConnectionSettings(connection);
+                Assert.Equal(minimum != 0, settings.IsSet.MinimumMtu != 0);
+                Assert.Equal(maximum != 0, settings.IsSet.MaximumMtu != 0);
+                if (minimum != 0)
+                {
+                    Assert.Equal(minimum, settings.MinimumMtu);
+                }
+                if (maximum != 0)
+                {
+                    Assert.Equal(maximum, settings.MaximumMtu);
+                }
+            }
+        }
+
+        [Theory]
+        [InlineData(-1, 0)]
+        [InlineData(0, -1)]
+        [InlineData(1227, 0)]
+        [InlineData(0, 1227)]
+        [InlineData(65536, 0)]
+        [InlineData(0, 65536)]
+        [InlineData(1401, 1400)]
+        public void ConnectAsync_InvalidMtuBounds_ThrowsArgumentOutOfRangeException(int minimum, int maximum)
+        {
+            var options = CreateQuicClientOptions(new IPEndPoint(IPAddress.Loopback, 443));
+            options.MinimumMtu = minimum;
+            options.MaximumMtu = maximum;
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => QuicConnection.ConnectAsync(options));
+        }
+
         [Fact]
         public void ConnectAsync_MissingName_ThrowsInvalidArgument()
         {

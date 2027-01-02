@@ -155,8 +155,11 @@ public unsafe class QuicTestCollection : ICollectionFixture<QuicTestCollection>,
         return (bool)msQuicApiType.GetProperty("UsesSChannelBackend", BindingFlags.NonPublic | BindingFlags.Static).GetGetMethod(true).Invoke(null, Array.Empty<object?>());
     }
 
-    [DynamicDependency("_handle", typeof(QuicConnection))]
     internal static QUIC_SETTINGS DisableConnectionKeepAlive(QuicConnection connection)
+        => GetConnectionSettings(connection, disableKeepAlive: true);
+
+    [DynamicDependency("_handle", typeof(QuicConnection))]
+    internal static QUIC_SETTINGS GetConnectionSettings(QuicConnection connection, bool disableKeepAlive = false)
     {
         FieldInfo? field = typeof(QuicConnection).GetField("_handle", BindingFlags.NonPublic | BindingFlags.Instance);
         Assert.NotNull(field);
@@ -167,13 +170,16 @@ public unsafe class QuicTestCollection : ICollectionFixture<QuicTestCollection>,
         {
             handle.DangerousAddRef(ref addedReference);
             QUIC_HANDLE* nativeHandle = (QUIC_HANDLE*)handle.DangerousGetHandle();
-            Assert.NotEqual(0u, ReadSettings().KeepAliveIntervalMs);
+            if (disableKeepAlive)
+            {
+                Assert.NotEqual(0u, ReadSettings().KeepAliveIntervalMs);
 
-            QUIC_SETTINGS settings = default;
-            settings.IsSet.KeepAliveIntervalMs = 1;
-            settings.KeepAliveIntervalMs = 0;
-            int status = apiTable->SetParam(nativeHandle, QUIC_PARAM_CONN_SETTINGS, (uint)sizeof(QUIC_SETTINGS), &settings);
-            Assert.False(StatusFailed(status), $"Disabling connection keep-alive failed: 0x{status:X8}");
+                QUIC_SETTINGS settings = default;
+                settings.IsSet.KeepAliveIntervalMs = 1;
+                settings.KeepAliveIntervalMs = 0;
+                int status = apiTable->SetParam(nativeHandle, QUIC_PARAM_CONN_SETTINGS, (uint)sizeof(QUIC_SETTINGS), &settings);
+                Assert.False(StatusFailed(status), $"Disabling connection keep-alive failed: 0x{status:X8}");
+            }
 
             return ReadSettings();
 

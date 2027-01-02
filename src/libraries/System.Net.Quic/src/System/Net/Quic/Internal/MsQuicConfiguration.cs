@@ -145,6 +145,18 @@ internal static partial class MsQuicConfiguration
         settings.IsSet.PeerBidiStreamCount = 1;
         settings.PeerBidiStreamCount = (ushort)options.MaxInboundBidirectionalStreams;
 
+        if (options.MinimumMtu != 0)
+        {
+            settings.IsSet.MinimumMtu = 1;
+            settings.MinimumMtu = (ushort)options.MinimumMtu;
+        }
+
+        if (options.MaximumMtu != 0)
+        {
+            settings.IsSet.MaximumMtu = 1;
+            settings.MaximumMtu = (ushort)options.MaximumMtu;
+        }
+
         if (options.IdleTimeout != TimeSpan.Zero)
         {
             settings.IsSet.IdleTimeoutMs = 1;
