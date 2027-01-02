@@ -537,7 +537,6 @@ namespace System.IO.Packaging
                     // Property elements can occur in any order (xsd:all).
                     object localName = reader.LocalName;
                     PackageXmlEnum xmlStringIndex = PackageXmlStringTable.GetEnumOf(localName);
-                    string? valueType = PackageXmlStringTable.GetValueType(xmlStringIndex);
 
                     if (Array.IndexOf(s_validProperties, xmlStringIndex) < 0)  // An unexpected element is an error.
                     {
@@ -553,6 +552,8 @@ namespace System.IO.Packaging
                         throw new XmlException(SR.UnknownNamespaceInCorePropertiesPart,
                             null, ((IXmlLineInfo)reader).LineNumber, ((IXmlLineInfo)reader).LinePosition);
                     }
+
+                    string? valueType = PackageXmlStringTable.GetValueType(xmlStringIndex);
 
                     if (valueType == "String")
                     {
