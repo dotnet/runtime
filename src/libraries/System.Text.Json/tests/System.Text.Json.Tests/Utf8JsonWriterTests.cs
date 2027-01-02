@@ -6586,9 +6586,16 @@ namespace System.Text.Json.Tests
         [PlatformSpecific(TestPlatforms.Windows | TestPlatforms.OSX)]
         [ConditionalTheory(typeof(Environment), nameof(Environment.Is64BitProcess))]
         [OuterLoop]
-        [MemberData(nameof(JsonOptions_TestData))]
-        public void WriteLargeKeyEscapedValue(JsonWriterOptions options)
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public void WriteLargeKeyEscapedValue(bool indented, bool skipValidation)
         {
+            // Exercise both writer paths and validation modes at the large-token boundary.
+            // Other tests cover the full formatting matrix.
+            var options = new JsonWriterOptions { Indented = indented, SkipValidation = skipValidation };
+
             try
             {
                 
