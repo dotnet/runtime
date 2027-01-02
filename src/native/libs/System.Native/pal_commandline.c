@@ -23,7 +23,11 @@
 #include <sys/sysctl.h>
 #endif
 
-#if defined(TARGET_BROWSER) || defined(__APPLE__) || defined(__OpenBSD__) || defined(__HAIKU__) || defined(__GLIBC__) || defined(TARGET_ANDROID)
+#if defined(__sun)
+#include <procfs.h>
+#endif
+
+#if defined(TARGET_BROWSER) || defined(__APPLE__) || defined(__OpenBSD__) || defined(__HAIKU__) || defined(__sun) || defined(__GLIBC__) || defined(TARGET_ANDROID)
 // setproctitle implementations can change argv entries concurrently, so read each pointer only once.
 static const char* ReadArg(const char* const* args, int32_t i)
 {
@@ -76,7 +80,7 @@ static char** PackCommandLine(int32_t count, const char* const* args, int32_t* a
 }
 #endif
 
-#if defined(__linux__) || defined(__sun) || defined(__FreeBSD__)
+#if defined(__linux__) || defined(__FreeBSD__)
 // Packs into a single allocation up to maxCount arguments stored back to back as NUL-terminated
 // strings, so that it can be released with one free().
 static char** PackNulSeparatedCommandLine(const char* buffer, size_t length, int32_t maxCount, int32_t* argc)
@@ -167,7 +171,7 @@ char** SystemNative_GetCommandLine(int32_t* argc)
 #if defined(TARGET_BROWSER)
     static const char* const browserArgs[] = { "/" }; // keep in sync with browserVirtualAppBase in minipal_getexepath
     return PackCommandLine(1, browserArgs, argc);
-#elif defined(__linux__) || defined(__sun)
+#elif defined(__linux__)
 #if defined(__GLIBC__) || defined(TARGET_ANDROID)
     if (s_initArgv != NULL)
     {
@@ -269,6 +273,24 @@ char** SystemNative_GetCommandLine(int32_t* argc)
     char** result = PackCommandLine(count, (const char* const*)args, argc);
     free(buffer);
     return result;
+#elif defined(__sun)
+    int fd;
+    while ((fd = open("/proc/self/psinfo", O_RDONLY | O_CLOEXEC)) < 0 && errno == EINTR);
+    if (fd < 0)
+    {
+        return NULL;
+    }
+
+    psinfo_t info;
+    ssize_t bytesRead;
+    while ((bytesRead = read(fd, &info, sizeof(info))) < 0 && errno == EINTR);
+    close(fd);
+    if (bytesRead != (ssize_t)sizeof(info))
+    {
+        return NULL;
+    }
+
+    return PackCommandLine(info.pr_argc, (const char* const*)info.pr_argv, argc);
 #elif defined(__APPLE__)
     return PackCommandLine(*_NSGetArgc(), (const char* const*)*_NSGetArgv(), argc);
 #elif defined(__HAIKU__)

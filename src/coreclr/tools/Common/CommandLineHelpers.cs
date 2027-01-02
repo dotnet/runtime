@@ -7,6 +7,7 @@ using System.CommandLine.Invocation;
 using System.CommandLine.Parsing;
 using System.IO;
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 
 using Internal.TypeSystem;
 
@@ -19,7 +20,7 @@ namespace System.CommandLine
     {
         public const string DefaultSystemModule = "System.Private.CoreLib";
 
-        public static string[] ValidOS { get; } = ["windows", "linux", "freebsd", "openbsd", "osx", "maccatalyst", "ios", "iossimulator", "tvos", "tvossimulator", "android", "browser", "wasi", "openharmony"];
+        public static string[] ValidOS { get; } = ["windows", "linux", "freebsd", "openbsd", "illumos", "solaris", "osx", "maccatalyst", "ios", "iossimulator", "tvos", "tvossimulator", "android", "browser", "wasi", "openharmony"];
         public static string[] ValidArchitectures { get; } = ["arm", "armel", "arm64", "x86", "x64", "riscv64", "loongarch64", "wasm", "wasm64"];
 
         public static Dictionary<string, string> BuildPathDictionary(IReadOnlyList<Token> tokens, bool strict)
@@ -66,6 +67,8 @@ namespace System.CommandLine
                     return TargetOS.FreeBSD;
                 else if (OperatingSystem.IsOpenBSD())
                     return TargetOS.OpenBSD;
+                else if (RuntimeInformation.IsOSPlatform(OSPlatform.Create("ILLUMOS")) || RuntimeInformation.IsOSPlatform(OSPlatform.Create("SOLARIS")))
+                    return TargetOS.SunOS;
                 throw new NotImplementedException();
             }
 
@@ -76,6 +79,7 @@ namespace System.CommandLine
                 "osx" => TargetOS.OSX,
                 "freebsd" => TargetOS.FreeBSD,
                 "openbsd" => TargetOS.OpenBSD,
+                "illumos" or "solaris" => TargetOS.SunOS,
                 "maccatalyst" => TargetOS.MacCatalyst,
                 "iossimulator" => TargetOS.iOSSimulator,
                 "ios" => TargetOS.iOS,

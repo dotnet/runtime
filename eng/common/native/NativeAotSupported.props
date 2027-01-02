@@ -4,9 +4,7 @@
     <!-- Reject unsupported OS via RID prefix match -->
     <_NativeAotSupportedOS Condition="
       '$(TargetOS)' != 'haiku' and
-      '$(TargetOS)' != 'illumos' and
       '$(TargetOS)' != 'netbsd' and
-      '$(TargetOS)' != 'solaris' and
       '$(TargetOS)' != 'openharmony'
     ">true</_NativeAotSupportedOS>
 
