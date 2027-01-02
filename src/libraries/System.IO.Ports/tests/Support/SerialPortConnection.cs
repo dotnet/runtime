@@ -172,6 +172,10 @@ namespace Legacy.Support
                 catch (TimeoutException)
                 {
                 }
+                catch (OperationCanceledException)
+                {
+                    // Discarding the output buffer in the task cancels the write
+                }
                 catch (IOException)
                 {
                     // We may see hardware exceptions when the task calls Discard
