@@ -141,6 +141,18 @@ namespace System.Xml.Linq.Tests
             VerifyComparison(checkHashCode, t1, t2);
         }
 
+        [Fact]
+        public void ManyAdjacentTextNodesEqualSingleTextNode()
+        {
+            string[] pieces = Enumerable.Range(0, 1000).Select(i => i % 10 == 0 ? "" : i.ToString()).ToArray();
+            XText[] CreateNodes() => pieces.Select(p => new XText(p)).ToArray();
+            string text = string.Concat(pieces);
+
+            VerifyComparison(true, new XElement("A", CreateNodes()), new XElement("A", text));
+            VerifyComparison(true, new XElement("A", new XElement("B"), CreateNodes()), new XElement("A", new XElement("B"), text));
+            VerifyComparison(false, new XElement("A", new XElement("B"), CreateNodes()), new XElement("A", new XElement("B"), text + "x"));
+        }
+
         // do not concatenate inside
         [Fact]
         public void TextWholeVsConcatenate()
