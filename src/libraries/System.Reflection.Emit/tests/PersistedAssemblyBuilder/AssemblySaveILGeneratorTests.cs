@@ -1914,6 +1914,52 @@ public class MyType
             }
         }
 
+        [Fact]
+        public unsafe void EmitCalli_SignatureWithTypeHandle_ThrowsBeforeEmitting()
+        {
+            AssemblySaveTools.PopulateAssemblyBuilderAndTypeBuilder(out TypeBuilder type);
+            MethodBuilder method = type.DefineMethod("F", MethodAttributes.Public | MethodAttributes.Static, typeof(int), [typeof(IntPtr), typeof(IntPtr)]);
+            ILGenerator il = method.GetILGenerator();
+            SignatureHelper signature = SignatureHelper.GetMethodSigHelper(CallingConventions.Standard, typeof(int));
+            signature.AddArgument(typeof(delegate*<Version, TimeSpan>));
+
+            AssertExtensions.Throws<ArgumentException>("signature", () => il.Emit(OpCodes.Calli, signature));
+            Assert.Equal(0, il.ILOffset);
+        }
+
+        [Fact]
+        public unsafe void EmitCalli_SignatureWithFunctionPointerParameter_SavesAndRuns()
+        {
+            using (TempFile file = TempFile.Create())
+            {
+                PersistedAssemblyBuilder ab = AssemblySaveTools.PopulateAssemblyBuilder(new AssemblyName("EmitCalliFunctionPointerParameter"));
+                TypeBuilder tb = ab.DefineDynamicModule("MyModule").DefineType("MyType", TypeAttributes.Public | TypeAttributes.Class);
+                MethodBuilder methodBuilder = tb.DefineMethod("F", MethodAttributes.Public | MethodAttributes.Static, typeof(int), [typeof(IntPtr), typeof(IntPtr)]);
+                SignatureHelper signature = SignatureHelper.GetMethodSigHelper(CallingConventions.Standard, typeof(int));
+                signature.AddArgument(typeof(delegate*<int, int>));
+                ILGenerator il = methodBuilder.GetILGenerator();
+                il.Emit(OpCodes.Ldarg_1);
+                il.Emit(OpCodes.Ldarg_0);
+                il.Emit(OpCodes.Calli, signature);
+                il.Emit(OpCodes.Ret);
+                tb.CreateType();
+                ab.Save(file.Path);
+
+                TestAssemblyLoadContext tlc = new TestAssemblyLoadContext();
+                Type typeFromDisk = tlc.LoadFromAssemblyPath(file.Path).GetType("MyType");
+                IntPtr applyTo21 = typeof(AssemblySaveILGeneratorTests).GetMethod(nameof(ApplyTo21), BindingFlags.NonPublic | BindingFlags.Static)!.MethodHandle.GetFunctionPointer();
+                IntPtr twice = typeof(AssemblySaveILGeneratorTests).GetMethod(nameof(Twice), BindingFlags.NonPublic | BindingFlags.Static)!.MethodHandle.GetFunctionPointer();
+                object resultValue = typeFromDisk.GetMethod("F", BindingFlags.Public | BindingFlags.Static).Invoke(null, [applyTo21, twice]);
+
+                Assert.Equal(42, resultValue);
+                tlc.Unload();
+            }
+        }
+
+        private static unsafe int ApplyTo21(delegate*<int, int> f) => f(21);
+
+        private static int Twice(int x) => 2 * x;
+
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate string StringReverseCdecl(string a);
 
