@@ -23,8 +23,8 @@
 
   <Target Name="BuildBrowserProductionRuntime" Condition="'$(BrowserHostNativeFlavor)' == 'production'">
     <MSBuild Projects="$(CoreClrProjectRoot)runtime.proj"
-             Targets="BuildBrowserProductionRuntime"
-             Properties="Configuration=$(CoreCLRConfiguration);ClrRuntimeSubset=true" />
+             Targets="BuildRuntime"
+             Properties="Configuration=$(CoreCLRConfiguration);ClrRuntimeSubset=true;ClrBrowserProductionOnly=true" />
   </Target>
 
   <Target Name="PrepareBrowserHost"

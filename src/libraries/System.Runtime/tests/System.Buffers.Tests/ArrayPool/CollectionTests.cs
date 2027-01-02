@@ -3,10 +3,13 @@
 
 using System.Collections.Generic;
 using System.Diagnostics.Tracing;
+using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Loader;
 using System.Threading;
 using Microsoft.DotNet.RemoteExecutor;
 using Xunit;
@@ -219,6 +222,116 @@ namespace System.Buffers.ArrayPool.Tests
                 // Polling events should only fire when trimming is enabled
                 Assert.True(Volatile.Read(ref pollEventFired.Value));
             });
+        }
+
+        private static bool IsCollectibleUnloadAndRemoteExecutorSupported =>
+            PlatformDetection.IsPreciseGcSupported &&
+            PlatformDetection.IsAssemblyLoadingSupported &&
+            RemoteExecutor.IsSupported;
+
+        private interface ICollectiblePoolRunner
+        {
+            void Run(bool rentAndReturn);
+        }
+
+        private sealed class CollectiblePoolRunner<T> : ICollectiblePoolRunner
+        {
+            public void Run(bool rentAndReturn)
+            {
+                if (rentAndReturn)
+                {
+                    T[] buffer = ArrayPool<T>.Shared.Rent(16);
+                    ArrayPool<T>.Shared.Return(buffer);
+                }
+                else
+                {
+                    ArrayPool<T>.Shared.Return(Array.Empty<T>());
+                }
+            }
+        }
+
+        [ConditionalFact(typeof(CollectionTests), nameof(IsCollectibleUnloadAndRemoteExecutorSupported))]
+        public void CollectibleElementType_NotResurrectedByTrimCallbackOnUnload()
+        {
+            RemoteInvokeWithTrimming(() =>
+            {
+                byte[] fixturePe = BuildCollectibleFixtureAssembly();
+
+                foreach (bool useStruct in new[] { false, true })
+                {
+                    foreach (bool rentAndReturn in new[] { false, true })
+                    {
+                        (WeakReference alcLongWeak, WeakReference typeLongWeak) =
+                            ExecuteInCollectibleContext(fixturePe, useStruct, rentAndReturn);
+
+                        // Retry GC and finalizer passes so an overlapping automatic or stress GC
+                        // running Gen2GcCallback.Trim() cannot cause a spurious failure, while an
+                        // immortal delegate root cycle will still keep both targets alive.
+                        for (int attempt = 0; attempt < 10 && (typeLongWeak.IsAlive || alcLongWeak.IsAlive); attempt++)
+                        {
+                            GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+                            GC.WaitForPendingFinalizers();
+                        }
+
+                        Assert.False(typeLongWeak.IsAlive);
+                        Assert.False(alcLongWeak.IsAlive);
+                    }
+                }
+            });
+        }
+
+        private static byte[] BuildCollectibleFixtureAssembly()
+        {
+            var ab = new PersistedAssemblyBuilder(
+                new AssemblyName("SharedArrayPoolCollectibleFixture"),
+                typeof(object).Assembly);
+            ModuleBuilder mb = ab.DefineDynamicModule("SharedArrayPoolCollectibleFixture");
+
+            TypeBuilder classType = mb.DefineType(
+                "CollectibleClass",
+                TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.Class);
+            classType.DefineField("Id", typeof(int), FieldAttributes.Public);
+            classType.CreateType();
+
+            TypeBuilder structType = mb.DefineType(
+                "CollectibleStruct",
+                TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.SequentialLayout,
+                typeof(ValueType));
+            structType.DefineField("A", typeof(int), FieldAttributes.Public);
+            structType.DefineField("B", typeof(long), FieldAttributes.Public);
+            structType.CreateType();
+
+            using var stream = new MemoryStream();
+            ab.Save(stream);
+            return stream.ToArray();
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static (WeakReference AlcLongWeak, WeakReference TypeLongWeak) ExecuteInCollectibleContext(
+            byte[] fixturePe,
+            bool useStruct,
+            bool rentAndReturn)
+        {
+            var alc = new AssemblyLoadContext($"SharedArrayPoolUnload-{useStruct}-{rentAndReturn}", isCollectible: true);
+            try
+            {
+                using var stream = new MemoryStream(fixturePe);
+                Assembly assembly = alc.LoadFromStream(stream);
+                Type elementType = assembly.GetType(useStruct ? "CollectibleStruct" : "CollectibleClass", throwOnError: true)!;
+
+                // Use a non-generic interface dispatch to avoid reflection invoker caches affecting GC observations.
+                var runner = (ICollectiblePoolRunner)Activator.CreateInstance(
+                    typeof(CollectiblePoolRunner<>).MakeGenericType(elementType))!;
+                runner.Run(rentAndReturn);
+
+                return (
+                    new WeakReference(alc, trackResurrection: true),
+                    new WeakReference(elementType, trackResurrection: true));
+            }
+            finally
+            {
+                alc.Unload();
+            }
         }
     }
 }

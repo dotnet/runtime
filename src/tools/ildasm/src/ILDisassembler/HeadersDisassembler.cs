@@ -6,18 +6,23 @@ using System.Globalization;
 using System.Reflection.PortableExecutable;
 using System.Text;
 using Internal.TypeSystem;
-using static ILDisassembler.MetadataHelpers;
+using static Microsoft.DotNet.ILDisassembler.MetadataHelpers;
 using static System.Globalization.CultureInfo;
 
-namespace ILDisassembler;
+namespace Microsoft.DotNet.ILDisassembler;
 
 /// <summary>/HEADERS: the PE and CLR headers.</summary>
-internal sealed class HeadersDisassembler : IMetadataDisassembler
+public sealed class HeadersDisassembler : MetadataDisassembler
 {
-    public DisassemblyPhase Phase => DisassemblyPhase.Headers;
+    /// <summary>Creates the headers dump.</summary>
+    public HeadersDisassembler()
+    {
+    }
+
+    internal override DisassemblyPhase Phase => DisassemblyPhase.Headers;
 
     /// <summary>Only the PE headers are shown for an image without a CLR header.</summary>
-    public void Disassemble(Dasm dasm)
+    internal override void Disassemble(Dasm dasm)
     {
         DumpHeader(dasm);
         if (dasm.PE.PEHeaders.CorHeader is not null)
@@ -449,7 +454,7 @@ internal sealed class HeadersDisassembler : IMetadataDisassembler
                 dasm.PrintLine("//   [index]         ID");
                 for (int i = 0; i + 16 <= g.Length; i += 16)
                 {
-                    dasm.PrintLine($"//   [0x{i / 16:x8}]    {{{new Guid(g.Slice(i, 16)).ToString("D")}}}");
+                    dasm.PrintLine($"//   [0x{i / 16:x8}]    {{{new Guid(g.Slice(i, 16).ToArray()).ToString("D")}}}");
                 }
 
                 dasm.PrintLine("");

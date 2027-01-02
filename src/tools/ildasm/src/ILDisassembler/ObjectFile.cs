@@ -13,7 +13,7 @@ using System.Reflection.PortableExecutable;
 using System.Text;
 using Internal.TypeSystem;
 
-namespace ILDisassembler;
+namespace Microsoft.DotNet.ILDisassembler;
 
 /// <summary>
 /// A COFF object file of a mixed-mode (C++/CLI) compilation. Its metadata is in the .cormeta section, with zero RVAs:

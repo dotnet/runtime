@@ -3,6 +3,7 @@
   <PropertyGroup>
     <_BuildNativeTargetOS>$(TargetOS)</_BuildNativeTargetOS>
     <_BuildNativeTargetOS Condition="'$(TargetsLinuxBionic)' == 'true'">linux-bionic</_BuildNativeTargetOS>
+    <_BuildBrowserProductionOnly Condition="'$(TargetsBrowser)' == 'true' and '$(ClrBrowserProductionOnly)' == 'true'">true</_BuildBrowserProductionOnly>
     <HasCdacBuildTool Condition="'$(ClrFullNativeBuild)' == 'true' or '$(ClrRuntimeSubset)' == 'true' or '$(ClrDebugSubset)' == 'true' or '$(ClrCrossComponentsSubset)' == 'true' or '$(ClrNativeAotSubset)' == 'true'">true</HasCdacBuildTool>
     <HasCdacDumpCollectProvider Condition="'$(UseCdacDumpCollectProvider)' == 'true' and ('$(ClrFullNativeBuild)' == 'true' or '$(ClrRuntimeSubset)' == 'true')">true</HasCdacDumpCollectProvider>
     <BuildRuntimeDependsOnTargets>GetPgoDataPackagePath</BuildRuntimeDependsOnTargets>
@@ -27,8 +28,9 @@
   <Import Project="$(RepositoryEngineeringDir)native.wasm.targets" Condition="'$(TargetsBrowser)' == 'true' or '$(TargetsWasi)' == 'true'" />
   <Import Project="$(RepositoryEngineeringDir)nativepgo.targets" />
   
-  <Target Name="_PrepareRuntimeBuild"
-          DependsOnTargets="$(BuildRuntimeDependsOnTargets)">
+  <Target Name="BuildRuntime"
+          DependsOnTargets="$(BuildRuntimeDependsOnTargets)"
+          BeforeTargets="Build">
     <ItemGroup>
       <!-- build-runtime prepends each -cmakeargs, so this comes first to end up after, and take precedence over, the user's CMakeArgs. -->
       <_CoreClrBuildArg Condition="'$(ClrCrossComponentsBuild)' == 'true'" Include="-cmakeargs &quot;-DCLR_CROSS_COMPONENTS_BUILD=1&quot;" />
@@ -85,20 +87,25 @@
       <_CoreClrBuildArg Include="-cmakeargs -DCLR_CMAKE_CXX_ABI_LIBRARY=$(CxxAbiLibrary)" />
     </ItemGroup>
 
-    <ItemGroup Condition="'$(ClrFullNativeBuild)' != 'true'">
-      <_CoreClrBuildComponentArg Condition="'$(ClrHostsSubset)' == 'true'" Include="-component hosts" />
-      <_CoreClrBuildComponentArg Condition="'$(ClrRuntimeSubset)' == 'true'" Include="-component runtime" />
-      <_CoreClrBuildComponentArg Condition="'$(ClrJitSubset)' == 'true'" Include="-component jit" />
-      <_CoreClrBuildComponentArg Condition="'$(ClrWasmJitSubset)' == 'true'" Include="-component wasmjit" />
-      <_CoreClrBuildComponentArg Condition="'$(ClrPalTestsSubset)' == 'true'" Include="-component paltests" />
-      <_CoreClrBuildComponentArg Condition="'$(ClrAllJitsSubset)' == 'true'" Include="-component alljits" />
-      <_CoreClrBuildComponentArg Condition="'$(ClrAllJitsCommunitySubset)' == 'true'" Include="-component alljits;-cmakeargs &quot;-DCLR_CMAKE_BUILD_COMMUNITY_ALTJITS=1&quot;" />
-      <_CoreClrBuildComponentArg Condition="'$(ClrILToolsSubset)' == 'true'" Include="-component iltools" />
-      <_CoreClrBuildComponentArg Condition="'$(ClrNativeAotSubset)' == 'true'" Include="-component nativeaot" />
-      <_CoreClrBuildComponentArg Condition="'$(ClrSpmiSubset)' == 'true'" Include="-component spmi" />
-      <_CoreClrBuildComponentArg Condition="'$(ClrCrossComponentsSubset)' == 'true'" Include="-component crosscomponents" />
-      <_CoreClrBuildComponentArg Condition="'$(ClrDebugSubset)' == 'true'" Include="-component debug" />
-      <_CoreClrBuildComponentArg Condition="'$(ClrCdacSubset)' == 'true'" Include="-component cdac" />
+    <ItemGroup Condition="'$(ClrFullNativeBuild)' != 'true' and '$(_BuildBrowserProductionOnly)' != 'true'">
+      <_CoreClrBuildArg Condition="'$(ClrHostsSubset)' == 'true'" Include="-component hosts" />
+      <_CoreClrBuildArg Condition="'$(ClrRuntimeSubset)' == 'true'" Include="-component runtime" />
+      <_CoreClrBuildArg Condition="'$(ClrJitSubset)' == 'true'" Include="-component jit" />
+      <_CoreClrBuildArg Condition="'$(ClrWasmJitSubset)' == 'true'" Include="-component wasmjit" />
+      <_CoreClrBuildArg Condition="'$(ClrPalTestsSubset)' == 'true'" Include="-component paltests" />
+      <_CoreClrBuildArg Condition="'$(ClrAllJitsSubset)' == 'true'" Include="-component alljits" />
+      <_CoreClrBuildArg Condition="'$(ClrAllJitsCommunitySubset)' == 'true'" Include="-component alljits;-cmakeargs &quot;-DCLR_CMAKE_BUILD_COMMUNITY_ALTJITS=1&quot;" />
+      <_CoreClrBuildArg Condition="'$(ClrILToolsSubset)' == 'true'" Include="-component iltools" />
+      <_CoreClrBuildArg Condition="'$(ClrNativeAotSubset)' == 'true'" Include="-component nativeaot" />
+      <_CoreClrBuildArg Condition="'$(ClrSpmiSubset)' == 'true'" Include="-component spmi" />
+      <_CoreClrBuildArg Condition="'$(ClrCrossComponentsSubset)' == 'true'" Include="-component crosscomponents" />
+      <_CoreClrBuildArg Condition="'$(ClrDebugSubset)' == 'true'" Include="-component debug" />
+      <_CoreClrBuildArg Condition="'$(ClrCdacSubset)' == 'true'" Include="-component cdac" />
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(_BuildBrowserProductionOnly)' == 'true'">
+      <!-- The Browser runtime build has already configured this component in the same native build tree. -->
+      <_CoreClrBuildArg Include="-skipconfigure;-component browser-production" />
     </ItemGroup>
 
     <PropertyGroup Condition="('$(TargetsAndroid)' == 'true' or '$(TargetsLinuxBionic)' == 'true') and '$(HostCrossOS)' == '' and '$(ANDROID_NDK_ROOT)' != ''">
@@ -127,17 +134,10 @@
     <PropertyGroup>
       <_CoreClrBuildScript Condition="$([MSBuild]::IsOsPlatform(Windows))">build-runtime.cmd</_CoreClrBuildScript>
       <_CoreClrBuildScript Condition="!$([MSBuild]::IsOsPlatform(Windows))">build-runtime.sh</_CoreClrBuildScript>
+      <_CoreClrBuildCommand>&quot;$(MSBuildThisFileDirectory)$(_CoreClrBuildScript)&quot; @(_CoreClrBuildArg, ' ') @(NativeCMakeArg, ' ')</_CoreClrBuildCommand>
       <_CoreClrBuildEnvironmentVariables>EMSDK_PATH=$(EMSDK_PATH)</_CoreClrBuildEnvironmentVariables>
       <!-- Use the SDK resolved by AcquireWasiSdk rather than a preinstalled $(WASI_SDK_PATH) of a different version. -->
       <_CoreClrBuildEnvironmentVariables Condition="'$(TargetsWasi)' == 'true'">$(_CoreClrBuildEnvironmentVariables);WASI_SDK_PATH=$(RuntimeBuildWasiSdkPath)</_CoreClrBuildEnvironmentVariables>
-    </PropertyGroup>
-  </Target>
-
-  <Target Name="BuildRuntime"
-          DependsOnTargets="_PrepareRuntimeBuild"
-          BeforeTargets="Build">
-    <PropertyGroup>
-      <_CoreClrBuildCommand>&quot;$(MSBuildThisFileDirectory)$(_CoreClrBuildScript)&quot; @(_CoreClrBuildArg, ' ') @(_CoreClrBuildComponentArg, ' ') @(NativeCMakeArg, ' ')</_CoreClrBuildCommand>
     </PropertyGroup>
 
     <!-- Use IgnoreStandardErrorWarningFormat because Arcade sets WarnAsError and we want to avoid upgrading compiler warnings to errors in release branches -->
@@ -148,22 +148,9 @@
           />
   </Target>
 
-  <Target Name="BuildBrowserProductionRuntime"
-          DependsOnTargets="_PrepareRuntimeBuild"
-          Condition="'$(TargetsBrowser)' == 'true'">
-    <!-- The standard Browser runtime build configures this component in the same native build tree. -->
-    <PropertyGroup>
-      <_CoreClrBrowserProductionBuildCommand>&quot;$(MSBuildThisFileDirectory)$(_CoreClrBuildScript)&quot; @(_CoreClrBuildArg, ' ') -skipconfigure -component browser-production @(NativeCMakeArg, ' ')</_CoreClrBrowserProductionBuildCommand>
-    </PropertyGroup>
-    <Message Text="Executing $(_CoreClrBrowserProductionBuildCommand)" Importance="High" />
-    <Exec Command="$(_CoreClrBrowserProductionBuildCommand)"
-          IgnoreStandardErrorWarningFormat="true"
-          EnvironmentVariables="$(_CoreClrBuildEnvironmentVariables)" />
-  </Target>
-
   <Target Name="CreateNativeAotBreadcrumbs"
           AfterTargets="BuildRuntime"
-          Condition="'$(ClrNativeAotSubset)' == 'true' or '$(ClrFullNativeBuild)' == 'true'">
+          Condition="'$(_BuildBrowserProductionOnly)' != 'true' and ('$(ClrNativeAotSubset)' == 'true' or '$(ClrFullNativeBuild)' == 'true')">
 
     <!-- Create breadcrumb to disable dynamic linking of release crt for debug runtime -->
     <WriteLinesToFile

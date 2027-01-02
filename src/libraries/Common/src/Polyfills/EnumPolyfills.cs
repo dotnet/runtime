@@ -16,5 +16,8 @@ internal static class EnumPolyfills
 
         public static TEnum Parse<TEnum>(string value, bool ignoreCase) where TEnum : struct, Enum =>
             (TEnum)Enum.Parse(typeof(TEnum), value, ignoreCase);
+
+        public static bool IsDefined<TEnum>(TEnum value) where TEnum : struct, Enum =>
+            Enum.IsDefined(typeof(TEnum), value);
     }
 }

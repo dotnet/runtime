@@ -34,5 +34,19 @@ internal static class StreamSpanPolyfills
 
             static void ThrowEndOfStreamException() => throw new EndOfStreamException();
         }
+
+        public void Write(ReadOnlySpan<byte> buffer)
+        {
+            byte[] sharedBuffer = ArrayPool<byte>.Shared.Rent(buffer.Length);
+            try
+            {
+                buffer.CopyTo(sharedBuffer);
+                stream.Write(sharedBuffer, 0, buffer.Length);
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(sharedBuffer);
+            }
+        }
     }
 }
