@@ -743,11 +743,32 @@ class LocalAddressVisitor final : public GenTreeVisitor<LocalAddressVisitor>
             return m_offset;
         }
 
-        bool IsSameAddress(const Value& other) const
+        bool IsSameAddress(Compiler* compiler, const Value& other) const
         {
             assert(IsAddress() && other.IsAddress());
 
-            return ((LclNum() == other.LclNum()) && (Offset() == other.Offset()));
+            unsigned lhsLclNum = LclNum();
+            unsigned rhsLclNum = other.LclNum();
+
+            target_size_t lhsOffset = Offset();
+            target_size_t rhsOffset = other.Offset();
+
+            LclVarDsc* lhsDsc = compiler->lvaGetDesc(lhsLclNum);
+            LclVarDsc* rhsDsc = compiler->lvaGetDesc(rhsLclNum);
+
+            if (lhsDsc->lvIsStructField)
+            {
+                lhsLclNum = lhsDsc->lvParentLcl;
+                lhsOffset += lhsDsc->lvFldOffset;
+            }
+
+            if (rhsDsc->lvIsStructField)
+            {
+                rhsLclNum = rhsDsc->lvParentLcl;
+                rhsOffset += rhsDsc->lvFldOffset;
+            }
+
+            return (lhsLclNum == rhsLclNum) && (lhsOffset == rhsOffset);
         }
 
         //------------------------------------------------------------------------
@@ -1151,8 +1172,8 @@ public:
                     unsigned lhsLclNum = lhs.LclNum();
                     unsigned rhsLclNum = rhs.LclNum();
 
-                    unsigned lhsOffset = lhs.Offset();
-                    unsigned rhsOffset = rhs.Offset();
+                    target_size_t lhsOffset = lhs.Offset();
+                    target_size_t rhsOffset = rhs.Offset();
 
                     if (lhsDsc->lvIsStructField)
                     {
@@ -1318,7 +1339,7 @@ public:
                 else if (lhs.IsAddress() && rhs.IsAddress())
                 {
                     JITDUMP("Rewriting known address vs address comparison [%06u]\n", m_compiler->dspTreeID(node));
-                    bool isSameAddress = lhs.IsSameAddress(rhs);
+                    bool isSameAddress = lhs.IsSameAddress(m_compiler, rhs);
                     *lhs.Use()         = m_compiler->gtNewIconNode(0);
                     *rhs.Use()         = m_compiler->gtNewIconNode(isSameAddress ? 0 : 1);
                     m_stmtModified     = true;
