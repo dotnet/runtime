@@ -359,6 +359,37 @@ namespace ILCompiler.Reflection.ReadyToRun
 
         }
 
+        /// <summary>
+        /// Decodes the fixup signature of an import cell using the supplied provider.
+        /// </summary>
+        /// <typeparam name="TType">The type representation produced by the provider.</typeparam>
+        /// <typeparam name="TMethod">The method representation produced by the provider.</typeparam>
+        /// <typeparam name="TField">The field representation produced by the provider.</typeparam>
+        /// <typeparam name="TGenericContext">The generic context consumed by the provider.</typeparam>
+        /// <param name="importCellAddress">The RVA of the import cell.</param>
+        /// <param name="provider">The provider used to construct types, methods and fields.</param>
+        /// <param name="context">The generic context passed to the provider.</param>
+        /// <param name="signature">The decoded signature, or <see langword="null"/> if the cell or fixup kind is not recognized.</param>
+        /// <returns><see langword="true"/> if the import cell has a recognized fixup signature.</returns>
+        public bool TryGetImportSignature<TType, TMethod, TField, TGenericContext>(
+            int importCellAddress,
+            IR2RSignatureTypeProvider<TType, TMethod, TField, TGenericContext> provider,
+            TGenericContext context,
+            out ReadyToRunImportSignature<TType, TMethod, TField> signature)
+        {
+            EnsureImportSections();
+            if (!_importSignatures.TryGetValue(importCellAddress, out ReadyToRunSignature importSignature))
+            {
+                signature = null;
+                return false;
+            }
+
+            IAssemblyMetadata globalMetadata = GetGlobalMetadata();
+            var decoder = new R2RSignatureDecoder<TType, TMethod, TField, TGenericContext>(
+                provider, context, globalMetadata?.MetadataReader, this, importSignature.ImageOffset);
+            return decoder.TryReadImportSignature(out signature);
+        }
+
         public bool ValidateDebugInfo;
 
         internal Dictionary<int, int> RuntimeFunctionToDebugInfo
@@ -519,7 +550,7 @@ namespace ILCompiler.Reflection.ReadyToRun
                     ImageReader = new NativeReader(new MemoryStream(Image));
                     byte[] image = Image;
                     ImagePin = new PinningReference(image);
-                    if (MachO.MachObjectFile.IsMachOImage(Filename))
+                    if (MachO.MachObjectFile.IsMachOImage(image))
                     {
                         CompositeReader = new MachO.MachOImageReader(image);
                     }
@@ -645,15 +676,15 @@ namespace ILCompiler.Reflection.ReadyToRun
             }
         }
 
-        public IReadOnlyDictionary<TMethod, ReadyToRunMethod> GetCustomMethodToRuntimeFunctionMapping<TType, TMethod, TGenericContext>(IR2RSignatureTypeProvider<TType, TMethod, TGenericContext> provider)
+        public IReadOnlyDictionary<TMethod, ReadyToRunMethod> GetCustomMethodToRuntimeFunctionMapping<TType, TMethod, TField, TGenericContext>(IR2RSignatureTypeProvider<TType, TMethod, TField, TGenericContext> provider)
         {
             EnsureEntrypointRuntimeFunctionToReadyToRunMethodDict();
 
             Dictionary<TMethod, ReadyToRunMethod> customMethods = new Dictionary<TMethod, ReadyToRunMethod>();
             if (ReadyToRunHeader.Sections.TryGetValue(ReadyToRunSectionType.RuntimeFunctions, out ReadyToRunSection runtimeFunctionSection))
             {
-                ParseMethodDefEntrypoints((section, reader) => ParseMethodDefEntrypointsSectionCustom<TType, TMethod, TGenericContext>(provider, customMethods, section, reader));
-                ParseInstanceMethodEntrypointsCustom<TType, TMethod, TGenericContext>(provider, customMethods);
+                ParseMethodDefEntrypoints((section, reader) => ParseMethodDefEntrypointsSectionCustom<TType, TMethod, TField, TGenericContext>(provider, customMethods, section, reader));
+                ParseInstanceMethodEntrypointsCustom<TType, TMethod, TField, TGenericContext>(provider, customMethods);
             }
 
             return customMethods;
@@ -1003,7 +1034,7 @@ namespace ILCompiler.Reflection.ReadyToRun
         /// <param name="section">Method entrypoint section to parse</param>
         /// <param name="metadataReader">ECMA metadata reader representing this method entrypoint section</param>
         /// <param name="isEntryPoint">Set to true for each runtime function index representing a method entrypoint</param>
-        private void ParseMethodDefEntrypointsSectionCustom<TType, TMethod, TGenericContext>(IR2RSignatureTypeProvider<TType, TMethod, TGenericContext> provider, Dictionary<TMethod, ReadyToRunMethod> foundMethods, ReadyToRunSection section, IAssemblyMetadata metadataReader)
+        private void ParseMethodDefEntrypointsSectionCustom<TType, TMethod, TField, TGenericContext>(IR2RSignatureTypeProvider<TType, TMethod, TField, TGenericContext> provider, Dictionary<TMethod, ReadyToRunMethod> foundMethods, ReadyToRunSection section, IAssemblyMetadata metadataReader)
         {
             int methodDefEntryPointsOffset = GetOffset(section.RelativeVirtualAddress);
             NativeArray methodEntryPoints = new NativeArray(ImageReader, (uint)methodDefEntryPointsOffset);
@@ -1027,7 +1058,7 @@ namespace ILCompiler.Reflection.ReadyToRun
         /// <summary>
         /// Initialize generic method instances with argument types and runtime function indices from InstanceMethodEntrypoints
         /// </summary>
-        private void ParseInstanceMethodEntrypointsCustom<TType, TMethod, TGenericContext>(IR2RSignatureTypeProvider<TType, TMethod, TGenericContext> provider, Dictionary<TMethod, ReadyToRunMethod> foundMethods)
+        private void ParseInstanceMethodEntrypointsCustom<TType, TMethod, TField, TGenericContext>(IR2RSignatureTypeProvider<TType, TMethod, TField, TGenericContext> provider, Dictionary<TMethod, ReadyToRunMethod> foundMethods)
         {
             if (!ReadyToRunHeader.Sections.TryGetValue(ReadyToRunSectionType.InstanceMethodEntryPoints, out ReadyToRunSection instMethodEntryPointSection))
             {
@@ -1041,7 +1072,7 @@ namespace ILCompiler.Reflection.ReadyToRun
             while (!curParser.IsNull())
             {
                 IAssemblyMetadata mdReader = GetGlobalMetadata();
-                var decoder = new R2RSignatureDecoder<TType, TMethod, TGenericContext>(provider, default(TGenericContext), mdReader?.MetadataReader, this, (int)curParser.Offset);
+                var decoder = new R2RSignatureDecoder<TType, TMethod, TField, TGenericContext>(provider, default(TGenericContext), mdReader?.MetadataReader, this, (int)curParser.Offset);
 
                 TMethod customMethod = decoder.ParseMethod();
 

@@ -140,7 +140,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                     }
 
                     var reader = new ILCompiler.Reflection.ReadyToRun.ReadyToRunReader(tsc, module.FilePath);
-                    foreach (var methodEntry in reader.GetCustomMethodToRuntimeFunctionMapping<TypeDesc, MethodDesc, R2RSigProviderContext>(sigProvider))
+                    foreach (var methodEntry in reader.GetCustomMethodToRuntimeFunctionMapping<TypeDesc, MethodDesc, FieldDesc, R2RSigProviderContext>(sigProvider))
                     {
                         foreach (var runtimeFunction in methodEntry.Value.RuntimeFunctions)
                         {

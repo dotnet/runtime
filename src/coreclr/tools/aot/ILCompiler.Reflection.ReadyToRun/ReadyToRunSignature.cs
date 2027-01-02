@@ -15,13 +15,14 @@ using Internal.ReadyToRunConstants;
 namespace ILCompiler.Reflection.ReadyToRun
 {
     /// <summary>
-    /// This represents all possible signatures that is
+    /// A fixup signature, formatted as text on demand.
     /// </summary>
-    public abstract class ReadyToRunSignature
+    public sealed class ReadyToRunSignature
     {
         private SignatureDecoder _decoder;
+        internal int ImageOffset => _decoder.OriginalOffset;
         public ReadyToRunFixupKind FixupKind {get;private set;}
-        public ReadyToRunSignature(SignatureDecoder decoder, ReadyToRunFixupKind fixupKind)
+        internal ReadyToRunSignature(SignatureDecoder decoder, ReadyToRunFixupKind fixupKind)
         {
             _decoder = decoder;
             FixupKind = fixupKind;
@@ -38,31 +39,108 @@ namespace ILCompiler.Reflection.ReadyToRun
     }
 
     /// <summary>
-    /// For now, this means the signature is not parsed yet
+    /// A fixup signature decoded using a caller-provided type system.
     /// </summary>
-    public class TodoSignature : ReadyToRunSignature
+    /// <remarks>
+    /// Only the entities named by the signature are exposed, and which of them are set depends on
+    /// <see cref="FixupKind"/>:
+    /// <list type="bullet">
+    /// <item>Type handles, allocations, casts, class constructor triggers, static bases and type layout
+    /// checks set <see cref="Type"/>.</item>
+    /// <item>Method and virtual entries, method handles, method dictionaries, P/Invoke targets and PGO
+    /// instrumentation data set <see cref="Method"/>.</item>
+    /// <item>Field handles, field addresses, field offsets and field offset checks set <see cref="Field"/>.</item>
+    /// <item><see cref="ReadyToRunFixupKind.DelegateCtor"/> sets <see cref="Method"/> to the target method and
+    /// <see cref="Type"/> to the delegate type.</item>
+    /// <item>The virtual function override checks set <see cref="Method"/> to the declaration and
+    /// <see cref="Type"/> to the devirtualized type. The optional implementation method is not exposed.</item>
+    /// <item>The IL body checks set <see cref="Method"/> to the method whose IL is checked.</item>
+    /// <item><see cref="ReadyToRunFixupKind.DeclaringTypeHandle"/> sets <see cref="Method"/> when the image
+    /// encodes it with a method signature, and <see cref="Type"/> otherwise.</item>
+    /// <item>Dictionary lookups set <see cref="Inner"/> to the looked-up signature.
+    /// <see cref="ReadyToRunFixupKind.ThisObjDictionaryLookup"/> also sets <see cref="Type"/> to the type that
+    /// owns the lookup.</item>
+    /// <item><see cref="ReadyToRunFixupKind.Helper"/> sets <see cref="Helper"/>.</item>
+    /// <item>Other recognized kinds, such as string literals, set nothing.</item>
+    /// </list>
+    /// </remarks>
+    /// <typeparam name="TType">The type representation produced by the provider.</typeparam>
+    /// <typeparam name="TMethod">The method representation produced by the provider.</typeparam>
+    /// <typeparam name="TField">The field representation produced by the provider.</typeparam>
+    public sealed class ReadyToRunImportSignature<TType, TMethod, TField>
     {
-        public TodoSignature(SignatureDecoder decoder, ReadyToRunFixupKind fixupKind) : base(decoder, fixupKind)
+        internal ReadyToRunImportSignature(ReadyToRunFixupKind fixupKind)
         {
+            FixupKind = fixupKind;
         }
-    }
 
-    public class MethodDefEntrySignature : ReadyToRunSignature
-    {
-        public uint MethodDefToken { get; set; }
+        /// <summary>
+        /// Gets the fixup kind.
+        /// </summary>
+        public ReadyToRunFixupKind FixupKind { get; }
 
-        public MethodDefEntrySignature(SignatureDecoder decoder) : base(decoder, ReadyToRunFixupKind.MethodEntry_DefToken)
+        /// <summary>
+        /// Gets a value indicating whether <see cref="Type"/> is set.
+        /// </summary>
+        public bool HasType { get; private set; }
+
+        /// <summary>
+        /// Gets the type named by the signature.
+        /// </summary>
+        public TType Type { get; private set; }
+
+        /// <summary>
+        /// Gets a value indicating whether <see cref="Method"/> is set.
+        /// </summary>
+        public bool HasMethod { get; private set; }
+
+        /// <summary>
+        /// Gets the method named by the signature.
+        /// </summary>
+        public TMethod Method { get; private set; }
+
+        /// <summary>
+        /// Gets a value indicating whether <see cref="Field"/> is set.
+        /// </summary>
+        public bool HasField { get; private set; }
+
+        /// <summary>
+        /// Gets the field named by the signature.
+        /// </summary>
+        public TField Field { get; private set; }
+
+        /// <summary>
+        /// Gets the nested signature of a dictionary lookup.
+        /// </summary>
+        public ReadyToRunImportSignature<TType, TMethod, TField> Inner { get; private set; }
+
+        /// <summary>
+        /// Gets the helper of a <see cref="ReadyToRunFixupKind.Helper"/> fixup, or
+        /// <see cref="ReadyToRunHelper.Invalid"/> for other fixup kinds.
+        /// </summary>
+        public ReadyToRunHelper Helper { get; private set; }
+
+        internal void SetType(TType type)
         {
+            Type = type;
+            HasType = true;
         }
-    }
 
-    public class MethodRefEntrySignature : ReadyToRunSignature
-    {
-        public uint MethodRefToken { get; set; }
-
-        public MethodRefEntrySignature(SignatureDecoder decoder) : base(decoder, ReadyToRunFixupKind.MethodEntry_RefToken)
+        internal void SetMethod(TMethod method)
         {
+            Method = method;
+            HasMethod = true;
         }
+
+        internal void SetField(TField field)
+        {
+            Field = field;
+            HasField = true;
+        }
+
+        internal void SetInner(ReadyToRunImportSignature<TType, TMethod, TField> inner) => Inner = inner;
+
+        internal void SetHelper(ReadyToRunHelper helper) => Helper = helper;
     }
 
     /// <summary>
@@ -387,7 +465,7 @@ namespace ILCompiler.Reflection.ReadyToRun
         }
     }
 
-    public interface IR2RSignatureTypeProvider<TType, TMethod, TGenericContext> : ISignatureTypeProvider<TType, TGenericContext>
+    public interface IR2RSignatureTypeProvider<TType, TMethod, TField, TGenericContext> : ISignatureTypeProvider<TType, TGenericContext>
     {
         TType GetCanonType();
         TMethod GetMethodFromMethodDef(MetadataReader reader, MethodDefinitionHandle handle, TType owningTypeOverride);
@@ -395,12 +473,14 @@ namespace ILCompiler.Reflection.ReadyToRun
         TMethod GetInstantiatedMethod(TMethod uninstantiatedMethod, ImmutableArray<TType> instantiation);
         TMethod GetConstrainedMethod(TMethod method, TType constraint);
         TMethod GetMethodWithFlags(ReadyToRunMethodSigFlags flags, TMethod method);
+        TField GetFieldFromFieldDef(MetadataReader reader, FieldDefinitionHandle handle, TType owningTypeOverride);
+        TField GetFieldFromMemberRef(MetadataReader reader, MemberReferenceHandle handle, TType owningTypeOverride);
     }
 
     /// <summary>
     /// Helper class used as state machine for decoding a single signature.
     /// </summary>
-    public class R2RSignatureDecoder<TType, TMethod, TGenericContext>
+    public class R2RSignatureDecoder<TType, TMethod, TField, TGenericContext>
     {
         /// <summary>
         /// ECMA reader is used to access the embedded MSIL metadata blob in the R2R file.
@@ -432,12 +512,14 @@ namespace ILCompiler.Reflection.ReadyToRun
         /// </summary>
         private readonly int _originalOffset;
 
+        internal int OriginalOffset => _originalOffset;
+
         /// <summary>
         /// Query signature parser for the current offset.
         /// </summary>
         public int Offset => _offset;
 
-        private IR2RSignatureTypeProvider<TType, TMethod, TGenericContext> _provider;
+        private IR2RSignatureTypeProvider<TType, TMethod, TField, TGenericContext> _provider;
 
         protected void UpdateOffset(int offset)
         {
@@ -451,7 +533,7 @@ namespace ILCompiler.Reflection.ReadyToRun
         /// </summary>
         /// <param name="r2rReader">R2RReader object representing the PE file containing the ECMA metadata</param>
         /// <param name="offset">Signature offset within the PE file byte array</param>
-        public R2RSignatureDecoder(IR2RSignatureTypeProvider<TType, TMethod, TGenericContext> provider, TGenericContext context, MetadataReader metadataReader, ReadyToRunReader r2rReader, int offset, bool skipOverrideMetadataReader = false)
+        public R2RSignatureDecoder(IR2RSignatureTypeProvider<TType, TMethod, TField, TGenericContext> provider, TGenericContext context, MetadataReader metadataReader, ReadyToRunReader r2rReader, int offset, bool skipOverrideMetadataReader = false)
         {
             Context = context;
             _provider = provider;
@@ -475,7 +557,7 @@ namespace ILCompiler.Reflection.ReadyToRun
         /// <param name="offset">Signature offset within the signature byte array</param>
         /// <param name="outerReader">Metadata reader representing the outer signature context</param>
         /// <param name="contextReader">Top-level signature context reader</param>
-        public R2RSignatureDecoder(IR2RSignatureTypeProvider<TType, TMethod, TGenericContext> provider, TGenericContext context, MetadataReader metadataReader, byte[] signature, int offset, MetadataReader outerReader, ReadyToRunReader contextReader, bool skipOverrideMetadataReader = false)
+        public R2RSignatureDecoder(IR2RSignatureTypeProvider<TType, TMethod, TField, TGenericContext> provider, TGenericContext context, MetadataReader metadataReader, byte[] signature, int offset, MetadataReader outerReader, ReadyToRunReader contextReader, bool skipOverrideMetadataReader = false)
         {
             Context = context;
             _provider = provider;
@@ -698,7 +780,7 @@ namespace ILCompiler.Reflection.ReadyToRun
                     {
                         TType genericType = ParseType();
                         uint typeArgCount = ReadUInt();
-                        var outerDecoder = new R2RSignatureDecoder<TType, TMethod, TGenericContext>(_provider, Context, _outerReader, _image, _offset, _outerReader, _contextReader);
+                        var outerDecoder = new R2RSignatureDecoder<TType, TMethod, TField, TGenericContext>(_provider, Context, _outerReader, _image, _offset, _outerReader, _contextReader);
                         List<TType> parsedTypes = new List<TType>();
                         for (uint paramIndex = 0; paramIndex < typeArgCount; paramIndex++)
                         {
@@ -771,7 +853,7 @@ namespace ILCompiler.Reflection.ReadyToRun
                     {
                         int moduleIndex = (int)ReadUInt();
                         IAssemblyMetadata refAsmReader = _contextReader.OpenReferenceAssembly(moduleIndex);
-                        var refAsmDecoder = new R2RSignatureDecoder<TType, TMethod, TGenericContext>(_provider, Context, refAsmReader.MetadataReader, _image, _offset, _outerReader, _contextReader);
+                        var refAsmDecoder = new R2RSignatureDecoder<TType, TMethod, TField, TGenericContext>(_provider, Context, refAsmReader.MetadataReader, _image, _offset, _outerReader, _contextReader);
                         var result = refAsmDecoder.ParseType();
                         _offset = refAsmDecoder.Offset;
                         return result;
@@ -824,7 +906,7 @@ namespace ILCompiler.Reflection.ReadyToRun
                 int moduleIndex = (int)ReadUInt();
                 IAssemblyMetadata refAsmReader = _contextReader.OpenReferenceAssembly(moduleIndex);
 
-                var refAsmDecoder = new R2RSignatureDecoder<TType, TMethod, TGenericContext>(_provider, Context, refAsmReader.MetadataReader, _image, _offset, _outerReader, _contextReader, skipOverrideMetadataReader: true);
+                var refAsmDecoder = new R2RSignatureDecoder<TType, TMethod, TField, TGenericContext>(_provider, Context, refAsmReader.MetadataReader, _image, _offset, _outerReader, _contextReader, skipOverrideMetadataReader: true);
                 var result = refAsmDecoder.ParseMethodWithMethodFlags(methodFlags);
                 _offset = refAsmDecoder.Offset;
                 return result;
@@ -833,6 +915,166 @@ namespace ILCompiler.Reflection.ReadyToRun
             {
                 return ParseMethodWithMethodFlags(methodFlags);
             }
+        }
+
+        /// <summary>
+        /// Reads a fixup signature at the current offset.
+        /// </summary>
+        /// <remarks>
+        /// The fixup encodings are defined by
+        /// <see cref="ReadyToRunFixupKind"/> and the fixup table in docs/design/coreclr/botr/readytorun-format.md.
+        /// Trailing data that does not name an entity (for example type layouts) is not consumed.
+        /// </remarks>
+        /// <param name="signature">The decoded signature, or <see langword="null"/> if the fixup kind is not recognized.</param>
+        /// <returns><see langword="true"/> if the fixup kind is recognized.</returns>
+        internal bool TryReadImportSignature(out ReadyToRunImportSignature<TType, TMethod, TField> signature)
+        {
+            uint fixupType = ReadByte();
+            if ((fixupType & (byte)ReadyToRunFixupKind.ModuleOverride) != 0)
+            {
+                // The module override reader is configured in the constructor.
+                fixupType &= ~(uint)ReadyToRunFixupKind.ModuleOverride;
+                ReadUInt();
+            }
+
+            ReadyToRunFixupKind fixupKind = (ReadyToRunFixupKind)fixupType;
+            var result = new ReadyToRunImportSignature<TType, TMethod, TField>(fixupKind);
+            switch (fixupKind)
+            {
+                case ReadyToRunFixupKind.ThisObjDictionaryLookup:
+                    result.SetType(ParseType());
+                    goto case ReadyToRunFixupKind.TypeDictionaryLookup;
+
+                case ReadyToRunFixupKind.TypeDictionaryLookup:
+                case ReadyToRunFixupKind.MethodDictionaryLookup:
+                    if (!TryReadImportSignature(out var inner))
+                    {
+                        signature = null;
+                        return false;
+                    }
+                    result.SetInner(inner);
+                    break;
+
+                case ReadyToRunFixupKind.TypeHandle:
+                case ReadyToRunFixupKind.NewObject:
+                case ReadyToRunFixupKind.NewArray:
+                case ReadyToRunFixupKind.IsInstanceOf:
+                case ReadyToRunFixupKind.ChkCast:
+                case ReadyToRunFixupKind.CctorTrigger:
+                case ReadyToRunFixupKind.StaticBaseNonGC:
+                case ReadyToRunFixupKind.StaticBaseGC:
+                case ReadyToRunFixupKind.ThreadStaticBaseNonGC:
+                case ReadyToRunFixupKind.ThreadStaticBaseGC:
+                case ReadyToRunFixupKind.FieldBaseOffset:
+                case ReadyToRunFixupKind.TypeDictionary:
+                case ReadyToRunFixupKind.Check_TypeLayout:
+                case ReadyToRunFixupKind.Verify_TypeLayout:
+                case ReadyToRunFixupKind.ContinuationLayout:
+                    result.SetType(ParseType());
+                    break;
+
+                case ReadyToRunFixupKind.MethodHandle:
+                case ReadyToRunFixupKind.PgoInstrumentationData:
+                case ReadyToRunFixupKind.MethodEntry:
+                case ReadyToRunFixupKind.MethodEntry_ReadyToRun:
+                case ReadyToRunFixupKind.VirtualEntry:
+                case ReadyToRunFixupKind.MethodDictionary:
+                case ReadyToRunFixupKind.IndirectPInvokeTarget:
+                case ReadyToRunFixupKind.PInvokeTarget:
+                    result.SetMethod(ParseMethod());
+                    break;
+
+                case ReadyToRunFixupKind.MethodEntry_DefToken:
+                case ReadyToRunFixupKind.VirtualEntry_DefToken:
+                    result.SetMethod(ParseMethodDefToken(default(TType)));
+                    break;
+
+                case ReadyToRunFixupKind.MethodEntry_RefToken:
+                case ReadyToRunFixupKind.VirtualEntry_RefToken:
+                    result.SetMethod(ParseMethodRefToken(default(TType)));
+                    break;
+
+                case ReadyToRunFixupKind.FieldHandle:
+                case ReadyToRunFixupKind.FieldAddress:
+                case ReadyToRunFixupKind.FieldOffset:
+                    result.SetField(ParseField());
+                    break;
+
+                case ReadyToRunFixupKind.Check_FieldOffset:
+                    ReadUInt();
+                    result.SetField(ParseField());
+                    break;
+
+                case ReadyToRunFixupKind.Verify_FieldOffset:
+                    ReadUInt();
+                    ReadUInt();
+                    result.SetField(ParseField());
+                    break;
+
+                case ReadyToRunFixupKind.DelegateCtor:
+                    result.SetMethod(ParseMethod());
+                    result.SetType(ParseType());
+                    break;
+
+                case ReadyToRunFixupKind.DeclaringTypeHandle:
+                    if (_contextReader.DeclaringTypeHandleFixupUsesMethodSignature)
+                        result.SetMethod(ParseMethod());
+                    else
+                        result.SetType(ParseType());
+                    break;
+
+                case ReadyToRunFixupKind.Check_VirtualFunctionOverride:
+                case ReadyToRunFixupKind.Verify_VirtualFunctionOverride:
+                    ReadUInt();
+                    result.SetMethod(ParseMethod());
+                    result.SetType(ParseType());
+                    break;
+
+                case ReadyToRunFixupKind.Check_IL_Body:
+                case ReadyToRunFixupKind.Verify_IL_Body:
+                    SkipBytes(ReadUInt());
+                    uint typeCount = ReadUInt();
+                    for (uint i = 0; i < typeCount; i++)
+                        ParseType();
+                    result.SetMethod(ParseMethod());
+                    break;
+
+                case ReadyToRunFixupKind.Helper:
+                    result.SetHelper((ReadyToRunHelper)ReadUInt());
+                    break;
+
+                case ReadyToRunFixupKind.StringHandle:
+                case ReadyToRunFixupKind.ResumptionStubEntryPoint:
+                case ReadyToRunFixupKind.InjectStringThunks:
+                case ReadyToRunFixupKind.StoreMultiCallableAddrOfCode:
+                case ReadyToRunFixupKind.Check_InstructionSetSupport:
+                    break;
+
+                default:
+                    signature = null;
+                    return false;
+            }
+
+            signature = result;
+            return true;
+        }
+
+        private TField ParseField()
+        {
+            uint flags = ReadUInt();
+            TType owningTypeOverride = default(TType);
+            if ((flags & (uint)ReadyToRunFieldSigFlags.READYTORUN_FIELD_SIG_OwnerType) != 0)
+            {
+                owningTypeOverride = ParseType();
+            }
+
+            int rid = (int)ReadUInt();
+            if ((flags & (uint)ReadyToRunFieldSigFlags.READYTORUN_FIELD_SIG_MemberRefToken) != 0)
+            {
+                return _provider.GetFieldFromMemberRef(_metadataReader, MetadataTokens.MemberReferenceHandle(rid), owningTypeOverride);
+            }
+
+            return _provider.GetFieldFromFieldDef(_metadataReader, MetadataTokens.FieldDefinitionHandle(rid), owningTypeOverride);
         }
 
 
@@ -931,9 +1173,9 @@ namespace ILCompiler.Reflection.ReadyToRun
     /// <summary>
     /// Helper class used as state machine for decoding a single signature.
     /// </summary>
-    public class SignatureDecoder : R2RSignatureDecoder<string, string, TextSignatureDecoderContext>
+    public class SignatureDecoder : R2RSignatureDecoder<string, string, string, TextSignatureDecoderContext>
     {
-        private sealed class TextTypeProvider : StringTypeProviderBase<TextSignatureDecoderContext>, IR2RSignatureTypeProvider<string, string, TextSignatureDecoderContext>
+        private sealed class TextTypeProvider : StringTypeProviderBase<TextSignatureDecoderContext>, IR2RSignatureTypeProvider<string, string, string, TextSignatureDecoderContext>
         {
             private TextTypeProvider()
             {
@@ -1001,6 +1243,16 @@ namespace ILCompiler.Reflection.ReadyToRun
             public string GetConstrainedMethod(string method, string constraint)
             {
                 return $"{method} @ {constraint}";
+            }
+
+            public string GetFieldFromFieldDef(MetadataReader reader, FieldDefinitionHandle handle, string owningTypeOverride)
+            {
+                return MetadataNameFormatter.FormatHandle(reader, handle, namespaceQualified: true, owningTypeOverride: owningTypeOverride);
+            }
+
+            public string GetFieldFromMemberRef(MetadataReader reader, MemberReferenceHandle handle, string owningTypeOverride)
+            {
+                return MetadataNameFormatter.FormatHandle(reader, handle, namespaceQualified: true, owningTypeOverride: owningTypeOverride);
             }
 
             public string GetMethodWithFlags(ReadyToRunMethodSigFlags flags, string method)
@@ -1172,7 +1424,7 @@ namespace ILCompiler.Reflection.ReadyToRun
         /// <param name="builder">Output signature builder</param>
         private ReadyToRunSignature ParseSignature(ReadyToRunFixupKind fixupType, StringBuilder builder)
         {
-            ReadyToRunSignature result = new TodoSignature(this, fixupType);
+            ReadyToRunSignature result = new ReadyToRunSignature(this, fixupType);
             switch (fixupType)
             {
                 case ReadyToRunFixupKind.ThisObjDictionaryLookup:
@@ -1227,17 +1479,15 @@ namespace ILCompiler.Reflection.ReadyToRun
                     break;
 
                 case ReadyToRunFixupKind.MethodEntry_DefToken:
-                    uint methodDefToken = ParseMethodDefToken(builder, owningTypeOverride: null);
+                    ParseMethodDefToken(builder, owningTypeOverride: null);
                     builder.Append(" (METHOD_ENTRY");
                     builder.Append(Context.Options.Naked ? ")" : "_DEF_TOKEN)");
-                    result = new MethodDefEntrySignature(this) { MethodDefToken = methodDefToken };
                     break;
 
                 case ReadyToRunFixupKind.MethodEntry_RefToken:
-                    uint methodRefToken = ParseMethodRefToken(builder, owningTypeOverride: null);
+                    ParseMethodRefToken(builder, owningTypeOverride: null);
                     builder.Append(" (METHOD_ENTRY");
                     builder.Append(Context.Options.Naked ? ")" : "_REF_TOKEN)");
-                    result = new MethodRefEntrySignature(this) { MethodRefToken = methodRefToken };
                     break;
 
 
@@ -1586,7 +1836,7 @@ namespace ILCompiler.Reflection.ReadyToRun
         /// Read a methodDef token from the signature and output the corresponding object to the builder.
         /// </summary>
         /// <param name="builder">Output string builder</param>
-        private uint ParseMethodDefToken(StringBuilder builder, string owningTypeOverride)
+        private void ParseMethodDefToken(StringBuilder builder, string owningTypeOverride)
         {
             StringBuilder signaturePrefixBuilder = new StringBuilder();
             uint methodDefToken = ReadUIntAndEmitInlineSignatureBinary(signaturePrefixBuilder) | (uint)CorTokenType.mdtMethodDef;
@@ -1596,7 +1846,6 @@ namespace ILCompiler.Reflection.ReadyToRun
                 namespaceQualified: true,
                 owningTypeOverride: owningTypeOverride,
                 signaturePrefix: signaturePrefixBuilder.ToString()));
-            return methodDefToken;
         }
 
         /// <summary>
@@ -1604,7 +1853,7 @@ namespace ILCompiler.Reflection.ReadyToRun
         /// </summary>
         /// <param name="builder">Output string builder</param>
         /// <param name="owningTypeOverride">Explicit owning type override</param>
-        private uint ParseMethodRefToken(StringBuilder builder, string owningTypeOverride)
+        private void ParseMethodRefToken(StringBuilder builder, string owningTypeOverride)
         {
             StringBuilder signaturePrefixBuilder = new StringBuilder();
             uint methodRefToken = ReadUIntAndEmitInlineSignatureBinary(signaturePrefixBuilder) | (uint)CorTokenType.mdtMemberRef;
@@ -1614,7 +1863,6 @@ namespace ILCompiler.Reflection.ReadyToRun
                 namespaceQualified: false,
                 owningTypeOverride: owningTypeOverride,
                 signaturePrefix: signaturePrefixBuilder.ToString()));
-            return methodRefToken;
         }
 
         /// <summary>
@@ -2009,6 +2257,10 @@ namespace ILCompiler.Reflection.ReadyToRun
                     break;
 
                 // Floating point conversions
+                case ReadyToRunHelper.Dbl2Int:
+                    builder.Append("DBL2INT");
+                    break;
+
                 case ReadyToRunHelper.Dbl2IntOvf:
                     builder.Append("DBL2INTOVF");
                     break;
@@ -2019,6 +2271,10 @@ namespace ILCompiler.Reflection.ReadyToRun
 
                 case ReadyToRunHelper.Dbl2LngOvf:
                     builder.Append("DBL2LNGOVF");
+                    break;
+
+                case ReadyToRunHelper.Dbl2UInt:
+                    builder.Append("DBL2UINT");
                     break;
 
                 case ReadyToRunHelper.Dbl2UIntOvf:

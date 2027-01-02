@@ -2869,6 +2869,15 @@ public class R2RTestSuites
         {
             string diag;
             Assert.True(R2RAssert.HasManifestRef(reader, "CompositeLib", out diag), diag);
+
+            // The content constructor must not touch the file system, so a name that doesn't
+            // resolve to a file on disk has to be accepted.
+            var fromContent = new ReadyToRunReader(
+                new SimpleAssemblyResolver([]),
+                Path.GetFileName(reader.Filename),
+                File.ReadAllBytes(reader.Filename));
+            Assert.True(fromContent.Composite);
+            Assert.Equal(reader.ReadyToRunHeader.Sections.Keys, fromContent.ReadyToRunHeader.Sections.Keys);
         }
     }
 

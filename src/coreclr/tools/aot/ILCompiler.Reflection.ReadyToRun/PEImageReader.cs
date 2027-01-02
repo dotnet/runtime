@@ -52,7 +52,10 @@ namespace ILCompiler.Reflection.ReadyToRun
 
         public bool TryGetReadyToRunHeader(out int rva, out bool isComposite)
         {
-            if ((_peReader.PEHeaders.CorHeader.Flags & CorFlags.ILLibrary) == 0)
+            // Native images have no CLR header; they can only be composite images located through
+            // the RTR_HEADER export.
+            CorHeader corHeader = _peReader.PEHeaders.CorHeader;
+            if (corHeader == null || (corHeader.Flags & CorFlags.ILLibrary) == 0)
             {
                 // Composite R2R - check for RTR_HEADER export
                 if (_peReader.TryGetCompositeReadyToRunHeader(out rva))
@@ -63,7 +66,7 @@ namespace ILCompiler.Reflection.ReadyToRun
             }
             else
             {
-                var r2rHeaderDirectory = _peReader.PEHeaders.CorHeader.ManagedNativeHeaderDirectory;
+                var r2rHeaderDirectory = corHeader.ManagedNativeHeaderDirectory;
                 if (r2rHeaderDirectory.Size != 0)
                 {
                     rva = r2rHeaderDirectory.RelativeVirtualAddress;
