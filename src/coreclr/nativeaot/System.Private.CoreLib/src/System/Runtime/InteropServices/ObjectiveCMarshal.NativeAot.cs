@@ -85,7 +85,7 @@ namespace System.Runtime.InteropServices.ObjectiveC
         private static IntPtr ObjectiveCMarshalGetUnhandledExceptionPropagationHandler(object exceptionObj, IntPtr ip, out IntPtr context)
 #pragma warning restore IDE0060
         {
-            if (s_unhandledExceptionPropagationHandler == null)
+            if (UnhandledExceptionPropagation.s_handler == null)
             {
                 context = IntPtr.Zero;
                 return IntPtr.Zero;
@@ -99,7 +99,7 @@ namespace System.Runtime.InteropServices.ObjectiveC
             // https://github.com/dotnet/runtime/issues/80985
             RuntimeMethodHandle lastMethod = default;
 
-            return (IntPtr)s_unhandledExceptionPropagationHandler(ex, lastMethod, out context);
+            return (IntPtr)UnhandledExceptionPropagation.s_handler(ex, lastMethod, out context);
         }
 
         private static bool TryInitializeReferenceTracker(

@@ -72,5 +72,21 @@ namespace System
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AppContext_SetFirstChanceExceptionHandler")]
         [SuppressGCTransition]
         private static partial void SetFirstChanceExceptionHandlerInternal();
+
+        [ThreadStatic]
+        private static bool t_deliveringFirstChanceNotification;
+
+        private static bool TryEnterFirstChanceNotification()
+        {
+            if (t_deliveringFirstChanceNotification)
+            {
+                return false;
+            }
+
+            t_deliveringFirstChanceNotification = true;
+            return true;
+        }
+
+        private static void ExitFirstChanceNotification() => t_deliveringFirstChanceNotification = false;
     }
 }

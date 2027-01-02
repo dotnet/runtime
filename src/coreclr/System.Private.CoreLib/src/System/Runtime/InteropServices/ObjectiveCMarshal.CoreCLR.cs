@@ -64,11 +64,11 @@ namespace System.Runtime.InteropServices.ObjectiveC
             try
             {
                 *pContext = IntPtr.Zero;
-                if (s_unhandledExceptionPropagationHandler is null)
+                if (UnhandledExceptionPropagation.s_handler is null)
                     return null;
 
                 RuntimeMethodHandle runtimeHandle = RuntimeMethodHandle.FromIntPtr(methodDesc);
-                return s_unhandledExceptionPropagationHandler(*pExceptionArg, runtimeHandle, out *pContext);
+                return UnhandledExceptionPropagation.s_handler(*pExceptionArg, runtimeHandle, out *pContext);
             }
             catch (Exception ex)
             {

@@ -45,6 +45,16 @@ namespace System
             static void Callback(object e) => OnFirstChanceException((Exception)e);
         }
 
+        // The flag that stops nested first chance notifications lives on the native thread, since accessing
+        // a thread static may need an allocation, and failing that would come back with another notification.
+        // SAFETY: Only checks and sets a flag on the current thread.
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern safe bool TryEnterFirstChanceNotification();
+
+        // SAFETY: Only clears a flag on the current thread.
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern safe void ExitFirstChanceNotification();
+
         static partial void SetUnhandledExceptionHandler()
         {
             unsafe

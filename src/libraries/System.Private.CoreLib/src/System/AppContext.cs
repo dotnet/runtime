@@ -145,9 +145,6 @@ namespace System
             }
         }
 
-        [ThreadStatic]
-        private static bool t_deliveringFirstChanceNotification;
-
         private static void OnFirstChanceException(Exception e)
         {
             if (s_firstChanceException is EventHandler<FirstChanceExceptionEventArgs> handlers)
@@ -158,12 +155,11 @@ namespace System
                 // notification on this same thread, allocate again, throw again, and
                 // recurse until the stack overflows. Skip nested notifications to break
                 // the recursion.
-                if (t_deliveringFirstChanceNotification)
+                if (!TryEnterFirstChanceNotification())
                 {
                     return;
                 }
 
-                t_deliveringFirstChanceNotification = true;
                 try
                 {
                     FirstChanceExceptionEventArgs args = new(e);
@@ -181,7 +177,7 @@ namespace System
                 }
                 finally
                 {
-                    t_deliveringFirstChanceNotification = false;
+                    ExitFirstChanceNotification();
                 }
             }
         }
