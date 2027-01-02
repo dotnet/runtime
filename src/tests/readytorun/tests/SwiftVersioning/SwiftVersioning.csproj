@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RequiresProcessIsolation>true</RequiresProcessIsolation>
+    <CrossGenTest>false</CrossGenTest>
+    <IlasmRoundTripIncompatible>true</IlasmRoundTripIncompatible>
+    <CLRTestTargetUnsupported Condition="'$(TargetsOSX)' != 'true' or '$(TargetArchitecture)' != 'arm64' or '$(EnableNativeSanitizers)' != ''">true</CLRTestTargetUnsupported>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="caller/SwiftVersionedCaller.csproj" OutputItemType="VersioningInputs" />
+    <ProjectReference Include="v1/SwiftVersionedTypes.csproj" OutputItemType="VersioningInputs" />
+    <ProjectReference Include="v2/SwiftVersionedTypes.csproj" ReferenceOutputAssembly="false" OutputItemType="VersionedTypesV2" />
+    <Compile Include="SwiftVersioning.cs" />
+  </ItemGroup>
+  <PropertyGroup>
+    <CLRTestBashPreCommands><![CDATA[
+$(CLRTestBashPreCommands)
+
+(
+    unset DOTNET_GCName DOTNET_GCStress DOTNET_HeapVerify DOTNET_ReadyToRun DOTNET_GCHeapAffinitizeRanges
+    unset DOTNET_TC_OnStackReplacement DOTNET_TC_PartialCompilation
+
+    "$CORE_ROOT/crossgen2/crossgen2" -O -r:"$CORE_ROOT/*.dll" -r:il/SwiftVersionedTypes.dll -o:SwiftVersionedCaller.dll il/SwiftVersionedCaller.dll || exit 1
+    cp v2/SwiftVersionedTypes.dll SwiftVersionedTypes.dll
+) || exit 1
+]]></CLRTestBashPreCommands>
+  </PropertyGroup>
+  <Target Name="CopyVersioningInputs" AfterTargets="Build" Condition="'$(_WillCLRTestProjectBuild)' == 'true'">
+    <Copy SourceFiles="@(VersioningInputs)" DestinationFolder="$(OutputPath)il" />
+    <Copy SourceFiles="@(VersionedTypesV2)" DestinationFolder="$(OutputPath)v2" />
+  </Target>
+</Project>

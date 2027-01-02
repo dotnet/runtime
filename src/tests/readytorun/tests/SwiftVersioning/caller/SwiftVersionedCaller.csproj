@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../v1/SwiftVersionedTypes.csproj" />
+    <Compile Include="VersionedCaller.cs" />
+  </ItemGroup>
+</Project>
