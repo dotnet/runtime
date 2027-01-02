@@ -359,6 +359,69 @@ namespace System.Threading.ThreadPools.Tests
             typeof(ThreadPoolTests),
             nameof(ThreadPoolTests.IsThreadingAndRemoteExecutorSupported),
             nameof(ThreadPoolTests.UsePortableThreadPool))]
+        public static void RepeatingWaitPrefersQueuedSignalOverTimeout()
+        {
+            RemoteExecutor.Invoke(() =>
+            {
+                Assert.True(ThreadPool.SetMinThreads(1, 1));
+                Assert.True(ThreadPool.SetMaxThreads(1, 1));
+
+                using var blockerStarted = new ManualResetEvent(false);
+                using var releaseBlocker = new ManualResetEvent(false);
+                using var blockerFinished = new ManualResetEvent(false);
+                using var waitEvent = new AutoResetEvent(true);
+                using var callbackInvoked = new ManualResetEvent(false);
+                using var unregistered = new ManualResetEvent(false);
+
+                ThreadPool.QueueUserWorkItem(_ =>
+                {
+                    blockerStarted.Set();
+                    releaseBlocker.CheckedWait();
+                    blockerFinished.Set();
+                });
+
+                RegisteredWaitHandle? registration = null;
+                int firstTimedOut = -1;
+                try
+                {
+                    blockerStarted.CheckedWait();
+                    const int TimeoutMilliseconds = 1000;
+                    registration = ThreadPool.RegisterWaitForSingleObject(
+                        waitEvent,
+                        (_, timedOut) =>
+                        {
+                            Interlocked.CompareExchange(ref firstTimedOut, timedOut ? 1 : 0, -1);
+                            callbackInvoked.Set();
+                        },
+                        null,
+                        TimeoutMilliseconds,
+                        executeOnlyOnce: false);
+
+                    // Keep worker dispatch blocked until both the signal and timeout are pending.
+                    Thread.Sleep(TimeoutMilliseconds * 2);
+                    Assert.False(callbackInvoked.WaitOne(0));
+                    releaseBlocker.Set();
+                    callbackInvoked.CheckedWait();
+                }
+                finally
+                {
+                    releaseBlocker.Set();
+                    if (registration is not null)
+                    {
+                        Assert.True(registration.Unregister(unregistered));
+                        unregistered.CheckedWait();
+                    }
+                    blockerFinished.CheckedWait();
+                }
+
+                Assert.Equal(0, Volatile.Read(ref firstTimedOut));
+            }).Dispose();
+        }
+
+        [ConditionalFact(
+            typeof(ThreadPoolTests),
+            nameof(ThreadPoolTests.IsThreadingAndRemoteExecutorSupported),
+            nameof(ThreadPoolTests.UsePortableThreadPool))]
         public static void UnregisterDoesNotDropQueuedCompletionForSignaledAutoResetEvent()
         {
             RemoteExecutor.Invoke(() =>

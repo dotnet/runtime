@@ -262,27 +262,23 @@ namespace Microsoft.Win32.SafeHandles
                     }
                     registeredWaitHandle = _registeredWaitHandle!;
                     Debug.Assert(_waitPending);
+                    // If the wait callback is right around the corner, have that run instead.
+                    // We reschedule both the wait and the timer in each timeout, in order to
+                    // ensure that only one callback will run at each repeating period.
+                    // The wait callback has priority if it's about to run, because it may
+                    // indicate side-effects on the handle (e.g. auto-reset events or semaphores).
+                    if (!CancelCore())
+                    {
+                        return;
+                    }
                     if (_repeating)
                     {
-                        try
-                        {
-                            RestartTimer();
-                        }
-                        catch
-                        {
-                            returnToHandle = AbortWait();
-                            throw;
-                        }
+                        RestartWait(ref returnToHandle);
                     }
                     else
                     {
+                        returnToHandle = true;
                         StopTimer();
-                        returnToHandle = CancelCore();
-                        // If the wait callback is right around the corner, have that run instead.
-                        if (!returnToHandle)
-                        {
-                            return;
-                        }
                     }
                     registeredWaitHandle.RequestCallback();
                     if (returnToHandle)
