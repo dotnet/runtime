@@ -365,7 +365,7 @@ internal static partial class Interop
 
             if (infoLevel == Interop.WinHttp.WINHTTP_QUERY_STATUS_CODE)
             {
-                number = (uint)HttpStatusCode.OK;
+                number = (uint)TestControl.ResponseStatusCode;
                 return true;
             }
 
@@ -509,6 +509,10 @@ internal static partial class Interop
             {
                 APICallHistory.WinHttpOptionReceiveTimeout = optionData;
             }
+            else if (option == Interop.WinHttp.WINHTTP_OPTION_AUTOLOGON_POLICY)
+            {
+                APICallHistory.WinHttpOptionAutoLogonPolicy.Add(optionData);
+            }
 
             return true;
         }
@@ -584,9 +588,9 @@ internal static partial class Interop
             out uint firstScheme,
             out uint authTarget)
         {
-            supportedSchemes = 0;
+            supportedSchemes = TestControl.SupportedAuthSchemes;
             firstScheme = 0;
-            authTarget = 0;
+            authTarget = TestControl.AuthTarget;
 
             return true;
         }

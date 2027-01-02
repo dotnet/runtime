@@ -248,6 +248,10 @@ namespace System.Net.Http
                 state.LastStatusCode = 0;
             }
 
+            // Proxy authentication state applies only to the route that received the challenge. A redirect may
+            // select a different proxy or bypass the proxy, so the redirected route must issue a fresh 407.
+            state.ProxyAuthScheme = 0;
+
             // For security reasons, we drop the server credential if it is a
             // NetworkCredential.  But we allow credentials in a CredentialCache
             // since they are specifically tied to URI's.

@@ -19,6 +19,12 @@ namespace System.Net.Http.WinHttpHandlerUnitTests
 
         public static bool PACFileNotDetectedOnNetwork { get; set; }
 
+        public static HttpStatusCode ResponseStatusCode { get; set; }
+
+        public static uint SupportedAuthSchemes { get; set; }
+
+        public static uint AuthTarget { get; set; }
+
         public static X509Certificate2Collection CurrentUserCertificateStore{ get; set; }
 
         public static void Reset()
@@ -32,6 +38,10 @@ namespace System.Net.Http.WinHttpHandlerUnitTests
             LastWin32Error = 0;
 
             PACFileNotDetectedOnNetwork = false;
+
+            ResponseStatusCode = HttpStatusCode.OK;
+            SupportedAuthSchemes = 0;
+            AuthTarget = 0;
 
             CurrentUserCertificateStore = new X509Certificate2Collection();
         }

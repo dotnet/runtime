@@ -85,6 +85,7 @@ namespace System.Net.Http
             Proxy = null;
             ServerCredentials = null;
             DefaultProxyCredentials = null;
+            ProxyAuthScheme = 0;
 
             if (RequestHandle != null)
             {
@@ -143,6 +144,8 @@ namespace System.Net.Http
         public ICredentials? DefaultProxyCredentials { get; set; }
 
         public bool PreAuthenticate { get; set; }
+
+        public uint ProxyAuthScheme { get; set; }
 
         public HttpStatusCode LastStatusCode { get; set; }
 
