@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Xunit;
 
@@ -41,8 +43,38 @@ namespace CanonicalEquivalentFound
         public static string Process() => $"Mismatch<{typeof(T).Name}>";
     }
 
+    interface IProducer<out T>
+    {
+        static virtual Type Produce() => typeof(T);
+    }
+
+    interface IConsumer<in T>
+    {
+        static virtual Type Consume() => typeof(T);
+    }
+
+    class ArrayProcessor<T> : IProducer<T[]>, IProducer<List<string>>, IConsumer<T[]>, IConsumer<Array>
+    {
+        static Type IProducer<T[]>.Produce() => typeof(T[]);
+        static Type IConsumer<T[]>.Consume() => typeof(T[]);
+    }
+
     public class Tests
     {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static Type Produce<T>() where T : IProducer<IEnumerable<string>> => T.Produce();
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static Type Consume<T>() where T : IConsumer<string[]> => T.Consume();
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static void CheckArrayVariance<T>(Type producer, Type consumer)
+        {
+            // Whether the T[] implementation applies depends on the exact element type.
+            Assert.Equal(producer, Produce<ArrayProcessor<T>>());
+            Assert.Equal(consumer, Consume<ArrayProcessor<T>>());
+        }
+
         [MethodImpl(MethodImplOptions.NoInlining)]
         static string CallProcess<TImpl, T>() where TImpl : IProcessor<T>
             => TImpl.Process();
@@ -50,6 +82,10 @@ namespace CanonicalEquivalentFound
         [Fact]
         public static void TestEntryPoint()
         {
+            CheckArrayVariance<string>(typeof(string[]), typeof(string[]));
+            CheckArrayVariance<object>(typeof(List<string>), typeof(object[]));
+            CheckArrayVariance<Uri>(typeof(List<string>), typeof(Array));
+
             // Generic class through shared generic constrained call with different type args.
             // Each call uses the same shared code but different concrete types.
             Assert.Equal("Int32", CallProcess<GenericProcessor<int>, int>());
