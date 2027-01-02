@@ -271,6 +271,42 @@ namespace Microsoft.Extensions.DependencyInjection.Tests
             }
         }
 
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void BuildServiceProvider_AnyKey_InheritedKeyParameter_DoesNotThrowDuringValidation(bool validateOnBuild)
+        {
+            // Arrange
+            var serviceCollection = new ServiceCollection();
+            serviceCollection.AddKeyedSingleton<AnyKeyInheritedKeyDependency>("a");
+            serviceCollection.AddKeyedSingleton<AnyKeyInheritedKeyConsumer>(KeyedService.AnyKey);
+            using var serviceProvider = serviceCollection.BuildServiceProvider(new ServiceProviderOptions
+            {
+                ValidateScopes = true,
+                ValidateOnBuild = validateOnBuild
+            });
+
+            // Act
+            var actual = serviceProvider.GetRequiredKeyedService<AnyKeyInheritedKeyConsumer>("a");
+
+            // Assert
+            Assert.NotNull(actual.Dependency);
+        }
+
+        private class AnyKeyInheritedKeyDependency
+        {
+        }
+
+        private class AnyKeyInheritedKeyConsumer
+        {
+            public AnyKeyInheritedKeyDependency Dependency { get; }
+
+            public AnyKeyInheritedKeyConsumer([FromKeyedServices] AnyKeyInheritedKeyDependency dependency)
+            {
+                Dependency = dependency;
+            }
+        }
+
         [Fact]
         public void ScopeValidation_ShouldBeAbleToDistingushGenericCollections_WhenGetServiceIsCalledOnRoot()
         {
