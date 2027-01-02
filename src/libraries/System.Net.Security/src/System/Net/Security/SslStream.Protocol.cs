@@ -1273,11 +1273,29 @@ namespace System.Net.Security
                 return true;
             }
 
+            // Identity of "this validation configuration accepted this peer certificate". Computed only
+            // for initial handshakes; used below both to decide whether a resumed session may skip
+            // validation and to record a successful full validation.
+            ValidatedPeerKey? validatedPeerKey = null;
             if (certificate != null &&
                 isInitialHandshake &&
-                connectionInfo.TlsResumed &&
                 !LocalAppContextSwitches.RevalidateCertificateOnTlsResume)
             {
+                validatedPeerKey = ValidatedPeerKey.Create(sslAuthenticationOptions, trust, certificate);
+            }
+
+            if (validatedPeerKey is ValidatedPeerKey resumeKey &&
+                connectionInfo.TlsResumed &&
+                ValidatedPeerCache.Contains(resumeKey))
+            {
+                // A TLS session (OpenSSL SSL_CTX ticket keys / client session cache, or the SChannel
+                // session cache) can be shared by SslStream instances whose validation configuration
+                // differs, and on some platforms a session is cached before the managed validation of
+                // the full handshake has run (so a session whose certificate was rejected can still be
+                // resumed). The resumption therefore says nothing about whether *this* stream's policy
+                // accepts the peer. Validation is skipped only when this exact validation configuration
+                // has already accepted this exact peer certificate in a full validation in this process;
+                // otherwise the certificate is validated below as for a full handshake.
                 // The initial TLS handshake was a resumption via an abbreviated handshake. The
                 // peer did not send its certificate again; its identity was established and
                 // validated during the original full handshake that produced the session ticket
@@ -1419,7 +1437,131 @@ namespace System.Net.Security
                 }
             }
 
+            if (success && validatedPeerKey is ValidatedPeerKey acceptedKey)
+            {
+                ValidatedPeerCache.Add(acceptedKey);
+            }
+
             return success;
+        }
+
+        // Key for "a validation configuration accepted a peer certificate". The callback is compared
+        // with Delegate.Equals (same target and method); everything else that influences the outcome of
+        // VerifyRemoteCertificateCore is folded into a SHA-256 fingerprint together with the peer
+        // certificate. A configuration that differs in any of these gets its own key and is revalidated.
+        private readonly struct ValidatedPeerKey : IEquatable<ValidatedPeerKey>
+        {
+            private readonly RemoteCertificateValidationCallback? _callback;
+            private readonly byte[] _fingerprint;
+            private readonly int _hashCode;
+
+            private ValidatedPeerKey(RemoteCertificateValidationCallback? callback, byte[] fingerprint)
+            {
+                _callback = callback;
+                _fingerprint = fingerprint;
+                _hashCode = HashCode.Combine(callback, BitConverter.ToInt32(fingerprint, 0));
+            }
+
+            public static ValidatedPeerKey Create(SslAuthenticationOptions options, SslCertificateTrust? trust, X509Certificate2 peerCertificate)
+            {
+                using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                Span<byte> scratch = stackalloc byte[8];
+
+                void AddInt64(IncrementalHash h, Span<byte> s, long value)
+                {
+                    BitConverter.TryWriteBytes(s, value);
+                    h.AppendData(s);
+                }
+
+                void AddString(IncrementalHash h, Span<byte> s, string? value)
+                {
+                    AddInt64(h, s, value is null ? -1 : value.Length);
+                    if (value is not null)
+                    {
+                        h.AppendData(System.Text.Encoding.UTF8.GetBytes(value));
+                    }
+                }
+
+                void AddCollection(IncrementalHash h, Span<byte> s, X509Certificate2Collection? certs)
+                {
+                    AddInt64(h, s, certs is null ? -1 : certs.Count);
+                    if (certs is not null)
+                    {
+                        foreach (X509Certificate2 c in certs)
+                        {
+                            h.AppendData(c.GetCertHash(HashAlgorithmName.SHA256));
+                        }
+                    }
+                }
+
+                AddInt64(hash, scratch, options.IsServer ? 1 : 0);
+                AddInt64(hash, scratch, options.CheckCertName ? 1 : 0);
+                AddInt64(hash, scratch, options.RemoteCertRequired ? 1 : 0);
+                AddInt64(hash, scratch, (long)options.CertificateRevocationCheckMode);
+                AddString(hash, scratch, options.IsServer ? null : TargetHostNameHelper.NormalizeHostName(options.TargetHost));
+
+                X509ChainPolicy? policy = options.CertificateChainPolicy;
+                AddInt64(hash, scratch, policy is null ? 0 : 1);
+                if (policy is not null)
+                {
+                    AddInt64(hash, scratch, (long)policy.TrustMode);
+                    AddInt64(hash, scratch, (long)policy.RevocationMode);
+                    AddInt64(hash, scratch, (long)policy.RevocationFlag);
+                    AddInt64(hash, scratch, (long)policy.VerificationFlags);
+                    AddInt64(hash, scratch, policy.DisableCertificateDownloads ? 1 : 0);
+                    AddInt64(hash, scratch, policy.VerificationTimeIgnored ? 1 : policy.VerificationTime.Ticks);
+                    AddInt64(hash, scratch, policy.ApplicationPolicy.Count);
+                    foreach (Oid oid in policy.ApplicationPolicy)
+                    {
+                        AddString(hash, scratch, oid.Value);
+                    }
+                    AddInt64(hash, scratch, policy.CertificatePolicy.Count);
+                    foreach (Oid oid in policy.CertificatePolicy)
+                    {
+                        AddString(hash, scratch, oid.Value);
+                    }
+                    AddCollection(hash, scratch, policy.CustomTrustStore);
+                }
+
+                AddInt64(hash, scratch, trust is null ? 0 : 1);
+                if (trust is not null)
+                {
+                    AddString(hash, scratch, trust._store?.Name);
+                    AddInt64(hash, scratch, trust._store is null ? -1 : (long)trust._store.Location);
+                    AddCollection(hash, scratch, trust._trustList);
+                }
+
+                hash.AppendData(peerCertificate.RawDataMemory.Span);
+                return new ValidatedPeerKey(options.CertValidationDelegate, hash.GetHashAndReset());
+            }
+
+            public bool Equals(ValidatedPeerKey other) =>
+                Equals(_callback, other._callback) &&
+                _fingerprint.AsSpan().SequenceEqual(other._fingerprint);
+
+            public override bool Equals(object? obj) => obj is ValidatedPeerKey other && Equals(other);
+
+            public override int GetHashCode() => _hashCode;
+        }
+
+        // Process-wide, bounded record of (validation configuration, peer certificate) pairs that passed
+        // a full validation. Bounded so that per-connection callback delegates cannot grow it without limit.
+        private static class ValidatedPeerCache
+        {
+            private const int MaxEntries = 4096;
+            private static readonly System.Collections.Concurrent.ConcurrentDictionary<ValidatedPeerKey, byte> s_entries = new();
+            private static int s_count;
+
+            public static bool Contains(ValidatedPeerKey key) => s_entries.ContainsKey(key);
+
+            public static void Add(ValidatedPeerKey key)
+            {
+                if (s_entries.TryAdd(key, 0) && Interlocked.Increment(ref s_count) > MaxEntries)
+                {
+                    s_entries.Clear();
+                    Volatile.Write(ref s_count, 0);
+                }
+            }
         }
 
         private void CreateFatalHandshakeAlertToken(SslPolicyErrors sslPolicyErrors, X509Chain? chain, ref ProtocolToken alertToken)
