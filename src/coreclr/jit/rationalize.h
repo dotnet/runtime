@@ -133,6 +133,8 @@ private:
     void RewriteHWIntrinsicExtractMsb(GenTree** use, Compiler::GenTreeStack& parents);
 #endif // FEATURE_HW_INTRINSICS
 
+    void FoldNegatedAddend(GenTreeOp* node);
+
 #ifdef TARGET_ARM64
     void RewriteSubLshDiv(GenTree** use);
 #endif
