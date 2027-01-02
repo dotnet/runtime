@@ -28,6 +28,7 @@ export const jsInteropState = {
     isChromium: false,
     isFirefox: false,
     enablePerfMeasure: false,
+    deferManagedInterop: false,
     managedThreadTID: 0 as any as PThreadPtr,
 };
 
@@ -58,12 +59,12 @@ export function getMarshalerToJsByKind(marshalerKind: MarshalerKind): MarshalerT
 
 // The null node from C# to JS: None is null, and the converter behind it only sees values.
 // It carries the converter's children and the slot's offset, so it is the only closure in front of the converter.
-export function nullableToJs(converter: MarshalerToJs, offset = 0, resConverter?: MarshalerToJs, arg1Converter?: MarshalerToCs, arg2Converter?: MarshalerToCs, arg3Converter?: MarshalerToCs): MarshalerToJs {
+export function nullableToJs(converter: MarshalerToJs, offset = 0, resConverter?: MarshalerToJs, arg1Converter?: MarshalerToCs, arg2Converter?: MarshalerToCs, arg3Converter?: MarshalerToCs, isAsyncDelegate?: boolean): MarshalerToJs {
     return (arg: JSMarshalerArgument) => {
         const slot: JSMarshalerArgument = <any>arg + offset;
         return getArgKind(slot) === MarshalerKind.None
             ? null
-            : converter(slot, resConverter, arg1Converter, arg2Converter, arg3Converter);
+            : converter(slot, resConverter, arg1Converter, arg2Converter, arg3Converter, isAsyncDelegate);
     };
 }
 
@@ -126,11 +127,12 @@ export function bindConverterToJs(signature: JSFunctionSignature, type: JSMarsha
     const converter = getMarshalerToJsByKind(kind);
     if (kind === MarshalerKind.Action || kind === MarshalerKind.Function) {
         // an Action has no result, and a delegate takes up to three arguments
-        const resConverter = bindOptionalTypeToJs(signature, getSignatureResType(signature, type));
+        const resType = getSignatureResType(signature, type);
+        const resConverter = bindOptionalTypeToJs(signature, resType);
         const arg1Converter = bindOptionalTypeToCs(signature, getSignatureArg1Type(signature, type));
         const arg2Converter = bindOptionalTypeToCs(signature, getSignatureArg2Type(signature, type));
         const arg3Converter = bindOptionalTypeToCs(signature, getSignatureArg3Type(signature, type));
-        return nullableToJs(converter, offset, resConverter, arg1Converter, arg2Converter, arg3Converter);
+        return nullableToJs(converter, offset, resConverter, arg1Converter, arg2Converter, arg3Converter, getTypeKind(resType) === MarshalerKind.Task);
     }
     // a reference type is a nullable type: string is string?
     return isReferenceKind(kind) ? nullableToJs(converter, offset) : _atOffsetToJs(converter, offset);

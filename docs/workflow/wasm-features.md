@@ -37,6 +37,14 @@ Blocking on the main thread with operations like `Task.Wait` or `Monitor.Enter` 
 
 For runtime implementation details and current limitations, see [Browser WebAssembly threading](../design/features/wasm-threads.md).
 
+### Deferred JavaScript-to-.NET calls
+
+Set `<WasmJSThreadBlockingMode>PreventSynchronousJSExport</WasmJSThreadBlockingMode>` in the browser app's project to defer Task-returning `[JSExport]` methods and supported Task-returning managed delegates to a later browser task. Returning a Promise alone does not provide this guarantee: managed code could still run immediately, or a microtask could run between listeners of a trusted browser event. JavaScript must make native `preventDefault()` and propagation decisions during event dispatch.
+
+Calls start in submission order, but their Tasks can finish in any order. Framework code can use the internal `runtime.INTERNAL.whenPendingManagedCallsStarted()` marker to wait for earlier calls to start without waiting for their results. For example, a renderer can keep old event handler IDs alive until events already submitted to .NET have started.
+
+This mode rejects calls to synchronous managed exports and delegates. It does not change synchronous .NET-to-JavaScript calls. Leaving the property unset or using `WarnWhenBlockingWait` preserves the existing call behavior in the Window-hosted runtime. This setting does not enable Worker hosting.
+
 ### SIMD - Single instruction, multiple data
 WebAssembly SIMD provides significant performance improvements for operations on spans, strings, vectors and arrays. This feature requires a somewhat recent browser and may also not be supported by older hardware. It is currently enabled by default.
 
