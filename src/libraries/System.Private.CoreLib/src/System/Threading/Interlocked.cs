@@ -867,12 +867,24 @@ namespace System.Threading
         #endregion
 
         #region MemoryBarrierProcessWide
+        internal static bool IsMemoryBarrierProcessWideSupported =>
+            !RuntimeFeature.IsMultithreadingSupported || !(OperatingSystem.IsBrowser() || OperatingSystem.IsWasi());
+
         // SAFETY: Issues a process-wide memory barrier.
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Interlocked_MemoryBarrierProcessWide")]
         private static safe partial void _MemoryBarrierProcessWide();
 
         /// <summary>Provides a process-wide memory barrier that ensures that reads and writes from any CPU cannot move across the barrier.</summary>
-        public static void MemoryBarrierProcessWide() => _MemoryBarrierProcessWide();
+        /// <exception cref="PlatformNotSupportedException">The runtime is running on multithreaded WebAssembly.</exception>
+        public static void MemoryBarrierProcessWide()
+        {
+            if (!IsMemoryBarrierProcessWideSupported)
+            {
+                throw new PlatformNotSupportedException(SR.PlatformNotSupported_MemoryBarrierProcessWide);
+            }
+
+            _MemoryBarrierProcessWide();
+        }
         #endregion
     }
 }

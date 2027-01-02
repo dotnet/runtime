@@ -17,8 +17,6 @@ namespace System.Runtime.CompilerServices
 {
     internal static partial class AsyncProfiler
     {
-        private static bool UseThreadLocalMemoryBarriers => OperatingSystem.IsBrowser() && RuntimeFeature.IsMultithreadingSupported;
-
         internal enum AsyncEventID : byte
         {
             // V2 (RuntimeAsync) events.
@@ -727,7 +725,7 @@ namespace System.Runtime.CompilerServices
             // The owning thread writes InUse and then reads BlockContext, while the flush thread writes BlockContext and
             // then reads InUse. Volatile accesses do not order a write before a later read, so the flush thread issues a
             // process-wide memory barrier between its write and read, keeping the owning thread fence free.
-            // Threaded Browser has no process-wide barrier, so both threads fence between their write and read.
+            // Threaded WebAssembly has no process-wide barrier, so both threads fence between their write and read.
             public volatile bool InUse;
 
             public volatile bool BlockContext;
@@ -779,7 +777,7 @@ namespace System.Runtime.CompilerServices
             private bool SetInUseAndCheckBlocked()
             {
                 InUse = true;
-                if (UseThreadLocalMemoryBarriers)
+                if (!Interlocked.IsMemoryBarrierProcessWideSupported)
                 {
                     Interlocked.MemoryBarrier();
                 }
@@ -1635,7 +1633,7 @@ namespace System.Runtime.CompilerServices
                     // Pairs with the owning thread's InUse write followed by its BlockContext read, see AsyncThreadContext.InUse.
                     // After the barrier, either the owning thread's InUse write is visible below, or its BlockContext read
                     // observes the write above. One barrier covers all blocked contexts.
-                    if (UseThreadLocalMemoryBarriers)
+                    if (!Interlocked.IsMemoryBarrierProcessWideSupported)
                     {
                         Interlocked.MemoryBarrier();
                     }
