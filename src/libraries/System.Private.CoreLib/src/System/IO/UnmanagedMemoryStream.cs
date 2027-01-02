@@ -376,10 +376,6 @@ namespace System.IO
             }
 
             int nInt = (int)n; // Safe because n <= count, which is an Int32
-            if (nInt < 0)
-            {
-                return 0;  // _position could be beyond EOF
-            }
             Debug.Assert(pos + nInt >= 0, "_position + n >= 0");  // len is less than 2^63 -1.
 
             unsafe
