@@ -44,13 +44,13 @@ namespace System.Reflection.Metadata
                 throw new ArgumentException(SR.Argument_MustBeRuntimeAssembly);
             }
 
-            if (!TryApplyUpdateCore(runtimeAssembly, metadataDelta, ilDelta, pdbDelta))
+            if (!TryApplyUpdate(runtimeAssembly, metadataDelta, ilDelta, pdbDelta))
             {
                 throw new PlatformNotSupportedException();
             }
         }
 
-        private static bool TryApplyUpdateCore(RuntimeAssembly assembly, ReadOnlySpan<byte> metadataDelta, ReadOnlySpan<byte> ilDelta, ReadOnlySpan<byte> pdbDelta)
+        private static bool TryApplyUpdate(RuntimeAssembly assembly, ReadOnlySpan<byte> metadataDelta, ReadOnlySpan<byte> ilDelta, ReadOnlySpan<byte> pdbDelta)
         {
             unsafe
             {
