@@ -42,6 +42,8 @@ namespace Internal.IL.Stubs
             _emitter = emitter;
         }
 
+        public bool IsEmpty => _length == 0;
+
         internal int RelativeToAbsoluteOffset(int relativeOffset)
         {
             Debug.Assert(_startOffsetForLinking != StartOffsetNotSet);
@@ -757,6 +759,20 @@ namespace Internal.IL.Stubs
             var region = new ILExceptionRegionBuilder(ILExceptionRegionKind.Finally);
             _exceptionRegions.Add(region);
             return region;
+        }
+
+        // Removes a region that was started (e.g. via BeginTry) but turned out to be unnecessary.
+        // The caller must not have emitted any EH-specific instructions (leave/endfinally) for it.
+        public void RemoveExceptionRegion(ILExceptionRegionBuilder region)
+        {
+            ArrayBuilder<ILExceptionRegionBuilder> remaining = default;
+            foreach (ILExceptionRegionBuilder r in _exceptionRegions.AsSpan())
+            {
+                if (r != region)
+                    remaining.Add(r);
+            }
+            Debug.Assert(remaining.Count == _exceptionRegions.Count - 1);
+            _exceptionRegions = remaining;
         }
 
         public MethodIL Link(MethodDesc owningMethod)
