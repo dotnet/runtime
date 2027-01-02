@@ -2,11 +2,20 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Runtime;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Xunit;
 using static ExceptionInteropNative;
+
+namespace System.Runtime
+{
+    // crossgen2 matches this attribute by name, so a local copy is enough to keep a method out of the R2R image.
+    internal sealed class BypassReadyToRunAttribute : Attribute
+    {
+    }
+}
 
 internal unsafe static class ExceptionInteropNative
 {
@@ -64,6 +73,54 @@ public unsafe static class ExceptionInterop
         static void ThrowManagedException()
         {
             throw new Exception();
+        }
+    }
+
+    private static object s_null;
+    private static int s_caughtInCallbackCount;
+
+    // The exceptions in these callbacks are raised by the runtime rather than by a throw statement.
+    // BypassReadyToRun keeps the callbacks interpreted when the test is R2R compiled for a target with an interpreter.
+    [Fact]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/91388", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.PlatformDoesNotSupportNativeTestAssets))]
+    public static void RuntimeExceptionCaughtInsideCallback()
+    {
+        s_caughtInCallbackCount = 0;
+
+        CallCallback(&CatchNullReference);
+        Assert.Equal(1, s_caughtInCallbackCount);
+
+        // The inner exception is raised and caught with another managed-to-native transition on the stack.
+        CallCallback(&CatchNullReferenceAroundNestedCallback);
+        Assert.Equal(3, s_caughtInCallbackCount);
+    }
+
+    [UnmanagedCallersOnly]
+    [BypassReadyToRun]
+    private static void CatchNullReference()
+    {
+        try
+        {
+            s_null.GetHashCode();
+        }
+        catch (NullReferenceException)
+        {
+            s_caughtInCallbackCount++;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    [BypassReadyToRun]
+    private static void CatchNullReferenceAroundNestedCallback()
+    {
+        try
+        {
+            CallCallback(&CatchNullReference);
+            s_null.GetHashCode();
+        }
+        catch (NullReferenceException)
+        {
+            s_caughtInCallbackCount++;
         }
     }
 
