@@ -1498,6 +1498,9 @@
   <data name="Argument_NotInExceptionBlock" xml:space="preserve">
     <value>Not currently in an exception block.</value>
   </data>
+  <data name="Argument_InvalidOpCode" xml:space="preserve">
+    <value>The opcode is invalid.</value>
+  </data>
   <data name="Argument_NotMethodCallOpcode" xml:space="preserve">
     <value>The specified opcode cannot be passed to EmitCall.</value>
   </data>
