@@ -24,8 +24,6 @@ supported with the single-threaded runtime.  Each such ref assembly (for example
 `System.Threading.Thread`) is defined in two places: `src/libraries/System.Threading.Thread/ref` for
 the single-threaded ref assemblies, and
 `src/libraries/System.Threading.Thread.WebAssembly.Threading/ref/` for the multi-threaded ref
-assemblies.  By default users compile against the single-threaded ref assemblies, but by adding a
-`PackageReference` to `Microsoft.NET.WebAssembly.Threading`, they get the multi-threaded ref
 assemblies.
 This fork of reference assemblies exists just for the experimental support. It will have to be undone if/once wasm threads are supported for real.
 
