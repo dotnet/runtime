@@ -174,29 +174,40 @@ namespace Microsoft.NET.HostModel.AppHost
             File.Copy(sourcePath, destinationPath, overwrite: true);
         }
 
-        internal static void WriteToStream(MemoryMappedViewAccessor sourceViewAccessor, FileStream fileStream, long length)
+        internal static unsafe void WriteToStream(MemoryMappedViewAccessor sourceViewAccessor, FileStream fileStream, long length)
         {
-            long pos = 0;
-            int bufSize = 16384; //16K
-
-            byte[] buf = new byte[bufSize];
             length = Math.Min(length, sourceViewAccessor.Capacity);
-            do
-            {
-                int bytesRequested = (int)Math.Min(length - pos, bufSize);
-                if (bytesRequested <= 0)
-                {
-                    break;
-                }
+            byte* pointer = null;
 
-                int bytesRead = sourceViewAccessor.ReadArray(pos, buf, 0, bytesRequested);
-                if (bytesRead > 0)
+            try
+            {
+                sourceViewAccessor.SafeMemoryMappedViewHandle.AcquirePointer(ref pointer);
+                byte* bytes = pointer + sourceViewAccessor.PointerOffset;
+
+                // Each write can be a separate round trip when the destination is on a network share,
+                // so small writes make creating large files there very slow.
+#if NET
+                while (length > 0)
                 {
-                    fileStream.Write(buf, 0, bytesRead);
-                    pos += bytesRead;
+                    int count = (int)Math.Min(length, int.MaxValue);
+                    fileStream.Write(new ReadOnlySpan<byte>(bytes, count));
+                    bytes += count;
+                    length -= count;
+                }
+#else
+                // Stream.Write(ReadOnlySpan<byte>) isn't available, so copy through a buffer.
+                const int MaxBufferSize = 1024 * 1024;
+                using UnmanagedMemoryStream source = new(bytes, length);
+                source.CopyTo(fileStream, (int)Math.Min(length, MaxBufferSize));
+#endif
+            }
+            finally
+            {
+                if (pointer != null)
+                {
+                    sourceViewAccessor.SafeMemoryMappedViewHandle.ReleasePointer();
                 }
             }
-            while (true);
         }
     }
 }
