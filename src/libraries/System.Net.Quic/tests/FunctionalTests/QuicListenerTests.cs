@@ -76,6 +76,28 @@ namespace System.Net.Quic.Tests
             await Assert.ThrowsAnyAsync<AuthenticationException>(async () => await connectTask);
         }
 
+        [Theory]
+        [InlineData(false, true, nameof(SslServerAuthenticationOptions.AllowRsaPssPadding))]
+        [InlineData(true, false, nameof(SslServerAuthenticationOptions.AllowRsaPkcs1Padding))]
+        public async Task AcceptConnectionAsync_DisabledRsaPadding_ThrowsArgumentException(bool allowRsaPssPadding, bool allowRsaPkcs1Padding, string unsupportedOption)
+        {
+            await using QuicListener listener = await CreateQuicListener(changeServerOptions: options =>
+            {
+                // Leave the certificate unset so the test cannot complete a TLS handshake.
+                options.ServerAuthenticationOptions = new SslServerAuthenticationOptions
+                {
+                    AllowRsaPssPadding = allowRsaPssPadding,
+                    AllowRsaPkcs1Padding = allowRsaPkcs1Padding
+                };
+            });
+
+            Task<QuicConnection> connectTask = CreateQuicConnection(listener.LocalEndPoint).AsTask();
+            ArgumentException exception = await Assert.ThrowsAsync<ArgumentException>(
+                () => listener.AcceptConnectionAsync().AsTask().WaitAsync(PassingTestTimeout));
+            await Assert.ThrowsAnyAsync<AuthenticationException>(() => connectTask.WaitAsync(PassingTestTimeout));
+            Assert.Contains(unsupportedOption, exception.Message);
+        }
+
         [Fact]
         public void ListenAsync_MissingAlpn_Throws()
         {

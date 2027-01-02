@@ -829,6 +829,22 @@ namespace System.Net.Quic.Tests
             Assert.Throws<ArgumentNullException>(() => QuicConnection.ConnectAsync(options));
         }
 
+        [Theory]
+        [InlineData(false, true, nameof(SslClientAuthenticationOptions.AllowRsaPssPadding))]
+        [InlineData(true, false, nameof(SslClientAuthenticationOptions.AllowRsaPkcs1Padding))]
+        public async Task ConnectAsync_DisabledRsaPadding_ThrowsArgumentException(bool allowRsaPssPadding, bool allowRsaPkcs1Padding, string unsupportedOption)
+        {
+            QuicClientConnectionOptions options = CreateQuicClientOptions(new IPEndPoint(IPAddress.Loopback, 0));
+            options.ClientAuthenticationOptions.AllowRsaPssPadding = allowRsaPssPadding;
+            options.ClientAuthenticationOptions.AllowRsaPkcs1Padding = allowRsaPkcs1Padding;
+
+            ArgumentException exception = await Assert.ThrowsAsync<ArgumentException>("options", async () =>
+            {
+                await using QuicConnection connection = await QuicConnection.ConnectAsync(options, new CancellationToken(canceled: true));
+            });
+            Assert.Contains(unsupportedOption, exception.Message);
+        }
+
         [Fact]
         public void ConnectAsync_MissingDefaults_ThrowsInvalidArgument()
         {
