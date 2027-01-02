@@ -6,6 +6,7 @@ using System.Collections.Immutable;
 using System.Linq;
 using System.Text;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.DotnetRuntime.Extensions;
 using Microsoft.CodeAnalysis.Text;
@@ -52,11 +53,11 @@ namespace Microsoft.Extensions.Logging.Generators
                         INamedTypeSymbol? stringSymbol = compilation.GetSpecialType(SpecialType.System_String);
 
                         // Check if String.Create exists
-                        bool hasStringCreate = stringSymbol?.GetMembers("Create").OfType<IMethodSymbol>()
+                        bool hasStringCreate = (stringSymbol?.GetMembers("Create").OfType<IMethodSymbol>()
                             .Any(m => m.IsStatic &&
                                       m.Parameters.Length == 2 &&
                                       m.Parameters[0].Type.Name == "IFormatProvider" &&
-                                      m.Parameters[1].RefKind == RefKind.Ref) ?? false;
+                                      m.Parameters[1].RefKind == RefKind.Ref) ?? false) && ((CSharpCompilation)compilation).LanguageVersion > LanguageVersion.CSharp9;
 
                         if (loggerMessageAttribute == null || loggerSymbol == null || logLevelSymbol == null)
                         {
@@ -173,17 +174,18 @@ namespace Microsoft.Extensions.Logging.Generators
                 hasStringCreate |= item.HasStringCreate;
 
                 // Build unique key including parent class chain to handle nested classes
-                string classKey = BuildClassKey(item.LoggerClassSpec);
+                LoggerClass logClass = FromSpec(item.LoggerClassSpec);
+                string classKey = BuildClassKey(logClass);
 
                 // Each attributed method in a partial class file produces the same LoggerClassSpec with all methods in that file.
                 // However, different partial class files produce different LoggerClassSpecs with different methods. Merge them.
                 if (!allLogClasses.TryGetValue(classKey, out LoggerClass? existingClass))
                 {
-                    allLogClasses[classKey] = FromSpec(item.LoggerClassSpec);
+                    allLogClasses[classKey] = logClass;
                 }
                 else
                 {
-                    var newClass = FromSpec(item.LoggerClassSpec);
+                    var newClass = logClass;
 
                     var existingMethodKeys = new HashSet<(string Name, int EventId)>();
                     foreach (var method in existingClass.Methods)
@@ -212,20 +214,6 @@ namespace Microsoft.Extensions.Logging.Generators
 
                 context.AddSource("LoggerMessage.g.cs", SourceText.From(result, Encoding.UTF8));
             }
-        }
-
-        private static string BuildClassKey(LoggerClassSpec classSpec)
-        {
-            // Build key with full namespace and parent class chain to handle nested classes
-            var parts = new List<string>();
-            var current = classSpec;
-            while (current != null)
-            {
-                parts.Add(current.Name);
-                current = current.ParentClass;
-            }
-            parts.Reverse();
-            return classSpec.Namespace + "." + string.Join(".", parts);
         }
 
         private static LoggerClass FromSpec(LoggerClassSpec spec)
