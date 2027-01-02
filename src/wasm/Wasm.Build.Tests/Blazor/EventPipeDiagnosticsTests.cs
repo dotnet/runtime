@@ -46,7 +46,6 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
     {
         const Configuration Config = Configuration.Release;
         string extraProperties = $"""
-            <EnableDiagnostics>false</EnableDiagnostics>
             <EventSourceSupport>{(eventSourceSupport ? "true" : "false")}</EventSourceSupport>
             <MetricsSupport>{(metricsSupport ? "true" : "false")}</MetricsSupport>
             <PublishTrimmed>true</PublishTrimmed>
@@ -105,7 +104,7 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
     {
         string extraProperties = $@"
                 <WasmPerformanceInstrumentation>all</WasmPerformanceInstrumentation>
-                <EnableDiagnostics>true</EnableDiagnostics>
+                <EventSourceSupport>true</EventSourceSupport>
                 <WasmDebugLevel>0</WasmDebugLevel>
                 <PublishReadyToRun>{(readyToRun ? "true" : "false")}</PublishReadyToRun>
                 <PublishTrimmed>false</PublishTrimmed>
@@ -202,7 +201,7 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
         // counters are collected into an EventPipe trace while the app runs, and dotnet-pgo turns that
         // trace into an .mibc. R2R is forced off until https://github.com/dotnet/runtime/issues/130521.
         string extraProperties = @"
-                <EnableDiagnostics>true</EnableDiagnostics>
+                <EventSourceSupport>true</EventSourceSupport>
                 <WasmDebugLevel>0</WasmDebugLevel>
                 <PublishReadyToRun>false</PublishReadyToRun>
                 <WBTDevServer>true</WBTDevServer>
@@ -240,7 +239,6 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
     public async Task BlazorEventPipeTestWithMetrics()
     {
         string extraProperties = @"
-                <EnableDiagnostics>true</EnableDiagnostics>
                 <EventSourceSupport>true</EventSourceSupport>
                 <MetricsSupport>true</MetricsSupport>
                 <WBTDevServer>true</WBTDevServer>
@@ -303,7 +301,7 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
     public async Task BlazorEventPipeTestWithHeapDump()
     {
         string extraProperties = @"
-                <EnableDiagnostics>true</EnableDiagnostics>
+                <EventSourceSupport>true</EventSourceSupport>
                 <WBTDevServer>true</WBTDevServer>
             ";
 

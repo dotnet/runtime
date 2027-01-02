@@ -97,7 +97,7 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
             UseCache: false,
             ExtraMSBuildArgs: "-p:EventSourceSupport=true"));
         AssertPrelinkedNativeAssets(publishOutput, GetBuildPaths(config, forPublish: true).BinFrameworkDir,
-            expectDiagnostics: false, expectSymbolMap: false);
+            expectDiagnostics: true, expectSymbolMap: false);
         bool received = false;
         bool receivedDynamic = false;
         bool preservedActivityId = false;
@@ -109,26 +109,28 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
                 preservedActivityId |= message.Contains("Managed listener preserved activity ID: True");
             }));
 
-        Assert.True(received, "The production flavor did not deliver the manifest event to the managed listener.");
-        Assert.True(receivedDynamic, "The production flavor did not deliver the dynamic event to the managed listener.");
-        Assert.True(preservedActivityId, "The production flavor did not preserve the managed event's activity ID.");
+        Assert.True(received, "The published app did not deliver the manifest event to the managed listener.");
+        Assert.True(receivedDynamic, "The published app did not deliver the dynamic event to the managed listener.");
+        Assert.True(preservedActivityId, "The published app did not preserve the managed event's activity ID.");
     }
 
     [Theory, TestCategory("no-workload")]
-    [InlineData(Configuration.Release, "CheckBuild;CheckPublish", "", "", "", "true", "false")]
-    [InlineData(Configuration.Debug, "CheckBuild;CheckPublish", "Development", "false", "", "false", "false")]
-    [InlineData(Configuration.Debug, "CheckBuild;CheckPublish", "Production", "true", "", "true", "true")]
-    [InlineData(Configuration.Debug, "CheckPublish", "", "", "all", null, null)]
+    [InlineData(Configuration.Release, "CheckBuild;CheckPublish", "", "", "", "true", "false", true)]
+    [InlineData(Configuration.Debug, "CheckBuild;CheckPublish", "Production", "", "", "false", "false", true)]
+    [InlineData(Configuration.Debug, "CheckBuild;CheckPublish", "Development", "false", "", "false", "false", true)]
+    [InlineData(Configuration.Debug, "CheckBuild;CheckPublish", "", "true", "", "true", "true", true)]
+    [InlineData(Configuration.Debug, "CheckBuild;CheckPublish", "", "true", "", "true", "true", false)]
+    [InlineData(Configuration.Debug, "CheckPublish", "", "", "all", null, null, false)]
     public void CoreClrNativeFlavorFollowsBuildAndPublish(
-        Configuration config, string targets, string nativeFlavor, string enableDiagnostics, string instrumentation, string? expectedBuild, string? expectedPublish)
+        Configuration config, string targets, string nativeFlavor, string eventSourceSupport, string instrumentation, string? expectedBuild, string? expectedPublish, bool setDiagnosticPorts)
     {
         const string diagnosticPorts = "ws://localhost:9000,connect,nosuspend";
         ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, "coreclr_native_defaults",
             extraProperties: $"""
                 <WasmNativeFlavor>{nativeFlavor}</WasmNativeFlavor>
-                <EnableDiagnostics>{enableDiagnostics}</EnableDiagnostics>
+                {(eventSourceSupport == "" ? "" : $"<EventSourceSupport>{eventSourceSupport}</EventSourceSupport>")}
                 <WasmPerformanceInstrumentation>{instrumentation}</WasmPerformanceInstrumentation>
-                <DiagnosticPorts>{diagnosticPorts}</DiagnosticPorts>
+                {(setDiagnosticPorts ? $"<DiagnosticPorts>{diagnosticPorts}</DiagnosticPorts>" : "")}
                 """,
             insertAtEnd: """
                 <Target Name="CheckBuild" DependsOnTargets="_ResolveWasmConfiguration;_ResolveWasmDiagnosticPorts">
@@ -140,7 +142,8 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
                 <Target Name="CheckPublish" DependsOnTargets="_ResolveWasmPublishConfiguration;_ResolveWasmDiagnosticPorts">
                     <PropertyGroup>
                         <PublishDiagnostics>$(_WasmPublishEnableDiagnostics)</PublishDiagnostics>
-                        <PublishDiagnosticPorts>@(_WasmPublishDiagnosticPorts->'%(Value)')</PublishDiagnosticPorts>
+                        <PublishDiagnosticPorts>@(_WasmPublishDiagnosticPorts->Count())</PublishDiagnosticPorts>
+                        <PublishDiagnosticPortsValue>@(_WasmPublishDiagnosticPorts->'%(Value)')</PublishDiagnosticPortsValue>
                     </PropertyGroup>
                 </Target>
                 """);
@@ -151,30 +154,31 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
             .WithEnvironmentVariable("NUGET_PACKAGES", _nugetPackagesDir)
             .WithOutputDataReceived(line => stdout.AppendLine(line))
             .ExecuteWithCapturedOutput("msbuild", "-restore", $"-p:Configuration={config}", $"-t:\"{targets}\"",
-                "-getProperty:EnableDiagnostics,BuildDiagnostics,PublishDiagnostics,BuildDiagnosticPorts,PublishDiagnosticPorts",
+                "-getProperty:BuildDiagnostics,PublishDiagnostics,BuildDiagnosticPorts,PublishDiagnosticPorts,PublishDiagnosticPortsValue",
                 $"-bl:{Path.Combine(info.LogPath, "native-flavor.binlog")}");
 
         if (expectedPublish is null)
         {
             Assert.NotEqual(0, result.ExitCode);
-            Assert.Contains("WasmPerformanceInstrumentation requires EnableDiagnostics=true or WasmNativeFlavor=Development.", result.Output);
+            Assert.Contains("WasmPerformanceInstrumentation requires EventSourceSupport=true.", result.Output);
             return;
         }
 
         result.EnsureSuccessful();
         using JsonDocument document = JsonDocument.Parse(stdout.ToString());
         JsonElement properties = document.RootElement.GetProperty("Properties");
-        Assert.Equal(enableDiagnostics, properties.GetProperty("EnableDiagnostics").GetString());
         Assert.Equal(expectedBuild, properties.GetProperty("BuildDiagnostics").GetString(), ignoreCase: true);
         Assert.Equal(expectedPublish, properties.GetProperty("PublishDiagnostics").GetString(), ignoreCase: true);
-        Assert.Equal(expectedBuild == "true" ? diagnosticPorts : "", properties.GetProperty("BuildDiagnosticPorts").GetString());
-        Assert.Equal(expectedPublish == "true" ? diagnosticPorts : "", properties.GetProperty("PublishDiagnosticPorts").GetString());
+        Assert.Equal(expectedBuild == "true" && setDiagnosticPorts ? diagnosticPorts : "", properties.GetProperty("BuildDiagnosticPorts").GetString());
+        bool expectPublishPort = expectedPublish == "true" && setDiagnosticPorts;
+        Assert.Equal(expectPublishPort ? "1" : "0", properties.GetProperty("PublishDiagnosticPorts").GetString());
+        Assert.Equal(expectPublishPort ? diagnosticPorts : "", properties.GetProperty("PublishDiagnosticPortsValue").GetString());
     }
 
     [Theory, TestCategory("no-workload")]
     [InlineData(false, false)]
     [InlineData(true, false)]
-    [InlineData(true, true)]
+    [InlineData(false, true)]
     public void CoreClrPrelinkedNoBuildPublishSwitchesNativeAssets(bool publishWithDiagnostics, bool requestHotReload)
     {
         const string diagnosticPorts = "ws://localhost:9000,connect,nosuspend";
@@ -190,7 +194,7 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
                 """);
 
         (_, string buildOutput) = BlazorBuild(info, config, new BuildOptions(AssertAppBundle: false,
-            ExtraMSBuildArgs: $"-p:WasmNativeFlavor={buildFlavor} -p:WasmEmitSymbolMap={!publishWithDiagnostics}"));
+            ExtraMSBuildArgs: $"-p:WasmNativeFlavor={buildFlavor} -p:EventSourceSupport={!publishWithDiagnostics} -p:WasmEmitSymbolMap={!publishWithDiagnostics}"));
         string objDir = GetBuildPaths(config, forPublish: false).ObjDir;
         using JsonDocument manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(objDir, "staticwebassets.build.json")));
         string nativeJs = Assert.Single(manifest.RootElement.GetProperty("Assets").EnumerateArray()
@@ -201,10 +205,10 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
 
         string publishProperty = requestHotReload ? "-p:MetadataUpdaterSupport=true" : $"-p:WasmNativeFlavor={publishFlavor}";
         (_, string publishOutput) = BlazorPublish(info, config, new PublishOptions(AssertAppBundle: false, UseCache: false,
-            ExtraMSBuildArgs: $"--no-build {publishProperty} -p:WasmEmitSymbolMap={publishWithDiagnostics}"));
+            ExtraMSBuildArgs: $"--no-build {publishProperty} -p:EventSourceSupport={publishWithDiagnostics} -p:WasmEmitSymbolMap={publishWithDiagnostics}"));
         string frameworkDir = GetBuildPaths(config, forPublish: true).BinFrameworkDir;
         Assert.DoesNotContain("Linking browser WASM", publishOutput);
-        AssertPrelinkedNativeAssets(buildOutput, frameworkDir, publishWithDiagnostics, publishWithDiagnostics);
+        AssertPrelinkedNativeAssets(buildOutput, frameworkDir, publishWithDiagnostics || requestHotReload, publishWithDiagnostics);
         Assert.Empty(Directory.GetFiles(Path.Combine(frameworkDir, "..", ".."), "dotnet.diagnostics*"));
         Assert.Empty(Directory.GetFiles(Path.Combine(frameworkDir, "..", ".."), "dotnet.native*.js.symbols"));
         Assert.Equal(publishWithDiagnostics ? 1 : 0, Directory.GetFiles(frameworkDir, "dotnet.diagnostics*.js").Length);
@@ -230,9 +234,10 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
     }
 
     [Theory, TestCategory("no-workload")]
-    [InlineData(false, "EnableDiagnostics=false")]
-    [InlineData(true, "WasmNativeFlavor=Production")]
-    public void CoreClrPrelinkedMetadataUpdaterRejectsProduction(bool publish, string disableDiagnostics)
+    [InlineData(false, "MetadataUpdaterSupport", "MetadataUpdater")]
+    [InlineData(true, "MetadataUpdaterSupport", "MetadataUpdater")]
+    [InlineData(true, "EventSourceSupport", "EventSourceSupport=true")]
+    public void CoreClrPrelinkRejectsUnsupportedProductionFeature(bool publish, string property, string feature)
     {
         const Configuration config = Configuration.Release;
         ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, "coreclr_hotreload_conflict",
@@ -240,7 +245,9 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
                 <PublishTrimmed>false</PublishTrimmed>
                 <PublishReadyToRun>false</PublishReadyToRun>
                 """);
-        string args = $"-p:MetadataUpdaterSupport=true -p:{disableDiagnostics}";
+        string args = $"-p:{property}=true -p:WasmNativeFlavor=Production";
+        if (property == "MetadataUpdaterSupport")
+            args += " -p:EventSourceSupport=false";
         string output;
         if (publish)
         {
@@ -254,7 +261,7 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
                 ExtraMSBuildArgs: args));
         }
 
-        Assert.Contains("MetadataUpdater requires the Development native prelink.", output);
+        Assert.Contains($"{feature} requires the Development native prelink.", output);
     }
 
     [Theory, TestCategory("no-workload")]
@@ -270,6 +277,7 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
                 <PublishReadyToRun>false</PublishReadyToRun>
                 <WasmBuildNative>false</WasmBuildNative>
                 <WasmEmitSymbolMap>false</WasmEmitSymbolMap>
+                <EventSourceSupport>false</EventSourceSupport>
                 """,
             extraItems: """
                 <RuntimeHostConfigurationOption Include="System.Reflection.Metadata.MetadataUpdater.IsSupported"
@@ -296,6 +304,7 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
         ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, $"coreclr_metadata_updater_{nativeFlavor}",
             extraProperties: $"""
                 <WasmNativeFlavor>{nativeFlavor}</WasmNativeFlavor>
+                <EventSourceSupport>false</EventSourceSupport>
                 <PublishReadyToRun>false</PublishReadyToRun>
                 """,
             extraItems: """<WasmEnvironmentVariable Include="DOTNET_MODIFIABLE_ASSEMBLIES" Value="debug" />""");

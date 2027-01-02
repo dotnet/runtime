@@ -39,8 +39,8 @@ namespace Wasm.Build.Tests
             // property value matching the runtime pack -> no relink
             { "<InvariantGlobalization>false</InvariantGlobalization>", false },
             { "<InvariantTimezone>false</InvariantTimezone>", false },
-            { "<EnableDiagnostics>false</EnableDiagnostics>", false },
-            { "<EnableDiagnostics>true</EnableDiagnostics>", false },
+            { "<EventSourceSupport>false</EventSourceSupport>", false },
+            { "<EventSourceSupport>true</EventSourceSupport>", false },
             // property left unset -> no relink
             { "", false },
             // casing must not matter, MSBuild string comparison is case-insensitive

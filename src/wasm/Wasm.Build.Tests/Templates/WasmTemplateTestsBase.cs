@@ -143,6 +143,21 @@ public class WasmTemplateTestsBase : BuildTestBase
         AddCoreClrProjectProperties(ref extraProperties, ref extraItems, ref insertAtEnd);
         AddWasmOptProjectProperties(ref extraProperties);
 
+        if (asset == TestAsset.BlazorBasicTestApp)
+        {
+            // The bootstrap SDK sets Blazor's build default before importing the workload manifest.
+            insertAtEnd += """
+                <PropertyGroup Condition="'$(TargetFramework)' == 'net12.0' and '$(RuntimeIdentifier)' == 'browser-wasm' and
+                                          '$(UseMonoRuntime)' != 'true' and '$(PublishAot)' != 'true' and
+                                          !Exists('$(MSBuildSDKsPath)/Microsoft.NET.Sdk.BlazorWebAssembly/targets/Microsoft.NET.Sdk.BlazorWebAssembly.BeforeCommon.targets')">
+                    <EventSourceSupport Condition="'$(EventSourceSupport)' == ''">$(EnableDiagnostics)</EventSourceSupport>
+                    <_WasmEventSourceSupportIsDefault Condition="'$(EventSourceSupport)' == ''">true</_WasmEventSourceSupportIsDefault>
+                    <EventSourceSupport Condition="'$(EventSourceSupport)' == '' and '$(WasmNativeFlavor)' == 'Production' and
+                                                   '$(BlazorWebAssemblyDiagnosticsEnabled)' != 'true'">false</EventSourceSupport>
+                </PropertyGroup>
+                """;
+        }
+
         UpdateProjectFile(projectFilePath, runAnalyzers, extraProperties, extraItems, insertAtEnd);
         return new ProjectInfo(asset.Name, projectFilePath, logPath, nugetDir);
     }

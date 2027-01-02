@@ -699,9 +699,14 @@
   <!-- The link defaults to browserhost; corerun uses these same inputs for staging. -->
   <Target Name="_CoreCLRResolveLinkLibraries"
           DependsOnTargets="_WasmResolveLinkJsLibraries">
+    <Warning Condition="'$(UsingMicrosoftNETSdkWebAssembly)' != 'true' and '$(IsBrowserWasmProject)' == 'true' and
+                        '$(EnableDiagnostics)' != '' and
+                        '$(TargetFrameworkIdentifier)' == '.NETCoreApp' and '$(TargetFrameworkVersion)' != '' and
+                        $([MSBuild]::VersionGreaterThanOrEquals('$(TargetFrameworkVersion)', '12.0'))"
+             Text="EnableDiagnostics is deprecated for Browser CoreCLR. Use EventSourceSupport instead." />
     <PropertyGroup>
       <_CoreCLRLinkEnableDiagnostics>$(_WasmBuildEnableDiagnostics)</_CoreCLRLinkEnableDiagnostics>
-      <_CoreCLRLinkEnableDiagnostics Condition="'$(_CoreCLRLinkEnableDiagnostics)' == ''">$(EnableDiagnostics)</_CoreCLRLinkEnableDiagnostics>
+      <_CoreCLRLinkEnableDiagnostics Condition="'$(_CoreCLRLinkEnableDiagnostics)' == ''">$(EventSourceSupport)</_CoreCLRLinkEnableDiagnostics>
     </PropertyGroup>
     <ItemGroup Condition="'@(_CoreCLRHostNativeLib)' == ''">
       <_CoreCLRHostNativeLib Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libBrowserHost.a" />

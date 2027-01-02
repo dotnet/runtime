@@ -616,7 +616,7 @@ Copyright (c) .NET Foundation. All rights reserved.
          directory for Production native assets so a flavor switch can't reuse the other bytes. -->
     <ItemGroup>
       <_WasmFrameworkAssets Update="@(_WasmFrameworkAssets)" MaterializationPath="$(IntermediateOutputPath)" />
-      <_WasmFrameworkAssets Update="@(_WasmPrelinkedNativeAsset)" Condition="'$(_WasmBuildEnableDiagnostics)' != 'true'"
+      <_WasmFrameworkAssets Update="@(_WasmPrelinkedNativeAsset)" Condition="'$(_WasmCoreClrPrelinkedBuildFlavor)' == 'production'"
                             MaterializationPath="$([MSBuild]::NormalizeDirectory('$(IntermediateOutputPath)', 'wasm', 'production'))" />
     </ItemGroup>
 
@@ -743,7 +743,6 @@ Copyright (c) .NET Foundation. All rights reserved.
           DependsOnTargets="_ResolveWasmDiagnostics;_ValidateWasmPerformanceInstrumentation">
     <ItemGroup Condition="'$(DiagnosticPorts)' != ''">
       <_WasmBuildDiagnosticPorts Include="DOTNET_DiagnosticPorts" Value="$(DiagnosticPorts)" Condition="'$(_WasmBuildEnableDiagnostics)' == 'true'" />
-      <_WasmPublishDiagnosticPorts Include="DOTNET_DiagnosticPorts" Value="$(DiagnosticPorts)" Condition="'$(_WasmPublishEnableDiagnostics)' == 'true'" />
     </ItemGroup>
   </Target>
 
@@ -1109,7 +1108,11 @@ Copyright (c) .NET Foundation. All rights reserved.
   <!-- Native-only nested publishes must not initialize boot configuration or its shared incremental outputs. -->
   <Target Name="_ResolveWasmPublishConfiguration"
     DependsOnTargets="_ResolveWasmConfiguration"
-    Condition="'$(WasmBuildingForNestedPublish)' != 'true'" />
+    Condition="'$(WasmBuildingForNestedPublish)' != 'true'">
+    <ItemGroup Condition="'$(_WasmPublishEnableDiagnostics)' == 'true' and '$(DiagnosticPorts)' != ''">
+      <_WasmPublishDiagnosticPorts Include="DOTNET_DiagnosticPorts" Value="$(DiagnosticPorts)" />
+    </ItemGroup>
+  </Target>
 
   <Target Name="_PrintWasmBrowserPublishOutputDirectory" AfterTargets="Publish" Condition="'$(WasmBuildingForNestedPublish)' != 'true'">
     <Message Importance="High" Text="$(MSBuildProjectName) (wwwroot) -&gt; $([MSBuild]::NormalizeDirectory('$(PublishDir)', 'wwwroot'))" />

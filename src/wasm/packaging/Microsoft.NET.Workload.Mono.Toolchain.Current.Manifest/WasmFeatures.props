@@ -1,7 +1,16 @@
 <Project>
+  <!-- Mirror the shipping SDK policy for WBT SDKs that predate unified tracing. -->
+  <PropertyGroup Condition="('$(RuntimeIdentifier)' == 'browser-wasm' or '$(_CoreClrBrowserWasm64)' == 'true') and '$(PublishAot)' != 'true'">
+    <EventSourceSupport Condition="'$(EventSourceSupport)' == ''">$(EnableDiagnostics)</EventSourceSupport>
+    <_WasmEventSourceSupportIsDefault Condition="'$(EventSourceSupport)' == ''">true</_WasmEventSourceSupportIsDefault>
+    <EventSourceSupport Condition="'$(EventSourceSupport)' == '' and '$(UsingMicrosoftNETSdkWebAssembly)' == 'true' and
+                                   ('$(WasmNativeFlavor)' != 'Production' or '$(BlazorWebAssemblyDiagnosticsEnabled)' == 'true') and
+                                   ('$(UsingMicrosoftNETSdkBlazorWebAssembly)' != 'true' or '$(BlazorWebAssemblyDiagnosticsEnabled)' != 'false')">true</EventSourceSupport>
+  </PropertyGroup>
   <PropertyGroup>
     <InvariantTimezone Condition="'$(InvariantTimezone)' == ''">false</InvariantTimezone>
     <InvariantGlobalization Condition="'$(InvariantGlobalization)' == ''">false</InvariantGlobalization>
+    <_WasmEventSourceSupportIsDefault Condition="'$(EventSourceSupport)' == ''">true</_WasmEventSourceSupportIsDefault>
     <EventSourceSupport Condition="'$(EventSourceSupport)' == ''">false</EventSourceSupport>
     <MetricsSupport Condition="'$(MetricsSupport)' == ''">false</MetricsSupport>
     <UseSizeOptimizedLinq Condition="'$(UseSizeOptimizedLinq)' == ''">true</UseSizeOptimizedLinq>

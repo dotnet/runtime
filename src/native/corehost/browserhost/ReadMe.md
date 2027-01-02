@@ -53,17 +53,15 @@ The Production prelink omits:
 - Native EventPipe and the diagnostic server.
 - `MetadataUpdater`.
 
-Both flavors support in-process managed `EventListener` delivery when `EventSourceSupport` is enabled.
 The Production assets are placed alongside the native libraries in `sharedFramework`. Development
 assets go under `sharedFramework/native-flavors/diagnostics` and ship in the pack under
 `data/native-flavors/diagnostics`, outside the runtime asset group.
 
-Selecting diagnostics does not require a native relink. Set `WasmNativeFlavor` to `Development`
-(diagnostics) or `Production`, independently of `Configuration` and the application environment.
-An explicit `EnableDiagnostics` takes precedence. With neither property set, builds default to
-`Development` and publishes default to `Production` unless the app requests a feature the
-Production prelink omits. When publishing a prelink, the SDK stages it per project so multiple
-Blazor clients can share a runtime pack without sharing static web asset identities.
+Selecting tracing with `EventSourceSupport` does not require a native relink. The SDK selects
+Development if a requested feature is unavailable in Production. `WasmNativeFlavor` can pin
+a compatible prelink without changing the feature switches. When publishing a prelink, the
+SDK stages it per project so multiple Blazor clients can share a runtime pack without sharing
+static web asset identities.
 `libs.pretest` copies the production layout into the testhost, and runtime-pack generation packages
 both flavors together with the static component archives and relinking headers.
 Link optimization and assertions follow `HostConfiguration`; memory defaults come from
