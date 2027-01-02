@@ -49,42 +49,19 @@ namespace System
             return MethodTable.Of<Array>();
         }
 
-        [RequiresDynamicCode("The code for an array of the specified type might not be available.")]
-        private static unsafe Array InternalCreate(RuntimeType elementType, int rank, int* pLengths, int* pLowerBounds)
+        private static unsafe void CheckElementType(RuntimeType elementType)
         {
-            if (elementType.IsByRef || elementType.IsByRefLike)
-                throw new NotSupportedException(SR.NotSupported_ByRefLikeArray);
-            if (elementType == typeof(void))
-                throw new NotSupportedException(SR.NotSupported_VoidArray);
+            if (elementType.IsByRefLike)
+                ThrowHelper.ThrowNotSupportedException(ExceptionResource.NotSupported_ByRefLikeArray);
             if (elementType.ContainsGenericParameters)
-                throw new NotSupportedException(SR.NotSupported_OpenType);
-
-            if (pLowerBounds != null)
-            {
-                for (int i = 0; i < rank; i++)
-                {
-                    if (pLowerBounds[i] != 0)
-                        throw new PlatformNotSupportedException(SR.PlatformNotSupported_NonZeroLowerBound);
-                }
-            }
-
-            if (rank == 1)
-            {
-                return RuntimeAugments.NewArray(elementType.MakeArrayType().TypeHandle, pLengths[0]);
-            }
-            else
-            {
-                Type arrayType = elementType.MakeArrayType(rank);
-
-                // Create a local copy of the lengths that cannot be modified by the caller
-                int* pImmutableLengths = stackalloc int[rank];
-                for (int i = 0; i < rank; i++)
-                    pImmutableLengths[i] = pLengths[i];
-
-                return NewMultiDimArray(arrayType.TypeHandle.ToMethodTable(), pImmutableLengths, rank);
-            }
+                ThrowHelper.ThrowNotSupportedException(ExceptionResource.NotSupported_OpenType);
+            if (elementType == typeof(void))
+                ThrowHelper.ThrowNotSupportedException(ExceptionResource.NotSupported_VoidArray);
+            if (elementType.IsByRef || elementType.IsGenericParameter)
+                ThrowHelper.ThrowNotSupportedException(ExceptionResource.NotSupported_Type);
         }
 
+        // Callers are responsive to keep pLengths and pLowerBounds immutable.
         [UnconditionalSuppressMessage("AotAnalysis", "IL3050:RequiresDynamicCode",
             Justification = "The compiler ensures that if we have a TypeHandle of a Rank-1 MdArray, we also generated the SzArray.")]
         private static unsafe Array InternalCreateFromArrayType(RuntimeType arrayType, int rank, int* pLengths, int* pLowerBounds)
@@ -116,13 +93,8 @@ namespace System
             }
             else
             {
-                // Create a local copy of the lengths that cannot be modified by the caller
-                int* pImmutableLengths = stackalloc int[rank];
-                for (int i = 0; i < rank; i++)
-                    pImmutableLengths[i] = pLengths[i];
-
                 MethodTable* eeType = arrayType.TypeHandle.ToMethodTable();
-                return NewMultiDimArray(eeType, pImmutableLengths, rank);
+                return NewMultiDimArray(eeType, pLengths, rank);
             }
         }
 

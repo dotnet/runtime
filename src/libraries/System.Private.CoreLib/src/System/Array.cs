@@ -100,11 +100,7 @@ namespace System
             ArgumentNullException.ThrowIfNull(elementType);
             ArgumentOutOfRangeException.ThrowIfNegative(length);
 
-            RuntimeType? t = elementType.UnderlyingSystemType as RuntimeType;
-            if (t == null)
-                ThrowHelper.ThrowArgumentException(ExceptionResource.Arg_MustBeType, ExceptionArgument.elementType);
-
-            return InternalCreate(t, 1, &length, null);
+            return InternalCreateFromArrayType(CreateArrayTypeFromElementType(elementType, 1), 1, &length, null);
         }
 
         [UnconditionalSuppressMessage("AotAnalysis", "IL3050:RequiresDynamicCode",
@@ -115,12 +111,8 @@ namespace System
             ArgumentOutOfRangeException.ThrowIfNegative(length1);
             ArgumentOutOfRangeException.ThrowIfNegative(length2);
 
-            RuntimeType? t = elementType.UnderlyingSystemType as RuntimeType;
-            if (t == null)
-                ThrowHelper.ThrowArgumentException(ExceptionResource.Arg_MustBeType, ExceptionArgument.elementType);
-
             int* pLengths = stackalloc int[] { length1, length2 };
-            return InternalCreate(t, 2, pLengths, null);
+            return InternalCreateFromArrayType(CreateArrayTypeFromElementType(elementType, 2), 2, pLengths, null);
         }
 
         [UnconditionalSuppressMessage("AotAnalysis", "IL3050:RequiresDynamicCode",
@@ -132,12 +124,8 @@ namespace System
             ArgumentOutOfRangeException.ThrowIfNegative(length2);
             ArgumentOutOfRangeException.ThrowIfNegative(length3);
 
-            RuntimeType? t = elementType.UnderlyingSystemType as RuntimeType;
-            if (t == null)
-                ThrowHelper.ThrowArgumentException(ExceptionResource.Arg_MustBeType, ExceptionArgument.elementType);
-
             int* pLengths = stackalloc int[] { length1, length2, length3 };
-            return InternalCreate(t, 3, pLengths, null);
+            return InternalCreateFromArrayType(CreateArrayTypeFromElementType(elementType, 3), 3, pLengths, null);
         }
 
         [RequiresDynamicCode("The code for an array of the specified type might not be available.")]
@@ -149,9 +137,8 @@ namespace System
             if (lengths.Length == 0)
                 ThrowHelper.ThrowArgumentException(ExceptionResource.Arg_NeedAtLeast1Rank);
 
-            RuntimeType? t = elementType.UnderlyingSystemType as RuntimeType;
-            if (t == null)
-                ThrowHelper.ThrowArgumentException(ExceptionResource.Arg_MustBeType, ExceptionArgument.elementType);
+            // Create the array type before making defensive copy so that overly large rank will be rejected and won't cause stack overflow
+            RuntimeType arrayType = CreateArrayTypeFromElementType(elementType, lengths.Length);
 
             // Check to make sure the lengths are all non-negative. Note that we check this here to give
             // a good exception message if they are not; however we check this again inside the execution
@@ -161,8 +148,12 @@ namespace System
                 if (lengths[i] < 0)
                     ThrowHelper.ThrowArgumentOutOfRangeException(ExceptionArgument.lengths, i, ExceptionResource.ArgumentOutOfRange_NeedNonNegNum);
 
-            fixed (int* pLengths = &lengths[0])
-                return InternalCreate(t, lengths.Length, pLengths, null);
+            // Create a local copy of the lengths that cannot be modified by the caller
+            int* pImmutableLengths = stackalloc int[lengths.Length];
+            for (int i = 0; i < lengths.Length; i++)
+                pImmutableLengths[i] = lengths[i];
+
+            return InternalCreateFromArrayType(arrayType, lengths.Length, pImmutableLengths, null);
         }
 
         [RequiresDynamicCode("The code for an array of the specified type might not be available.")]
@@ -177,9 +168,8 @@ namespace System
             if (lengths.Length == 0)
                 ThrowHelper.ThrowArgumentException(ExceptionResource.Arg_NeedAtLeast1Rank);
 
-            RuntimeType? t = elementType.UnderlyingSystemType as RuntimeType;
-            if (t == null)
-                ThrowHelper.ThrowArgumentException(ExceptionResource.Arg_MustBeType, ExceptionArgument.elementType);
+            // Create the array type before making defensive copy so that overly large rank will be rejected and won't cause stack overflow
+            RuntimeType arrayType = CreateArrayTypeFromElementType(elementType, lengths.Length, hasLowerBound: true);
 
             // Check to make sure the lengths are all non-negative. Note that we check this here to give
             // a good exception message if they are not; however we check this again inside the execution
@@ -189,9 +179,16 @@ namespace System
                 if (lengths[i] < 0)
                     ThrowHelper.ThrowArgumentOutOfRangeException(ExceptionArgument.lengths, i, ExceptionResource.ArgumentOutOfRange_NeedNonNegNum);
 
-            fixed (int* pLengths = &lengths[0])
-            fixed (int* pLowerBounds = &lowerBounds[0])
-                return InternalCreate(t, lengths.Length, pLengths, pLowerBounds);
+            // Create a local copy of the lengths and bounds that cannot be modified by the caller
+            int* pImmutableLengths = stackalloc int[lengths.Length];
+            for (int i = 0; i < lengths.Length; i++)
+                pImmutableLengths[i] = lengths[i];
+
+            int* pImmutableLowerBounds = stackalloc int[lowerBounds.Length];
+            for (int i = 0; i < lowerBounds.Length; i++)
+                pImmutableLowerBounds[i] = lowerBounds[i];
+
+            return InternalCreateFromArrayType(arrayType, lengths.Length, pImmutableLengths, pImmutableLowerBounds);
         }
 
         [RequiresDynamicCode("The code for an array of the specified type might not be available.")]
@@ -211,6 +208,27 @@ namespace System
             }
 
             return CreateInstance(elementType, intLengths);
+        }
+
+        [RequiresDynamicCode("The code for an array of the specified type might not be available.")]
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static RuntimeType CreateArrayTypeFromElementType(Type elementType, int rank, bool hasLowerBound = false)
+        {
+            RuntimeType? t = elementType.UnderlyingSystemType as RuntimeType;
+            if (t == null)
+                ThrowHelper.ThrowArgumentException(ExceptionResource.Arg_MustBeType, ExceptionArgument.elementType);
+
+            CheckElementType(t);
+
+            if (rank == 1 && (!hasLowerBound || !SupportsNonZeroLowerBound))
+            {
+                // Although the underlying runtime supports normalizing MD array rank 1 to SZ array, doing this preemptively has benefits:
+                // - Helps taking the dedicated path for SZ array
+                // - Avoid requiring metadata of MD array rank 1 on NativeAOT when only SZ array is preserved
+                return (RuntimeType)t.MakeArrayType();
+            }
+
+            return (RuntimeType)t.MakeArrayType(rank);
         }
 
         /// <summary>
