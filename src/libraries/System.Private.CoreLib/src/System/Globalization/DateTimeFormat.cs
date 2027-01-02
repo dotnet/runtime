@@ -1367,7 +1367,7 @@ namespace System
                     case 'y':
                     case '/':
                     case 'z':
-                    case 'k':
+                    case 'K':
                         if (throwOnError)
                         {
                             throw new FormatException(SR.Format_InvalidString);
