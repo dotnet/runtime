@@ -81,6 +81,9 @@ namespace System.Net.ServerSentEvents
         /// <summary>The event id for the next event.</summary>
         private string? _eventId;
 
+        /// <summary>The last event ID buffer, which is copied to <see cref="LastEventId"/> when an event is terminated by a blank line.</summary>
+        private string _lastEventIdBuffer = string.Empty;
+
         /// <summary>The reconnection interval for the next event.</summary>
         private TimeSpan? _nextReconnectionInterval;
 
@@ -247,6 +250,10 @@ namespace System.Net.ServerSentEvents
             {
                 int advance = GetNewLineLength(lineBuffer);
 
+                // Spec: "Set the last event ID string of the event source to the value of the last event ID buffer."
+                // This happens even if there's no data and thus no item to produce.
+                LastEventId = _lastEventIdBuffer;
+
                 if (_dataAppended)
                 {
                     T data = _itemParser(_eventType ?? SseParser.EventTypeDefault, _dataBuffer.ActiveReadOnlySpan);
@@ -306,6 +313,7 @@ namespace System.Net.ServerSentEvents
                     if (!remainder.IsEmpty &&
                         (remainder[0] is LF || (remainder[0] is CR && remainder.Length > 1)))
                     {
+                        LastEventId = _lastEventIdBuffer;
                         T data = _itemParser(_eventType ?? SseParser.EventTypeDefault, fieldValue);
                         sseItem = new SseItem<T>(data, _eventType) { EventId = _eventId, ReconnectionInterval = _nextReconnectionInterval };
                         _eventType = null;
@@ -352,8 +360,9 @@ namespace System.Net.ServerSentEvents
                 // Spec: "If the field value does not contain U+0000 NULL, then set the last event ID buffer to the field value. Otherwise, ignore the field."
                 if (!fieldValue.Contains((byte)'\0'))
                 {
+                    // LastEventId isn't updated until the event is complete, so that it never refers to an event that was cut off.
                     // Note that fieldValue might be empty, in which case LastEventId will naturally be reset to the empty string. This is per spec.
-                    LastEventId = _eventId = Encoding.UTF8.GetString(fieldValue);
+                    _lastEventIdBuffer = _eventId = Encoding.UTF8.GetString(fieldValue);
                 }
             }
             else if (fieldName.SequenceEqual("retry"u8))
@@ -387,7 +396,7 @@ namespace System.Net.ServerSentEvents
         }
 
         /// <summary>Gets the last event ID.</summary>
-        /// <remarks>This value is updated any time a new last event ID is parsed. It is not reset between SSE items.</remarks>
+        /// <remarks>This value is updated when the event containing a new last event ID is complete, even if that event has no data. It is not reset between SSE items.</remarks>
         public string LastEventId { get; private set; } = string.Empty; // Spec: "must be initialized to the empty string"
 
         /// <summary>Gets the reconnection interval.</summary>
