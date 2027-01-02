@@ -110,7 +110,7 @@ namespace System.IO
             }
 
             // System files often have the same permissions for group and other (umask 022).
-            if (isGroupReadOnly == isUserReadOnly)
+            if (isGroupReadOnly == isOtherReadOnly)
             {
                 return isGroupReadOnly;
             }
