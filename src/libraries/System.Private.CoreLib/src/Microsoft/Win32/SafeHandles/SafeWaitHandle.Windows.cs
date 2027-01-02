@@ -143,18 +143,6 @@ namespace Microsoft.Win32.SafeHandles
                 }
             }
 
-            private void RestartTimer()
-            {
-                Debug.Assert(_lock.IsHeldByCurrentThread);
-                StopTimer();
-                if (_timeout != Timeout.UnsignedInfinite)
-                {
-                    TimerState state = new TimerState(this);
-                    _timerState = state;
-                    _timer = new Timer(s_timerCallback, state, _timeout, Timeout.UnsignedInfinite, flowExecutionContext: false);
-                }
-            }
-
             private void StopTimer()
             {
                 Debug.Assert(_lock.IsHeldByCurrentThread);
@@ -201,7 +189,12 @@ namespace Microsoft.Win32.SafeHandles
                         throw;
                     }
                     _waitPending = true;
-                    RestartTimer();
+                    if (_timeout != Timeout.UnsignedInfinite)
+                    {
+                        TimerState state = new TimerState(this);
+                        _timerState = state;
+                        _timer = new Timer(s_timerCallback, state, _timeout, Timeout.UnsignedInfinite, flowExecutionContext: false);
+                    }
                 }
                 catch
                 {
@@ -227,6 +220,7 @@ namespace Microsoft.Win32.SafeHandles
                     registeredWaitHandle.RequestCallback();
                     if (!_waitPending)
                     {
+                        StopTimer();
                         FinishWait();
                         returnToHandle = true;
                     }
@@ -361,7 +355,6 @@ namespace Microsoft.Win32.SafeHandles
             {
                 Debug.Assert(_lock.IsHeldByCurrentThread);
                 Debug.Assert(!_waitPending);
-                StopTimer();
                 _registeredWaitHandle?.OnWaitPacketReleasedPortable();
                 _registeredWaitHandle = null;
             }
