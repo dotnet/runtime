@@ -404,6 +404,23 @@ GenTree* Lowering::LowerNode(GenTree* node)
         case GT_OR:
         case GT_XOR:
         {
+            if (node->OperIs(GT_SUB) && m_compiler->opts.OptimizationEnabled() && !node->gtOverflow() &&
+                ((node->gtFlags & GTF_SET_FLAGS) == 0))
+            {
+                GenTree* neg = node->gtGetOp2();
+                if (neg->OperIs(GT_NEG) &&
+                    ((neg->gtFlags & (GTF_EXCEPT | GTF_SET_FLAGS)) == 0) &&
+                    (neg->TypeGet() == node->TypeGet()) && !neg->gtGetOp1()->IsCnsIntOrI() &&
+                    (neg->gtGetOp1()->TypeGet() == node->TypeGet()) && !neg->gtGetOp1()->isContained())
+                {
+                    node->AsOp()->gtOp2 = neg->gtGetOp1();
+                    node->ChangeOper(GT_ADD);
+                    BlockRange().Remove(neg);
+                    JITDUMP("Lower: fold subtraction with negation into addition.\n");
+                    DISPTREERANGE(BlockRange(), node);
+                }
+            }
+
             if (m_compiler->opts.OptimizationEnabled())
             {
                 GenTree* nextNode = nullptr;
@@ -8351,10 +8368,43 @@ GenTree* Lowering::LowerAdd(GenTreeOp* node)
         GenTree* op2 = node->gtGetOp2();
         LIR::Use use;
 
+        // Canonicalize integral addition with a negated operand to subtraction. This
+        // exposes a single arithmetic operation to instruction selection instead of
+        // requiring a separate negate followed by an add.
+        if (m_compiler->opts.OptimizationEnabled() && !node->gtOverflow() &&
+            ((node->gtFlags & GTF_SET_FLAGS) == 0))
+        {
+            GenTree* neg = op1->OperIs(GT_NEG) ? op1 : (op2->OperIs(GT_NEG) ? op2 : nullptr);
+            if ((neg != nullptr) &&
+                ((neg->gtFlags & (GTF_EXCEPT | GTF_SET_FLAGS)) == 0) &&
+                (neg->TypeGet() == node->TypeGet()) && !neg->gtGetOp1()->IsCnsIntOrI() &&
+                (neg->gtGetOp1()->TypeGet() == node->TypeGet()) && !neg->gtGetOp1()->isContained())
+            {
+                GenTree* negOperand = neg->gtGetOp1();
+                if (neg == op1)
+                {
+                    node->gtOp1 = op2;
+                    node->gtOp2 = negOperand;
+                }
+                else
+                {
+                    node->gtOp2 = negOperand;
+                }
+
+                node->ChangeOper(GT_SUB);
+                BlockRange().Remove(neg);
+                op1 = node->gtGetOp1();
+                op2 = node->gtGetOp2();
+
+                JITDUMP("Lower: fold addition with negation into subtraction.\n");
+                DISPTREERANGE(BlockRange(), node);
+            }
+        }
+
         // It is not the best place to do such simple arithmetic optimizations,
         // but it allows us to avoid `LEA(addr, 0)` nodes and doing that in morph
         // requires more changes. Delete that part if we get an expression optimizer.
-        if (op2->IsIntegralConst(0) || (op1->IsIntegralConst(0) && !varTypeIsGC(op1)))
+        if (node->OperIs(GT_ADD) && (op2->IsIntegralConst(0) || (op1->IsIntegralConst(0) && !varTypeIsGC(op1))))
         {
             GenTree* zero = op2->IsIntegralConst(0) ? op2 : op1;
             GenTree* val  = (zero == op2) ? op1 : op2;
@@ -8496,6 +8546,51 @@ GenTree* Lowering::LowerAdd(GenTreeOp* node)
         }
     }
 #endif
+
+#ifdef TARGET_LOONGARCH64
+    // LoongArch64 ALSL.W/ALSL.D computes base + (index << scale) in one instruction.
+    // Reuse the GT_LEA codegen path for scaled integer additions as well as addresses.
+    if (node->OperIs(GT_ADD) && m_compiler->opts.OptimizationEnabled() && !node->gtOverflow() &&
+        ((node->gtFlags & GTF_SET_FLAGS) == 0) &&
+        ((emitActualTypeSize(node) == EA_4BYTE) || (emitActualTypeSize(node) == EA_8BYTE) ||
+         (emitActualTypeSize(node) == EA_BYREF)))
+    {
+        GenTree* scaled = node->gtGetOp2();
+        GenTree* base   = node->gtGetOp1();
+
+        if (!scaled->OperIs(GT_MUL, GT_LSH))
+        {
+            scaled = node->gtGetOp1();
+            base   = node->gtGetOp2();
+        }
+
+        if (scaled->OperIs(GT_MUL, GT_LSH) && (!scaled->OperIs(GT_MUL) || !scaled->gtOverflow()))
+        {
+            GenTree*     index = scaled->gtGetOp1();
+            unsigned int scale = scaled->GetScaledIndex();
+
+            if (isPow2(scale) && (scale <= 16) && (genTypeSize(scaled) == genTypeSize(node)) &&
+                (genTypeSize(index) == genTypeSize(node)) && (genTypeSize(base) == genTypeSize(node)) &&
+                base->IsValue() && index->IsValue() && !base->isContained() && !index->isContained() &&
+                varTypeIsIntegralOrI(base) && varTypeIsIntegralOrI(index) && !base->IsCnsIntOrI() &&
+                !index->IsCnsIntOrI())
+            {
+                JITDUMP("Lower: convert scaled addition to GT_LEA for ALSL.W/D.\n");
+                BlockRange().Remove(scaled->gtGetOp2());
+                BlockRange().Remove(scaled);
+
+                node->gtOp1 = base;
+                node->gtOp2 = index;
+                node->ChangeOper(GT_LEA);
+                node->AsAddrMode()->SetScale(scale);
+                node->AsAddrMode()->SetOffset(0);
+
+                DISPTREERANGE(BlockRange(), node);
+                return node->gtNext;
+            }
+        }
+    }
+#endif // TARGET_LOONGARCH64
 
 #if defined(TARGET_WASMARCH)
     if (node->OperIs(GT_ADD))

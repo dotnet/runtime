@@ -7339,6 +7339,7 @@ FlowGraphDominanceFrontiers::FlowGraphDominanceFrontiers(FlowGraphDominatorTree*
     , m_map(domTree->GetDfsTree()->GetCompiler()->getAllocator(CMK_DominatorMemory))
     , m_poTraits(domTree->GetDfsTree()->PostOrderTraits())
     , m_visited(BitVecOps::MakeEmpty(&m_poTraits))
+    , m_idfWorklist(domTree->GetDfsTree()->GetCompiler()->getAllocator(CMK_DominatorMemory))
 {
 }
 
@@ -7485,6 +7486,68 @@ void FlowGraphDominanceFrontiers::ComputeIteratedDominanceFrontier(BasicBlock* b
             if (BitVecOps::TryAddElemD(&m_poTraits, m_visited, ff->bbPostorderNum))
             {
                 result->push_back(ff);
+            }
+        }
+    }
+}
+
+
+//------------------------------------------------------------------------
+// ComputeIteratedDominanceFrontier: Compute the union of the iterated
+// dominance frontiers of a set of blocks.
+//
+// Parameters:
+//   blocks - Set of blocks with real definitions.
+//   result - [out] Set of blocks in the union of their iterated dominance frontiers.
+//
+// Remarks:
+//   Expanding all initial frontiers in one worklist avoids repeating the
+//   closure traversal for blocks shared by multiple definitions.
+//
+void FlowGraphDominanceFrontiers::ComputeIteratedDominanceFrontier(const BitVec& blocks, BitVec* result)
+{
+    assert(BitVecOps::IsEmpty(&m_poTraits, *result));
+
+    const FlowGraphDfsTree* dfsTree = m_domTree->GetDfsTree();
+    BlkVector&              worklist = m_idfWorklist;
+    worklist.clear();
+
+    // Seed the worklist with the union of the frontiers of all definition blocks.
+    BitVecOps::Iter iterator(&m_poTraits, blocks);
+    unsigned        postorderNum;
+    while (iterator.NextElem(&postorderNum))
+    {
+        BasicBlock* block = dfsTree->GetPostOrder(postorderNum);
+        BlkVector*  bDF   = m_map.LookupPointer(block);
+        if (bDF == nullptr)
+        {
+            continue;
+        }
+
+        for (BasicBlock* f : *bDF)
+        {
+            if (BitVecOps::TryAddElemD(&m_poTraits, *result, f->bbPostorderNum))
+            {
+                worklist.push_back(f);
+            }
+        }
+    }
+
+    // Expand each newly discovered block once. The result bit vector doubles
+    // as the visited set, so no separate visited-set clear or copy is needed.
+    for (size_t newIndex = 0; newIndex < worklist.size(); newIndex++)
+    {
+        BlkVector* fDF = m_map.LookupPointer(worklist[newIndex]);
+        if (fDF == nullptr)
+        {
+            continue;
+        }
+
+        for (BasicBlock* ff : *fDF)
+        {
+            if (BitVecOps::TryAddElemD(&m_poTraits, *result, ff->bbPostorderNum))
+            {
+                worklist.push_back(ff);
             }
         }
     }

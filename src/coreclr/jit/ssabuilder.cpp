@@ -323,8 +323,9 @@ void SsaBuilder::InsertPhiFunctions()
         DBG_SSA_JITDUMP("Considering dominance frontier of block " FMT_BB ":\n", block->bbNum);
 
         // Only blocks with definitions can require phis.
-        //
-        if ((block->bbMemoryDef == emptyMemoryKindSet) && VarSetOps::IsEmpty(m_compiler, block->bbVarDef))
+        // Cache the local-def test: it is also needed for every block in this IDF.
+        const bool hasLocalDefs = !VarSetOps::IsEmpty(m_compiler, block->bbVarDef);
+        if ((block->bbMemoryDef == emptyMemoryKindSet) && !hasLocalDefs)
         {
             continue;
         }
@@ -350,46 +351,46 @@ void SsaBuilder::InsertPhiFunctions()
             continue;
         }
 
-        // For each local var number "lclNum" that "block" assigns to...
-        VarSetOps::Iter defVars(m_compiler, block->bbVarDef);
-        unsigned        varIndex = 0;
-        while (defVars.NextElem(&varIndex))
+        // Process local definitions outside the IDF loop. This walks the
+        // definition set once per source block instead of reinitializing its
+        // bit-vector iterator for every frontier block.
+        if (hasLocalDefs)
         {
-            unsigned lclNum = m_compiler->lvaTrackedIndexToLclNum(varIndex);
-            DBG_SSA_JITDUMP("  Considering local var V%02u:\n", lclNum);
-
-            if (!m_compiler->lvaInSsa(lclNum))
+            VarSetOps::Iter defVars(m_compiler, block->bbVarDef);
+            unsigned        varIndex = 0;
+            while (defVars.NextElem(&varIndex))
             {
-                DBG_SSA_JITDUMP("  Skipping because it is excluded.\n");
-                continue;
-            }
+                unsigned lclNum = m_compiler->lvaTrackedIndexToLclNum(varIndex);
+                DBG_SSA_JITDUMP("  Considering local var V%02u:\n", lclNum);
 
-            // For each block "bbInDomFront" that is in the dominance frontier of "block"...
-            for (BasicBlock* bbInDomFront : blockIDF)
-            {
-                DBG_SSA_JITDUMP("     Considering " FMT_BB " in dom frontier of " FMT_BB ":\n", bbInDomFront->bbNum,
-                                block->bbNum);
-
-                // Check if variable "lclNum" is live in block "*iterBlk".
-                if (!VarSetOps::IsMember(m_compiler, bbInDomFront->bbLiveIn, varIndex))
+                if (!m_compiler->lvaInSsa(lclNum))
                 {
+                    DBG_SSA_JITDUMP("  Skipping because it is excluded.\n");
                     continue;
                 }
 
-                // Check if we've already inserted a phi node.
-                if (GetPhiNode(bbInDomFront, lclNum) == nullptr)
+                for (BasicBlock* bbInDomFront : blockIDF)
                 {
-                    // We have a variable i that is defined in block j and live at l, and l belongs to dom frontier of
-                    // j. So insert a phi node at l.
-                    InsertPhi(m_compiler, bbInDomFront, lclNum);
+                    DBG_SSA_JITDUMP("     Considering " FMT_BB " in dom frontier of " FMT_BB ":\n",
+                                    bbInDomFront->bbNum, block->bbNum);
+
+                    if (!VarSetOps::IsMember(m_compiler, bbInDomFront->bbLiveIn, varIndex))
+                    {
+                        continue;
+                    }
+
+                    if (GetPhiNode(bbInDomFront, lclNum) == nullptr)
+                    {
+                        InsertPhi(m_compiler, bbInDomFront, lclNum);
+                    }
                 }
             }
         }
 
-        // Now make a similar phi definition if the block defines memory.
+        // Make memory phi definitions over the same computed IDF. Keep memory
+        // state handling separate from local-variable iteration.
         if (block->bbMemoryDef != emptyMemoryKindSet)
         {
-            // For each block "bbInDomFront" that is in the dominance frontier of "block".
             for (BasicBlock* bbInDomFront : blockIDF)
             {
                 DBG_SSA_JITDUMP("     Considering " FMT_BB " in dom frontier of " FMT_BB " for Memory phis:\n",
@@ -401,28 +402,23 @@ void SsaBuilder::InsertPhiFunctions()
                     {
                         // Share the PhiFunc with ByrefExposed.
                         assert(memoryKind > ByrefExposed);
-                        bbInDomFront->bbMemorySsaPhiFunc[memoryKind] = bbInDomFront->bbMemorySsaPhiFunc[ByrefExposed];
+                        bbInDomFront->bbMemorySsaPhiFunc[memoryKind] =
+                            bbInDomFront->bbMemorySsaPhiFunc[ByrefExposed];
                         continue;
                     }
 
-                    // Check if this memoryKind is defined in this block.
                     if ((block->bbMemoryDef & memoryKindSet(memoryKind)) == 0)
                     {
                         continue;
                     }
 
-                    // Check if memoryKind is live into block "*iterBlk".
                     if ((bbInDomFront->bbMemoryLiveIn & memoryKindSet(memoryKind)) == 0)
                     {
                         continue;
                     }
 
-                    // Check if we've already inserted a phi node.
                     if (bbInDomFront->bbMemorySsaPhiFunc[memoryKind] == nullptr)
                     {
-                        // We have a variable i that is defined in block j and live at l, and l belongs to dom frontier
-                        // of
-                        // j. So insert a phi node at l.
                         JITDUMP("Inserting phi definition for %s at start of " FMT_BB ".\n",
                                 memoryKindNames[memoryKind], bbInDomFront->bbNum);
                         bbInDomFront->bbMemorySsaPhiFunc[memoryKind] = BasicBlock::EmptyMemoryPhiDef;
@@ -929,21 +925,18 @@ void SsaBuilder::AddPhiArgsToSuccessors(BasicBlock* block)
                 }
                 else
                 {
-                    BasicBlock::MemoryPhiArg* curArg = succMemoryPhi;
-                    unsigned                  ssaNum = block->bbMemorySsaNumOut[memoryKind];
-                    bool                      found  = false;
-                    // This is a quadratic algorithm.  We might need to consider some switch over
-                    // to a hash table representation for the arguments of a phi node, to make this
-                    // linear.
-                    while (curArg != nullptr)
+                    const unsigned ssaNum = block->bbMemorySsaNumOut[memoryKind];
+                    bool found = false;
+                    for (BasicBlock::MemoryPhiArg* curArg = succMemoryPhi; curArg != nullptr;
+                         curArg = curArg->m_nextArg)
                     {
                         if (curArg->m_ssaNum == ssaNum)
                         {
                             found = true;
                             break;
                         }
-                        curArg = curArg->m_nextArg;
                     }
+
                     if (!found)
                     {
                         succMemoryPhi = new (m_compiler) BasicBlock::MemoryPhiArg(ssaNum, succMemoryPhi);
@@ -1106,16 +1099,17 @@ void SsaBuilder::RenameVariables()
     m_compiler->Metrics.VarsInSsa = 0;
     // The first thing we do is treat parameters and must-init variables as if they have a
     // virtual definition before entry -- they start out at SSA name 1.
-    for (unsigned lclNum = 0; lclNum < m_compiler->lvaCount; lclNum++)
+    for (unsigned trackedIndex = 0; trackedIndex < m_compiler->lvaTrackedCount; trackedIndex++)
     {
-        if (!m_compiler->lvaInSsa(lclNum))
+        const unsigned lclNum = m_compiler->lvaTrackedIndexToLclNum(trackedIndex);
+        LclVarDsc* const varDsc = m_compiler->lvaGetDesc(lclNum);
+        if (!varDsc->lvInSsa)
         {
             continue;
         }
 
         m_compiler->Metrics.VarsInSsa++;
 
-        LclVarDsc* varDsc = m_compiler->lvaGetDesc(lclNum);
         assert(varDsc->lvTracked);
 
         if (varDsc->lvIsParam || m_compiler->info.compInitMem || varDsc->lvMustInit ||
@@ -1732,23 +1726,31 @@ bool IncrementalSsaBuilder::FinalizeDefs()
     m_defBlocks                  = BitVecOps::MakeEmpty(&m_poTraits);
     m_iteratedDominanceFrontiers = BitVecOps::MakeEmpty(&m_poTraits);
 
-    // Compute iterated dominance frontiers of all real definitions. These are
+    // Compute the iterated dominance frontier of all real definitions. These are
     // the blocks that unpruned phi definitions would be inserted into. We
     // insert the phis lazily to end up with pruned SSA, but we still need to
     // know which blocks are candidates for phis.
-    BlkVector idf(m_compiler->getAllocator(CMK_SSA));
-
     for (UseDefLocation& def : m_defs.BottomUpOrder())
     {
         BasicBlock* block = def.Block;
-        idf.clear();
-        m_compiler->m_domFrontiers->ComputeIteratedDominanceFrontier(block, &idf);
-
-        for (BasicBlock* idfBlock : idf)
+        if (!m_compiler->m_dfsTree->Contains(block))
         {
-            BitVecOps::AddElemD(&m_poTraits, m_iteratedDominanceFrontiers, idfBlock->bbPostorderNum);
+            // Unreachable uses do not perform reaching-definition searches, so these
+            // definitions cannot contribute to the lazily constructed reachable SSA graph.
+            continue;
         }
+
+        const unsigned postorderNum = block->bbPostorderNum;
+        if (BitVecOps::IsMember(&m_poTraits, m_defBlocks, postorderNum))
+        {
+            // Multiple definitions in one block share the same dominance frontier.
+            continue;
+        }
+        BitVecOps::AddElemD(&m_poTraits, m_defBlocks, postorderNum);
     }
+
+    // Compute the union in one traversal so overlapping frontiers are expanded only once.
+    m_compiler->m_domFrontiers->ComputeIteratedDominanceFrontier(m_defBlocks, &m_iteratedDominanceFrontiers);
 
     // The IDF gives a bound on the potential recursion depth of
     // FindOrCreateReachingDef. Limit this to a value we know won't stack
@@ -1761,11 +1763,6 @@ bool IncrementalSsaBuilder::FinalizeDefs()
     // Alloc SSA numbers for all real definitions.
     for (UseDefLocation& def : m_defs.BottomUpOrder())
     {
-        if (m_compiler->m_dfsTree->Contains(def.Block))
-        {
-            BitVecOps::AddElemD(&m_poTraits, m_defBlocks, def.Block->bbPostorderNum);
-        }
-
         unsigned ssaNum = dsc->lvPerSsaData.AllocSsaNum(m_compiler->getAllocator(CMK_SSA), def.Block, def.Tree);
         def.Tree->SetSsaNum(ssaNum);
         LclSsaVarDsc* ssaDsc = dsc->GetPerSsaData(ssaNum);
