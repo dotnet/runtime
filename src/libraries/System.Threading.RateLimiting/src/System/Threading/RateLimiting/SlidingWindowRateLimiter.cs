@@ -42,6 +42,9 @@ namespace System.Threading.RateLimiting
         private static readonly RateLimitLease SuccessfulLease = new SlidingWindowLease(true, null);
         private static readonly RateLimitLease FailedLease = new SlidingWindowLease(false, null);
 
+        // Timer truncates its period to whole milliseconds, so anything shorter would become 0.
+        private static readonly TimeSpan s_minTimerPeriod = TimeSpan.FromMilliseconds(1);
+
         /// <inheritdoc />
         public override TimeSpan? IdleDuration => RateLimiterHelper.GetElapsedTime(_idleSince);
 
@@ -96,7 +99,9 @@ namespace System.Threading.RateLimiting
 
             if (_options.AutoReplenishment)
             {
-                _renewTimer = new Timer(Replenish, this, ReplenishmentPeriod, ReplenishmentPeriod);
+                // Window / SegmentsPerWindow can be sub-millisecond even when Window isn't.
+                TimeSpan timerPeriod = ReplenishmentPeriod < s_minTimerPeriod ? s_minTimerPeriod : ReplenishmentPeriod;
+                _renewTimer = new Timer(Replenish, this, timerPeriod, timerPeriod);
             }
         }
 
