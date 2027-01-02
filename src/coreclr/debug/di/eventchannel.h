@@ -92,6 +92,13 @@ public:
     virtual void Detach() = 0;
 
     //
+    // Called after the LS has acknowledged DB_IPCE_DETACH_FROM_PROCESS. The LS releases any resources the
+    // RS created for it in the debuggee before acknowledging, so Delete() must not release them again.
+    //
+
+    virtual void OnLeftSideDetached() = 0;
+
+    //
     // Delete the event channel and clean up all the resources it owns.  This function can only be called once.
     //
 
