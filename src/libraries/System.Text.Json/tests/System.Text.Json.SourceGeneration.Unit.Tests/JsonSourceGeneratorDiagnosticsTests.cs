@@ -16,6 +16,119 @@ namespace System.Text.Json.SourceGeneration.UnitTests
     [ConditionalClass(typeof(PlatformDetection), nameof(PlatformDetection.IsNotX86Process))] // https://github.com/dotnet/runtime/issues/71962
     public class JsonSourceGeneratorDiagnosticsTests
     {
+        // The source generator and the runtime each define JsonSourceGenerationMode.
+        // Compare the generator model's underlying flag values to avoid referring to either enum.
+        private const int MetadataMode = 1;
+        private const int SerializationMode = 2;
+
+        [Theory]
+        [InlineData(false, false, false)]
+        [InlineData(true, false, false)]
+        [InlineData(false, true, false)]
+        [InlineData(true, true, false)]
+        [InlineData(false, false, true)]
+        [InlineData(true, false, true)]
+        public void PolymorphicSharedType_UsesMergedGenerationMode(bool serializationFirst, bool indirectMetadataPath, bool explicitSerializationMode)
+        {
+            const string ReadRegistration = "[JsonSerializable(typeof(ReadRoot), GenerationMode = JsonSourceGenerationMode.Metadata)]";
+            const string WriteRegistration = "[JsonSerializable(typeof(WriteRoot), GenerationMode = JsonSourceGenerationMode.Serialization)]";
+            string explicitRegistration = explicitSerializationMode
+                ? "[JsonSerializable(typeof(Animal), GenerationMode = JsonSourceGenerationMode.Serialization)]"
+                : "";
+
+            string source = $$"""
+                using System.Text.Json.Serialization;
+
+                {{(serializationFirst ? WriteRegistration : ReadRegistration)}}
+                {{(serializationFirst ? ReadRegistration : WriteRegistration)}}
+                {{explicitRegistration}}
+                internal partial class JsonContext : JsonSerializerContext { }
+
+                public class ReadRoot
+                {
+                    public {{(indirectMetadataPath ? "ReadEnvelope" : "Animal")}} Value { get; set; } = new();
+                }
+
+                public class ReadEnvelope
+                {
+                    public Animal Value { get; set; } = new();
+                }
+
+                public class WriteRoot
+                {
+                    public Animal Value { get; set; } = new();
+                }
+
+                [JsonDerivedType(typeof(Dog), "dog")]
+                public class Animal { }
+
+                public class Dog : Animal { }
+                """;
+
+            Compilation compilation = CompilationHelper.CreateCompilation(source);
+            JsonSourceGeneratorResult result = CompilationHelper.RunJsonSourceGenerator(compilation, disableDiagnosticValidation: explicitSerializationMode);
+
+            int expectedMode = explicitSerializationMode ? SerializationMode : MetadataMode | SerializationMode;
+            Assert.Equal(expectedMode, (int)result.AllGeneratedTypes.Single(t => t.TypeRef.Name == "Animal").GenerationMode);
+            Assert.Equal(expectedMode, (int)result.AllGeneratedTypes.Single(t => t.TypeRef.Name == "Dog").GenerationMode);
+
+            if (explicitSerializationMode)
+            {
+                Diagnostic diagnostic = Assert.Single(result.Diagnostics);
+                Assert.Equal("SYSLIB1039", diagnostic.Id);
+                Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity);
+                Assert.Equal(compilation.GetTypeByMetadataName("Animal")!.Locations[0], diagnostic.Location);
+            }
+            else
+            {
+                Assert.Empty(result.Diagnostics);
+            }
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void PolymorphicSerializationOnly_PreservesDiagnosticBehavior(bool perTypeMode)
+        {
+            string registration = perTypeMode
+                ? "[JsonSerializable(typeof(WriteRoot), GenerationMode = JsonSourceGenerationMode.Serialization)]"
+                : "[JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Serialization)] [JsonSerializable(typeof(WriteRoot))]";
+
+            string source = $$"""
+                using System.Text.Json.Serialization;
+
+                {{registration}}
+                internal partial class JsonContext : JsonSerializerContext { }
+
+                public class WriteRoot
+                {
+                    public Animal Value { get; set; } = new();
+                }
+
+                [JsonDerivedType(typeof(Dog), "dog")]
+                public class Animal { }
+
+                public class Dog : Animal { }
+                """;
+
+            Compilation compilation = CompilationHelper.CreateCompilation(source);
+            JsonSourceGeneratorResult result = CompilationHelper.RunJsonSourceGenerator(compilation, disableDiagnosticValidation: perTypeMode);
+
+            Assert.Equal(SerializationMode, (int)result.AllGeneratedTypes.Single(t => t.TypeRef.Name == "Animal").GenerationMode);
+
+            if (perTypeMode)
+            {
+                Diagnostic diagnostic = Assert.Single(result.Diagnostics);
+                Assert.Equal("SYSLIB1039", diagnostic.Id);
+                Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity);
+                Assert.Equal(compilation.GetTypeByMetadataName("Animal")!.Locations[0], diagnostic.Location);
+            }
+            else
+            {
+                Assert.Empty(result.Diagnostics);
+            }
+        }
+
         /// <summary>
         /// https://github.com/dotnet/runtime/issues/61379
         /// </summary>

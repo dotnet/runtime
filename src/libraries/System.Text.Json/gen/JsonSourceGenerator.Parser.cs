@@ -58,12 +58,16 @@ namespace System.Text.Json.SourceGeneration
             private readonly Queue<TypeToGenerate> _typesToGenerate = new();
 #pragma warning disable RS1024 // Compare symbols correctly https://github.com/dotnet/roslyn-analyzers/issues/5804
             private readonly Dictionary<ITypeSymbol, TypeGenerationSpec> _generatedTypes = new(SymbolEqualityComparer.Default);
+            private readonly Dictionary<ITypeSymbol, List<ITypeSymbol>> _typeDependencies = new(SymbolEqualityComparer.Default);
             private readonly Dictionary<INamedTypeSymbol, GenericTypeMetadata> _genericTypeDefinitions = new(SymbolEqualityComparer.Default);
 #pragma warning restore
 
             public List<Diagnostic> Diagnostics { get; } = new();
             private Location? _contextClassLocation;
             private JsonNumberHandling _contextNumberHandling;
+            private List<ITypeSymbol>? _currentTypeDependencies;
+            private bool _trackTypeDependencies;
+            private List<(ITypeSymbol Type, Location? Location)>? _pendingPolymorphismDiagnostics;
 
             public void ReportDiagnostic(DiagnosticDescriptor descriptor, Location? location, params object?[]? messageArgs)
             {
@@ -102,6 +106,9 @@ namespace System.Text.Json.SourceGeneration
                 // Ensure context-scoped metadata caches are empty.
                 Debug.Assert(_typesToGenerate.Count == 0);
                 Debug.Assert(_generatedTypes.Count == 0);
+                Debug.Assert(_typeDependencies.Count == 0);
+                Debug.Assert(_currentTypeDependencies is null);
+                Debug.Assert(_pendingPolymorphismDiagnostics is null);
                 Debug.Assert(_genericTypeDefinitions.Count == 0);
                 Debug.Assert(_contextClassLocation is null);
 
@@ -157,6 +164,11 @@ namespace System.Text.Json.SourceGeneration
 
                 _contextNumberHandling = options?.GetEffectiveNumberHandling() ?? JsonNumberHandling.Strict;
 
+                // Only contexts with differing root modes can require mode propagation.
+                JsonSourceGenerationMode contextMode = options?.GenerationMode ?? JsonSourceGenerationMode.Default;
+                JsonSourceGenerationMode firstMode = rootSerializableTypes[0].Mode ?? contextMode;
+                _trackTypeDependencies = rootSerializableTypes.Any(t => (t.Mode ?? contextMode) != firstMode);
+
                 // Enqueue attribute data for spec generation
                 foreach (TypeToGenerate rootSerializableType in rootSerializableTypes)
                 {
@@ -172,10 +184,32 @@ namespace System.Text.Json.SourceGeneration
                     {
                         TypeGenerationSpec spec = ParseTypeGenerationSpec(typeToGenerate, contextTypeSymbol, options);
                         _generatedTypes.Add(typeToGenerate.Type, spec);
+                        if (_currentTypeDependencies is not null)
+                        {
+                            _typeDependencies.Add(typeToGenerate.Type, _currentTypeDependencies);
+                            _currentTypeDependencies = null;
+                        }
                     }
                 }
 
                 Debug.Assert(_generatedTypes.Count > 0);
+                if (_trackTypeDependencies)
+                {
+                    MergeGenerationModes(rootSerializableTypes, cancellationToken);
+
+                    if (_pendingPolymorphismDiagnostics is not null)
+                    {
+                        foreach ((ITypeSymbol type, Location? location) in _pendingPolymorphismDiagnostics)
+                        {
+                            if (_generatedTypes[type].GenerationMode == JsonSourceGenerationMode.Serialization)
+                            {
+                                ReportDiagnostic(DiagnosticDescriptors.PolymorphismNotSupported, location, type.ToDisplayString());
+                            }
+                        }
+
+                        _pendingPolymorphismDiagnostics = null;
+                    }
+                }
 
                 ContextGenerationSpec contextGenSpec = new()
                 {
@@ -189,6 +223,8 @@ namespace System.Text.Json.SourceGeneration
 
                 // Clear the caches of generated metadata between the processing of context classes.
                 _generatedTypes.Clear();
+                _typeDependencies.Clear();
+                _trackTypeDependencies = false;
                 _genericTypeDefinitions.Clear();
                 _typesToGenerate.Clear();
                 _contextClassLocation = null;
@@ -196,10 +232,52 @@ namespace System.Text.Json.SourceGeneration
                 return contextGenSpec;
             }
 
+            private void MergeGenerationModes(List<TypeToGenerate> rootSerializableTypes, CancellationToken cancellationToken)
+            {
+                // Explicitly registered types retain their requested modes. For the other types,
+                // propagate modes along the same edges used to discover the types in the first pass.
+                var explicitTypes = new HashSet<ITypeSymbol>(rootSerializableTypes.Select(t => t.Type), SymbolEqualityComparer.Default);
+                var pending = new Queue<ITypeSymbol>(_typeDependencies.Keys);
+                while (pending.Count > 0)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    ITypeSymbol type = pending.Dequeue();
+                    if (!_typeDependencies.TryGetValue(type, out List<ITypeSymbol>? dependencies))
+                    {
+                        continue;
+                    }
+
+                    JsonSourceGenerationMode mode = _generatedTypes[type].GenerationMode;
+                    foreach (ITypeSymbol dependency in dependencies)
+                    {
+                        if (explicitTypes.Contains(dependency))
+                        {
+                            continue;
+                        }
+
+                        TypeGenerationSpec spec = _generatedTypes[dependency];
+                        JsonSourceGenerationMode previousMode = spec.GenerationMode;
+                        // Default is zero but requests both metadata and serialization.
+                        JsonSourceGenerationMode mergedMode = previousMode == JsonSourceGenerationMode.Default || mode == JsonSourceGenerationMode.Default
+                            ? JsonSourceGenerationMode.Default
+                            : previousMode | mode;
+                        if (mergedMode != previousMode)
+                        {
+                            _generatedTypes[dependency] = spec with { GenerationMode = mergedMode };
+                            pending.Enqueue(dependency);
+                        }
+                    }
+                }
+            }
+
             private TypeRef EnqueueType(ITypeSymbol type, JsonSourceGenerationMode? generationMode)
             {
                 // Trim compile-time erased metadata such as tuple labels and NRT annotations.
                 type = _knownSymbols.Compilation.EraseCompileTimeMetadata(type);
+                if (_trackTypeDependencies)
+                {
+                    (_currentTypeDependencies ??= new()).Add(type);
+                }
 
                 if (_generatedTypes.TryGetValue(type, out TypeGenerationSpec? spec))
                 {
@@ -1262,7 +1340,15 @@ namespace System.Text.Json.SourceGeneration
 
                 if (derivedTypes is null && typeToGenerate.Mode == JsonSourceGenerationMode.Serialization)
                 {
-                    ReportDiagnostic(DiagnosticDescriptors.PolymorphismNotSupported, polymorphismDiagnosticLocation, typeToGenerate.Type.ToDisplayString());
+                    if (_trackTypeDependencies)
+                    {
+                        // A later metadata request can enable the polymorphic fallback.
+                        (_pendingPolymorphismDiagnostics ??= new()).Add((typeToGenerate.Type, polymorphismDiagnosticLocation));
+                    }
+                    else
+                    {
+                        ReportDiagnostic(DiagnosticDescriptors.PolymorphismNotSupported, polymorphismDiagnosticLocation, typeToGenerate.Type.ToDisplayString());
+                    }
                 }
 
                 TypeRef derivedTypeRef = EnqueueType(derivedType, typeToGenerate.Mode);
