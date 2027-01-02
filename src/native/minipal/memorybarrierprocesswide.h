@@ -6,7 +6,8 @@
 
 #include <minipal/utils.h>
 
-#ifndef HOST_WASMARCH
+// On single-threaded Wasm, there are no other threads to synchronize with.
+#if !defined(HOST_WASMARCH) || !defined(FEATURE_MULTITHREADING)
 #define FEATURE_PROCESS_WIDE_MEMORY_BARRIER
 #endif
 

@@ -755,7 +755,7 @@ int gc_heap::grow_brick_card_tables (uint8_t* start,
         }
 #endif //BACKGROUND_GC
 
-#if defined(FEATURE_MULTITHREADING) && !defined(FEATURE_PROCESS_WIDE_MEMORY_BARRIER)
+#ifndef FEATURE_PROCESS_WIDE_MEMORY_BARRIER
         // Without a process-wide barrier, suspend mutators while publishing the new table and bounds.
         if (!is_gc_thread)
         {
@@ -825,9 +825,7 @@ int gc_heap::grow_brick_card_tables (uint8_t* start,
         if (!write_barrier_updated)
         {
             seg_mapping_table = new_seg_mapping_table;
-#ifdef FEATURE_PROCESS_WIDE_MEMORY_BARRIER
             minipal_memory_barrier_process_wide();
-#endif
             g_gc_lowest_address = saved_g_lowest_address;
             g_gc_highest_address = saved_g_highest_address;
 
@@ -842,7 +840,7 @@ int gc_heap::grow_brick_card_tables (uint8_t* start,
             stomp_write_barrier_resize(is_runtime_suspended, la != saved_g_lowest_address);
         }
 
-#if defined(FEATURE_MULTITHREADING) && !defined(FEATURE_PROCESS_WIDE_MEMORY_BARRIER)
+#ifndef FEATURE_PROCESS_WIDE_MEMORY_BARRIER
         if (!is_gc_thread)
         {
             restart_EE();

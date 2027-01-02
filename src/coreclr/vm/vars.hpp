@@ -329,7 +329,7 @@ extern "C" volatile int32_t g_TrapReturningThreads;
 
 inline int32_t LoadTrapReturningThreads()
 {
-#if defined(FEATURE_MULTITHREADING) && !defined(FEATURE_PROCESS_WIDE_MEMORY_BARRIER)
+#ifndef FEATURE_PROCESS_WIDE_MEMORY_BARRIER
     return __atomic_load_n(&g_TrapReturningThreads, __ATOMIC_SEQ_CST);
 #else
     return g_TrapReturningThreads;
