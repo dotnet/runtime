@@ -16,6 +16,7 @@ using ILCompiler.Reflection.ReadyToRun;
 using Internal.ReadyToRunConstants;
 using Internal.Runtime;
 using DwarfHelper = crossgen2::ILCompiler.ObjectWriter.DwarfHelper;
+using WebCilObjectWriter = crossgen2::ILCompiler.ObjectWriter.WebCilObjectWriter;
 using Xunit;
 using Xunit.Abstractions;
 using Xunit.Sdk;
@@ -229,15 +230,15 @@ public class R2RTestSuites
                 WebcilImageReader webcilReader = Assert.IsType<WebcilImageReader>(reader.CompositeReader);
                 WebcilImageReader.WasmFunctionInfo body = ResolveWasmBody(reader, webcilReader, caller);
                 uint tableIndex = checked(reader.WasmMinFunctionTableIndex + (uint)callee.EntryPointRuntimeFunctionId);
-                int functionIndex = webcilReader.GetFunctionIndexFromTableIndex(tableIndex);
-                Assert.True(functionIndex >= 0);
+                // A call operand indexes imports and definitions, not just code-section bodies.
+                uint functionIndex = WasmR2RAssert.ReadWasmElementFunctionIndices(webcilReader)[tableIndex];
                 Span<byte> pattern = stackalloc byte[12];
                 int length = 0;
                 pattern[length++] = 0x41; // i32.const
                 length += DwarfHelper.WriteSLEB128(pattern[length..],
                     checked(-(callee.EntryPointRuntimeFunctionId * 2 + 1)));
                 pattern[length++] = 0x10; // call
-                length += DwarfHelper.WriteULEB128(pattern[length..], (uint)functionIndex);
+                length += DwarfHelper.WriteULEB128(pattern[length..], functionIndex);
                 Assert.True(body.Image.AsSpan(body.InstructionOffset, body.InstructionLength).IndexOf(pattern[..length]) >= 0,
                     "The deferred call must generate its frame identity after argument evaluation and the receiver null check.");
             }
@@ -1591,53 +1592,55 @@ public class R2RTestSuites
     }
 
     [ConditionalTheory(typeof(TestPaths), nameof(TestPaths.IsWasmTarget))]
-    [InlineData("StoreReference", 1)]
-    [InlineData("CopyReferences", 2)]
-    public void WasmHelperCellLoadsFoldOffsets(string methodName, int expectedLoads)
+    [InlineData("StoreReference", "RhpCheckedAssignRef", 1)]
+    [InlineData("CopyReferences", "RhpCheckedAssignRef", 2)]
+    [InlineData("StoreReferenceField", "RhpAssignRef", 1)]
+    [InlineData("CopyReferencesWithBulkBarrier", null, 1)]
+    public void WasmWriteBarrierCalls(string methodName, string? importName, int expectedCount)
     {
         CompiledAssembly input = new()
         {
-            AssemblyName = nameof(WasmHelperCellLoadsFoldOffsets),
+            AssemblyName = nameof(WasmWriteBarrierCalls),
             SourceResourceNames = ["Webcil/WasmWebcilModule.cs"],
         };
 
         new R2RTestRunner(_output).Run(new R2RTestCase(
-            nameof(WasmHelperCellLoadsFoldOffsets),
+            nameof(WasmWriteBarrierCalls),
             [
-                new(nameof(WasmHelperCellLoadsFoldOffsets), [new CrossgenAssembly(input)])
+                new(nameof(WasmWriteBarrierCalls), [new CrossgenAssembly(input)])
                 {
                     OutputFileExtension = ".wasm",
                     Options = [Crossgen2Option.Optimize],
                     Validate = reader =>
                     {
                         ReadyToRunMethod method = Assert.Single(R2RAssert.GetAllMethods(reader),
-                            method => method.SignatureString.Contains(methodName, StringComparison.Ordinal));
-                        RuntimeFunction root = Assert.Single(method.RuntimeFunctions);
+                            method => method.SignatureString.Contains($".{methodName}(", StringComparison.Ordinal));
                         WebcilImageReader webcilReader = Assert.IsType<WebcilImageReader>(reader.CompositeReader);
-                        uint tableIndex = checked(reader.WasmMinFunctionTableIndex + (uint)root.Id);
-                        int functionIndex = webcilReader.GetFunctionIndexFromTableIndex(tableIndex);
-                        WebcilImageReader.WasmFunctionInfo body =
-                            Assert.IsType<WebcilImageReader.WasmFunctionInfo>(webcilReader.GetWasmFunctionBody(functionIndex));
+                        WebcilImageReader.WasmFunctionInfo body = ResolveWasmBody(reader, webcilReader, method);
                         ReadOnlySpan<byte> code = body.Image.AsSpan(body.InstructionOffset, body.InstructionLength);
 
-                        // global.get imageBase; i32.load align=1, followed by its relocated offset.
-                        ReadOnlySpan<byte> prefix = [0x23, 0x01, 0x28, 0x00];
-                        int loads = 0;
-                        while (code.IndexOf(prefix) is int position && position >= 0)
+                        if (importName is not null)
                         {
-                            code = code[(position + prefix.Length)..];
-                            int offset = 0;
-                            while ((code[offset++] & 0x80) != 0)
-                            {
-                            }
-                            // Loading the entrypoint immediately follows the helper-cell load.
-                            if (code[offset..] is [0x28, 0x00, 0x00, 0x11, ..])
-                            {
-                                Assert.NotEqual((byte)0, code[0]);
-                                loads++;
-                            }
+                            uint index = WasmR2RAssert.GetWasmFunctionImportIndex(webcilReader, "webcil", importName);
+                            Span<byte> call = stackalloc byte[6];
+                            call[0] = 0x10; // call
+                            int length = 1 + DwarfHelper.WriteULEB128(call[1..], index);
+                            Assert.Equal(expectedCount, code.Count(call[..length]));
+                            return;
                         }
-                        Assert.Equal(expectedLoads, loads);
+
+                        var formattingOptions = new SignatureFormattingOptions();
+                        ReadyToRunImportSection.ImportSectionEntry cell = Assert.Single(
+                            reader.ImportSections.SelectMany(section => section.Entries),
+                            entry => entry.Signature?.FixupKind == ReadyToRunFixupKind.Helper &&
+                                entry.Signature.ToString(formattingOptions) == "BULK_WRITE_BARRIER_SMALL (HELPER)");
+
+                        // global.get imageBase; i32.load align=1 with the bulk barrier cell's RVA.
+                        ReadOnlySpan<byte> prefix = [0x23, WebCilObjectWriter.ImageBaseGlobalIndex, 0x28, 0x00];
+                        Span<byte> load = stackalloc byte[9];
+                        prefix.CopyTo(load);
+                        int loadLength = prefix.Length + DwarfHelper.WriteULEB128(load[prefix.Length..], checked((uint)cell.StartRVA));
+                        Assert.Equal(expectedCount, code.Count(load[..loadLength]));
                     },
                 },
             ]));

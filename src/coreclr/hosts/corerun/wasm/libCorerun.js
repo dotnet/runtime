@@ -358,8 +358,30 @@ function libCoreRunFactory() {
                 }
                 // "*" reads a pointer-sized value: i32 on wasm32 and i64, returned as a Number, on wasm64.
                 payloadPtr = getValue(ptrPtr, "*");
+                // R2R code imports the fast allocation helpers when it can select them statically. Bind them to
+                // the general helpers when the runtime configuration requires it. Keep in sync with
+                // src/native/libs/Common/JavaScript/host/assets.ts.
+                const useFastAllocationHelpers = wasmExports.WasmAllowFastAllocationHelpers() !== 0;
+                const newObjectFast = (name) => useFastAllocationHelpers ? wasmExports[name] : wasmExports.RhpNew;
+                const newArrayFast = (name) => useFastAllocationHelpers ? wasmExports[name] : wasmExports.RhpNewVariableSizeObject;
                 wasmInstance = new WebAssembly.Instance(wasmModule, {
                     webcil: {
+                        RhpNew: wasmExports.RhpNew,
+                        RhpNewVariableSizeObject: wasmExports.RhpNewVariableSizeObject,
+                        RhpNewFast: newObjectFast("RhpNewFast"),
+                        RhpNewFastAlign8: newObjectFast("RhpNewFastAlign8"),
+                        RhpNewFastMisalign: newObjectFast("RhpNewFastMisalign"),
+                        RhpNewArrayFast: newArrayFast("RhpNewArrayFast"),
+                        RhpNewPtrArrayFast: newArrayFast("RhpNewPtrArrayFast"),
+                        RhpNewArrayFastAlign8: newArrayFast("RhpNewArrayFastAlign8"),
+                        RhpNewArrayMaybeFrozen: wasmExports.RhpNewArrayMaybeFrozen,
+                        IL_Throw: wasmExports.IL_Throw,
+                        IL_ThrowExact: wasmExports.IL_ThrowExact,
+                        IL_Rethrow: wasmExports.IL_Rethrow,
+                        JIT_PInvokeBegin: wasmExports.JIT_PInvokeBegin,
+                        JIT_PInvokeEnd: wasmExports.JIT_PInvokeEnd,
+                        RhpAssignRef: wasmExports.RhpAssignRef,
+                        RhpCheckedAssignRef: wasmExports.RhpCheckedAssignRef,
                         memory: wasmMemory,
                         __stack_pointer: wasmExports.__stack_pointer,
                         __coreclr_wasm_rtlrestorecontext_tag: wasmExports.__coreclr_wasm_rtlrestorecontext_tag,

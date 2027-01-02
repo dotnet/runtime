@@ -30,6 +30,27 @@ public static class WasmWebcilModule
         destination = source;
     }
 
+    public sealed class ReferenceHolder
+    {
+        public object Value;
+    }
+
+    public static void StoreReferenceField(ReferenceHolder holder, object value)
+    {
+        holder.Value = value;
+    }
+
+    public struct ReferenceQuad
+    {
+        public ReferencePair First;
+        public ReferencePair Second;
+    }
+
+    public static void CopyReferencesWithBulkBarrier(ref ReferenceQuad destination, ref ReferenceQuad source)
+    {
+        destination = source;
+    }
+
     public static int DeferredCallArgumentOrder(DeferredCallReceiver receiver, int value)
     {
         return receiver.Read(AddIntegers(value, value), AddIntegers(value + 1, value)) + 1;

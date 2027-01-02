@@ -1266,6 +1266,25 @@ namespace Internal.JitInterface
                 case CorInfoHelpFunc.CORINFO_HELP_NEWARR_1_DIRECT:
                     id = ReadyToRunHelper.NewArray;
                     break;
+                // The fast allocation helpers are only selected for browser Wasm, where they are direct imports.
+                case CorInfoHelpFunc.CORINFO_HELP_NEWSFAST:
+                    id = ReadyToRunHelper.NewFast;
+                    break;
+                case CorInfoHelpFunc.CORINFO_HELP_NEWSFAST_ALIGN8:
+                    id = ReadyToRunHelper.NewFastAlign8;
+                    break;
+                case CorInfoHelpFunc.CORINFO_HELP_NEWSFAST_ALIGN8_VC:
+                    id = ReadyToRunHelper.NewFastMisalign;
+                    break;
+                case CorInfoHelpFunc.CORINFO_HELP_NEWARR_1_VC:
+                    id = ReadyToRunHelper.NewArrayFast;
+                    break;
+                case CorInfoHelpFunc.CORINFO_HELP_NEWARR_1_PTR:
+                    id = ReadyToRunHelper.NewPtrArrayFast;
+                    break;
+                case CorInfoHelpFunc.CORINFO_HELP_NEWARR_1_ALIGN8:
+                    id = ReadyToRunHelper.NewArrayFastAlign8;
+                    break;
                 case CorInfoHelpFunc.CORINFO_HELP_NEWARR_1_MAYBEFROZEN:
                     id = ReadyToRunHelper.NewMaybeFrozenArray;
                     break;
@@ -1505,6 +1524,18 @@ namespace Internal.JitInterface
 
                 default:
                     throw new NotImplementedException(ftnNum.ToString());
+            }
+
+            if (_compilation.NodeFactory.Target.Architecture == TargetArchitecture.Wasm32 &&
+                _compilation.NodeFactory.GetWasmHelperImport(id) is ExternFunctionSymbolNode helperImport)
+            {
+                return helperImport;
+            }
+
+            // The fast allocation helpers only exist as Wasm imports and have no R2R helper encoding.
+            if (id >= ReadyToRunHelper.FirstFakeHelper)
+            {
+                throw new NotImplementedException(ftnNum.ToString());
             }
 
             return _compilation.NodeFactory.GetReadyToRunHelperCell(id);
@@ -1860,7 +1891,7 @@ namespace Internal.JitInterface
             if (type.IsValueType)
             {
                 pHasSideEffects = false;
-                return CorInfoHelpFunc.CORINFO_HELP_NEWFAST;
+                return GetWasmFastNewHelper(type);
             }
 
             pHasSideEffects = type.HasFinalizer;
@@ -1872,12 +1903,96 @@ namespace Internal.JitInterface
                 pHasSideEffects = !_compilation.NodeFactory.CompilationModuleGroup.VersionsWithType(currentType);
             }
 
-            return CorInfoHelpFunc.CORINFO_HELP_NEWFAST;
+            // The fast helpers don't register finalizers, so they require proof that the type has none.
+            return pHasSideEffects ? CorInfoHelpFunc.CORINFO_HELP_NEWFAST : GetWasmFastNewHelper(type);
         }
 
         private CorInfoHelpFunc getNewArrHelper(CORINFO_CLASS_STRUCT_* arrayCls)
         {
-            return CorInfoHelpFunc.CORINFO_HELP_NEWARR_1_DIRECT;
+            if (!UseWasmFastAllocationHelpers)
+            {
+                return CorInfoHelpFunc.CORINFO_HELP_NEWARR_1_DIRECT;
+            }
+
+            // Mirrors CEEInfo::getNewArrHelperStatic, falling back to the general helper whenever the element
+            // layout can change outside the version bubble.
+            TypeDesc arrayType = HandleToObject(arrayCls);
+            if (!arrayType.IsSzArray)
+            {
+                return CorInfoHelpFunc.CORINFO_HELP_NEWARR_1_DIRECT;
+            }
+
+            TypeDesc elementType = ((ArrayType)arrayType).ElementType;
+            if (!elementType.IsValueType)
+            {
+                // References, pointers and function pointers are pointer sized.
+                return CorInfoHelpFunc.CORINFO_HELP_NEWARR_1_PTR;
+            }
+
+            if (elementType.IsVoid || !_compilation.IsLayoutFixedInCurrentVersionBubble(elementType))
+            {
+                return CorInfoHelpFunc.CORINFO_HELP_NEWARR_1_DIRECT;
+            }
+
+            LayoutInt elementSize = ((DefType)elementType).InstanceFieldSize;
+            if (elementSize.IsIndeterminate)
+            {
+                return CorInfoHelpFunc.CORINFO_HELP_NEWARR_1_DIRECT;
+            }
+
+            if (elementSize.AsInt == _compilation.TypeSystemContext.Target.PointerSize)
+            {
+                return CorInfoHelpFunc.CORINFO_HELP_NEWARR_1_PTR;
+            }
+
+            return arrayType.RequiresAlign8() ? CorInfoHelpFunc.CORINFO_HELP_NEWARR_1_ALIGN8 : CorInfoHelpFunc.CORINFO_HELP_NEWARR_1_VC;
+        }
+
+        // Browser hosts bind the fast allocation helper imports to the general helpers when the runtime
+        // configuration requires it (see WasmAllowFastAllocationHelpers). WASI links the imports when the
+        // application is composed, so it can't respond to runtime configuration and keeps the general helpers.
+        private bool UseWasmFastAllocationHelpers =>
+            _compilation.NodeFactory.Target.Architecture == TargetArchitecture.Wasm32 &&
+            _compilation.NodeFactory.Target.OperatingSystem == TargetOS.Browser;
+
+        // Mirrors CEEInfo::getNewHelperStatic for a type that is known not to have a finalizer. The size and
+        // alignment requirements must be exact, so the general helper is used unless the layout of the type
+        // (and, for classes, its base types) is fixed in the version bubble.
+        private CorInfoHelpFunc GetWasmFastNewHelper(TypeDesc type)
+        {
+            // Mirrors LARGE_OBJECT_SIZE (src/coreclr/gc/gcinterface.h), which CEEInfo::getNewHelperStatic uses to
+            // keep large objects on the general helper. Keep the two in sync.
+            const int LargeObjectSize = 85000;
+
+            if (!UseWasmFastAllocationHelpers || type.IsString || type.IsArray)
+            {
+                return CorInfoHelpFunc.CORINFO_HELP_NEWFAST;
+            }
+
+            bool layoutFixed = type.IsValueType
+                ? _compilation.IsLayoutFixedInCurrentVersionBubble(type)
+                : _compilation.IsInheritanceChainLayoutFixedInCurrentVersionBubble(type);
+            if (!layoutFixed || type is not DefType defType)
+            {
+                return CorInfoHelpFunc.CORINFO_HELP_NEWFAST;
+            }
+
+            // For classes, InstanceByteCount includes the MethodTable pointer. Adding two pointers over-approximates
+            // the object header, the boxed MethodTable pointer and alignment, so objects near the large object
+            // threshold conservatively use the general helper.
+            LayoutInt instanceSize = type.IsValueType ? defType.InstanceFieldSize : defType.InstanceByteCount;
+            if (instanceSize.IsIndeterminate ||
+                instanceSize.AsInt + 2 * _compilation.TypeSystemContext.Target.PointerSize >= LargeObjectSize)
+            {
+                return CorInfoHelpFunc.CORINFO_HELP_NEWFAST;
+            }
+
+            if (type.RequiresAlign8())
+            {
+                return type.IsValueType ? CorInfoHelpFunc.CORINFO_HELP_NEWSFAST_ALIGN8_VC : CorInfoHelpFunc.CORINFO_HELP_NEWSFAST_ALIGN8;
+            }
+
+            return CorInfoHelpFunc.CORINFO_HELP_NEWSFAST;
         }
 
         private bool IsClassPreInited(MetadataType type)

@@ -5649,6 +5649,16 @@ CorInfoHelpFunc CEEInfo::getNewHelperStatic(MethodTable * pMT, bool * pHasSideEf
         _ASSERTE(helper == CORINFO_HELP_NEWFAST);
     }
     else
+#ifdef TARGET_WASMARCH
+    // GCStress, allocation logging and allocation tracking are covered by the precomputed decision
+    // that R2R images also use to bind their allocation helper imports.
+    if (!WasmAllowFastAllocationHelpers())
+    {
+        // Use slow helper
+        _ASSERTE(helper == CORINFO_HELP_NEWFAST);
+    }
+    else
+#else // !TARGET_WASMARCH
     // don't call the super-optimized one since that does not check
     // for GCStress
     if (GCStress<cfg_alloc>::IsEnabled())
@@ -5676,6 +5686,7 @@ CorInfoHelpFunc CEEInfo::getNewHelperStatic(MethodTable * pMT, bool * pHasSideEf
         _ASSERTE(helper == CORINFO_HELP_NEWFAST);
     }
     else
+#endif // TARGET_WASMARCH
 #ifdef FEATURE_64BIT_ALIGNMENT
     if (pMT->RequiresAlign8())
     {
@@ -5726,10 +5737,19 @@ CorInfoHelpFunc CEEInfo::getNewArrHelperStatic(TypeHandle clsHnd)
 
     _ASSERTE(clsHnd.GetInternalCorElementType() == ELEMENT_TYPE_SZARRAY);
 
+#ifdef TARGET_WASMARCH
+    // GCStress, allocation logging and allocation tracking are covered by the precomputed decision
+    // that R2R images also use to bind their allocation helper imports.
+    if (!WasmAllowFastAllocationHelpers())
+    {
+        return CORINFO_HELP_NEWARR_1_DIRECT;
+    }
+#else // !TARGET_WASMARCH
     if (GCStress<cfg_alloc>::IsEnabled())
     {
         return CORINFO_HELP_NEWARR_1_DIRECT;
     }
+#endif // TARGET_WASMARCH
 
     CorInfoHelpFunc result = CORINFO_HELP_UNDEF;
 
@@ -5753,9 +5773,12 @@ CorInfoHelpFunc CEEInfo::getNewArrHelperStatic(TypeHandle clsHnd)
     else
     {
         // These cases always must use the slow helper
-        if ((elemType == ELEMENT_TYPE_VOID) ||
-            LoggingOn(LF_GCALLOC, LL_INFO10) ||
-            TrackAllocationsEnabled())
+        if (elemType == ELEMENT_TYPE_VOID
+#ifndef TARGET_WASMARCH
+            || LoggingOn(LF_GCALLOC, LL_INFO10)
+            || TrackAllocationsEnabled()
+#endif // !TARGET_WASMARCH
+            )
         {
             // Use the slow helper
             result = CORINFO_HELP_NEWARR_1_DIRECT;
