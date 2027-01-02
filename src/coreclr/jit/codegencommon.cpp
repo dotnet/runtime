@@ -7514,52 +7514,13 @@ void CodeGen::genStructReturn(GenTree* treeNode)
         LclVarDsc*     varDsc  = m_compiler->lvaGetDesc(lclNode);
         assert(varDsc->lvIsMultiRegRet);
 
-#if defined(TARGET_LOONGARCH64) || defined(TARGET_RISCV64)
-        var_types type   = retTypeDesc.GetReturnRegType(0);
-        unsigned  offset = retTypeDesc.GetReturnFieldOffset(0);
-        regNumber toReg  = retTypeDesc.GetABIReturnReg(0, m_compiler->info.compCallConv);
-
-        GetEmitter()->emitIns_R_S(ins_Load(type), emitTypeSize(type), toReg, lclNode->GetLclNum(), offset);
-        if (regCount > 1)
-        {
-            assert(regCount == 2);
-            assert(offset + genTypeSize(type) <= retTypeDesc.GetReturnFieldOffset(1));
-            type   = retTypeDesc.GetReturnRegType(1);
-            offset = retTypeDesc.GetReturnFieldOffset(1);
-            toReg  = retTypeDesc.GetABIReturnReg(1, m_compiler->info.compCallConv);
-
-            GetEmitter()->emitIns_R_S(ins_Load(type), emitTypeSize(type), toReg, lclNode->GetLclNum(), offset);
-        }
-#else // !TARGET_LOONGARCH64 && !TARGET_RISCV64
-
-#ifdef SWIFT_SUPPORT
-        const uint32_t* offsets = nullptr;
-        if (m_compiler->info.compCallConv == CorInfoCallConvExtension::Swift)
-        {
-            CORINFO_CLASS_HANDLE          retTypeHnd = m_compiler->info.compMethodInfo->args.retTypeClass;
-            const CORINFO_SWIFT_LOWERING* lowering   = m_compiler->GetSwiftLowering(retTypeHnd);
-            assert(!lowering->byReference && (regCount == lowering->numLoweredElements));
-            offsets = lowering->offsets;
-        }
-#endif
-
-        int offset = 0;
         for (unsigned i = 0; i < regCount; ++i)
         {
-            var_types type  = retTypeDesc.GetReturnRegType(i);
-            regNumber toReg = retTypeDesc.GetABIReturnReg(i, m_compiler->info.compCallConv);
-
-#ifdef SWIFT_SUPPORT
-            if (offsets != nullptr)
-            {
-                offset = offsets[i];
-            }
-#endif
-
+            var_types type   = retTypeDesc.GetReturnRegType(i);
+            regNumber toReg  = retTypeDesc.GetABIReturnReg(i, m_compiler->info.compCallConv);
+            unsigned  offset = retTypeDesc.GetReturnFieldOffset(i);
             GetEmitter()->emitIns_R_S(ins_Load(type), emitTypeSize(type), toReg, lclNode->GetLclNum(), offset);
-            offset += genTypeSize(type);
         }
-#endif // !TARGET_LOONGARCH64 && !TARGET_RISCV64
     }
     else
     {
@@ -7902,59 +7863,34 @@ void CodeGen::genMultiRegStoreToLocal(GenTreeLclVar* lclNode)
     }
 #endif // FEATURE_SIMD
 
-    unsigned offset = 0;
-#if defined(TARGET_RISCV64) || defined(TARGET_LOONGARCH64)
-    // genMultiRegStoreToLocal is only used for calls on RISC-V and LoongArch
-    const ReturnTypeDesc* returnTypeDesc = actualOp1->AsCall()->GetReturnTypeDesc();
-#endif
-
-#ifdef SWIFT_SUPPORT
-    const uint32_t* offsets = nullptr;
-    if (actualOp1->IsCall() && (actualOp1->AsCall()->GetUnmanagedCallConv() == CorInfoCallConvExtension::Swift))
-    {
-        const CORINFO_SWIFT_LOWERING* lowering = m_compiler->GetSwiftLowering(actualOp1->AsCall()->gtRetClsHnd);
-        assert(!lowering->byReference && (regCount == lowering->numLoweredElements));
-        offsets = lowering->offsets;
-    }
-#endif
-
     for (unsigned i = 0; i < regCount; ++i)
     {
         regNumber reg     = genConsumeReg(op1, i);
         var_types srcType = actualOp1->GetRegTypeByIndex(i);
+        unsigned  offset  = actualOp1->GetSourceRegisterOffset(i);
         // genConsumeReg will return the valid register, either from the COPY
         // or from the original source.
         assert(reg != REG_NA);
 
-#if defined(TARGET_LOONGARCH64) || defined(TARGET_RISCV64)
-        // Should consider the padding, empty struct fields, etc within a struct.
-        offset = returnTypeDesc->GetReturnFieldOffset(i);
-#endif
-#ifdef SWIFT_SUPPORT
-        if (offsets != nullptr)
-        {
-            offset = offsets[i];
-        }
-#endif
         // Several fields could be passed in one register, copy using the register type.
         // It could rewrite memory outside of the fields but local on the stack are rounded to POINTER_SIZE so
         // it is safe to store a long register into a byte field as it is known that we have enough padding after.
         GetEmitter()->emitIns_S_R(ins_Store(srcType), emitTypeSize(srcType), reg, lclNum, offset);
-        offset += genTypeSize(srcType);
 
 #ifdef DEBUG
+        unsigned endOffset     = offset + genTypeSize(srcType);
         unsigned stackHomeSize = m_compiler->lvaLclStackHomeSize(lclNum);
 #ifdef TARGET_64BIT
-        assert(offset <= stackHomeSize);
+        assert(endOffset <= stackHomeSize);
 #else  // !TARGET_64BIT
         if (varTypeIsStruct(varDsc))
         {
-            assert(offset <= stackHomeSize);
+            assert(endOffset <= stackHomeSize);
         }
         else
         {
             assert(varDsc->TypeIs(TYP_LONG));
-            assert(offset <= genTypeSize(TYP_LONG));
+            assert(endOffset <= genTypeSize(TYP_LONG));
         }
 #endif // !TARGET_64BIT
 #endif // DEBUG

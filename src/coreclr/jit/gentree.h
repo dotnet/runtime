@@ -1971,7 +1971,7 @@ public:
     var_types GetRegTypeByIndex(int regIndex) const;
 
     // Returns the byte offset of the regIndex'th register within the struct value produced by this node.
-    unsigned GetSourceRegisterOffset(Compiler* comp, int regIndex) const;
+    unsigned GetSourceRegisterOffset(int regIndex) const;
 
     // Returns the GTF flag equivalent for the regIndex'th register of a multi-reg node.
     GenTreeFlags GetRegSpillFlagByIdx(int regIndex) const;
@@ -4499,12 +4499,10 @@ struct ReturnTypeDesc
 private:
     var_types m_regType[MAX_RET_REG_COUNT];
 
-#if defined(TARGET_RISCV64) || defined(TARGET_LOONGARCH64)
-    // Structs according to hardware floating-point calling convention are passed as two logical fields, each in
-    // separate register, disregarding struct layout such as packing, custom alignment, padding with empty structs, etc.
-    // We need size (can be derived from m_regType) & offset of each field for memory load/stores
+    // Byte offset of each return register's value within the returned struct, used for loads and stores.
+    // Offsets need not be consecutive: the Swift calling convention and the RISC-V/LoongArch hardware
+    // floating-point calling convention can leave gaps between fields.
     unsigned m_fieldOffset[MAX_RET_REG_COUNT];
-#endif
 
 #ifdef DEBUG
     bool m_inited;
@@ -4536,10 +4534,8 @@ public:
     {
         for (unsigned i = 0; i < MAX_RET_REG_COUNT; ++i)
         {
-            m_regType[i] = TYP_UNKNOWN;
-#if defined(TARGET_RISCV64) || defined(TARGET_LOONGARCH64)
+            m_regType[i]     = TYP_UNKNOWN;
             m_fieldOffset[i] = 0;
-#endif
         }
 #ifdef DEBUG
         m_inited = false;
@@ -4585,9 +4581,7 @@ public:
         for (unsigned i = regCount + 1; i < MAX_RET_REG_COUNT; ++i)
         {
             assert(m_regType[i] == TYP_UNKNOWN);
-#if defined(TARGET_RISCV64) || defined(TARGET_LOONGARCH64)
             assert(m_fieldOffset[i] == 0);
-#endif
         }
 #endif // DEBUG
 
@@ -4641,12 +4635,7 @@ public:
     unsigned GetSingleReturnFieldOffset() const
     {
         assert(!IsMultiRegRetType());
-        assert(m_regType[0] != TYP_UNKNOWN);
-#if defined(TARGET_RISCV64) || defined(TARGET_LOONGARCH64)
-        return m_fieldOffset[0];
-#else
-        return 0;
-#endif
+        return GetReturnFieldOffset(0);
     }
 
     unsigned GetReturnFieldOffset(unsigned index) const;

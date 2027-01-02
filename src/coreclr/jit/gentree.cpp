@@ -977,31 +977,20 @@ unsigned GenTree::GetMultiRegCount() const
 // struct value produced by this node.
 //
 // Arguments:
-//     comp     - Compiler instance, used to get Swift lowering information
 //     regIndex - The zero-based register index
 //
 // Return Value:
 //     The byte offset of the register within the produced struct value.
 //
 // Remarks:
-//     Swift calls use GetSwiftLowering offsets, which ReturnTypeDesc does not record.
-//     Other calls use ReturnTypeDesc field offsets; without FEATURE_MULTIREG_RET,
-//     they return in at most one register, at offset zero. Other multi-reg nodes
-//     use consecutive offsets, matching CodeGen::genMultiRegStoreToLocal.
+//     Calls use ReturnTypeDesc offsets. Without FEATURE_MULTIREG_RET, calls
+//     return in at most one register, at offset zero. Other multi-reg nodes
+//     use consecutive offsets.
 //
-unsigned GenTree::GetSourceRegisterOffset(Compiler* comp, int regIndex) const
+unsigned GenTree::GetSourceRegisterOffset(int regIndex) const
 {
     if (IsCall())
     {
-#ifdef SWIFT_SUPPORT
-        if (AsCall()->GetUnmanagedCallConv() == CorInfoCallConvExtension::Swift)
-        {
-            const CORINFO_SWIFT_LOWERING* lowering = comp->GetSwiftLowering(AsCall()->gtRetClsHnd);
-            assert(!lowering->byReference && (static_cast<unsigned>(regIndex) < lowering->numLoweredElements));
-            return lowering->offsets[regIndex];
-        }
-#endif
-
 #if FEATURE_MULTIREG_RET
         return AsCall()->GetReturnTypeDesc()->GetReturnFieldOffset(regIndex);
 #else
@@ -35426,7 +35415,12 @@ void ReturnTypeDesc::InitializeStructReturnType(Compiler*                comp,
                 assert(lowering->numLoweredElements == 1);
                 m_fieldOffset[0] = lowering->offsets[0];
             }
-#endif // defined(TARGET_RISCV64) || defined(TARGET_LOONGARCH64)
+#elif defined(SWIFT_SUPPORT)
+            if (callConv == CorInfoCallConvExtension::Swift)
+            {
+                m_fieldOffset[0] = comp->GetSwiftLowering(retClsHnd)->offsets[0];
+            }
+#endif // SWIFT_SUPPORT
             break;
         }
 
@@ -35447,7 +35441,8 @@ void ReturnTypeDesc::InitializeStructReturnType(Compiler*                comp,
             unsigned hfaCount = (structSize / elemSize);
             for (unsigned i = 0; i < hfaCount; ++i)
             {
-                m_regType[i] = hfaType;
+                m_regType[i]     = hfaType;
+                m_fieldOffset[i] = i * genTypeSize(hfaType);
             }
 
             comp->compFloatingPointUsed = true;
@@ -35475,7 +35470,8 @@ void ReturnTypeDesc::InitializeStructReturnType(Compiler*                comp,
             for (int i = 0; i < structDesc.eightByteCount; i++)
             {
                 assert(i < MAX_RET_REG_COUNT);
-                m_regType[i] = comp->GetEightByteType(structDesc, i);
+                m_regType[i]     = comp->GetEightByteType(structDesc, i);
+                m_fieldOffset[i] = structDesc.eightByteOffsets[i];
             }
 
 #elif defined(TARGET_ARM64)
@@ -35488,7 +35484,8 @@ void ReturnTypeDesc::InitializeStructReturnType(Compiler*                comp,
             comp->info.compCompHnd->getClassGClayout(retClsHnd, &gcPtrs[0]);
             for (unsigned i = 0; i < 2; ++i)
             {
-                m_regType[i] = comp->getJitGCType(gcPtrs[i]);
+                m_regType[i]     = comp->getJitGCType(gcPtrs[i]);
+                m_fieldOffset[i] = i * TARGET_POINTER_SIZE;
             }
 
 #elif defined(TARGET_LOONGARCH64) || defined(TARGET_RISCV64)
@@ -35518,10 +35515,9 @@ void ReturnTypeDesc::InitializeStructReturnType(Compiler*                comp,
             {
                 for (unsigned i = 0; i < 2; ++i)
                 {
-                    m_regType[i] = comp->getJitGCType(gcPtrs[i]);
+                    m_regType[i]     = comp->getJitGCType(gcPtrs[i]);
+                    m_fieldOffset[i] = i * TARGET_POINTER_SIZE;
                 }
-                m_fieldOffset[0] = 0;
-                m_fieldOffset[1] = TARGET_POINTER_SIZE;
             }
 
 #elif defined(TARGET_X86)
@@ -35533,7 +35529,8 @@ void ReturnTypeDesc::InitializeStructReturnType(Compiler*                comp,
             comp->info.compCompHnd->getClassGClayout(retClsHnd, &gcPtrs[0]);
             for (unsigned i = 0; i < 2; ++i)
             {
-                m_regType[i] = comp->getJitGCType(gcPtrs[i]);
+                m_regType[i]     = comp->getJitGCType(gcPtrs[i]);
+                m_fieldOffset[i] = i * TARGET_POINTER_SIZE;
             }
 
 #elif defined(TARGET_WASMARCH)
@@ -35585,7 +35582,8 @@ void ReturnTypeDesc::InitializeSwiftReturnRegs(Compiler* comp, CORINFO_CLASS_HAN
 
     for (size_t i = 0; i < lowering->numLoweredElements; i++)
     {
-        m_regType[i] = JITtype2varType(lowering->loweredElements[i]);
+        m_regType[i]     = JITtype2varType(lowering->loweredElements[i]);
+        m_fieldOffset[i] = lowering->offsets[i];
     }
 }
 #endif
@@ -35601,8 +35599,9 @@ void ReturnTypeDesc::InitializeLongReturnType()
     // Setups up a ReturnTypeDesc for returning a long using two registers
     //
     assert(MAX_RET_REG_COUNT >= 2);
-    m_regType[0] = TYP_INT;
-    m_regType[1] = TYP_INT;
+    m_regType[0]     = TYP_INT;
+    m_regType[1]     = TYP_INT;
+    m_fieldOffset[1] = genTypeSize(TYP_INT);
 
 #else // not (TARGET_X86 or TARGET_ARM)
 
@@ -35663,14 +35662,7 @@ void ReturnTypeDesc::InitializeReturnType(Compiler*                comp,
 unsigned ReturnTypeDesc::GetReturnFieldOffset(unsigned index) const
 {
     assert(m_regType[index] != TYP_UNKNOWN);
-#if defined(TARGET_RISCV64) || defined(TARGET_LOONGARCH64)
     return m_fieldOffset[index];
-#else
-    unsigned offset = 0;
-    for (unsigned i = 0; i < index; i++)
-        offset += genTypeSize(m_regType[i]);
-    return offset;
-#endif
 }
 
 //-------------------------------------------------------------------

@@ -6456,7 +6456,7 @@ GenTreeStoreLclVars* Lowering::TryLowerStoreLclVarsByExtraction(GenTreeStoreLclV
         for (unsigned r = 0; r < regCount; r++)
         {
             var_types regType   = GetStoreLclVarsRegisterType(source, r);
-            unsigned  regOffset = source->GetSourceRegisterOffset(m_compiler, r);
+            unsigned  regOffset = source->GetSourceRegisterOffset(r);
             if ((dest.Offset >= regOffset + genTypeSize(regType)) || (dest.Offset + genTypeSize(type) <= regOffset))
             {
                 continue;
@@ -6511,7 +6511,7 @@ GenTreeStoreLclVars* Lowering::TryLowerStoreLclVarsByExtraction(GenTreeStoreLclV
         m_compiler->lvaGetDesc(regLcls[r])->lvType = genActualType(GetStoreLclVarsRegisterType(source, r));
         GenTreeStoreLclVars::Destination& dest     = capture->GetDestination(r);
         dest.LclNum                                = regLcls[r];
-        dest.Offset                                = source->GetSourceRegisterOffset(m_compiler, r);
+        dest.Offset                                = source->GetSourceRegisterOffset(r);
     }
 
     BlockRange().InsertBefore(store, capture);
@@ -6530,9 +6530,8 @@ GenTreeStoreLclVars* Lowering::TryLowerStoreLclVarsByExtraction(GenTreeStoreLclV
         }
         else
         {
-            value =
-                m_compiler->gtNewRegisterFieldExtraction(regLcls[r], type,
-                                                         dest.Offset - source->GetSourceRegisterOffset(m_compiler, r));
+            value = m_compiler->gtNewRegisterFieldExtraction(regLcls[r], type,
+                                                             dest.Offset - source->GetSourceRegisterOffset(r));
         }
         GenTree* def = m_compiler->gtNewStoreLclVarNode(dest.LclNum, value);
         extractions.InsertAtEnd(LIR::SeqTree(m_compiler, def));
@@ -6570,7 +6569,7 @@ GenTree* Lowering::LowerStoreLclVars(GenTreeStoreLclVars* store)
     for (unsigned i = 0; direct && i < regCount; i++)
     {
         GenTreeStoreLclVars::Destination& dest = store->GetDestination(i);
-        direct                                 = (dest.Offset == source->GetSourceRegisterOffset(m_compiler, i)) &&
+        direct                                 = (dest.Offset == source->GetSourceRegisterOffset(i)) &&
                  IsDirectReturnRegisterDestination(m_compiler->lvaGetDesc(dest.LclNum)->TypeGet(),
                                                    GetStoreLclVarsRegisterType(source, i));
     }
@@ -9653,7 +9652,7 @@ void Lowering::CheckNode(Compiler* compiler, GenTree* node)
             for (unsigned i = 0; i < store->gtCount; i++)
             {
                 GenTreeStoreLclVars::Destination& dest = store->GetDestination(i);
-                assert(dest.Offset == source->GetSourceRegisterOffset(compiler, i));
+                assert(dest.Offset == source->GetSourceRegisterOffset(i));
                 var_types type = compiler->lvaGetDesc(dest.LclNum)->TypeGet();
                 assert(IsReturnRegisterCaptureType(type, source->GetRegTypeByIndex(i)));
             }
