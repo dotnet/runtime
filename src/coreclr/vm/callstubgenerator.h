@@ -227,6 +227,7 @@ class CallStubGenerator
         uint16_t structSize;    // If non-zero, this is the last element, advance x9 by this amount
         bool isFloat;           // True if this element goes in FP register
         bool isLowered;         // True if this is part of a lowered struct
+        uint8_t size;           // Size of the element in bytes
     };
 
     void RewriteSignatureForSwiftLowering(MetaSig &sig, SigBuilder &swiftSigBuilder, CQuickArray<SwiftLoweringElement> &swiftLoweringInfo, int &swiftIndirectResultCount);
