@@ -11,13 +11,16 @@ public class Bridge
 {
     public List<object> Links;
 
-    public unsafe Bridge()
+    public unsafe Bridge(bool keepAlive = false)
     {
         Links = new List<object>();
-        IntPtr *pContext = (IntPtr*)NativeMemory.Alloc(((nuint)sizeof(void*)));
+        // Slot 0 holds the reference tracking handle; slot 1 is non-zero for objects
+        // the simulated Java side keeps alive in partial-release tests.
+        IntPtr *pContext = (IntPtr*)NativeMemory.Alloc(2 * (nuint)sizeof(void*));
         GCHandle handle = JavaMarshal.CreateReferenceTrackingHandle(this, pContext);
 
-        *pContext = GCHandle.ToIntPtr(handle);
+        pContext[0] = GCHandle.ToIntPtr(handle);
+        pContext[1] = keepAlive ? 1 : 0;
     }
 }
 
@@ -40,14 +43,18 @@ public unsafe class GCBridgeTests
     private static extern void SetBridgeProcessingFinishCallback(delegate* unmanaged<MarkCrossReferencesArgs*, void> callback);
 
     static bool releaseHandles;
+    static bool releaseOnlyUnkept;
     static nuint expectedSccsLen, expectedCcrsLen;
 
     [UnmanagedCallersOnly]
     internal static unsafe void BridgeProcessingFinishCallback(MarkCrossReferencesArgs* mcr)
     {
         Console.WriteLine("Bridge processing finish SCCs {0}, CCRs {1}", mcr->ComponentCount, mcr->CrossReferenceCount);
-        Assert.Equal(expectedSccsLen, mcr->ComponentCount);
-        Assert.Equal(expectedCcrsLen, mcr->CrossReferenceCount);
+        if (!releaseOnlyUnkept)
+        {
+            Assert.Equal(expectedSccsLen, mcr->ComponentCount);
+            Assert.Equal(expectedCcrsLen, mcr->CrossReferenceCount);
+        }
 
         List<GCHandle> handlesToFree = new List<GCHandle>();
 
@@ -58,7 +65,9 @@ public unsafe class GCBridgeTests
                 for (nuint j = 0; j < mcr->Components[i].Count; j++)
                 {
                     IntPtr *pContext = (IntPtr*)mcr->Components[i].Contexts[j];
-                    handlesToFree.Add(GCHandle.FromIntPtr(*pContext));
+                    if (releaseOnlyUnkept && pContext[1] != 0)
+                        continue;
+                    handlesToFree.Add(GCHandle.FromIntPtr(pContext[0]));
                     NativeMemory.Free(pContext);
                 }
             }
@@ -83,6 +92,8 @@ public unsafe class GCBridgeTests
             RunGraphTest(Spider, 3, 2);
 
             RunGraphTest(RandomLinks, 1993, 2695);
+
+            RunPartialReleaseTest();
         }
         catch (PlatformNotSupportedException)
         {
@@ -159,6 +170,53 @@ public unsafe class GCBridgeTests
         Thread.Sleep(1000);
 
         Console.WriteLine("Finished test {0}", buildGraph.Method.Name);
+    }
+
+    // The Java side releases only some of the bridge objects. Weak references to the
+    // released objects must be cleared, while weak references to bridge objects that are
+    // still pending but kept alive, and to non-bridge objects, must be preserved.
+    static void RunPartialReleaseTest()
+    {
+        const int Count = 4000;
+
+        Console.WriteLine("Start test PartialRelease");
+        Assert.True(GC.TryStartNoGCRegion(10000000));
+        (List<WeakReference> released, List<WeakReference> kept) = BuildPartialReleaseGraph(Count);
+        object nonBridge = new NonBridge();
+        WeakReference nonBridgeRef = new WeakReference(nonBridge);
+
+        releaseHandles = true;
+        releaseOnlyUnkept = true;
+        GC.EndNoGCRegion();
+        GC.Collect();
+
+        CheckWeakRefs(released, false);
+        CheckWeakRefs(kept, true);
+        Assert.Same(nonBridge, nonBridgeRef.Target);
+
+        // Release the remaining objects so they do not affect later GCs.
+        releaseOnlyUnkept = false;
+        SetBPFinishArguments(true, (nuint)(Count / 2), 0);
+        GC.Collect();
+        CheckWeakRefs(kept, false);
+        GC.KeepAlive(nonBridge);
+
+        Thread.Sleep(1000);
+        Console.WriteLine("Finished test PartialRelease");
+    }
+
+    static (List<WeakReference> Released, List<WeakReference> Kept) BuildPartialReleaseGraph(int count)
+    {
+        List<WeakReference> released = new List<WeakReference>();
+        List<WeakReference> kept = new List<WeakReference>();
+        for (int i = 0; i < count; i++)
+        {
+            bool keepAlive = (i % 2) == 0;
+            WeakReference weakRef = new WeakReference(new Bridge(keepAlive));
+            (keepAlive ? kept : released).Add(weakRef);
+        }
+
+        return (released, kept);
     }
 
     // Simpler version of NestedCycles
