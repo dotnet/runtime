@@ -567,7 +567,7 @@ namespace System.Threading
 
             if (movedWorkItem)
             {
-                ThreadPool.EnsureWorkerRequested();
+                ThreadPool.EnsureMultipleWorkersRequested();
             }
 
             // unassigned state
@@ -622,18 +622,23 @@ namespace System.Threading
             else
 #endif
             {
-                ThreadPoolWorkQueueThreadLocals? tl;
-                if (!forceGlobal && (tl = ThreadPoolWorkQueueThreadLocals.threadLocals) != null)
+                ThreadPoolWorkQueueThreadLocals? tl = ThreadPoolWorkQueueThreadLocals.threadLocals;
+                if (!forceGlobal && tl is not null)
                 {
                     tl.workStealingQueue.LocalPush(callback);
                 }
                 else
                 {
                     WorkQueue queue =
-                        s_assignableWorkItemQueueCount > 0 && (tl = ThreadPoolWorkQueueThreadLocals.threadLocals) != null
+                        s_assignableWorkItemQueueCount > 0 && tl is not null
                             ? tl.assignedGlobalWorkItemQueue
                             : workItems;
                     queue.Enqueue(callback);
+
+                    if (tl is null)
+                    {
+                        ThreadPool.NotifyExternalWorkItemQueued();
+                    }
                 }
             }
 
@@ -673,6 +678,11 @@ namespace System.Threading
             }
 
             queue.Enqueue(callback);
+
+            if (tl is null)
+            {
+                ThreadPool.NotifyExternalWorkItemQueued();
+            }
         }
 #endif
 
@@ -685,6 +695,7 @@ namespace System.Threading
 
             highPriorityWorkItems.Enqueue(workItem);
 
+            ThreadPool.NotifyExternalWorkItemQueued();
             ThreadPool.EnsureWorkerRequested();
         }
 
@@ -727,7 +738,7 @@ namespace System.Threading
 
             if (ensureWorkerRequest)
             {
-                ThreadPool.EnsureWorkerRequested();
+                ThreadPool.EnsureMultipleWorkersRequested();
             }
         }
 
@@ -890,7 +901,7 @@ namespace System.Threading
         /// <summary>
         /// Dispatches work items to this thread.
         /// </summary>
-        internal static DispatchResult Dispatch()
+        internal static DispatchResult Dispatch(bool ensureNextWorker = true)
         {
             ThreadPoolWorkQueue workQueue = ThreadPool.s_workQueue;
             ThreadPoolWorkQueueThreadLocals tl = workQueue.GetOrCreateThreadLocals();
@@ -914,7 +925,7 @@ namespace System.Threading
                 // We need to make sure someone will do another pass.
                 if (missedSteal)
                 {
-                    ThreadPool.EnsureWorkerRequested();
+                    ThreadPool.EnsureMultipleWorkersRequested();
                 }
 
                 // The thread found no work.
@@ -926,8 +937,11 @@ namespace System.Threading
             // We are going to process a workitem, which may take unknown time or even block.
             // In a worst case the current workitem will indirectly depend on progress of other
             // items and that would lead to a deadlock if no one else checks the queue.
-            // We must ensure at least one more worker is coming if the queue is not empty.
-            ThreadPool.EnsureWorkerRequested();
+            // We must ensure at least one more worker is coming if more items may remain in the queues.
+            if (ensureNextWorker || missedSteal)
+            {
+                ThreadPool.EnsureMultipleWorkersRequested();
+            }
 
             //
             // After this point, this method is no longer responsible for ensuring thread requests except for missed steals
@@ -974,7 +988,7 @@ namespace System.Threading
                         //
                         if (missedSteal)
                         {
-                            ThreadPool.EnsureWorkerRequested();
+                            ThreadPool.EnsureMultipleWorkersRequested();
                         }
 
                         return DispatchResult.Regular;

@@ -23,16 +23,34 @@ namespace System.Threading
             if (attempt > 0)
             {
                 attempt = Math.Min(attempt, MaxExponentialBackoffBits);
-                // We will backoff for some random number of spins that roughly grows as attempt^2
-                // No need for much randomness here, randomness is "good to have", we could do without it,
-                // so we will just cheaply hash in the stack location.
+                // Hash the stack address for cheap jitter without maintaining random state.
                 uint rand = (uint)&attempt * 2654435769u;
-                // Set the highmost bit to ensure minimum number of spins is exponentially increasing.
-                // It basically guarantees that we spin at least 0, 1, 2, 4, 8, 16, times, and so on
+                // Set the high bit so the spin count falls in [2^(attempt - 1), 2^attempt).
                 rand |= (1u << 31);
                 uint spins = rand >> (byte)(32 - attempt);
                 Thread.SpinWait((int)spins);
                 return (int)spins;
+            }
+
+            return 0;
+        }
+
+        // Attempt 0 does not spin. Starting at attempt 1, the exclusive spin limit doubles from 2
+        // until it reaches maxSpinsExclusive or the global cap, whichever is smaller.
+        internal static unsafe int Exponential(uint attempt, uint maxSpinsExclusive)
+        {
+            Debug.Assert(maxSpinsExclusive >= 2);
+
+            if (attempt > 0)
+            {
+                // Advance the stack-based seed on every attempt so the jitter varies even at the cap.
+                uint rand = ((uint)&attempt + attempt) * 2654435769u;
+                uint limit = Math.Min(1u << (int)Math.Min(attempt, MaxExponentialBackoffBits), maxSpinsExclusive);
+
+                // Setting the high bit before scaling keeps the jittered spin count in [limit / 2, limit).
+                int spins = (int)(((ulong)(rand | (1u << 31)) * limit) >> 32);
+                Thread.SpinWait(spins);
+                return spins;
             }
 
             return 0;
