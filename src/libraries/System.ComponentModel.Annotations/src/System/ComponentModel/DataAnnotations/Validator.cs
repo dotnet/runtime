@@ -863,9 +863,9 @@ namespace System.ComponentModel.DataAnnotations
                     if (tasks.Count > 0)
                     {
                         linkedCts.Cancel();
-                        foreach (Task<List<ValidationError>> remaining in tasks)
+                        for (int i = 0; i < tasks.Count; i++)
                         {
-                            try { await remaining.ConfigureAwait(false); }
+                            try { await tasks[i].ConfigureAwait(false); }
                             catch { }
                         }
                     }
@@ -1005,9 +1005,9 @@ namespace System.ComponentModel.DataAnnotations
                     if (tasks.Count > 0)
                     {
                         linkedCts.Cancel();
-                        foreach (var remaining in tasks)
+                        for (int i = 0; i < tasks.Count; i++)
                         {
-                            try { await remaining.ConfigureAwait(false); }
+                            try { await tasks[i].ConfigureAwait(false); }
                             catch { }
                         }
                     }
