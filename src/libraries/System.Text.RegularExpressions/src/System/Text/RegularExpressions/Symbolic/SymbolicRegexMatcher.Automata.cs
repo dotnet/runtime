@@ -221,10 +221,14 @@ namespace System.Text.RegularExpressions.Symbolic
                         break;
                     }
 
+                    // int.MaxValue is treated as infinity, so an unbounded loop must remain unbounded. Otherwise, each
+                    // derivative would decrement the finite bound and create a new state for every character matched.
+                    int remainingUpper = left._upper == int.MaxValue ? int.MaxValue : left._upper - left._lower;
+
                     node = left._lower == left._upper ?
                         nodeContext._right : // The entire loop is fixed
                         _builder.CreateConcat( // Subtract the fixed part of the loop.
-                            _builder.CreateLoop(left._left, left.IsLazy, 0, left._upper - left._lower),
+                            _builder.CreateLoop(left._left, left.IsLazy, 0, remainingUpper),
                             nodeContext._right);
                     pos += left._lower;
                 }
