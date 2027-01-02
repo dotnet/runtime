@@ -181,6 +181,12 @@ internal static partial class MsQuicConfiguration
                     : 0; // 0 disables the timeout
         }
 
+        if (options is QuicServerConnectionOptions { DisableActiveMigration: true })
+        {
+            settings.IsSet.MigrationEnabled = 1;
+            settings.MigrationEnabled = 0;
+        }
+
         QUIC_ALLOWED_CIPHER_SUITE_FLAGS allowedCipherSuites = QUIC_ALLOWED_CIPHER_SUITE_FLAGS.NONE;
 
         if (cipherSuitesPolicy != null)

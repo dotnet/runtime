@@ -231,6 +231,16 @@ public sealed class QuicServerConnectionOptions : QuicConnectionOptions
     public SslServerAuthenticationOptions ServerAuthenticationOptions { get; set; } = null!;
 
     /// <summary>
+    /// Gets or sets whether the server advertises the <c>disable_active_migration</c> transport parameter.
+    /// The default is <see langword="false"/>, which leaves the transport's migration policy unchanged.
+    /// </summary>
+    /// <remarks>
+    /// When set to <see langword="true"/>, the client must keep its local address when sending to the server address
+    /// used during the handshake. The observed client address can still change due to NAT rebinding.
+    /// </remarks>
+    public bool DisableActiveMigration { get; set; }
+
+    /// <summary>
     /// Validates the options and potentially sets platform specific defaults.
     /// </summary>
     /// <param name="argumentName">Name of the from the caller.</param>
