@@ -1697,12 +1697,20 @@ public:
 
 #endif  // DISABLE_THREADSUSPEND
 
-#ifdef FEATURE_MULTITHREADING
+#if defined(FEATURE_MULTITHREADING) && !defined(TARGET_UNIX)
     int GetThreadPriority();
     BOOL SetThreadPriority(
         int nPriority   // thread priority level
     );
-#endif // FEATURE_MULTITHREADING
+#endif // FEATURE_MULTITHREADING && !TARGET_UNIX
+
+#if defined(FEATURE_MULTITHREADING) && !defined(DACCESS_COMPILE)
+    // Gets the OS handle of the thread (the HANDLE on Windows, the pthread on Unix) and keeps it valid
+    // until ReleaseOSThreadHandle is called. Returns null, with nothing to release, if the thread hasn't
+    // started or has detached.
+    void* AcquireOSThreadHandle();
+    void ReleaseOSThreadHandle();
+#endif // FEATURE_MULTITHREADING && !DACCESS_COMPILE
 
     BOOL GetThreadContext(
         LPCONTEXT lpContext   // context structure

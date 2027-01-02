@@ -5481,7 +5481,7 @@ void ThreadSuspend::RestartEE(BOOL SuspendSucceeded)
     }
 #endif // PROFILING_SUPPORTED
 
-#ifdef FEATURE_MULTITHREADING
+#if defined(FEATURE_MULTITHREADING) && !defined(TARGET_UNIX)
     //
     // If we raised this thread's priority in SuspendRuntime, we restore it here.
     //
@@ -5493,7 +5493,7 @@ void ThreadSuspend::RestartEE(BOOL SuspendSucceeded)
             pCurThread->m_Priority = INVALID_THREAD_PRIORITY;
         }
     }
-#endif // FEATURE_MULTITHREADING
+#endif // FEATURE_MULTITHREADING && !TARGET_UNIX
 
 #ifdef TIME_SUSPEND
     g_SuspendStatistics.EndRestart();
@@ -5604,7 +5604,7 @@ retry_for_debugger:
     }
 #endif // PROFILING_SUPPORTED
 
-#ifdef FEATURE_MULTITHREADING
+#if defined(FEATURE_MULTITHREADING) && !defined(TARGET_UNIX)
     //
     // If this thread is running at low priority, boost its priority.  We remember the old
     // priority so that we can restore it in ResumeEE.
@@ -5619,7 +5619,7 @@ retry_for_debugger:
             pCurThread->SetThreadPriority(THREAD_PRIORITY_NORMAL);
         }
     }
-#endif // FEATURE_MULTITHREADING
+#endif // FEATURE_MULTITHREADING && !TARGET_UNIX
 
     //
     // Now that we've instructed all threads to please stop,

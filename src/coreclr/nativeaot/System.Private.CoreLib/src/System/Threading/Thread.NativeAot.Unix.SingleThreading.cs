@@ -7,6 +7,12 @@ namespace System.Threading
     {
         private bool _isPendingInterrupt;
 
+        private ThreadPriority GetPriorityLive() => _priority;
+
+#pragma warning disable CA1822, IDE0060
+        private bool SetPriorityLive(ThreadPriority priority) => true;
+#pragma warning restore CA1822, IDE0060
+
         private void PlatformSpecificInitialize()
         {
         }

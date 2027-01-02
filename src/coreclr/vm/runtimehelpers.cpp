@@ -733,6 +733,9 @@ static const Entry s_RuntimeHelpers[] =
 #endif // TARGET_BROWSER
     DllImportEntry(TailCallHelp_AllocTailCallArgBuffer)
     DllImportEntry(ThreadNative_Abort)
+#ifdef FEATURE_MULTITHREADING
+    DllImportEntry(ThreadNative_AcquireOSThreadHandle)
+#endif // FEATURE_MULTITHREADING
 #ifdef TARGET_WINDOWS
     DllImportEntry(ThreadNative_CheckForPendingInterrupt)
 #endif // TARGET_WINDOWS
@@ -762,13 +765,15 @@ static const Entry s_RuntimeHelpers[] =
     DllImportEntry(ThreadNative_PollGC)
 #endif // FEATURE_MULTITHREADING
     DllImportEntry(ThreadNative_ReentrantWaitAny)
+#ifdef FEATURE_MULTITHREADING
+    DllImportEntry(ThreadNative_ReleaseOSThreadHandle)
+#endif // FEATURE_MULTITHREADING
     DllImportEntry(ThreadNative_ResetAbort)
 #ifdef FEATURE_COMINTEROP_APARTMENT_SUPPORT
     DllImportEntry(ThreadNative_SetApartmentState)
 #endif // FEATURE_COMINTEROP_APARTMENT_SUPPORT
 #ifdef FEATURE_MULTITHREADING
     DllImportEntry(ThreadNative_SetIsBackground)
-    DllImportEntry(ThreadNative_SetPriority)
     DllImportEntry(ThreadNative_Start)
     DllImportEntry(Thread_CatchAtSafePoint)
     DllImportEntry(Thread_CurrentThreadIsFinalizerThread)

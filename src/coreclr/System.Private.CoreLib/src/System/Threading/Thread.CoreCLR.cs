@@ -42,6 +42,10 @@ namespace System.Threading
 #endif
 
         private IntPtr _DONT_USE_InternalThread;
+#if FEATURE_MULTITHREADING && !TARGET_WINDOWS
+        // The pthread of a thread started by Thread.Start while it runs managed code, or zero.
+        private IntPtr _osThreadHandle;
+#endif
         private int _priority;
         private int _managedThreadId; // Debugger depends on the exact name of this field.
 
@@ -194,6 +198,7 @@ namespace System.Threading
             // the thread.
             _waitInfo?.OnThreadExiting();
             SetJoinHandle();
+            ClearOSThreadHandle();
 #endif
         }
 

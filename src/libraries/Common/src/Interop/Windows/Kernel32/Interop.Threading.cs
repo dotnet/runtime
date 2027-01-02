@@ -91,6 +91,11 @@ internal static partial class Interop
         internal static partial bool SetThreadPriority(SafeWaitHandle hThread, int nPriority);
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [LibraryImport(Libraries.Kernel32)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static partial bool SetThreadPriority(IntPtr hThread, int nPriority);
+
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static partial bool GetThreadIOPendingFlag(nint hThread, out BOOL lpIOIsPending);

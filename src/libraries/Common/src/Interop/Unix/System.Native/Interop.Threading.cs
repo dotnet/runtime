@@ -12,6 +12,14 @@ internal static partial class Interop
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static unsafe partial bool CreateThread(IntPtr stackSize, delegate* unmanaged<IntPtr, IntPtr> startAddress, IntPtr parameter);
 
+        [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_GetCurrentThreadHandle")]
+        [SuppressGCTransition]
+        internal static partial IntPtr GetCurrentThreadHandle();
+
+        [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_SetThreadPriority")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static partial bool SetThreadPriority(IntPtr threadHandle, int priority);
+
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_GetCurrentThreadId")]
         [SuppressGCTransition]
         internal static unsafe partial ulong GetCurrentThreadId();
