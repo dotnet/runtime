@@ -3,6 +3,7 @@
 
 using System.Buffers;
 using System.Buffers.Text;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
@@ -24,8 +25,9 @@ namespace System.Formats.Tar
     internal sealed class GnuSparseStream : Stream
     {
         // Caps the segment count to prevent excessive memory allocation from malformed archives.
-        // Each segment entry in the array occupies 16 bytes, so 1M segments = 16 MB.
+        // Each segment entry occupies 24 bytes, so 1M segments = 24 MB.
         private const int MaxSparseSegments = 1_000_000;
+        private const int InitialSparseSegmentCapacity = 16;
 
         private readonly Stream _rawStream;
         private bool _isDisposed;
@@ -33,8 +35,8 @@ namespace System.Formats.Tar
 
         // Sparse map state — initialized lazily on first Read to avoid consuming the raw
         // stream before TarWriter has a chance to copy the condensed data.
-        private (long Offset, long Length)[]? _segments;
-        private long[]? _packedStartOffsets;
+        // Published only after all declared records have been parsed and validated.
+        private List<SparseSegment>? _segments;
 
         private long _virtualPosition; // current position in the virtual (expanded) file
 
@@ -52,7 +54,8 @@ namespace System.Formats.Tar
             _realSize = realSize;
         }
 
-        // Parses the sparse map on first read. Populates _segments and _packedStartOffsets.
+        // Parses the sparse map on first read. Populates _segments once all declared
+        // records have been read and validated.
         // Throws InvalidDataException if the sparse map is malformed.
         private async ValueTask EnsureInitializedCoreAsync<TAdapter>(CancellationToken cancellationToken)
             where TAdapter : IReadWriteAdapter
@@ -62,38 +65,7 @@ namespace System.Formats.Tar
                 return;
             }
 
-            var segments = await ParseSparseMapCoreAsync<TAdapter>(_rawStream, cancellationToken).ConfigureAwait(false);
-            InitializeFromParsedMap(segments);
-        }
-
-        private void InitializeFromParsedMap((long Offset, long Length)[] segments)
-        {
-            _packedStartOffsets = new long[segments.Length];
-            long sum = 0;
-            long previousEnd = 0;
-            for (int i = 0; i < segments.Length; i++)
-            {
-                var (offset, length) = segments[i];
-
-                // Validate segment ordering and bounds. Avoid overflow by checking length separately.
-                if (offset < previousEnd || offset > _realSize || length > _realSize - offset)
-                {
-                    throw new InvalidDataException(SR.TarInvalidNumber);
-                }
-                previousEnd = offset + length;
-
-                _packedStartOffsets[i] = sum;
-                try
-                {
-                    sum = checked(sum + length);
-                }
-                catch (OverflowException ex)
-                {
-                    throw new InvalidDataException(SR.TarInvalidNumber, ex);
-                }
-            }
-            // Assign _segments last — it serves as the initialization flag.
-            _segments = segments;
+            _segments = await ParseSparseMapCoreAsync<TAdapter>(_rawStream, _realSize, cancellationToken).ConfigureAwait(false);
         }
 
         public override bool CanRead => !_isDisposed;
@@ -214,7 +186,7 @@ namespace System.Formats.Tar
             where TAdapter : IReadWriteAdapter
         {
             await EnsureInitializedCoreAsync<TAdapter>(cancellationToken).ConfigureAwait(false);
-            Debug.Assert(_segments is not null && _packedStartOffsets is not null);
+            Debug.Assert(_segments is not null);
 
             int toRead = (int)Math.Min(buffer.Length, _realSize - _virtualPosition);
             buffer = buffer.Slice(0, toRead);
@@ -227,19 +199,19 @@ namespace System.Formats.Tar
 
                 if (segIdx < 0)
                 {
-                    long nextSegStart = ~segIdx < _segments.Length ? _segments[~segIdx].Offset : _realSize;
+                    long nextSegStart = ~segIdx < _segments.Count ? _segments[~segIdx].Offset : _realSize;
                     int zeroCount = (int)Math.Min(toRead - totalFilled, nextSegStart - vPos);
                     buffer.Slice(totalFilled, zeroCount).Span.Clear();
                     totalFilled += zeroCount;
                 }
                 else
                 {
-                    var (segOffset, segLength) = _segments[segIdx];
-                    long offsetInSeg = vPos - segOffset;
-                    long remainingInSeg = segLength - offsetInSeg;
+                    SparseSegment segment = _segments[segIdx];
+                    long offsetInSeg = vPos - segment.Offset;
+                    long remainingInSeg = segment.Length - offsetInSeg;
                     int countToRead = (int)Math.Min(toRead - totalFilled, remainingInSeg);
 
-                    long packedOffset = _packedStartOffsets[segIdx] + offsetInSeg;
+                    long packedOffset = segment.PackedOffset + offsetInSeg;
                     int bytesRead = await ReadFromPackedDataCoreAsync<TAdapter>(buffer.Slice(totalFilled, countToRead), packedOffset, cancellationToken).ConfigureAwait(false);
                     totalFilled += bytesRead;
                     break;
@@ -285,25 +257,25 @@ namespace System.Formats.Tar
         {
             ThrowIfDisposed();
             await EnsureInitializedCoreAsync<TAdapter>(cancellationToken).ConfigureAwait(false);
-            Debug.Assert(_segments is not null && _packedStartOffsets is not null);
+            Debug.Assert(_segments is not null);
 
             byte[] buffer = ArrayPool<byte>.Shared.Rent(81920);
             try
             {
-                for (int i = 0; i < _segments.Length; i++)
+                for (int i = 0; i < _segments.Count; i++)
                 {
-                    (long virtualOffset, long segmentLength) = _segments[i];
-                    if (segmentLength == 0)
+                    SparseSegment segment = _segments[i];
+                    if (segment.Length == 0)
                     {
                         continue;
                     }
 
-                    destination.Position = virtualOffset;
+                    destination.Position = segment.Offset;
                     long written = 0;
-                    while (written < segmentLength)
+                    while (written < segment.Length)
                     {
-                        int toRead = (int)Math.Min(segmentLength - written, buffer.Length);
-                        int bytesRead = await ReadFromPackedDataCoreAsync<TAdapter>(buffer.AsMemory(0, toRead), _packedStartOffsets[i] + written, cancellationToken).ConfigureAwait(false);
+                        int toRead = (int)Math.Min(segment.Length - written, buffer.Length);
+                        int bytesRead = await ReadFromPackedDataCoreAsync<TAdapter>(buffer.AsMemory(0, toRead), segment.PackedOffset + written, cancellationToken).ConfigureAwait(false);
                         if (bytesRead == 0)
                         {
                             throw new EndOfStreamException();
@@ -358,22 +330,23 @@ namespace System.Formats.Tar
         {
             Debug.Assert(_segments is not null);
 
-            if (_segments.Length == 0)
+            if (_segments.Count == 0)
             {
                 return ~0;
             }
 
             // If the hint is past all segments, check for backward seek.
-            if (_currentSegmentIndex >= _segments.Length)
+            if (_currentSegmentIndex >= _segments.Count)
             {
-                long lastEnd = _segments[_segments.Length - 1].Offset + _segments[_segments.Length - 1].Length;
+                SparseSegment lastSegment = _segments[_segments.Count - 1];
+                long lastEnd = lastSegment.Offset + lastSegment.Length;
                 if (virtualPosition >= lastEnd)
                 {
                     // Still in the trailing hole — no search needed.
-                    return ~_segments.Length;
+                    return ~_segments.Count;
                 }
-                // Seeked back into segment range; use binary search over the full array.
-                int result = BinarySearchSegment(virtualPosition, 0, _segments.Length - 1);
+                // Seeked back into segment range; use binary search over the full list.
+                int result = BinarySearchSegment(virtualPosition, 0, _segments.Count - 1);
                 _currentSegmentIndex = result >= 0 ? result : ~result;
                 return result;
             }
@@ -387,15 +360,15 @@ namespace System.Formats.Tar
             }
 
             // Scan forward from the current hint (O(1) amortized for sequential reads).
-            while (_currentSegmentIndex < _segments.Length)
+            while (_currentSegmentIndex < _segments.Count)
             {
-                var (offset, length) = _segments[_currentSegmentIndex];
-                if (virtualPosition < offset)
+                SparseSegment segment = _segments[_currentSegmentIndex];
+                if (virtualPosition < segment.Offset)
                 {
                     // Position is in a hole before the current segment.
                     return ~_currentSegmentIndex;
                 }
-                if (virtualPosition < offset + length)
+                if (virtualPosition < segment.Offset + segment.Length)
                 {
                     // Position is within the current segment.
                     return _currentSegmentIndex;
@@ -403,7 +376,7 @@ namespace System.Formats.Tar
                 // Position is past this segment; advance to the next.
                 _currentSegmentIndex++;
             }
-            return ~_segments.Length; // Past all segments.
+            return ~_segments.Count; // Past all segments.
         }
 
         // Binary search over sorted segments in the range [lo, hi].
@@ -414,12 +387,12 @@ namespace System.Formats.Tar
             while (lo <= hi)
             {
                 int mid = lo + (hi - lo) / 2;
-                var (offset, length) = _segments[mid];
-                if (virtualPosition < offset)
+                SparseSegment segment = _segments[mid];
+                if (virtualPosition < segment.Offset)
                 {
                     hi = mid - 1;
                 }
-                else if (virtualPosition >= offset + length)
+                else if (virtualPosition >= segment.Offset + segment.Length)
                 {
                     lo = mid + 1;
                 }
@@ -436,9 +409,9 @@ namespace System.Formats.Tar
         // After the map text, there is zero-padding to the next 512-byte block boundary,
         // and then the packed data begins.
         //
-        // Returns the parsed segments.
-        private static async ValueTask<(long Offset, long Length)[]> ParseSparseMapCoreAsync<TAdapter>(
-            Stream rawStream, CancellationToken cancellationToken)
+        // Returns the validated parsed segments once all declared records have been received.
+        private static async ValueTask<List<SparseSegment>> ParseSparseMapCoreAsync<TAdapter>(
+            Stream rawStream, long realSize, CancellationToken cancellationToken)
             where TAdapter : IReadWriteAdapter
         {
             // The buffer is 2 * RecordSize (1024 bytes) and each fill reads exactly RecordSize (512)
@@ -510,16 +483,39 @@ namespace System.Formats.Tar
                     throw new InvalidDataException(SR.TarInvalidNumber);
                 }
 
-                var segments = new (long Offset, long Length)[(int)numSegments];
-                for (int i = 0; i < (int)numSegments; i++)
+                int declaredCount = (int)numSegments;
+                List<SparseSegment> segments = new List<SparseSegment>(Math.Min(declaredCount, InitialSparseSegmentCapacity));
+                long packedOffsetSum = 0;
+                long previousEnd = 0;
+                for (int i = 0; i < declaredCount; i++)
                 {
                     long offset = await ReadLineAsync().ConfigureAwait(false);
                     long length = await ReadLineAsync().ConfigureAwait(false);
-                    if (offset < 0 || length < 0)
+
+                    // Validate segment ordering and bounds. Avoid overflow by checking length separately.
+                    if (offset < previousEnd || length < 0 || offset > realSize || length > realSize - offset)
                     {
                         throw new InvalidDataException(SR.TarInvalidNumber);
                     }
-                    segments[i] = (offset, length);
+
+                    long nextPackedOffsetSum;
+                    try
+                    {
+                        nextPackedOffsetSum = checked(packedOffsetSum + length);
+                    }
+                    catch (OverflowException ex)
+                    {
+                        throw new InvalidDataException(SR.TarInvalidNumber, ex);
+                    }
+
+                    previousEnd = offset + length;
+
+                    if (segments.Count == segments.Capacity)
+                    {
+                        segments.Capacity = Math.Min(segments.Capacity * 2, declaredCount);
+                    }
+                    segments.Add(new SparseSegment(offset, length, packedOffsetSum));
+                    packedOffsetSum = nextPackedOffsetSum;
                 }
 
                 // Since each FillBuffer call reads exactly RecordSize (512) bytes, the total bytes
@@ -563,5 +559,12 @@ namespace System.Formats.Tar
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException(SR.IO_NotSupported_UnwritableStream);
 
         private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_isDisposed, this);
+
+        private readonly struct SparseSegment(long offset, long length, long packedOffset)
+        {
+            public long Offset { get; } = offset;
+            public long Length { get; } = length;
+            public long PackedOffset { get; } = packedOffset;
+        }
     }
 }
