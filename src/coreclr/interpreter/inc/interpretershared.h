@@ -110,12 +110,12 @@ struct InterpByteCodeStart
     {
         static_assert(sizeof(uintptr_t) == sizeof(int32_t));
         int32_t index = Method->auxiliaryEntryOpcodeIndex;
-        assert(index >= 0 && index < Method->codeSize - 1);
+        assert(index >= 0 && index < Method->codeSize - 3);
         int32_t* entry = const_cast<int32_t*>(GetByteCodes()) + index;
-        assert(entry[0] == INTOP_SAFEPOINT_AND_SKIP);
-        entry[1] = static_cast<int32_t>(reinterpret_cast<uintptr_t>(activationFlag));
+        assert(entry[0] == INTOP_INIT);
+        entry[3] = static_cast<int32_t>(reinterpret_cast<uintptr_t>(activationFlag));
         if (activationFlag != nullptr)
-            entry[0] = INTOP_SAFEPOINT_TRY_ACTIVATE;
+            entry[0] = INTOP_INIT_TRY_ACTIVATE;
     }
 #endif // FEATURE_READYTORUN_AUXILIARY_MODULES
 };
