@@ -513,6 +513,29 @@ void WasmRegAlloc::CollectReferencesForNode(GenTree* node)
             CollectReferencesForCast(node->AsOp());
             break;
 
+        case GT_BITCAST:
+        {
+            // Contain reg-optional locals that turned out to be stack-backed. Reg-optional
+            // locals are not address-exposed, so the load can move to the bitcast.
+            GenTree* op = node->gtGetOp1();
+            if (m_compiler->opts.OptimizationEnabled() && op->OperIs(GT_LCL_VAR) && op->IsRegOptional() &&
+                !op->isContained() && ((op->gtLIRFlags & LIR::Flags::MultiplyUsed) == LIR::Flags::None))
+            {
+                LclVarDsc* varDsc = m_compiler->lvaGetDesc(op->AsLclVar());
+                var_types  from   = op->TypeGet();
+                var_types  to     = node->TypeGet();
+
+                if (!varDsc->lvIsRegCandidate() && (genTypeSize(from) == genTypeSize(to)) &&
+                    ((varTypeIsIntegral(from) && varTypeIsFloating(to)) ||
+                     (varTypeIsFloating(from) && varTypeIsIntegral(to))))
+                {
+                    op->ClearRegOptional();
+                    op->SetContained();
+                }
+            }
+            break;
+        }
+
         case GT_ADD:
         case GT_SUB:
         case GT_MUL:

@@ -1186,6 +1186,7 @@ protected:
     void genCodeForPhysReg(GenTreePhysReg* tree);
 #ifdef TARGET_WASMARCH
     void           genCodeForFrameSize(GenTree* tree);
+    void           genWasmLoadStackLocal(unsigned lclNum, var_types type);
     cnsval_ssize_t genWasmMemargOffset(GenTree* addr);
     void           genWasmZeroInit(size_t size, unsigned offset = 0);
 #endif // TARGET_WASMARCH

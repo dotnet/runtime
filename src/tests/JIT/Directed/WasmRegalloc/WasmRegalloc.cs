@@ -47,6 +47,86 @@ public class WasmRegalloc
     }
 
     [Theory]
+    [InlineData(int.MinValue, long.MinValue)]
+    [InlineData(0x7FC12345, 0x7FF8123456789ABC)]
+    public static void BitCastLoads(int bits32, long bits64)
+    {
+        float single = BitConverter.Int32BitsToSingle(bits32);
+        double @double = BitConverter.Int64BitsToDouble(bits64);
+
+        Assert.Equal(bits32, BitConverter.SingleToInt32Bits(BitCastStackToSingle(bits32)));
+        Assert.Equal(bits32, BitCastStackFromSingle(single));
+        Assert.Equal(bits64, BitConverter.DoubleToInt64Bits(BitCastStackToDouble(bits64)));
+        Assert.Equal(bits64, BitCastStackFromDouble(@double));
+        Assert.Equal(bits32, BitConverter.SingleToInt32Bits(BitCastHandlerToSingle(bits32)));
+        Assert.Equal(bits32, BitConverter.SingleToInt32Bits(BitCastIndirectToSingle(new Box { A = bits32 })));
+        Assert.Equal(bits32, BitConverter.SingleToInt32Bits(BitCastParamToSingle(bits32)));
+        Assert.Equal(0xFF, BitConverter.SingleToInt32Bits(BitCastByteToSingle([0xFF, 0xAA, 0xBB, 0xCC])));
+        Assert.Throws<NullReferenceException>(() => BitCastIndirectToSingle(null));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void StoreBitCastLocal<T>(ref T dst, T value) => dst = value;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static float BitCastStackToSingle(int input)
+    {
+        int value = 0;
+        StoreBitCastLocal(ref value, input);
+        return BitConverter.Int32BitsToSingle(value);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int BitCastStackFromSingle(float input)
+    {
+        float value = 0;
+        StoreBitCastLocal(ref value, input);
+        return BitConverter.SingleToInt32Bits(value);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static double BitCastStackToDouble(long input)
+    {
+        long value = 0;
+        StoreBitCastLocal(ref value, input);
+        return BitConverter.Int64BitsToDouble(value);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long BitCastStackFromDouble(double input)
+    {
+        double value = 0;
+        StoreBitCastLocal(ref value, input);
+        return BitConverter.DoubleToInt64Bits(value);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static float BitCastHandlerToSingle(int input)
+    {
+        try
+        {
+            ThrowForBitCast();
+            return 0;
+        }
+        catch (InvalidOperationException)
+        {
+            return BitConverter.Int32BitsToSingle(input);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void ThrowForBitCast() => throw new InvalidOperationException();
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static float BitCastIndirectToSingle(Box box) => BitConverter.Int32BitsToSingle(box.A);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static float BitCastParamToSingle(int value) => BitConverter.Int32BitsToSingle(value);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static float BitCastByteToSingle(byte[] values) => BitConverter.Int32BitsToSingle(values[0]);
+
+    [Theory]
     [InlineData(1, 0)]
     [InlineData(5, 4)]
     [InlineData(10, 8)]
