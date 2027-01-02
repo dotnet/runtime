@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <OrderFile>$(MSBuildProjectDirectory)/order.txt</OrderFile>
+    <CLRTestPriority>0</CLRTestPriority>
+    <CLRTestTargetUnsupported Condition="'$(TargetOS)' != 'osx' or '$(TargetArchitecture)' != 'arm64'">true</CLRTestTargetUnsupported>
+    <RequiresProcessIsolation>true</RequiresProcessIsolation>
+    <ReferenceXUnitWrapperGenerator>false</ReferenceXUnitWrapperGenerator>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <!-- Reverse the two GC-static atoms to exercise their MethodTable pointers after linking. -->
+    <LinkerArg Include="-Wl,-order_file,$(OrderFile)" />
+  </ItemGroup>
+
+  <Target Name="CheckMachObject" AfterTargets="IlcCompile">
+    <!-- The linker silently ignores unknown names in an order file. -->
+    <Exec Command="xcrun nm -jU &quot;$(NativeObject)&quot; | LC_ALL=C grep -Fxf - &quot;$(OrderFile)&quot; | diff -u &quot;$(OrderFile)&quot; -" />
+  </Target>
+</Project>

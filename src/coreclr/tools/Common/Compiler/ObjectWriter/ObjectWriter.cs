@@ -298,14 +298,16 @@ namespace ILCompiler.ObjectWriter
         /// The symbols are emitted into the object file representation later by
         /// <see cref="EmitSymbolTable" />. Various formats have restrictions on
         /// the order of the symbols so any necessary sorting is done when the
-        /// symbol table is created.
+        /// symbol table is created. For interior labels, objectStart identifies the
+        /// enclosing object that must move with the label.
         /// </remarks>
-        protected internal void EmitSymbolDefinition(
+        protected internal virtual void EmitSymbolDefinition(
             int sectionIndex,
             Utf8String symbolName,
             long offset = 0,
             int size = 0,
-            bool global = false)
+            bool global = false,
+            long? objectStart = null)
         {
             _definedSymbols.Add(
                 symbolName,

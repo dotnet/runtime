@@ -63,14 +63,16 @@ namespace ILCompiler.ObjectWriter
             Utf8String symbolName,
             long relativeOffset = 0,
             int size = 0,
-            bool global = false)
+            bool global = false,
+            long? objectStart = null)
         {
             _objectWriter.EmitSymbolDefinition(
                 SectionIndex,
                 symbolName,
                 Position + relativeOffset,
                 size,
-                global);
+                global,
+                objectStart ?? Position);
         }
 
         public readonly void EmitSymbolReference(
