@@ -34,6 +34,8 @@ namespace System.Runtime.CompilerServices
             public const EventKeywords ResumeStateMachineAsyncCallstack = (EventKeywords)0x8000;
             public const EventKeywords ResumeStateMachineAsyncMethod = (EventKeywords)0x10000;
             public const EventKeywords CompleteStateMachineAsyncMethod = (EventKeywords)0x20000;
+            public const EventKeywords SampledRuntimeAsyncCallstack = (EventKeywords)0x40000;
+            public const EventKeywords SampledStateMachineAsyncCallstack = (EventKeywords)0x80000;
         }
 
         public const EventKeywords AsyncEventKeywords =
@@ -54,7 +56,9 @@ namespace System.Runtime.CompilerServices
             Keywords.UnwindStateMachineAsyncException |
             Keywords.ResumeStateMachineAsyncCallstack |
             Keywords.ResumeStateMachineAsyncMethod |
-            Keywords.CompleteStateMachineAsyncMethod;
+            Keywords.CompleteStateMachineAsyncMethod |
+            Keywords.SampledRuntimeAsyncCallstack |
+            Keywords.SampledStateMachineAsyncCallstack;
 
 
         public const int FlushCommand = 1;
@@ -122,6 +126,15 @@ namespace System.Runtime.CompilerServices
             }
 
             AsyncProfiler.Config.Update(m_level, keywords);
+
+            // Only sample for sessions that asked for it. m_matchAnyKeyword only widens, so check this command's keywords.
+            // EventPipe passes the union of its sessions' keywords, which can cause a harmless extra sample.
+            if (command.Command == EventCommand.Enable &&
+                (command.level == EventLevel.LogAlways || command.level >= EventLevel.Informational) &&
+                (command.matchAnyKeyword == 0 || (command.matchAnyKeyword & (Keywords.SampledRuntimeAsyncCallstack | Keywords.SampledStateMachineAsyncCallstack)) != 0))
+            {
+                AsyncProfiler.RequestAsyncCallstackSampling();
+            }
         }
     }
 }
