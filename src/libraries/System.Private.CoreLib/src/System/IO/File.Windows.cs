@@ -9,6 +9,21 @@ namespace System.IO
     {
         private const string NullDevicePath = "NUL";
 
+        private static SafeFileHandle OpenHandleForRead(string path, FileOptions options, out long fileLength)
+        {
+            SafeFileHandle sfh = OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read, options);
+            try
+            {
+                fileLength = sfh.CanSeek ? sfh.GetFileLength() : 0;
+                return sfh;
+            }
+            catch
+            {
+                sfh.Dispose();
+                throw;
+            }
+        }
+
         private static UnixFileMode GetUnixFileModeCore(string path)
             => throw new PlatformNotSupportedException(SR.PlatformNotSupported_UnixFileMode);
 
