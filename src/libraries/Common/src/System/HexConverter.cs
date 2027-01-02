@@ -479,7 +479,7 @@ namespace System
                 i += 2;
             }
 
-            if (byteLo == 0xFF)
+            if (byteLo == 0xFF && byteHi != 0xFF)
             {
                 i++;
             }
@@ -514,7 +514,7 @@ namespace System
                 i += 2;
             }
 
-            if (byteLo == 0xFF)
+            if (byteLo == 0xFF && byteHi != 0xFF)
             {
                 i++;
             }
