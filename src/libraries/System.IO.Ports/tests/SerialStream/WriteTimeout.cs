@@ -316,6 +316,33 @@ namespace System.IO.Ports.Tests
             }
         }
 
+        [ConditionalFact(typeof(SerialStream_WriteTimeout_Property), nameof(HasOneSerialPort), nameof(HasHardwareFlowControl))]
+        [SkipOnTargetFramework(TargetFrameworkMonikers.NetFramework, ".NET Framework doesn't throw when only part of the data was written")]
+        public void WriteTimeout_LargeWrite_Throws()
+        {
+            using (SerialPort com = new SerialPort(TCSupport.LocalMachineSerialInfo.FirstAvailablePortName))
+            {
+                com.Open();
+                com.BaudRate = LARGEWRITE_BAUDRATE;
+                com.Handshake = Handshake.RequestToSend;
+                Stream stream = com.BaseStream;
+                stream.WriteTimeout = LARGEWRITE_TIMEOUT;
+
+                // Part of the data may fit into the driver's buffer. The write must still throw, or the rest is lost silently.
+                // Check only the first write: once the buffer is full, no bytes are written and the write throws anyway.
+                try
+                {
+                    Assert.Throws<TimeoutException>(() => Write_byte_int_int_Large(stream));
+                }
+                finally
+                {
+                    // Let the driver send what it still holds. Some drivers never close a blocked port with data pending.
+                    com.Handshake = Handshake.None;
+                    com.BaudRate = 115200;
+                }
+            }
+        }
+
         private class AsyncEnableRts
         {
             private bool _stop;
