@@ -315,7 +315,7 @@ namespace System.Security.Cryptography.Pkcs
                 if (replace)
                 {
                     // Replace the deferred bag with an unknown bag, since the contents couldn't be parsed.
-                    Pkcs12SafeBag.UnknownBag unknownBag = new(Oids.Pkcs12SafeContentsBag, nestedSerialized)
+                    Pkcs12SafeBag.UnknownBag unknownBag = new(Oids.Pkcs12SafeContentsBag, nestedSerialized, skipCopy: true)
                     {
                         Attributes = bag.Attributes,
                     };

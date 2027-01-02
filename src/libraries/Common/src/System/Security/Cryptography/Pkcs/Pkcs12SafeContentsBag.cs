@@ -16,8 +16,8 @@ namespace System.Security.Cryptography.Pkcs
     {
         public Pkcs12SafeContents? SafeContents { get; private set; }
 
-        private Pkcs12SafeContentsBag(ReadOnlyMemory<byte> encoded)
-            : base(Oids.Pkcs12SafeContentsBag, encoded)
+        private Pkcs12SafeContentsBag(ReadOnlyMemory<byte> encoded, bool skipCopy)
+            : base(Oids.Pkcs12SafeContentsBag, encoded, skipCopy)
         {
         }
 
@@ -34,7 +34,7 @@ namespace System.Security.Cryptography.Pkcs
         {
             Pkcs12SafeContents contents = new Pkcs12SafeContents(encodedValue);
 
-            return new Pkcs12SafeContentsBag(encodedValue)
+            return new Pkcs12SafeContentsBag(encodedValue, skipCopy: false)
             {
                 SafeContents = contents
             };
@@ -44,7 +44,7 @@ namespace System.Security.Cryptography.Pkcs
             ReadOnlyMemory<byte> encodedValue,
             Pkcs12SafeContents deferredContents)
         {
-            return new Pkcs12SafeContentsBag(encodedValue)
+            return new Pkcs12SafeContentsBag(encodedValue, skipCopy: true)
             {
                 SafeContents = deferredContents
             };
