@@ -1643,6 +1643,7 @@ ProcessFuncletsForGCReporting:
                     //       the reporting.
                     //  1.5) If we see non-filter funclets while processing a filter funclet, then goto (1.4). Once we have reached the
                     //       parent of the non-filter funclet, resume filter funclet processing as described in (1.3).
+                    //       If it is also the parent of the filter funclet, the processing of the filter funclet ends there.
                     // 2) If another frame is enumerated, goto (1). Otherwise, stackwalk is complete.
                     //
                     // Note: When a flag is passed to the callback indicating that the funclet for a parent frame has already
@@ -1853,7 +1854,7 @@ ProcessFuncletsForGCReporting:
                                         // we've reached the parent so reset our state
                                         m_fDidFuncletReportGCReferences = true;
 
-                                        ResetGCRefReportingState(m_fProcessIntermediaryNonFilterFunclet);
+                                        ResetGCRefReportingStateAtFuncletParent();
                                     }
 
                                     m_sfParent.Clear();
@@ -1955,7 +1956,7 @@ ProcessFuncletsForGCReporting:
                                     }
                                     m_crawl.fShouldParentToFuncletSkipReportingGCReferences = shouldSkipReporting;
 
-                                    ResetGCRefReportingState(m_fProcessIntermediaryNonFilterFunclet);
+                                    ResetGCRefReportingStateAtFuncletParent();
                                 }
 
                                 m_sfParent.Clear();

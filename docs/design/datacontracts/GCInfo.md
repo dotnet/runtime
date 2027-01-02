@@ -753,6 +753,8 @@ For encodings without interruptible ranges (`HAS_INTERRUPTIBLE_RANGES` is false,
 - **Scratch stack slots**: Only reported for the active/leaf frame (slots in the outgoing/scratch area).
 - **FP-based-only mode** (`ReportFPBasedSlotsOnly`): Only frame-register-relative stack slots are reported; all register slots and non-frame-relative stack slots are skipped.
 
+**x86**: The x86 encoding has no safe point table. An `ExecutionAborted` frame reports nothing in partially interruptible code. In fully interruptible code it reports its stack locals, but no pushed arguments and no registers, except the register that holds `this`. The lifetimes of its tracked stack locals are checked at the instruction offset itself; for other frames that aren't active they are checked one byte before it.
+
 #### API Implementations
 
 All APIs use lazy decoding — the GCInfo bitstream is decoded up to the required point on first access, and cached for subsequent calls.

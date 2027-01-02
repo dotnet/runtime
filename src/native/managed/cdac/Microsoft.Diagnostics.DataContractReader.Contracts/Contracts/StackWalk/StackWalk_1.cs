@@ -605,7 +605,7 @@ internal partial class StackWalk_1 : IStackWalk
 
                                         // Set the parent frame so that the funclet skipping logic (below) can use it.
                                         parentStackFrame = intermediaryFuncletParentStackFrame;
-                                        skippingFunclet = false;
+                                        skipFuncletCallback = false;
                                     }
                                 }
                             }
@@ -704,8 +704,9 @@ internal partial class StackWalk_1 : IStackWalk
 
                                         didFuncletReportGCReferences = true;
 
-                                        /* ResetGCRefReportingState */
-                                        if (!processIntermediaryNonFilterFunclet)
+                                        /* ResetGCRefReportingStateAtFuncletParent */
+                                        // The parent of an intermediary funclet can also be the parent of the filter funclet that is being processed.
+                                        if (!processIntermediaryNonFilterFunclet || intermediaryFuncletParentStackFrame == funcletParentStackFrame)
                                         {
                                             funcletParentStackFrame = TargetPointer.Null;
                                             processNonFilterFunclet = false;
@@ -770,8 +771,9 @@ internal partial class StackWalk_1 : IStackWalk
                                         }
                                         gcFrame.ShouldParentToFuncletSkipReportingGCReferences = shouldSkipReporting;
 
-                                        /* ResetGCRefReportingState */
-                                        if (!processIntermediaryNonFilterFunclet)
+                                        /* ResetGCRefReportingStateAtFuncletParent */
+                                        // The parent of an intermediary funclet can also be the parent of the filter funclet that is being processed.
+                                        if (!processIntermediaryNonFilterFunclet || intermediaryFuncletParentStackFrame == funcletParentStackFrame)
                                         {
                                             funcletParentStackFrame = TargetPointer.Null;
                                             processNonFilterFunclet = false;
