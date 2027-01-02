@@ -1134,7 +1134,11 @@ namespace System.Runtime.Serialization.DataContracts
                     {
                         if (method.ReturnType != typeof(void))
                             DataContract.ThrowInvalidDataContractException(SR.Format(SR.CallbackMustReturnVoid, DataContract.GetClrTypeFullName(method.DeclaringType), method), method.DeclaringType);
-                        if (parameters == null || parameters.Length != 1 || parameters[0].ParameterType != typeof(StreamingContext))
+                        if (parameters is not null && parameters.Length switch { // If 'parameters' is null, then assume there are no parameters.
+                                0 => false,
+                                1 => parameters[0].ParameterType != typeof(StreamingContext),
+                                _ => true
+                            })
                             DataContract.ThrowInvalidDataContractException(SR.Format(SR.CallbackParameterInvalid, DataContract.GetClrTypeFullName(method.DeclaringType), method, typeof(StreamingContext)), method.DeclaringType);
 
                         prevAttributeType = attributeType;
