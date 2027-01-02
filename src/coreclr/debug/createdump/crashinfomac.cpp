@@ -180,7 +180,15 @@ CrashInfo::EnumerateMemoryRegions()
 
     if (m_trimSharedCache)
     {
-        FindSharedCacheRange(dyld_info.all_image_info_addr);
+        // LLDB can't find the loaded modules without dyld's image, so don't trim if dyld wasn't found.
+        if (m_dyldPath.empty())
+        {
+            printf_status("Could not find dyld; the dyld shared cache will not be trimmed from the dump\n");
+        }
+        else
+        {
+            FindSharedCacheRange(dyld_info.all_image_info_addr);
+        }
     }
 
     TRACE("EnumerateMemoryRegions: cbAllMemoryRegions %06llx native cbModuleMappings %06llx\n", cbAllMemoryRegions / PAGE_SIZE, m_cbModuleMappings / PAGE_SIZE);
@@ -357,12 +365,9 @@ CrashInfo::InitializeOtherMappings()
     {
         if (IsTrimmedSharedCacheRegion(mapping))
         {
-            if ((mapping.Permissions() & (PF_R | PF_X)) != 0)
-            {
-                TRACE_VERBOSE("Trimmed: %016llx - %016llx\n", (unsigned long long)mapping.StartAddress(), (unsigned long long)mapping.EndAddress());
-                cbTrimmed += mapping.Size();
-                trimmedCount++;
-            }
+            TRACE_VERBOSE("Trimmed: %016llx - %016llx\n", (unsigned long long)mapping.StartAddress(), (unsigned long long)mapping.EndAddress());
+            cbTrimmed += mapping.Size();
+            trimmedCount++;
             continue;
         }
         if (!m_processInfo.AddMapping(mapping))
@@ -370,7 +375,7 @@ CrashInfo::InitializeOtherMappings()
             return false;
         }
     }
-    if (m_trimSharedCache)
+    if (m_sharedCacheStart < m_sharedCacheEnd)
     {
         printf_status("Trimmed %zu read-only dyld shared cache regions (%" PRIu64 " MB) from the dump\n", trimmedCount, cbTrimmed / (1024 * 1024));
     }
