@@ -291,5 +291,71 @@ namespace System.Net.Tests
                 listener.Close();
             }
         }
+
+        [ConditionalTheory(typeof(Helpers), nameof(Helpers.IsManagedImplementation))]
+        [InlineData("PendingResponse")]
+        [InlineData("IdleConnection")]
+        [InlineData("PartialRequest")]
+        public async Task Close_OpenConnection_ClosesWithoutSendingResponse(string connectionState)
+        {
+            using var listenerFactory = new HttpListenerFactory();
+            HttpListener listener = listenerFactory.GetListener();
+            using Socket client = listenerFactory.GetConnectedSocket();
+            byte[] request = listenerFactory.GetContent("GET", text: null, headerOnly: true);
+
+            switch (connectionState)
+            {
+                case "PendingResponse":
+                    await client.SendAsync(request);
+                    HttpListenerContext pendingContext = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(30));
+                    pendingContext.Response.ContentType = "text/plain";
+                    break;
+                case "IdleConnection":
+                    await client.SendAsync(request);
+                    HttpListenerContext completedContext = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(30));
+                    completedContext.Response.ContentLength64 = 0;
+                    completedContext.Response.Close();
+
+                    string firstResponse = await ReceiveAsync(client, untilEndOfHeaders: true);
+                    Assert.StartsWith("HTTP/1.1 200", firstResponse);
+                    break;
+                case "PartialRequest":
+                    await client.SendAsync(request.AsMemory(0, request.Length - 2));
+                    await Task.Delay(100);
+                    break;
+            }
+
+            listener.Close();
+
+            Assert.Equal(string.Empty, await ReceiveAsync(client, untilEndOfHeaders: false));
+        }
+
+        private static async Task<string> ReceiveAsync(Socket client, bool untilEndOfHeaders)
+        {
+            var received = new StringBuilder();
+            byte[] buffer = new byte[1024];
+            try
+            {
+                while (true)
+                {
+                    int bytesRead = await client.ReceiveAsync(buffer).WaitAsync(TimeSpan.FromSeconds(30));
+                    if (bytesRead == 0)
+                    {
+                        break;
+                    }
+
+                    received.Append(Encoding.ASCII.GetString(buffer, 0, bytesRead));
+                    if (untilEndOfHeaders && received.ToString().Contains("\r\n\r\n"))
+                    {
+                        break;
+                    }
+                }
+            }
+            catch (SocketException)
+            {
+            }
+
+            return received.ToString();
+        }
     }
 }

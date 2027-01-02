@@ -551,20 +551,26 @@ namespace System.Net
 
         private void CloseSocket()
         {
-            if (_socket == null)
+            Socket? socket = Interlocked.Exchange(ref _socket, null);
+            if (socket is null)
                 return;
 
             try
             {
-                _socket.Close();
+                socket.Close();
             }
             catch { }
-            finally
-            {
-                _socket = null;
-            }
 
             RemoveConnection();
+        }
+
+        // Closes the connection without completing the current response. The response may still be in use by the
+        // application on another thread, so it must not be touched here.
+        internal void Abort()
+        {
+            _timer.Change(Timeout.Infinite, Timeout.Infinite);
+            CloseSocket();
+            Unbind();
         }
 
         internal void Close(bool force)
@@ -591,8 +597,7 @@ namespace System.Net
                     return;
                 }
 
-                Socket s = _socket;
-                _socket = null;
+                Socket? s = Interlocked.Exchange(ref _socket, null);
                 try
                 {
                     s?.Shutdown(SocketShutdown.Both);

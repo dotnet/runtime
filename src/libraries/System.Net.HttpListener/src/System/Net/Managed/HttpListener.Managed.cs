@@ -231,7 +231,7 @@ namespace System.Net
                     keys.CopyTo(all, 0);
                     _listenerContexts.Clear();
                     for (int i = all.Length - 1; i >= 0; i--)
-                        all[i].Connection.Close(true);
+                        all[i].Connection.Abort();
                 }
 
                 lock ((_connections as ICollection).SyncRoot)
@@ -241,14 +241,14 @@ namespace System.Net
                     keys.CopyTo(conns, 0);
                     _connections.Clear();
                     for (int i = conns.Length - 1; i >= 0; i--)
-                        conns[i].Close(true);
+                        conns[i].Abort();
                 }
                 lock ((_contextQueue as ICollection).SyncRoot)
                 {
                     var ctxs = (HttpListenerContext[])_contextQueue.ToArray();
                     _contextQueue.Clear();
                     for (int i = ctxs.Length - 1; i >= 0; i--)
-                        ctxs[i].Connection.Close(true);
+                        ctxs[i].Connection.Abort();
                 }
 
                 lock ((_asyncWaitQueue as ICollection).SyncRoot)
