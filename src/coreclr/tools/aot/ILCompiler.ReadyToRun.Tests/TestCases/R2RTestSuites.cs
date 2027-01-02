@@ -230,6 +230,20 @@ public class R2RTestSuites
                     "The deferred call must generate its frame identity after argument evaluation and the receiver null check.");
             }
 
+            // The JIT creates these calls itself instead of importing them from IL.
+            foreach ((string callerName, string calleeName) in new[]
+            {
+                ("System.ReadOnlySpan`1<int>.CopyTo(", "System.SpanHelpers.Memmove("),
+                (".CreateStaticDelegate(", "System.Delegate.DelegateConstruct("),
+            })
+            {
+                ReadyToRunMethod caller = Assert.Single(methods,
+                    method => method.SignatureString.Contains(callerName, StringComparison.Ordinal));
+                ReadyToRunMethod callee = Assert.Single(methods,
+                    method => method.SignatureString.Contains(calleeName, StringComparison.Ordinal));
+                Assert.Equal(!disableDeferredWasmCalls, ContainsDirectCall(reader, caller, callee));
+            }
+
             foreach (string name in new[]
             {
                 "FixupLeaf", "FixupMiddle", "FixupOuter", "FixupAtDepthLimit", "FixupBeyondDepthLimit", "UncoveredFixup",
@@ -310,51 +324,6 @@ public class R2RTestSuites
         pattern[length++] = 0x10; // call
         length += DwarfHelper.WriteULEB128(pattern[length..], (uint)functionIndex);
         return body.Image.AsSpan(body.InstructionOffset, body.InstructionLength).IndexOf(pattern[..length]) >= 0;
-    }
-
-    [ConditionalTheory(typeof(TestPaths), nameof(TestPaths.IsWasmTarget))]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void WasmJitCreatedCallsAreDirect(bool disableDeferredWasmCalls)
-    {
-        CompiledAssembly input = new()
-        {
-            AssemblyName = nameof(WasmJitCreatedCallsAreDirect),
-            SourceResourceNames = ["Webcil/WasmWebcilModule.cs"],
-        };
-
-        new R2RTestRunner(_output).Run(new R2RTestCase(
-            nameof(WasmJitCreatedCallsAreDirect),
-            [
-                new(nameof(WasmJitCreatedCallsAreDirect), [new CrossgenAssembly(input)])
-                {
-                    Options = [Crossgen2Option.Composite, Crossgen2Option.Optimize],
-                    AdditionalArgs =
-                    [
-                        "--unrooted-input-file-paths", TestPaths.SystemPrivateCoreLibPath,
-                        .. disableDeferredWasmCalls ? new[] { "--disable-deferred-wasm-calls" } : Array.Empty<string>(),
-                    ],
-                    OutputFileExtension = ".wasm",
-                    Validate = Validate,
-                },
-            ]));
-
-        void Validate(ReadyToRunReader reader)
-        {
-            List<ReadyToRunMethod> methods = R2RAssert.GetAllMethods(reader);
-            foreach ((string callerName, string calleeName) in new[]
-            {
-                (".CopySpan(", "System.SpanHelpers.Memmove("),
-                (".CreateStaticDelegate(", "System.Delegate.DelegateConstruct("),
-            })
-            {
-                ReadyToRunMethod caller = Assert.Single(methods,
-                    method => method.SignatureString.Contains(callerName, StringComparison.Ordinal));
-                ReadyToRunMethod callee = Assert.Single(methods,
-                    method => method.SignatureString.Contains(calleeName, StringComparison.Ordinal));
-                Assert.Equal(!disableDeferredWasmCalls, ContainsDirectCall(reader, caller, callee));
-            }
-        }
     }
 
     [ConditionalTheory(typeof(TestPaths), nameof(TestPaths.IsWasmTarget))]
