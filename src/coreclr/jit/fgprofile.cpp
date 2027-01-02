@@ -4638,6 +4638,23 @@ bool Compiler::fgProfileWeightsEqual(weight_t weight1, weight_t weight2, weight_
 }
 
 //------------------------------------------------------------------------
+// fgProfileWeightsNearlyEqual: Allow for rounding when summing profile
+//   weights in different orders.
+//
+// Arguments:
+//   value     -- weight to compare
+//   reference -- weight that sets the scale of the comparison
+//
+// Returns:
+//   True if the difference is at most one part per million of the
+//   reference weight. A zero reference requires an exact match.
+//
+bool Compiler::fgProfileWeightsNearlyEqual(weight_t value, weight_t reference)
+{
+    return fgProfileWeightsEqual(value, reference, reference * 1e-6);
+}
+
+//------------------------------------------------------------------------
 // fgProfileWeightsConsistent: check if two profile weights are within
 //   some small percentage of one another.
 //
