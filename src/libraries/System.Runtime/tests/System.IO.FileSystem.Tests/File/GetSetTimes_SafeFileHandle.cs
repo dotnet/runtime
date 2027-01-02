@@ -96,23 +96,19 @@ namespace System.IO.Tests
         public async Task WritingShouldUpdateWriteTime_After_SetLastAccessTime()
         {
             string filePath = GetTestFilePath();
-            using SafeFileHandle handle = OpenFileHandle(filePath, FileAccess.ReadWrite);
+            // Start with an older timestamp so filesystem timestamp granularity does not affect the comparison.
+            SetLastWriteTimeUtc(filePath, DateTime.UtcNow.AddDays(-1));
 
-            File.SetLastAccessTime(handle, DateTime.Now.Subtract(TimeSpan.FromDays(1)));
-            DateTime timeAfterWrite = default, timeBeforeWrite = File.GetLastWriteTime(handle);
-
-            // According to https://learn.microsoft.com/windows/win32/api/fileapi/ns-fileapi-win32_file_attribute_data
-            // write time has a resolution of 2 seconds on FAT. Let's wait a little bit longer.
-            for (int i = 0; i <= 5 && timeBeforeWrite >= timeAfterWrite; i++)
+            DateTime timeBeforeWrite;
+            using (SafeFileHandle handle = OpenFileHandle(filePath, FileAccess.ReadWrite))
             {
-                await Task.Delay(TimeSpan.FromSeconds(i));
-
-                await RandomAccess.WriteAsync(handle, new byte[1] { 1 }, fileOffset: i);
-
-                timeAfterWrite = File.GetLastWriteTime(handle);
+                File.SetLastAccessTime(handle, DateTime.Now.AddDays(-1));
+                timeBeforeWrite = File.GetLastWriteTimeUtc(handle);
+                await RandomAccess.WriteAsync(handle, new byte[] { 1 }, fileOffset: 0);
             }
 
-            AssertExtensions.GreaterThan(timeAfterWrite, timeBeforeWrite);
+            // Windows guarantees the updated write time after the writing handle is closed.
+            AssertExtensions.GreaterThan(GetLastWriteTimeUtc(filePath), timeBeforeWrite);
         }
 
         [Fact]
