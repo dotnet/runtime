@@ -191,11 +191,14 @@ internal static partial class MsQuicConfiguration
 
         if (MsQuicApi.UsesSChannelBackend)
         {
-            // Either user code passed SslStreamCertificateContext and
-            // intermediates have already been retrieved, or they will be
-            // retrieved by the cert context we build internally, there is no
-            // need for MsQuic to do another AIA fetch
-            flags |= QUIC_CREDENTIAL_FLAGS.CACHE_ONLY_URL_RETRIEVAL;
+            if (LocalAppContextSwitches.DisableSchannelCredentialAiaDownloads)
+            {
+                // Either user code passed SslStreamCertificateContext and
+                // intermediates have already been retrieved, or they will be
+                // retrieved by the cert context we build internally, there is no
+                // need for MsQuic to do another AIA fetch
+                flags |= QUIC_CREDENTIAL_FLAGS.CACHE_ONLY_URL_RETRIEVAL;
+            }
         }
         else
         {
@@ -236,11 +239,12 @@ internal static partial class MsQuicConfiguration
                 ? new X509Certificate2(certificate)
                 : null;
 
-            if (certificate is X509Certificate2 cert && intermediates is null)
+            if ((!MsQuicApi.UsesSChannelBackend || LocalAppContextSwitches.DisableSchannelCredentialAiaDownloads) &&
+                certificate is X509Certificate2 certificateCopy && intermediates is null)
             {
                 // Build the local chain after the configuration cache check. Avoid OCSP fetches
                 // because we have no way to pass the staple to the MsQuic API anyway.
-                context = CreateCertificateContext(null, cert, additionalCertificates: null, offline: false, trust: null, noOcspFetch: true);
+                context = CreateCertificateContext(null, certificateCopy, additionalCertificates: null, offline: false, trust: null, noOcspFetch: true);
                 intermediates = context.IntermediateCertificates;
             }
 

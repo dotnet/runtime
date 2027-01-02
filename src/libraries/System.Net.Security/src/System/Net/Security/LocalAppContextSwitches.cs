@@ -51,6 +51,15 @@ namespace System
             get => GetCachedSwitchValue("System.Net.Security.UseLegacySslStreamHandshake", "DOTNET_SYSTEM_NET_SECURITY_USELEGACYSSLSTREAMHANDSHAKE", ref s_useLegacySslStreamHandshake);
         }
 
+#if TARGET_WINDOWS
+        private static int s_disableSchannelCredentialAiaDownloads;
+        internal static bool DisableSchannelCredentialAiaDownloads
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            get => GetCachedSwitchValue("System.Net.Security.DisableSchannelCredentialAiaDownloads", "DOTNET_SYSTEM_NET_SECURITY_DISABLESCHANNELCREDENTIALAIADOWNLOADS", ref s_disableSchannelCredentialAiaDownloads, defaultValue: true);
+        }
+#endif
+
 #if !TARGET_WINDOWS
         private static int s_useManagedNtlm;
         [FeatureSwitchDefinition("System.Net.Security.UseManagedNtlm")]

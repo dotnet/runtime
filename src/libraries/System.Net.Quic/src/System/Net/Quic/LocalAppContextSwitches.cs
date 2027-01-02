@@ -21,12 +21,21 @@ namespace System
             get => GetCachedSwitchValue("System.Net.Quic.AppLocalMsQuic", ref s_appLocalMsQuic);
         }
 
-        // Shares the switch with SslStream so that a single setting controls AIA downloads for both.
+        //
+        // Below are switches shared with System.Net.Security
+        //
         private static int s_enableServerAiaDownloads;
         internal static bool EnableServerAiaDownloads
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             get => GetCachedSwitchValue("System.Net.Security.EnableServerAiaDownloads", "DOTNET_SYSTEM_NET_SECURITY_ENABLESERVERAIADOWNLOADS", ref s_enableServerAiaDownloads);
+        }
+
+        private static int s_disableSchannelCredentialAiaDownloads;
+        internal static bool DisableSchannelCredentialAiaDownloads
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            get => GetCachedSwitchValue("System.Net.Security.DisableSchannelCredentialAiaDownloads", "DOTNET_SYSTEM_NET_SECURITY_DISABLESCHANNELCREDENTIALAIADOWNLOADS", ref s_disableSchannelCredentialAiaDownloads, defaultValue: true);
         }
     }
 }

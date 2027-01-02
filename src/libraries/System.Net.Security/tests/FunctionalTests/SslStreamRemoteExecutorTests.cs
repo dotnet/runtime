@@ -292,5 +292,89 @@ activate = 1
                 }
             }, appCtxSwitchValue.ToString(), shouldDisableDownloads.ToString(), new RemoteInvokeOptions { StartInfo = psi }).DisposeAsync();
         }
+
+        [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [PlatformSpecific(TestPlatforms.Windows)]
+        [InlineData(null, null, false)]
+        [InlineData(null, true, false)]
+        [InlineData(null, false, true)]
+        [InlineData(true, false, false)]
+        [InlineData(false, true, true)]
+        public async Task SslStream_SchannelCredentialAiaDownloads_DefaultAndCompatSwitch(bool? appCtxSwitchValue, bool? envVarValue, bool expectAiaDownload)
+        {
+            var psi = new ProcessStartInfo();
+            if (envVarValue is not null)
+            {
+                psi.Environment["DOTNET_SYSTEM_NET_SECURITY_DISABLESCHANNELCREDENTIALAIADOWNLOADS"] = envVarValue.Value ? "1" : "0";
+            }
+            else
+            {
+                psi.Environment.Remove("DOTNET_SYSTEM_NET_SECURITY_DISABLESCHANNELCREDENTIALAIADOWNLOADS");
+            }
+
+            await RemoteExecutor.Invoke(async (appCtxSwitchValueString, expectAiaDownloadString) =>
+            {
+                if (bool.TryParse(appCtxSwitchValueString, out bool value))
+                {
+                    AppContext.SetSwitch("System.Net.Security.DisableSchannelCredentialAiaDownloads", value);
+                }
+
+                bool expectAia = bool.Parse(expectAiaDownloadString);
+                string testName = $"{nameof(SslStream_SchannelCredentialAiaDownloads_DefaultAndCompatSwitch)}_{Guid.NewGuid():N}";
+                using Configuration.Certificates.PkiHolder pkiHolder = Configuration.Certificates.GenerateCertificates("localhost", testName: testName);
+                using X509Certificate2 rootCert = pkiHolder.Root.CloneIssuerCert();
+
+                SslStreamCertificateContext context = SslStreamCertificateContext.Create(pkiHolder.EndEntity, additionalCertificates: null, offline: true);
+                Assert.Empty(context.IntermediateCertificates);
+
+                SslPolicyErrors observedErrors = SslPolicyErrors.None;
+                int observedChainCount = 0;
+
+                (Stream clientStream, Stream serverStream) = TestHelper.GetConnectedStreams();
+                await using (clientStream)
+                await using (serverStream)
+                await using (var client = new SslStream(clientStream))
+                await using (var server = new SslStream(serverStream))
+                {
+                    SslClientAuthenticationOptions clientOptions = new SslClientAuthenticationOptions
+                    {
+                        TargetHost = "localhost",
+                        CertificateChainPolicy = new X509ChainPolicy
+                        {
+                            TrustMode = X509ChainTrustMode.CustomRootTrust,
+                            CustomTrustStore = { rootCert },
+                            RevocationMode = X509RevocationMode.NoCheck,
+                            DisableCertificateDownloads = true,
+                        },
+                        RemoteCertificateValidationCallback = (sender, certificate, chain, sslPolicyErrors) =>
+                        {
+                            observedErrors = sslPolicyErrors;
+                            observedChainCount = chain?.ChainElements.Count ?? 0;
+                            return true;
+                        },
+                    };
+
+                    SslServerAuthenticationOptions serverOptions = new SslServerAuthenticationOptions
+                    {
+                        ServerCertificateContext = context,
+                    };
+
+                    await TestConfiguration.WhenAllOrAnyFailedWithTimeout(
+                        client.AuthenticateAsClientAsync(clientOptions),
+                        server.AuthenticateAsServerAsync(serverOptions));
+                }
+
+                if (expectAia)
+                {
+                    Assert.Equal(SslPolicyErrors.None, observedErrors);
+                    Assert.Equal(3, observedChainCount);
+                }
+                else
+                {
+                    Assert.Equal(SslPolicyErrors.RemoteCertificateChainErrors, observedErrors);
+                    Assert.Equal(1, observedChainCount);
+                }
+            }, appCtxSwitchValue.ToString(), expectAiaDownload.ToString(), new RemoteInvokeOptions { StartInfo = psi }).DisposeAsync();
+        }
     }
 }
