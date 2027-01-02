@@ -104,6 +104,9 @@ private:
     bool TryLowerZextAddToAddUw(GenTreeOp* tree, GenTree** next);
     bool TryLowerZextLeftShiftToSlliUw(GenTreeOp* tree, GenTree** next);
 #endif
+#ifdef TARGET_LOONGARCH64
+    bool TryLowerNotToNor(GenTreeOp* tree);
+#endif
     void ContainCheckSelect(GenTreeOp* select);
     void ContainCheckBitCast(GenTreeUnOp* node);
     void ContainCheckCallOperands(GenTreeCall* call);

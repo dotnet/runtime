@@ -71,7 +71,7 @@ INST(dneg,          "dneg",           0,    0x00118000,0xffff83e0,DF_G_ALIAS)
 INST(neg,           "neg",            0,    0x00110000,0xffff83e0,DF_G_ALIAS)
                     // not is an alias instruction.
                     // nor rd, rj, zero
-INST(not,           "not",            0,    0x00140000,0xffff8000,DF_G_ALIAS)
+INST(not,           "not",            0,    0x00140000,0xfffffc00,DF_G_ALIAS)
 
 //   enum:id        name             FP   LD/ST   Format   ENCODE
 ////R_R_R.
