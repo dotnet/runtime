@@ -456,12 +456,6 @@ bool MulticoreJitManager::IsSupportedModule(Module * pModule, bool fMethodJit)
     }
 
 
-    // Methods of collectible modules are not supported, and the module can be unloaded while the recorder has a pointer to it
-    if (pModule->IsCollectible())
-    {
-        return false;
-    }
-
     if (! fMethodJit)
     {
         if (ModuleHasNoCode(pModule))
@@ -646,8 +640,7 @@ HRESULT MulticoreJitProfilePlayer::OnModule(Module * pModule)
 
     HRESULT hr = S_OK;
 
-    // A collectible module can be unloaded while the player has a pointer to it.
-    if (pModule->IsCollectible() || !MulticoreJitManager::IsSupportedLoadContext(pModule, m_pBinder))
+    if (!MulticoreJitManager::IsSupportedLoadContext(pModule, m_pBinder))
     {
         return hr;
     }
