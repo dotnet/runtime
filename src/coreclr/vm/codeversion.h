@@ -89,6 +89,7 @@ public:
 
 #ifndef DACCESS_COMPILE
     void SetOptimizationTier(OptimizationTier tier);
+    void SetOptimizationTierNoAllocation(OptimizationTier tier);
 #endif
 #endif // FEATURE_TIERED_COMPILATION
 

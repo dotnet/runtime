@@ -629,6 +629,7 @@ PCODE MethodDesc::GetMulticoreJitCode(PrepareCodeConfig* pConfig, bool* pWasTier
                 {
                     pConfig->SetJitSwitchedToOptimized();
                 }
+                pConfig->SetTierToPublish(codeInfo.GetTierToPublish());
             }
         #endif
         }
@@ -1279,8 +1280,27 @@ void PrepareCodeConfig::SetCallerGCMode(CallerGCMode mode)
 
 BOOL PrepareCodeConfig::SetNativeCode(PCODE pCode, PCODE * ppAlternateCodeToUse)
 {
-    LIMITED_METHOD_CONTRACT;
+    STANDARD_VM_CONTRACT;
 
+#ifdef FEATURE_TIERED_COMPILATION
+    if (m_tierToPublish != NativeCodeVersion::OptimizationTierUnknown)
+    {
+        if (m_nativeCodeVersion.IsDefaultVersion())
+        {
+            IfFailThrow(GetMethodDesc()->EnsureCodeDataExists(nullptr));
+        }
+
+        // Only the winning compilation may change the tier. Promotion takes
+        // the same lock, so it cannot observe the code before the tier update.
+        CodeVersionManager::LockHolder codeVersioningLockHolder;
+        if (m_nativeCodeVersion.SetNativeCodeInterlocked(pCode, (PCODE)NULL))
+        {
+            m_nativeCodeVersion.SetOptimizationTierNoAllocation(m_tierToPublish);
+            return TRUE;
+        }
+    }
+    else
+#endif
     if (m_nativeCodeVersion.SetNativeCodeInterlocked(pCode, (PCODE)NULL))
     {
         return TRUE;
@@ -1409,7 +1429,7 @@ bool PrepareCodeConfig::FinalizeOptimizationTierForTier0Load()
 
         case NativeCodeVersion::OptimizationTier0Instrumented:
             // We should adjust the tier back to regular Tier 0, since the R2R code is not instrumented.
-            GetCodeVersion().SetOptimizationTier(NativeCodeVersion::OptimizationTier0);
+            SetTierToPublish(NativeCodeVersion::OptimizationTier0);
             break;
 
         default:
@@ -1431,9 +1451,7 @@ bool PrepareCodeConfig::FinalizeOptimizationTierForTier0Load()
     return false; // don't count calls
 }
 
-// This function should be called before SetNativeCode() to update the optimization tier if necessary before SetNativeCode() is
-// called. As soon as SetNativeCode() is called, another thread may get the native code and the optimization tier for that code
-// version, and it should have already been finalized.
+// Determine call counting and any tier adjustment before publishing the code.
 bool PrepareCodeConfig::FinalizeOptimizationTierForTier0LoadOrJit()
 {
     STANDARD_VM_CONTRACT;
@@ -1462,10 +1480,9 @@ bool PrepareCodeConfig::FinalizeOptimizationTierForTier0LoadOrJit()
             previousOptimizationTier == NativeCodeVersion::OptimizationTierOptimized);
     #endif // _DEBUG
 
-        // Update the tier in the code version. The JIT may have decided to switch from tier 0 to optimized, in which case
+        // The JIT may have decided to switch from tier 0 to optimized, in which case
         // call counting would have to be disabled for the method.
-        NativeCodeVersion codeVersion = GetCodeVersion();
-        codeVersion.SetOptimizationTier(NativeCodeVersion::OptimizationTierOptimized);
+        SetTierToPublish(NativeCodeVersion::OptimizationTierOptimized);
         return false; // don't count calls
     }
 

@@ -595,7 +595,32 @@ public:
         m_dbgAsyncSuspensionPoints = NULL;
         m_dbgAsyncContinuationVars = NULL;
         m_numAsyncContinuationVars = 0;
+#if defined(FEATURE_PGO) && defined(FEATURE_TIERED_COMPILATION)
+        m_instrumentedTier0 = false;
+        m_allocatedPgoInstrumentation = false;
+        m_instrumentationAddsNoProbes = false;
+#endif
     }
+
+#if defined(FEATURE_PGO) && defined(FEATURE_TIERED_COMPILATION)
+    bool InstrumentedTier0() const
+    {
+        LIMITED_METHOD_CONTRACT;
+        return m_instrumentedTier0;
+    }
+
+    bool AllocatedPgoInstrumentation() const
+    {
+        LIMITED_METHOD_CONTRACT;
+        return m_allocatedPgoInstrumentation;
+    }
+
+    bool InstrumentationAddsNoProbes() const
+    {
+        LIMITED_METHOD_CONTRACT;
+        return m_instrumentationAddsNoProbes;
+    }
+#endif
 
     // ICorDebugInfo stuff.
     void getVars(CORINFO_METHOD_HANDLE ftn, ULONG32 *cVars, ICorDebugInfo::ILVarInfo **vars,
@@ -644,6 +669,11 @@ public:
 
     CORINFO_METHOD_INFO* getMethodInfoInternal();
     CORJIT_FLAGS* getJitFlagsInternal();
+
+    void setMethodAttribs(
+            CORINFO_METHOD_HANDLE ftnHnd,
+            CorInfoMethodRuntimeFlags attribs
+            ) CORINFO_OVERRIDE;
 
     HRESULT allocPgoInstrumentationBySchema(
             CORINFO_METHOD_HANDLE ftnHnd, /* IN */
@@ -711,6 +741,11 @@ protected:
         PgoSource m_pgoSource = PgoSource::Unknown;
     };
     ComputedPgoData*        m_foundPgoData = nullptr;
+#ifdef FEATURE_TIERED_COMPILATION
+    bool                    m_instrumentedTier0 = false;
+    bool                    m_allocatedPgoInstrumentation = false;
+    bool                    m_instrumentationAddsNoProbes = false;
+#endif
 
     const COR_ILMETHOD_DECODER* getILHeaderForPgo(MethodDesc* pMD, COR_ILMETHOD_DECODER* pDecoder);
 #endif

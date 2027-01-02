@@ -5297,7 +5297,7 @@ public:
         MethodAndClassProfile,
     };
 
-    GDVProbeType compClassifyGDVProbeType(GenTreeCall* call);
+    GDVProbeType compClassifyGDVProbeType(GenTreeCall* call, bool assumeInstrumented = false);
 
     //=========================================================================
     //                          PROTECTED
@@ -5722,7 +5722,7 @@ public:
                                            var_types               type,
                                            GenTree*                arg1               = nullptr);
 
-    bool impIsCastHelperEligibleForClassProbe(GenTree* tree);
+    bool impIsCastHelperEligibleForClassProbe(GenTree* tree, bool assumeInstrumented = false);
     bool impIsCastHelperMayHaveProfileData(CorInfoHelpFunc helper);
 
     bool impMatchIsInstBooleanConversion(const BYTE* codeAddr, const BYTE* codeEndp, int* consumed);
@@ -7276,6 +7276,12 @@ protected:
     Instrumentor* fgValueInstrumentor = nullptr;
     bool          fgR2RCastProfiling = false;
 
+    // Set for an uninstrumented Tier0 method while instrumenting it still
+    // looks like it would add no probes; see fgPredictInstrumentationProbes.
+    bool fgInstrumentationAddsNoProbes = false;
+
+    bool        fgIsIntrinsicExcludedFromMinimalProfiling();
+    void        fgPredictInstrumentationProbes();
     PhaseStatus fgPrepareToInstrumentMethod();
     PhaseStatus fgInstrumentMethod();
     PhaseStatus fgInstrumentMethodCore();

@@ -809,6 +809,7 @@ enum CorInfoMethodRuntimeFlags
     // unused                       = 0x00000004,
     CORINFO_FLG_SWITCHED_TO_MIN_OPT = 0x00000008, // The JIT decided to switch to MinOpt for this method, when it was not requested
     CORINFO_FLG_SWITCHED_TO_OPTIMIZED = 0x00000010, // The JIT decided to switch to tier 1 for this method, when a different tier was requested
+    CORINFO_FLG_INSTRUMENTATION_ADDS_NO_PROBES = 0x00000020, // Instrumenting this tier0 method would not add any probes
 };
 
 

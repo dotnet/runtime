@@ -90,6 +90,9 @@ private:
     };
 
     TADDR m_entryPointAndTierInfo;
+#ifdef FEATURE_TIERED_COMPILATION
+    NativeCodeVersion::OptimizationTier m_tierToPublish = NativeCodeVersion::OptimizationTierUnknown;
+#endif
 
 public:
     MulticoreJitCodeInfo() : m_entryPointAndTierInfo{}
@@ -133,6 +136,14 @@ public:
 
         return (m_entryPointAndTierInfo & (TADDR)TierInfo::JitSwitchedToOptimized) != 0;
     }
+
+#ifdef FEATURE_TIERED_COMPILATION
+    NativeCodeVersion::OptimizationTier GetTierToPublish() const
+    {
+        LIMITED_METHOD_CONTRACT;
+        return m_tierToPublish;
+    }
+#endif
 };
 
 

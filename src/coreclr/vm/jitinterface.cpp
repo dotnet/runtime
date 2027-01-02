@@ -12666,6 +12666,24 @@ CORJIT_FLAGS* CEECodeGenInfo::getJitFlagsInternal()
     return &m_jitFlags;
 }
 
+void CEECodeGenInfo::setMethodAttribs(
+        CORINFO_METHOD_HANDLE ftnHnd,
+        CorInfoMethodRuntimeFlags attribs)
+{
+    STANDARD_VM_CONTRACT;
+
+    CEEInfo::setMethodAttribs(ftnHnd, attribs);
+
+#if defined(FEATURE_PGO) && defined(FEATURE_TIERED_COMPILATION)
+    if (((attribs & CORINFO_FLG_INSTRUMENTATION_ADDS_NO_PROBES) != 0) &&
+        (GetMethod(ftnHnd) == m_pMethodBeingCompiled) &&
+        m_jitFlags.IsSet(CORJIT_FLAGS::CORJIT_FLAG_PGO_INSTR_IF_LOOPS))
+    {
+        m_instrumentationAddsNoProbes = true;
+    }
+#endif
+}
+
 /*********************************************************************/
 #ifdef FEATURE_PGO
 static bool InterpreterPgoInstrumentationEnabled()
@@ -12728,6 +12746,19 @@ HRESULT CEECodeGenInfo::allocPgoInstrumentationBySchema(
     {
         COR_ILMETHOD_DECODER decoder;
         hr = PgoManager::allocPgoInstrumentationBySchema(pMD, getILHeaderForPgo(pMD, &decoder), pSchema, countSchemaItems, pInstrumentationData);
+#ifdef FEATURE_TIERED_COMPILATION
+        if (SUCCEEDED(hr) && *pInstrumentationData != nullptr)
+        {
+            // Root and inlinee probes both need an allocation, so without one
+            // the compiled code collects no profile data.
+            m_allocatedPgoInstrumentation = true;
+
+            if (pMD == m_pMethodBeingCompiled && m_jitFlags.IsSet(CORJIT_FLAGS::CORJIT_FLAG_PGO_INSTR_IF_LOOPS))
+            {
+                m_instrumentedTier0 = true;
+            }
+        }
+#endif
     }
     else
     {
@@ -13740,6 +13771,36 @@ PCODE UnsafeJitFunction(PrepareCodeConfig* config,
 
             sizeOfILCode = jitInfo.getMethodInfoInternal()->ILCodeSize;
             *isTier0 = jitInfo.getJitFlagsInternal()->IsSet(CORJIT_FLAGS::CORJIT_FLAG_TIER0);
+#if defined(FEATURE_PGO) && defined(FEATURE_TIERED_COMPILATION)
+            bool publishInstrumentedTier0 = jitInfo.InstrumentedTier0();
+            if (jitInfo.InstrumentationAddsNoProbes())
+            {
+                // Instrumenting this Tier0 method would not add any probes, so this code
+                // is as good as an instrumented Tier0 version. Publish it as one so
+                // promotion skips that recompile and goes straight to Tier1.
+                publishInstrumentedTier0 = true;
+#ifdef _DEBUG
+                // Unless promotion would use an optimized instrumented tier, which can
+                // inline and so may add probes.
+                if (CLRConfig::GetConfigValue(CLRConfig::UNSUPPORTED_TieredPGO_InstrumentedTierAlwaysOptimized) != 0)
+                {
+                    publishInstrumentedTier0 = jitInfo.InstrumentedTier0();
+                }
+#endif
+            }
+
+            if (publishInstrumentedTier0 && !config->JitSwitchedToOptimized() && !config->JitSwitchedToMinOpt())
+            {
+                config->SetTierToPublish(NativeCodeVersion::OptimizationTier0Instrumented);
+            }
+            else if (!jitInfo.AllocatedPgoInstrumentation() && !config->JitSwitchedToMinOpt() &&
+                     nativeCodeVersion.GetOptimizationTier() == NativeCodeVersion::OptimizationTier1Instrumented)
+            {
+                // An instrumented Tier1 body without probes can't produce a profile,
+                // so publish it as the final tier rather than recompiling it.
+                config->SetTierToPublish(NativeCodeVersion::OptimizationTier1);
+            }
+#endif
 
             // We are done
             break;
