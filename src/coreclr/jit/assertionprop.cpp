@@ -5588,7 +5588,17 @@ bool Compiler::optNonNullAssertionProp_Ind(ASSERT_VALARG_TP assertions, GenTree*
         return false;
     }
 
-    if (optAssertionIsNonNull(indir->GetIndirOrArrMetaDataAddr(), assertions))
+    GenTree* const addr = indir->GetIndirOrArrMetaDataAddr();
+    if (optLocalAssertionProp && compCurBB->HasFlag(BBF_BACKWARD_JUMP) && addr->OperIs(GT_LCL_VAR) &&
+        ((addr->gtFlags & GTF_VAR_CONTEXT) != 0))
+    {
+        // This loads the generic context of a runtime lookup from "this", possibly in a loop. The ordering side effect
+        // would stop hoisting from moving the lookup and everything that uses it out of the loop, so leave the
+        // redundant null check for global assertion prop, which runs after hoisting.
+        return false;
+    }
+
+    if (optAssertionIsNonNull(addr, assertions))
     {
         JITDUMP("Non-null assertion prop for indirection [%06d] in " FMT_BB ":\n", dspTreeID(indir), compCurBB->bbNum);
 
