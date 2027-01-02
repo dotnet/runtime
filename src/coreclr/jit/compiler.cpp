@@ -2395,8 +2395,6 @@ void Compiler::compInitOptions(JitFlags* jitFlags)
     fgPgoConsistent  = false;
     fgPgoDynamic     = false;
 
-    fgPgoMeasuredLikelihoods = false;
-
     if (jitFlags->IsSet(JitFlags::JIT_FLAG_PGO_OPT))
     {
         fgPgoQueryResult =
