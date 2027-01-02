@@ -5,6 +5,7 @@ using Xunit;
 using System.Formats.Cbor;
 using System.Collections.Generic;
 using System.Linq;
+using Test.Cryptography;
 using static System.Security.Cryptography.Cose.Tests.CoseTestHelpers;
 
 namespace System.Security.Cryptography.Cose.Tests
@@ -180,6 +181,53 @@ namespace System.Security.Cryptography.Cose.Tests
             byte[] encodedMessage = CoseSign1Message.SignEmbedded(s_sampleContent, GetCoseSigner(DefaultKey, DefaultHash));
             CoseSign1Message message = CoseMessage.DecodeSign1(encodedMessage);
             Assert.True(message.ProtectedHeaders.IsReadOnly, "message.ProtectedHeaders.IsReadOnly");
+        }
+
+        [Fact]
+        public void DecodedSign1WithEmptyProtectedBucketShouldBeReadOnly()
+        {
+            // [ h'', {}, "This is the content.", h'' ]
+            byte[] encodedMessage = ByteUtils.HexToByteArray("8440A054546869732069732074686520636F6E74656E742E40");
+            CoseSign1Message message = CoseMessage.DecodeSign1(encodedMessage);
+
+            Assert.True(message.RawProtectedHeaders.IsEmpty);
+            Assert.True(message.ProtectedHeaders.IsReadOnly, "message.ProtectedHeaders.IsReadOnly");
+
+            foreach (SetValueMethod setMethod in Enum.GetValues(typeof(SetValueMethod)))
+            {
+                Assert.Throws<InvalidOperationException>(() => SetValue(message.ProtectedHeaders, CoseHeaderLabel.ContentType, 42, setMethod));
+            }
+
+            Assert.Throws<InvalidOperationException>(() => message.ProtectedHeaders.Remove(CoseHeaderLabel.ContentType));
+            Assert.Throws<InvalidOperationException>(() => message.ProtectedHeaders.Clear());
+        }
+
+        [Fact]
+        public void DecodedMultiSignWithEmptyBodyProtectedBucketShouldBeReadOnly()
+        {
+            byte[] encodedMessage = CoseMultiSignMessage.SignEmbedded(s_sampleContent, GetCoseSigner(DefaultKey, DefaultHash));
+            CoseMultiSignMessage message = CoseMessage.DecodeMultiSign(encodedMessage);
+
+            Assert.True(message.RawProtectedHeaders.IsEmpty);
+            Assert.True(message.ProtectedHeaders.IsReadOnly, "message.ProtectedHeaders.IsReadOnly");
+            Assert.Throws<InvalidOperationException>(() => message.ProtectedHeaders.Add(CoseHeaderLabel.ContentType, 42));
+
+            CoseSignature signature = message.Signatures[0];
+            Assert.False(signature.RawProtectedHeaders.IsEmpty);
+            Assert.True(signature.ProtectedHeaders.IsReadOnly);
+        }
+
+        [Fact]
+        public void DecodedMultiSignWithEmptySignatureProtectedBucketShouldBeReadOnly()
+        {
+            // [ h'', {}, "This is the content.", [ array(3) [ h'', {}, h'' ] ] ]
+            byte[] encodedMessage = ByteUtils.HexToByteArray("D8628440A054546869732069732074686520636F6E74656E742E818340A040");
+            CoseMultiSignMessage message = CoseMessage.DecodeMultiSign(encodedMessage);
+
+            CoseSignature signature = message.Signatures[0];
+            Assert.True(signature.RawProtectedHeaders.IsEmpty);
+            Assert.True(signature.ProtectedHeaders.IsReadOnly, "signature.ProtectedHeaders.IsReadOnly");
+            Assert.Throws<InvalidOperationException>(() => signature.ProtectedHeaders.Add(CoseHeaderLabel.ContentType, 42));
         }
 
         [Theory]
