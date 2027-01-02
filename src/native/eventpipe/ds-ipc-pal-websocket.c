@@ -12,6 +12,10 @@
 #define DS_IMPL_IPC_PAL_SOCKET_GETTER_SETTER
 #include "ds-ipc-pal-websocket.h"
 
+#ifdef __EMSCRIPTEN_PTHREADS__
+#include <emscripten/threading.h>
+#endif
+
 #define DS_IPC_INVALID_SOCKET -1
 
 #ifndef EP_NO_RT_DEPENDENCY
@@ -279,6 +283,12 @@ ds_ipc_poll (
 			return 1;
 		}
 	}
+
+#ifdef __EMSCRIPTEN_PTHREADS__
+	// Socket events arrive on the Emscripten owner; don't spin the IPC thread on synchronous proxies.
+	if (poll_handles_data_len != 0 && timeout_ms != 0)
+		emscripten_thread_sleep (timeout_ms < DS_IPC_POLL_TIMEOUT_MIN_MS ? timeout_ms : DS_IPC_POLL_TIMEOUT_MIN_MS);
+#endif
 
 	return 0;
 }

@@ -169,6 +169,43 @@ namespace System.Runtime.InteropServices.JavaScript
         [UnmanagedCallersOnly(EntryPoint = "SystemInteropJS_CallJSExport")]
         public static unsafe void CallJSExport(int methodHandle, JSMarshalerArgument* argumentsBuffer)
         {
+            unsafe
+            {
+                InvokeJSExport(methodHandle, argumentsBuffer);
+            }
+        }
+
+#if FEATURE_BROWSER_MAIN_INTEROP
+        [UnmanagedCallersOnly(EntryPoint = "SystemInteropJS_InvokeCallScopedJSExport")]
+        public static unsafe void InvokeCallScopedJSExport(int methodHandle, JSMarshalerArgument* argumentsBuffer, int address, int generation,
+            JSHostImplementation.JSThreadBlockingMode waitMode)
+        {
+            JSFunctionBinding.CallScopedExportScope? previous = JSFunctionBinding.CurrentCallScopedExport;
+            JSFunctionBinding.CurrentCallScopedExport = new JSFunctionBinding.CallScopedExportScope(address, generation, waitMode);
+            try
+            {
+                using var blockingWait = new JSFunctionBinding.BlockingWaitScope(waitMode);
+                unsafe
+                {
+                    InvokeJSExport(methodHandle, argumentsBuffer);
+                }
+            }
+            catch (Exception ex)
+            {
+                unsafe
+                {
+                    argumentsBuffer[0].ToJS(ex);
+                }
+            }
+            finally
+            {
+                JSFunctionBinding.CurrentCallScopedExport = previous;
+            }
+        }
+#endif
+
+        private static unsafe void InvokeJSExport(int methodHandle, JSMarshalerArgument* argumentsBuffer)
+        {
             Action<nint>? jsExport;
             // SAFETY: To be audited
             unsafe

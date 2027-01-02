@@ -1,22 +1,23 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-import { Int32Ptr, VoidPtr } from "../types";
-import { _ems_ } from "../../Common/JavaScript/ems-ambient";
+import type { Int32Ptr, VoidPtr } from "../types";
+import { setHeapI32_unchecked } from "../utils/memory";
+import { stringToUTF16, stringToUTF16Ptr, utf16ToString } from "../utils/strings";
 
 // char16_t* SystemJS_GetLocaleInfo (const uint16_t* locale, int32_t localeLength, const uint16_t* culture, int32_t cultureLength, const uint16_t* result, int32_t resultMaxLength, int *resultLength);
 export function SystemJS_GetLocaleInfo(locale: number, localeLength: number, culture: number, cultureLength: number, dst: number, dstMaxLength: number, dstLength: Int32Ptr): VoidPtr {
     const OUTER_SEPARATOR = "##";
     try {
-        const localeNameOriginal = _ems_.dotnetBrowserUtilsExports.utf16ToString(<any>locale, <any>(locale + 2 * localeLength));
+        const localeNameOriginal = utf16ToString(locale, locale + 2 * localeLength);
         const localeName = normalizeLocale(localeNameOriginal);
         if (!localeName && localeNameOriginal) {
             // handle non-standard or malformed locales by forwarding the locale code
-            _ems_.dotnetBrowserUtilsExports.stringToUTF16(dst, dst + 2 * localeNameOriginal.length, localeNameOriginal);
-            _ems_.dotnetApi.setHeapI32(dstLength, localeNameOriginal.length);
+            stringToUTF16(dst, dst + 2 * localeNameOriginal.length, localeNameOriginal);
+            setHeapI32_unchecked(dstLength, localeNameOriginal.length);
             return 0 as any;
         }
-        const cultureNameOriginal = _ems_.dotnetBrowserUtilsExports.utf16ToString(<any>culture, <any>(culture + 2 * cultureLength));
+        const cultureNameOriginal = utf16ToString(culture, culture + 2 * cultureLength);
         const cultureName = normalizeLocale(cultureNameOriginal);
 
         if (!localeName || !cultureName)
@@ -43,8 +44,8 @@ export function SystemJS_GetLocaleInfo(locale: number, localeLength: number, cul
                 } catch (error) {
                     if (error instanceof RangeError && localeNameOriginal) {
                         // handle non-standard or malformed locales by forwarding the locale code, e.g. "xx-u-xx"
-                        _ems_.dotnetBrowserUtilsExports.stringToUTF16(dst, dst + 2 * localeNameOriginal.length, localeNameOriginal);
-                        _ems_.dotnetApi.setHeapI32(dstLength, localeNameOriginal.length);
+                        stringToUTF16(dst, dst + 2 * localeNameOriginal.length, localeNameOriginal);
+                        setHeapI32_unchecked(dstLength, localeNameOriginal.length);
                         return 0 as any;
                     }
                     throw error;
@@ -65,12 +66,12 @@ export function SystemJS_GetLocaleInfo(locale: number, localeLength: number, cul
         if (result.length > dstMaxLength)
             throw new Error(`Locale info for locale=${localeName} exceeds length of ${dstMaxLength}.`);
 
-        _ems_.dotnetBrowserUtilsExports.stringToUTF16(dst, dst + 2 * result.length, result);
-        _ems_.dotnetApi.setHeapI32(dstLength, result.length);
+        stringToUTF16(dst, dst + 2 * result.length, result);
+        setHeapI32_unchecked(dstLength, result.length);
         return 0 as any;
     } catch (ex: any) {
-        _ems_.dotnetApi.setHeapI32(dstLength, -1);
-        return _ems_.dotnetBrowserUtilsExports.stringToUTF16Ptr(ex.toString());
+        setHeapI32_unchecked(dstLength, -1);
+        return stringToUTF16Ptr(ex.toString());
     }
 
     function normalizeLocale(locale: string | null) {

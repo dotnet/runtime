@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+import WasmEnableThreads from "consts:wasmEnableThreads";
 import type { CharPtr, VoidPtr } from "../../Common/JavaScript/types/emscripten";
 
 import { createDiagConnectionJs, initializeJsClient, serverSession } from "./diagnostic-server-js";
@@ -95,7 +96,8 @@ export function initializeDS() {
     const diagnosticPorts = "DOTNET_DiagnosticPorts";
     loaderConfig.environmentVariables ??= {};
     if (ENVIRONMENT_IS_WEB && loaderConfig.environmentVariables![diagnosticPorts] === undefined) {
-        loaderConfig.environmentVariables![diagnosticPorts] = "js://ready";
+        // The default client waits for a request after startup, so it cannot resume a paused runtime.
+        loaderConfig.environmentVariables![diagnosticPorts] = WasmEnableThreads ? "js://ready,nosuspend" : "js://ready";
     }
     initializeJsClient();
 }

@@ -59,7 +59,7 @@ function onEmAbort(reason: any) {
 }
 
 function createExitStatus(exitCode: number, message: string): any {
-    const ExitStatus = dotnetBrowserUtilsExports.getExitStatus();
+    const ExitStatus = dotnetBrowserUtilsExports?.getExitStatus?.();
     const ex = typeof ExitStatus === "function"
         ? new ExitStatus(exitCode)
         : new Error("Exit with code " + exitCode + " " + message);
@@ -161,7 +161,7 @@ function exitCore(exitCode: number, reason: any, orderly: boolean): void {
 }
 
 export function quitNow(exitCode: number, reason?: any, orderly = false): void {
-    if (runtimeState.dotnetReady) {
+    if (runtimeState.nativeReady && runtimeState.dotnetReady) {
         Module.runtimeKeepalivePop();
         if (dotnetBrowserUtilsExports && dotnetBrowserUtilsExports.abortPosix) {
             dotnetBrowserUtilsExports.abortPosix(exitCode, reason, runtimeState.dotnetReady, orderly);

@@ -145,7 +145,9 @@ namespace System.Threading
         {
             VerifyIsNotLocked();
 
+#if !(CORECLR && TARGET_BROWSER && FEATURE_MULTITHREADING)
             RuntimeFeature.ThrowIfBlockingIsNotSupported();
+#endif
 
             // Atomically either register this thread as a waiter or acquire the lock.
             uint collisions = 0;

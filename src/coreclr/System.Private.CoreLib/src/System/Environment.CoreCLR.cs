@@ -145,6 +145,12 @@ namespace System
         {
             try
             {
+#if TARGET_BROWSER && FEATURE_MULTITHREADING
+                if (BrowserMainSynchronizationContext.IsCurrentThread && SynchronizationContext.Current is null)
+                {
+                    SynchronizationContext.SetSynchronizationContext(new BrowserMainSynchronizationContext());
+                }
+#endif
                 if (pArgument is not null)
                 {
                     string[]? argument = *pArgument;
@@ -175,6 +181,65 @@ namespace System
                 *pException = ex;
             }
         }
+
+#if TARGET_BROWSER && FEATURE_MULTITHREADING
+        internal sealed partial class BrowserMainSynchronizationContext : SynchronizationContext
+        {
+            [ThreadStatic]
+            private static bool t_postingYield;
+
+            internal static void PostYield(SynchronizationContext context, SendOrPostCallback d, object? state)
+            {
+                // Preserve the yield when an application context forwards Post to this context.
+                bool postingYield = t_postingYield;
+                t_postingYield = true;
+                try
+                {
+                    context.Post(d, state);
+                }
+                finally
+                {
+                    t_postingYield = postingYield;
+                }
+            }
+
+            public override unsafe void Post(SendOrPostCallback d, object? state)
+            {
+                GCHandle handle = GCHandle.Alloc((d, state));
+                if (SystemJS_PostMainThread(&Invoke, GCHandle.ToIntPtr(handle), t_postingYield ? 1 : 0) == 0)
+                {
+                    handle.Free();
+                    throw new ThreadStateException(SR.ThreadState_Dead_State);
+                }
+            }
+
+            public override void Send(SendOrPostCallback d, object? state)
+            {
+                if (!IsCurrentThread)
+                {
+                    throw new PlatformNotSupportedException();
+                }
+                d(state);
+            }
+
+            [UnmanagedCallersOnly]
+            private static void Invoke(nint arg)
+            {
+                GCHandle handle = GCHandle.FromIntPtr(arg);
+                var (callback, state) = ((SendOrPostCallback, object?))handle.Target!;
+                handle.Free();
+                callback(state);
+            }
+
+            internal static bool IsCurrentThread => SystemJS_IsMainThread() != 0;
+
+            [LibraryImport(RuntimeHelpers.QCall)]
+            private static partial int SystemJS_IsMainThread();
+
+            [LibraryImport(RuntimeHelpers.QCall)]
+            private static unsafe partial int SystemJS_PostMainThread(delegate* unmanaged<nint, void> callback, nint arg, int afterYield);
+        }
+#endif
 
         [UnmanagedCallersOnly]
         [StackTraceHidden]

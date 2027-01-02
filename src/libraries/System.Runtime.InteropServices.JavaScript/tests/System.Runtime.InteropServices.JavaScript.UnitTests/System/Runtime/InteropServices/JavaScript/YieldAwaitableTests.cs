@@ -13,13 +13,34 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 {
     public class YieldAwaitableTests : IAsyncLifetime
     {
-        [Fact]
-        public async Task TaskYieldsToBrowserLoop()
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task TaskYieldsToBrowserLoop(bool useAwaiter)
         {
+            Thread callingThread = Thread.CurrentThread;
+            string? contextType = SynchronizationContext.Current?.GetType().FullName;
+            (Thread Thread, bool TimerRan, bool MicrotaskRan) result;
             JavaScriptTestHelper.BeforeYield();
-            await Task.Yield();
-            Assert.True(JavaScriptTestHelper.IsSetTimeoutHit());
-            Assert.True(JavaScriptTestHelper.IsPromiseThenHit());
+
+            if (useAwaiter)
+            {
+                var completion = new TaskCompletionSource<(Thread, bool, bool)>();
+                Task.Yield().GetAwaiter().OnCompleted(() => completion.SetResult(CaptureResult()));
+                result = await completion.Task;
+            }
+            else
+            {
+                await Task.Yield();
+                result = CaptureResult();
+            }
+
+            Assert.Same(callingThread, result.Thread);
+            Assert.True(result.TimerRan && result.MicrotaskRan,
+                $"Expected the timer and microtask before the continuation. Timer: {result.TimerRan}, microtask: {result.MicrotaskRan}, context: {contextType}.");
+
+            static (Thread, bool, bool) CaptureResult() =>
+                (Thread.CurrentThread, JavaScriptTestHelper.IsSetTimeoutHit(), JavaScriptTestHelper.IsPromiseThenHit());
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]

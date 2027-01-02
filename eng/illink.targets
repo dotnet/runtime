@@ -395,7 +395,7 @@
            made multithreaded at publish time though, so decide that one for them. -->
       <ILLinkArgs Condition="('$(_ILLinkUseImplementationReferences)' == 'true' or '$(MSBuildProjectName)' == 'System.Private.CoreLib') and
                              ('$(TargetsBrowser)' == 'true' or '$(TargetsWasi)' == 'true') and
-                             '$(WasmEnableThreads)' != 'true'">$(ILLinkArgs) --feature System.Runtime.CompilerServices.RuntimeFeature.IsMultithreadingSupported false</ILLinkArgs>
+                             '$(TargetRid)' != 'browser-threads-wasm'">$(ILLinkArgs) --feature System.Runtime.CompilerServices.RuntimeFeature.IsMultithreadingSupported false</ILLinkArgs>
     </PropertyGroup>
 
     <ILLink AssemblyPaths="@(_ILLinkAssemblyToTrim)"

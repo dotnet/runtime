@@ -33,7 +33,7 @@ namespace System.Runtime.CompilerServices
                 SynchronizationContext? syncCtx = SynchronizationContext.Current;
                 if (syncCtx != null && syncCtx.GetType() != typeof(SynchronizationContext))
                 {
-                    syncCtx.Post(static s => ((Task)s!).ExecuteDirectly(null), raTask);
+                    YieldAwaitable.YieldAwaiter.PostYieldContinuation(syncCtx, static s => ((Task)s!).ExecuteDirectly(null), raTask);
                 }
                 else
                 {

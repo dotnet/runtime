@@ -22,7 +22,7 @@ public class AssetsComputingHelper
     {
         "Microsoft.NETCore.App.Runtime.browser-wasm",
         "Microsoft.NETCore.App.Runtime.browser-wasm64",
-        "Microsoft.NETCore.App.Runtime.multithread.browser-wasm",
+        "Microsoft.NETCore.App.Runtime.browser-threads-wasm",
     };
 
     private static readonly string[] dotnetJsSingleThreadNames = new[]

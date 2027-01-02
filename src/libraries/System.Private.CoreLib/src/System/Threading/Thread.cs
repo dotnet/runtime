@@ -556,6 +556,7 @@ namespace System.Threading
             return ProcessorIdCache.GetCurrentProcessorId();
         }
 
+#if FEATURE_WASM_MANAGED_THREADS || (CORECLR && TARGET_BROWSER && FEATURE_MULTITHREADING)
 #if FEATURE_WASM_MANAGED_THREADS
         [ThreadStatic]
         public static bool ThrowOnBlockingWaitOnJSInteropThread;
@@ -567,6 +568,25 @@ namespace System.Threading
         private static extern unsafe void WarnAboutBlockingWait(char* stack, int length);
 
         public static unsafe void AssureBlockingPossible()
+#else
+        [ThreadStatic]
+        private static bool ThrowOnBlockingWaitOnJSInteropThread;
+
+        [ThreadStatic]
+        private static bool WarnOnBlockingWaitOnJSInteropThread;
+
+        private static (bool Throw, bool Warn) SetJSInteropBlockingWait(bool throwOnBlockingWait, bool warnOnBlockingWait)
+        {
+            var previous = (ThrowOnBlockingWaitOnJSInteropThread, WarnOnBlockingWaitOnJSInteropThread);
+            ThrowOnBlockingWaitOnJSInteropThread = throwOnBlockingWait;
+            WarnOnBlockingWaitOnJSInteropThread = warnOnBlockingWait;
+            return previous;
+        }
+
+        // CoreLib is trimmed before the Browser JS interop assembly can root its UnsafeAccessor target.
+        [DynamicDependency(nameof(SetJSInteropBlockingWait))]
+        internal static void AssureBlockingPossible()
+#endif
         {
             if (ThrowOnBlockingWaitOnJSInteropThread)
             {
@@ -574,14 +594,19 @@ namespace System.Threading
             }
             else if (WarnOnBlockingWaitOnJSInteropThread)
             {
-                var st = $"Blocking the thread with JS interop is dangerous and could lead to deadlock. ManagedThreadId: {Environment.CurrentManagedThreadId}\n{Environment.StackTrace}";
+                string st = $"Blocking the thread with JS interop is dangerous and could lead to deadlock. ManagedThreadId: {Environment.CurrentManagedThreadId}\n{Environment.StackTrace}";
+#if FEATURE_WASM_MANAGED_THREADS
                 fixed (char* stack = st)
                 {
                     WarnAboutBlockingWait(stack, st.Length);
                 }
+#else
+                Internal.Console.Error.Write(st + Environment.NewLineConst);
+#endif
             }
         }
 
+#if FEATURE_WASM_MANAGED_THREADS
         public static void ForceBlockingWait(Action<object?> action, object? state = null)
         {
             var flag = ThrowOnBlockingWaitOnJSInteropThread;
@@ -599,6 +624,7 @@ namespace System.Threading
                 WarnOnBlockingWaitOnJSInteropThread = wflag;
             }
         }
+#endif
 #else
         internal static unsafe void AssureBlockingPossible()
         {

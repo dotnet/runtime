@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 import { _ems_ } from "../../Common/JavaScript/ems-ambient";
+import WasmEnableThreads from "consts:wasmEnableThreads";
 
 export async function runBackgroundTimers(): Promise<void> {
     if (_ems_.ABORT || _ems_.DOTNET.isAborting) {
@@ -9,9 +10,11 @@ export async function runBackgroundTimers(): Promise<void> {
         return;
     }
     try {
-        _ems_._SystemJS_ExecuteTimerCallback();
-        _ems_._SystemJS_ExecuteBackgroundJobCallback();
-        _ems_._SystemJS_ExecuteFinalizationCallback();
+        if (!WasmEnableThreads) {
+            _ems_._SystemJS_ExecuteTimerCallback();
+            _ems_._SystemJS_ExecuteBackgroundJobCallback();
+            _ems_._SystemJS_ExecuteFinalizationCallback();
+        }
         _ems_._SystemJS_ExecuteDiagnosticServerCallback();
     } catch (error: any) {
         // do not propagate ExitStatus exception

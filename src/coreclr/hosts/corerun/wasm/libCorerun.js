@@ -17,6 +17,9 @@ function libCoreRunFactory() {
         "$getValue",
         "$setValue"
     ];
+    if (PTHREADS) {
+        commonDeps.push("$runtimeKeepalivePush", "$runtimeKeepalivePop");
+    }
     if (LibraryManager.library.$NODEFS) {
         commonDeps.push("$NODEFS");
     }
@@ -68,12 +71,48 @@ function libCoreRunFactory() {
                     // SystemJS_ResolveMainPromise queues an exit that can run after the runtime already
                     // exited, now that the process outlives that exit until the event loop drains.
                     const original_exit = _exit;
+                    let releaseAsyncMain;
                     _exit = (status, implicit) => {
                         if (runtimeExited) {
                             throw new ExitStatus(EXITSTATUS);
                         }
+                        if (!implicit) {
+                            releaseAsyncMain?.();
+                        }
                         return original_exit(status, implicit);
                     };
+
+                    if (DOTNET.wasmEnableThreads) {
+                        DOTNET.keepCorerunAsyncMainAlive = () => {
+                            // Emscripten's pthread workers do not hold Node's event loop open.
+                            const { port1, port2 } = new MessageChannel();
+                            port1.onmessage = () => { };
+                            runtimeKeepalivePush();
+                            releaseAsyncMain = () => {
+                                releaseAsyncMain = undefined;
+                                DOTNET.completeCorerunAsyncMain = undefined;
+                                port1.close();
+                                port2.close();
+                                runtimeKeepalivePop();
+                            };
+                            DOTNET.completeCorerunAsyncMain = (exitCode) => {
+                                // Let the synchronous Emscripten proxy return before retiring its caller.
+                                setTimeout(() => {
+                                    if (!releaseAsyncMain) {
+                                        return;
+                                    }
+                                    releaseAsyncMain();
+                                    try {
+                                        original_exit(exitCode, true);
+                                    } catch (error) {
+                                        if (!(error instanceof ExitStatus)) {
+                                            throw error;
+                                        }
+                                    }
+                                }, 0);
+                            };
+                        };
+                    }
                 }
             },
             readWebcilPayloadSizes: (bytes) => {

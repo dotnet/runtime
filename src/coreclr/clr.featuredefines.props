@@ -1,6 +1,6 @@
 <Project>
     <PropertyGroup>
-        <FeatureMultithreading Condition="('$(TargetsBrowser)' != 'true' and '$(TargetsWasi)' != 'true') or '$(WasmEnableThreads)' == 'true'">true</FeatureMultithreading>
+        <FeatureMultithreading Condition="('$(TargetsBrowser)' != 'true' and '$(TargetsWasi)' != 'true') or '$(TargetRid)' == 'browser-threads-wasm'">true</FeatureMultithreading>
     </PropertyGroup>
 
     <PropertyGroup>
@@ -29,8 +29,8 @@
         <FeatureJavaMarshal>false</FeatureJavaMarshal>
 
         <!-- single thread -->
-        <FeaturePortableTimer Condition="'$(WasmEnableThreads)' != 'true'">false</FeaturePortableTimer>
-        <FeaturePortableThreadPool Condition="'$(WasmEnableThreads)' != 'true'">false</FeaturePortableThreadPool>
+        <FeaturePortableTimer Condition="'$(TargetRid)' != 'browser-threads-wasm'">false</FeaturePortableTimer>
+        <FeaturePortableThreadPool Condition="'$(TargetRid)' != 'browser-threads-wasm'">false</FeaturePortableThreadPool>
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(TargetsUnix)' == 'true'">

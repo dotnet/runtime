@@ -47,6 +47,8 @@
     <PublishReadyToRun>true</PublishReadyToRun>
     <!-- Disable crossgen on NetBSD, illumos, Solaris and Haiku for now. This can be revisited when we have full support. -->
     <PublishReadyToRun Condition="'$(TargetOS)' == 'netbsd' or '$(TargetOS)' == 'illumos' or '$(TargetOS)' == 'solaris' or '$(TargetOS)' == 'haiku'">false</PublishReadyToRun>
+    <!-- The threaded Browser prototype only supports the interpreter. -->
+    <PublishReadyToRun Condition="'$(TargetOS)' == 'browser' and '$(TargetRid)' == 'browser-threads-wasm'">false</PublishReadyToRun>
 
     <CrossgenTargetName Condition="!$(PublishReadyToRun)">CopyILCoreLib</CrossgenTargetName>
 
@@ -98,6 +100,8 @@
   </PropertyGroup>
 
   <Target Name="PrepareInvokeCrossgen2" DependsOnTargets="ResolveProjectReferences">
+    <Error Condition="'$(TargetOS)' == 'browser' and '$(TargetRid)' == 'browser-threads-wasm'"
+           Text="PublishReadyToRun=true is not supported for browser-threads-wasm." />
     <PropertyGroup>
       <_CoreLibInstructionSetStampFile>$(IntermediatesDir)System.Private.CoreLib.instruction-set.stamp</_CoreLibInstructionSetStampFile>
     </PropertyGroup>
@@ -128,6 +132,12 @@
           Inputs="@(CoreLib)"
           Outputs="$(CoreLibOutputPath)">
     <Copy SourceFiles="@(CoreLib)" DestinationFiles="$(CoreLibOutputPath)" UseHardlinksIfPossible="true" />
+  </Target>
+
+  <Target Name="RemoveStaleBrowserReadyToRunCoreLib"
+          AfterTargets="CopyILCoreLib"
+          Condition="'$(TargetOS)' == 'browser' and '$(TargetRid)' == 'browser-threads-wasm'">
+    <Delete Files="$(BinDir)$(CoreLibAssemblyName).wasm" />
   </Target>
 
   <Target Name="InvokeCrossgen2"
@@ -161,7 +171,7 @@
         Condition="'$(FeatureDynamicCodeCompiled)' != ''" />
       <!-- crossgen2 assumes WebAssembly runtimes are single-threaded. Multithreaded WebAssembly runtimes lay out [ThreadStatic] fields as thread statics. -->
       <_CoreLibCrossgen2ExtraArgs Include="--target-single-threaded:false"
-        Condition="'$(WasmEnableThreads)' == 'true'" />
+        Condition="'$(TargetRid)' == 'browser-threads-wasm'" />
       <_CoreLibCrossgen2ExtraArgs Include="--embed-pgo-data"
         Condition="'$(UsingToolIbcOptimization)' != 'true' and '$(EnableNgenOptimization)' == 'true' and '$(PublishReadyToRunContainerFormat)' != 'wasm'" />
       <!-- Enable type and field layout verification to make it easier to catch when the crossgen2 type layout engine and the runtime disagree on layout conventions -->

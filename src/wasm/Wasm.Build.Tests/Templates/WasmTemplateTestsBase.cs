@@ -164,22 +164,27 @@ public class WasmTemplateTestsBase : BuildTestBase
     protected static void AddCoreClrProjectProperties(ref string extraProperties, ref string extraItems, ref string insertAtEnd)
     {
         string runtimePackVersion = s_buildEnv.GetRuntimePackVersion(DefaultTargetFramework);
+        const string BrowserCondition = "'$(RuntimeIdentifier)' == 'browser-wasm' or '$(RuntimeIdentifier)' == 'browser-threads-wasm'";
+        string graph = Path.Combine(BuildEnvironment.TestDataPath, "PortableRuntimeIdentifierGraph.json");
+        extraProperties += $"""
+            <RuntimeIdentifierGraphPath Condition="'$(RuntimeIdentifier)' == 'browser-threads-wasm'">{System.Security.SecurityElement.Escape(graph)}</RuntimeIdentifierGraphPath>
+            """;
 
         foreach (string targetFramework in new[] { DefaultTargetFramework, DefaultTargetFrameworkForBlazorTemplate }.Distinct())
         {
             extraItems +=
             $$"""
                 <KnownFrameworkReference Update="Microsoft.NETCore.App"
-                                         Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
+                                         Condition="{{BrowserCondition}}">
                   <TargetingPackVersion Condition="'%(KnownFrameworkReference.TargetFramework)' == '{{targetFramework}}'">{{runtimePackVersion}}</TargetingPackVersion>
                   <LatestRuntimeFrameworkVersion Condition="'%(KnownFrameworkReference.TargetFramework)' == '{{targetFramework}}'">{{runtimePackVersion}}</LatestRuntimeFrameworkVersion>
-                  <RuntimePackRuntimeIdentifiers Condition="'%(KnownFrameworkReference.TargetFramework)' == '{{targetFramework}}'">browser-wasm;%(RuntimePackRuntimeIdentifiers)</RuntimePackRuntimeIdentifiers>
+                  <RuntimePackRuntimeIdentifiers Condition="'%(KnownFrameworkReference.TargetFramework)' == '{{targetFramework}}'">$(RuntimeIdentifier);%(RuntimePackRuntimeIdentifiers)</RuntimePackRuntimeIdentifiers>
                 </KnownFrameworkReference>
             """;
             insertAtEnd +=
             $$"""
                 <Target Name="_UpdateKnownCoreClrWebAssemblyPacks_{{targetFramework.Replace('.', '_')}}" BeforeTargets="ProcessFrameworkReferences"
-                        Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
+                        Condition="{{BrowserCondition}}">
                     <ItemGroup>
                     <KnownWebAssemblySdkPack Update="@(KnownWebAssemblySdkPack)">
                         <WebAssemblySdkPackVersion Condition="'%(KnownWebAssemblySdkPack.TargetFramework)' == '{{targetFramework}}'">{{runtimePackVersion}}</WebAssemblySdkPackVersion>

@@ -18,7 +18,7 @@ import { forceDisposeProxies, getProxyCounts, releaseCSOwnedObject } from "./gc-
 import { cancelPromise } from "./cancelable-promise";
 import { loadLazyAssembly, loadSatelliteAssemblies } from "./lazy";
 import { jsInteropState } from "./marshal";
-import { initializeScheduling, abortInteropTimers } from "./scheduling";
+import { initializeScheduling, abortInteropTimers, whenPendingManagedCallsStarted } from "./scheduling";
 import { wsAbort, wsClose, wsCreate, wsGetState, wsOpen, wsReceive, wsSend } from "./web-socket";
 import {
     httpSupportsStreamingRequest, httpSupportsStreamingResponse, httpCreateController, httpGetResponseType,
@@ -53,6 +53,7 @@ export function dotnetInitializeModule(internals: InternalExchange): void {
         loadSatelliteAssemblies,
         loadLazyAssembly,
         getProxyCounts,
+        whenPendingManagedCallsStarted,
 
         // WebSocket
         wsCreate,
@@ -98,7 +99,9 @@ export function dotnetInitializeModule(internals: InternalExchange): void {
     initializeMarshalersToCs();
     initializeScheduling();
     jsInteropState.isInitialized = true;
-    const userEnabledDevtoolsInstrumentation = (runtimeApi.getConfig() as LoaderConfigInternal).devToolsInstrumentation === true;
+    const config = runtimeApi.getConfig() as LoaderConfigInternal;
+    jsInteropState.deferManagedInterop = config.jsThreadBlockingMode === "PreventSynchronousJSExport";
+    const userEnabledDevtoolsInstrumentation = config.devToolsInstrumentation === true;
     const browserSupportsDevtoolsInstrumentation = typeof globalThis.performance?.measure === "function";
     jsInteropState.enablePerfMeasure = userEnabledDevtoolsInstrumentation && browserSupportsDevtoolsInstrumentation;
 

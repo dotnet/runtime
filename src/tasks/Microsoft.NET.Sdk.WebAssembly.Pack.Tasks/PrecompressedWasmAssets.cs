@@ -20,7 +20,7 @@ namespace Microsoft.NET.Sdk.WebAssembly;
 internal static class PrecompressedWasmAssets
 {
     internal const string ManifestPath = "data/PrecompressedAssets.xml";
-    internal const string NativePath = "runtimes/browser-wasm/native/";
+    internal static string NativePath(string runtimeIdentifier) => $"runtimes/{runtimeIdentifier}/native/";
 
     internal static string ResolvePath(string root, string relative)
     {
@@ -35,7 +35,7 @@ internal static class PrecompressedWasmAssets
         new[] { "Kind", "SourcePath", "WebcilVersion", "Mvid", "HasIL", "Length", "Integrity", "GzipIntegrity" }
             .Select(asset.GetMetadata));
 
-    internal static ITaskItem[] Read(string directory)
+    internal static ITaskItem[] Read(string directory, string runtimeIdentifier)
     {
         string path = Path.Combine(directory, ManifestPath);
         XElement root = XElement.Load(path);
@@ -62,7 +62,7 @@ internal static class PrecompressedWasmAssets
                 string runtimePath = ResolvePath(directory, item.GetMetadata("RuntimePath"));
                 if (!runtimePaths.Add(runtimePath))
                     throw new InvalidDataException($"Duplicate precompressed runtime asset path '{item.GetMetadata("RuntimePath")}' in '{path}'.");
-                if (!item.GetMetadata("RuntimePath").StartsWith(NativePath, StringComparison.Ordinal))
+                if (!item.GetMetadata("RuntimePath").StartsWith(NativePath(runtimeIdentifier), StringComparison.Ordinal))
                     throw new InvalidDataException($"Invalid precompressed native runtime path '{item.GetMetadata("RuntimePath")}' in '{path}'.");
             }
             result.Add(item);

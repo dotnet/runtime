@@ -70,7 +70,7 @@
       <EnabledProperties>UseWindowsThreadPool</EnabledProperties>
     </TestConsoleAppSourceFiles>
   </ItemGroup>
-  <ItemGroup Condition="'$(TargetsBrowser)' == 'true' and '$(WasmEnableThreads)' != 'true'">
+  <ItemGroup Condition="'$(TargetsBrowser)' == 'true' and '$(TargetRid)' != 'browser-threads-wasm'">
     <TestConsoleAppSourceFiles Include="BrowserDoesNotIncludeConcurrentTypes.cs" />
     <TestConsoleAppSourceFiles Include="BrowserDoesNotIncludeStackTraceSymbols.cs">
       <DisabledProperties>DebugSymbols</DisabledProperties>

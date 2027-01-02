@@ -725,6 +725,11 @@ static const Entry s_RuntimeHelpers[] =
     DllImportEntry(StubHelpers_ValidateByref)
     DllImportEntry(StubHelpers_ValidateObject)
 #ifdef TARGET_BROWSER
+#ifdef FEATURE_MULTITHREADING
+    DllImportEntry(SystemJS_IsMainThread)
+    DllImportEntry(SystemJS_PostMainThread)
+    DllImportEntry(SystemJS_ResolveAsyncMainPromise)
+#endif
     DllImportEntry(SystemJS_MarkAsyncMain)
     DllImportEntry(SystemJS_RejectMainPromise)
     DllImportEntry(SystemJS_ResolveMainPromise)

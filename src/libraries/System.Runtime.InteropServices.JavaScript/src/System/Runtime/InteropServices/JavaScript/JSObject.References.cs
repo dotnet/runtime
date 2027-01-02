@@ -65,8 +65,36 @@ namespace System.Runtime.InteropServices.JavaScript
 
         ~JSObject()
         {
+#if FEATURE_BROWSER_MAIN_INTEROP
+            // Only Main owns the handle table. Leave both the proxy bookkeeping
+            // and JS handle release there, including the finalizer's reacquisition check.
+            unsafe
+            {
+                GCHandle handle = GCHandle.Alloc(this);
+                Interop.Runtime.MainPostResult posted = Interop.Runtime.PostMainFinalizer(&FinalizeOnMain, GCHandle.ToIntPtr(handle));
+                if (posted != Interop.Runtime.MainPostResult.Posted)
+                {
+                    handle.Free();
+                    // The realm and its handles are discarded when Main stops.
+                    if (posted != Interop.Runtime.MainPostResult.Stopping)
+                        Environment.FailFast("Failed to post JSObject finalization to managed Main.");
+                }
+            }
+#else
             DisposeImpl(isFinalizing: true);
+#endif
         }
+
+#if FEATURE_BROWSER_MAIN_INTEROP
+        [UnmanagedCallersOnly]
+        private static void FinalizeOnMain(nint arg)
+        {
+            GCHandle handle = GCHandle.FromIntPtr(arg);
+            var proxy = (JSObject)handle.Target!;
+            handle.Free();
+            proxy.DisposeImpl(isFinalizing: true);
+        }
+#endif
 
         /// <summary>
         /// Releases any resources used by the proxy and discards the reference to its target JavaScript object.

@@ -47,8 +47,8 @@
     <FeatureThunkPool>false</FeatureThunkPool>
 
     <!-- single thread -->
-    <FeaturePortableTimer Condition="'$(WasmEnableThreads)' != 'true'">false</FeaturePortableTimer>
-    <FeaturePortableThreadPool Condition="'$(WasmEnableThreads)' != 'true'">false</FeaturePortableThreadPool>
+    <FeaturePortableTimer Condition="'$(TargetRid)' != 'browser-threads-wasm'">false</FeaturePortableTimer>
+    <FeaturePortableThreadPool Condition="'$(TargetRid)' != 'browser-threads-wasm'">false</FeaturePortableThreadPool>
   </PropertyGroup>
 
   <PropertyGroup>

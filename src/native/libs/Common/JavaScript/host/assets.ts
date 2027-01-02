@@ -7,11 +7,27 @@ import { _ems_ } from "../ems-ambient";
 import { browserVirtualAppBase, sizeOfPtr } from "../per-module";
 import { readPointer, writePointer } from "./pointers";
 import Wasm64 from "consts:wasm64";
+import WasmEnableThreads from "consts:wasmEnableThreads";
 
 const loadedAssemblies: Map<string, { ptr: number, length: number }> = new Map();
 const bundledAssemblyPaths: string[] = [];
 // Self-installing wrapper version; keep in sync with WebcilConstants.WASM_WRAPPER_VERSION_SELF_INSTALLING.
 const webcilWrapperVersion = 2;
+
+function registerAssemblyPath(path: string, assembly: { ptr: number, length: number }): void {
+    if (WasmEnableThreads) {
+        const sp = _ems_.stackSave();
+        try {
+            const size = _ems_.lengthBytesUTF8(path) + 1;
+            const pathPtr = _ems_.stackAlloc(size);
+            _ems_.stringToUTF8Array(path, _ems_.HEAPU8, Number(pathPtr), size);
+            _ems_._BrowserHost_RegisterAssembly(pathPtr, assembly.ptr, assembly.length);
+        } finally {
+            _ems_.stackRestore(sp);
+        }
+    }
+    loadedAssemblies.set(path, assembly);
+}
 
 export function registerPdbBytes(bytes: Uint8Array, virtualPath: string, shortName: string) {
     const sp = _ems_.stackSave();
@@ -25,8 +41,9 @@ export function registerPdbBytes(bytes: Uint8Array, virtualPath: string, shortNa
         _ems_.HEAPU8.set(bytes, ptr);
 
         _ems_.dotnetLogger.debug(`Registered PDB '${virtualPath}' (shortName: '${shortName}') at ${ptr.toString(16)} length ${bytes.length}`);
-        loadedAssemblies.set(virtualPath, { ptr, length: bytes.length });
-        loadedAssemblies.set(shortName, { ptr, length: bytes.length });
+        const assembly = { ptr, length: bytes.length };
+        registerAssemblyPath(virtualPath, assembly);
+        registerAssemblyPath(shortName, assembly);
     } finally {
         _ems_.stackRestore(sp);
     }
@@ -44,8 +61,9 @@ export function registerDllBytes(bytes: Uint8Array, virtualPath: string, shortNa
         _ems_.HEAPU8.set(bytes, ptr);
 
         _ems_.dotnetLogger.debug(`Registered assembly '${virtualPath}' (shortName: '${shortName}') at ${ptr.toString(16)} length ${bytes.length}`);
-        loadedAssemblies.set(virtualPath, { ptr, length: bytes.length });
-        loadedAssemblies.set(shortName, { ptr, length: bytes.length });
+        const assembly = { ptr, length: bytes.length };
+        registerAssemblyPath(virtualPath, assembly);
+        registerAssemblyPath(shortName, assembly);
     } finally {
         _ems_.stackRestore(sp);
     }
@@ -165,8 +183,9 @@ function finishWebcilInstance(instance: WebAssembly.Instance, payloadPtr: number
         ? virtualPath.substring(browserVirtualAppBase.length)
         : virtualPath.substring(virtualPath.lastIndexOf("/") + 1);
     _ems_.dotnetLogger.debug(`Registered Webcil assembly '${virtualPath}' (name: '${name}') at ${payloadPtr.toString(16)} length ${payloadSize}`);
-    loadedAssemblies.set(virtualPath, { ptr: payloadPtr, length: payloadSize });
-    loadedAssemblies.set(name, { ptr: payloadPtr, length: payloadSize });
+    const assembly = { ptr: payloadPtr, length: payloadSize };
+    registerAssemblyPath(virtualPath, assembly);
+    registerAssemblyPath(name, assembly);
 }
 
 export function getBundledAssemblyPaths(): readonly string[] {
@@ -244,9 +263,9 @@ function registerWebcilBundle(payloadPtr: number, payloadSize: number, virtualPa
     for (const entry of entries) {
         const assembly = { ptr: payloadPtr + entry.offset, length: entry.size };
         const shortName = entry.name.substring(entry.name.lastIndexOf("/") + 1);
-        loadedAssemblies.set(entry.path, assembly);
-        loadedAssemblies.set(entry.name, assembly);
-        loadedAssemblies.set(shortName, assembly);
+        registerAssemblyPath(entry.path, assembly);
+        registerAssemblyPath(entry.name, assembly);
+        registerAssemblyPath(shortName, assembly);
         bundledAssemblyPaths.push(entry.path);
     }
 }

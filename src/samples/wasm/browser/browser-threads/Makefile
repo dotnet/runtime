@@ -2,7 +2,7 @@ TOP=../../../../../
 
 include ../wasm.mk
 
-override MSBUILD_ARGS+=/p:WasmEnableThreads=true
+override MSBUILD_ARGS+=/p:TargetRid=browser-threads-wasm
 
 PROJECT_NAME=Wasm.Browser.Threads.Sample.csproj
 

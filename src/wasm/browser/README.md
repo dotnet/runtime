@@ -74,6 +74,30 @@ entrypoint. These exclusions do not remove interpreter signature thunks.
 
 `build.sh clr+libs -os browser` in the repo top level directory.
 
+The portable RID `browser-threads-wasm` identifies the threaded wasm32 runtime
+and its native dependencies. It falls back to `browser` so packages can share
+Browser assets that do not depend on the architecture or threading model.
+It does not fall back to `browser-wasm`: a single-threaded native module can
+require an unshared memory import, which the threaded runtime's shared memory
+cannot satisfy. Packages must provide threading-specific native assets for
+the matching RID. The runtime pack
+`Microsoft.NETCore.App.Runtime.browser-threads-wasm` is built by passing
+`/p:TargetRid=browser-threads-wasm` to the Browser build. Apps select it with
+`<RuntimeIdentifier>browser-threads-wasm</RuntimeIdentifier>`. The default remains
+`browser-wasm`.
+
+The threaded runtime has experimental support for synchronous `int` -> `int`
+exports from Window. Export discovery is asynchronous. Synchronous invocation
+requires an explicit `WasmJSThreadBlockingMode`: `ThrowWhenBlockingWait`,
+`WarnWhenBlockingWait`, or `DangerousAllowBlockingWait` controls how guarded
+managed waits behave. `PreventSynchronousJSExport` rejects synchronous calls
+and defers asynchronous entry. An unset mode does not enable synchronous calls.
+
+Window polls for a reply for up to 250 ms without pumping its event loop. It can
+service one synchronous call-scoped Window import and its callback to the
+originating managed pthread. The deadline bounds transport polling, not the
+execution of a Window import handler or managed work that has already started.
+Use asynchronous exports for work that may take longer.
 
 # Running tests
 

@@ -22,6 +22,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Remove="CallScopedInteropTest.cs" Condition="'$(RuntimeIdentifier)' != 'browser-threads-wasm'" />
     <ProjectReference Include="..\Json\Json.csproj" />
     <ProjectReference Include="..\ResourceLibrary\ResourceLibrary.csproj" />
     <ProjectReference Include="..\LazyLibrary\LazyLibrary.csproj" />

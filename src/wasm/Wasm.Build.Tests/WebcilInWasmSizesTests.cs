@@ -119,7 +119,7 @@ public class WebcilInWasmSizesTests
     [InlineData(1, false, false, 2, 0, new[] { "getWebcilSize" })]
     [InlineData(1, false, true, 2, 0, new[] { "getWebcilSize" })]
     [InlineData(1, true, false, 2, 0, new[] { "getWebcilSize" })]
-    public void WebcilConverter_WrapsPayloadForRuntime(
+    public void ConvertDllsToWebcil_WrapsPayloadForRuntime(
         int payloadVersion,
         bool memory64,
         bool sharedMemory,
@@ -128,8 +128,22 @@ public class WebcilInWasmSizesTests
         string[] expectedFunctionExports)
     {
         using var directory = new TempDirectory();
-        string wasmPath = Path.Combine(directory.Path, "System.Private.CoreLib.wasm");
-        WebcilConverter.FromPortableExecutable(typeof(object).Assembly.Location, wasmPath, payloadVersion, memory64, sharedMemory).ConvertToWebcil();
+        string outputPath = Path.Combine(directory.Path, "output");
+        var candidate = new TaskItem(typeof(object).Assembly.Location);
+        candidate.SetMetadata("RelativePath", "System.Private.CoreLib.dll");
+        var task = new ConvertDllsToWebcil
+        {
+            BuildEngine = new TestBuildEngine(),
+            Candidates = [candidate],
+            IntermediateOutputPath = Path.Combine(directory.Path, "intermediate"),
+            OutputPath = outputPath,
+            IsEnabled = true,
+            WebcilVersion = payloadVersion,
+            Memory64 = memory64,
+            UseSharedMemory = sharedMemory,
+        };
+        Assert.True(task.Execute());
+        string wasmPath = Path.Combine(outputPath, "System.Private.CoreLib.wasm");
         byte[] wasm = File.ReadAllBytes(wasmPath);
 
         WrapperShape shape = ReadWrapperShape(wasm);
@@ -1300,7 +1314,7 @@ public class WebcilInWasmSizesTests
                         ReadName(wasm, ref offset);
                         string name = ReadName(wasm, ref offset);
                         byte kind = wasm[offset++];
-                        if (kind == 2) // memory: flags, min
+                        if (kind == 2) // memory: flags, min, optional max, optional max
                         {
                             byte flags = wasm[offset++];
                             uint minimum = ReadULEB(wasm, ref offset);

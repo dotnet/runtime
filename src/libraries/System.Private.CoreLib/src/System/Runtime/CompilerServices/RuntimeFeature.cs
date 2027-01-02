@@ -88,7 +88,7 @@ namespace System.Runtime.CompilerServices
             => false;
 #endif
 
-#if FEATURE_WASM_MANAGED_THREADS
+#if FEATURE_WASM_MANAGED_THREADS || (CORECLR && TARGET_BROWSER && FEATURE_MULTITHREADING)
         internal static void ThrowIfBlockingIsNotSupported(long millisecondsTimeout = System.Threading.Timeout.Infinite)
         {
             if (millisecondsTimeout == System.Threading.Timeout.Infinite)

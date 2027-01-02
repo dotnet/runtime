@@ -29,7 +29,7 @@ public class SimpleMultiThreadedTests : BlazorWasmTestBase
     [ActiveIssue("https://github.com/dotnet/runtime/issues/100373")] // to be fixed by: "https://github.com/dotnet/aspnetcore/issues/54365"
     public async Task BlazorBuildRunTest(Configuration config)
     {
-        string extraProperties = "<WasmEnableThreads>true</WasmEnableThreads>";
+        string extraProperties = $"<RuntimeIdentifier>{BuildEnvironment.ThreadedRuntimeIdentifier}</RuntimeIdentifier>";
         ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, "blazorwasm", extraProperties: extraProperties);
         bool isPublish = false;
         string frameworkDir = GetBlazorBinFrameworkDir(config, isPublish);
@@ -47,7 +47,7 @@ public class SimpleMultiThreadedTests : BlazorWasmTestBase
     // [InlineData(Configuration.Release, true)]
     public async Task BlazorPublishRunTest(Configuration config, bool aot)
     {
-        string extraProperties = "<WasmEnableThreads>true</WasmEnableThreads>";
+        string extraProperties = $"<RuntimeIdentifier>{BuildEnvironment.ThreadedRuntimeIdentifier}</RuntimeIdentifier>";
         ProjectInfo info = CopyTestAsset(config, aot, TestAsset.BlazorBasicTestApp, "blazor_mt", extraProperties: extraProperties);
         // if (aot)
         // AddItemsPropertiesToProject(projectFile, "<RunAOTCompilation>true</RunAOTCompilation>");

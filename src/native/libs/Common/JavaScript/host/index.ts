@@ -8,7 +8,7 @@ import { ENVIRONMENT_IS_NODE } from "../per-module";
 
 import GitHash from "consts:gitHash";
 
-import { runMain, runMainAndExit, initializeCoreCLR } from "./host";
+import { runMain, runMainAndExit, initializeCoreCLR, startMainInterop } from "./host";
 import { getLoadedAssemblyBytes, registerPdbBytes, instantiateWebcilModule, registerDllBytes, installVfsFile, loadIcuData } from "./assets";
 
 export function dotnetInitializeModule(internals: InternalExchange): void {
@@ -32,6 +32,7 @@ export function dotnetInitializeModule(internals: InternalExchange): void {
         registerPdbBytes,
         instantiateWebcilModule,
         getLoadedAssemblyBytes,
+        startMainInterop,
     });
     _ems_.dotnetUpdateInternals(internals, _ems_.dotnetUpdateInternalsSubscriber);
 
@@ -47,6 +48,7 @@ export function dotnetInitializeModule(internals: InternalExchange): void {
             map.registerPdbBytes,
             map.instantiateWebcilModule,
             map.getLoadedAssemblyBytes,
+            map.startMainInterop,
         ];
     }
 }
@@ -80,3 +82,4 @@ function setupEmscripten() {
 }
 
 export { BrowserHost_ExternalAssemblyProbe } from "./assets";
+export { BrowserHost_NotifyMainRequest } from "./host";

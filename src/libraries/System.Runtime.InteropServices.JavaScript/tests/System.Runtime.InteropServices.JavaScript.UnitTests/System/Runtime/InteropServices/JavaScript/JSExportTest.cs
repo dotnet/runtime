@@ -14,11 +14,12 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 {
     public class JSExportAsyncTest : JSInteropTestBase, IAsyncLifetime
     {
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
-        public void SyncJsImportJsExportThrows()
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsWasmThreadingSupported))]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void SyncJsImportJsExportOnManagedMain(bool value)
         {
-            var ex = Assert.Throws<JSException>(()=>JavaScriptTestHelper.invoke1_Boolean(true, nameof(JavaScriptTestHelper.EchoBoolean)));
-            Assert.Contains("Cannot call synchronous C# method", ex.Message);
+            Assert.Equal(value, JavaScriptTestHelper.invoke1_Boolean(value, nameof(JavaScriptTestHelper.EchoBoolean)));
         }
 
         [Theory]

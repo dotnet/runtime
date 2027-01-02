@@ -4,7 +4,7 @@
     <TargetFramework>net12.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <WasmEnableThreads>true</WasmEnableThreads>
+    <RuntimeIdentifier>browser-threads-wasm</RuntimeIdentifier>
     <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
     <!-- nullablility warning, async warning -->
     <NoWarn>$(NoWarn);CS8604;CS4014</NoWarn>

@@ -17,10 +17,35 @@ being generated.
   The current-band browser test workloads install WebAssembly build tooling,
   Emscripten, and templates. The .NET SDK resolves runtime and Crossgen2 packages
   separately from the local package feed.
+  The CI producer stages the single-threaded feed first, then builds `clr+libs`
+  with `/p:TargetRid=browser-threads-wasm` and adds only the threaded runtime package.
 
   Test classes are discovered from the built test assembly (see the
   `GenerateHelixJobsList` target in `Wasm.Build.Tests.csproj`). Test categories
   control which classes and methods are included in each run.
+
+  `MainThreadExportTests` also exercises the experimental integer-only call-scoped
+  Window import with a callback to the originating managed pthread. A generated
+  `JSImport` stub uses the frame installed by the export dispatcher. The fixture
+  supplies only the typed callback and checks that a detached managed continuation
+  cannot reacquire the frame after its export returns, and that retirement
+  releases a pthread with an outstanding Window import. The prebuilt lane also
+  checks the same 60-second deadline on the Window and an import that starts
+  later on a managed pthread, including rejection of a callback after expiry.
+  It terminates the runtime owner Worker in a separate run and verifies that
+  pending exports reject before their deadline and cannot be restarted.
+  The prebuilt lane checks synchronous Window results and callbacks under
+  the explicit Throw, Warn, and Dangerous blocking modes, and checks that
+  a slow synchronous export releases Window at the spin deadline. The trimmed
+  workload relink also exercises synchronous calls and callbacks in Throw mode.
+  The managed entry point binds and calls a scalar import. The same binding
+  works from an export on managed Main but rejects calls from a pthread without
+  a loader API. A module imported on managed Main resolves the runtime in its
+  own JavaScript realm and calls an export without routing through Window.
+  Culture-name lookup still works on that pthread.
+  The fixture keeps a JavaScript object alive while collecting its managed
+  proxy, then checks that the finalizer cleared its handle on managed Main.
+  This is not general `JSImport` or delegate-marshaling coverage.
 
 - Running:
 
@@ -122,6 +147,27 @@ available through managed VFS access on the template's target framework.
 `Blazor.CurrentRuntimeAppsettingsTests` checks the internal APIs against the
 locally built current runtime, not a released runtime from an older template.
 Managed JSON parsing remains the consumer's responsibility.
+
+## Worker-hosted CoreCLR threading
+
+`MainThreadExportTests` requires the matching
+`Microsoft.NETCore.App.Runtime.browser-threads-wasm` package in the local
+feed. The Linux and Windows Browser CI producers add it to the existing WBT
+feed alongside the single-threaded pack. Missing threaded packs fail these
+tests on CI; local runs without the pack skip them.
+`Prebuilt` uses the no-workload lane and publishes without trimming or
+native relinking. CI supplies Release packs; for Debug startup coverage, build
+both Browser RIDs in Debug and run `Prebuilt` and `Deferred` with a Debug WBT
+build. `RelinkedAndTrimmed` uses the workload lane and publishes
+with both enabled. It needs the matching host Crossgen2 pack to generate
+native call helpers, even though threaded ReadyToRun is disabled.
+The tests verify the app's restored package and deployed
+native Wasm, then exercise concurrent async exports and closure in Chromium
+with cross-origin isolation enabled. `Deferred` also checks trusted event
+dispatch, FIFO entry, and the entry marker before and during managed Main.
+It registers an asynchronous Window module, calls it during managed Main startup
+and from concurrent exports, and checks delivery of owned bytes and rejection
+of an outstanding call at shutdown.
 
 ## How to add tests
 

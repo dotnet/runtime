@@ -38,6 +38,7 @@ function mergeConfigs(target: LoaderConfigInternal, source: Partial<LoaderConfig
     source.logExitCode = source.logExitCode !== undefined ? source.logExitCode : target.logExitCode;
     source.exitOnUnhandledError = source.exitOnUnhandledError !== undefined ? source.exitOnUnhandledError : target.exitOnUnhandledError;
     source.devToolsInstrumentation = source.devToolsInstrumentation !== undefined ? source.devToolsInstrumentation : target.devToolsInstrumentation;
+    source.jsThreadBlockingMode ??= target.jsThreadBlockingMode;
     source.loadAllSatelliteResources = source.loadAllSatelliteResources !== undefined ? source.loadAllSatelliteResources : target.loadAllSatelliteResources;
     source.mainAssemblyName = source.mainAssemblyName !== undefined ? source.mainAssemblyName : target.mainAssemblyName;
     source.virtualWorkingDirectory = source.virtualWorkingDirectory !== undefined ? source.virtualWorkingDirectory : target.virtualWorkingDirectory;

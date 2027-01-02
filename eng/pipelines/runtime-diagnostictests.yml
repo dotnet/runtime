@@ -77,7 +77,7 @@ extends:
           - browser_wasm_win
           jobParameters:
             nameSuffix: Diagnostics_CoreCLR_Browser
-            buildArgs: -s clr+libs+packs.product -c $(_BuildConfig) /p:BrowserHost=$(_hostedOs) /p:WasmEnableThreads=false /p:DotNetBuildTests=false
+            buildArgs: -s clr+libs+packs.product -c $(_BuildConfig) /p:BrowserHost=$(_hostedOs) /p:DotNetBuildTests=false
             timeoutInMinutes: 180
             postBuildSteps:
             - task: CopyFiles@2

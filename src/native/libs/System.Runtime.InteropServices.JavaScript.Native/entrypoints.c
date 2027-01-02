@@ -17,6 +17,10 @@ EXTERN_C void SystemInteropJS_ResolveOrRejectPromise (void *args);
 EXTERN_C void SystemInteropJS_CancelPromise (intptr_t taskHolderGCHandle);
 EXTERN_C void SystemInteropJS_InvokeJSFunction (intptr_t functionJSSHandle, void *args);
 
+#ifdef __EMSCRIPTEN_PTHREADS__
+EXTERN_C int SystemInteropJS_PostMainFinalizer(void (*callback)(void*), void *arg);
+#endif
+
 static const Entry s_browserNative[] =
 {
     DllImportEntry(SystemInteropJS_BindJSImportST)
@@ -25,6 +29,9 @@ static const Entry s_browserNative[] =
     DllImportEntry(SystemInteropJS_ResolveOrRejectPromise)
     DllImportEntry(SystemInteropJS_CancelPromise)
     DllImportEntry(SystemInteropJS_InvokeJSFunction)
+#ifdef __EMSCRIPTEN_PTHREADS__
+    DllImportEntry(SystemInteropJS_PostMainFinalizer)
+#endif
 };
 
 EXTERN_C const void* SystemJSInteropResolveDllImport(const char* name);

@@ -8,7 +8,7 @@ import { dotnetBrowserUtilsExports, dotnetLoaderExports, dotnetApi, dotnetAssert
 import type { BoundMarshalerToJs, JSHandle, JSFunctionSignature, JSMarshalerArgument, JSMarshalerArguments, JSMarshalerType, MarshalerToCs, MarshalerToJs, TypedArray } from "./types";
 import { GCHandleNull, JavaScriptMarshalerArgSize, MarshalerKind } from "./types";
 import {
-    arrayElementSize, csToJsElementBinders, csToJsMarshalers, csToJsTaskBinders, jsinteropDoc,
+    arrayElementSize, csToJsElementBinders, csToJsMarshalers, csToJsTaskBinders, jsinteropDoc, jsInteropState,
     getArg, getArgBool, getArgDate, getArgElementKind, getArgF32, getArgF64, getArgGcHandle, getArgI16, getArgI32, getArgI52, getArgI64Big, getArgIntptr,
     getArgJsHandle, getArgLength, getArgKind, getArgU16, getArgU8,
     bindConverterToJs, nullableToJs,
@@ -20,6 +20,7 @@ import { lookupJsOwnedObject, getJsHandleFromJSObject, getJSObjectFromJSHandle, 
 import { assertRuntimeRunning, fixupPointer, isRuntimeRunning } from "./utils";
 import { ArraySegment, ManagedError, ManagedObject, MemoryViewType, Span } from "./marshaled-types";
 import { callDelegate } from "./managed-exports";
+import { enqueueManagedCall } from "./scheduling";
 
 const _copyArraysToJs = new Map<MarshalerKind, MarshalerToJs>();
 const _dynamicArraysToJs = new Map<MarshalerKind, MarshalerToJs>();
@@ -132,17 +133,23 @@ function _marshalDatetimeToJs(arg: JSMarshalerArgument): Date {
     return getArgDate(arg);
 }
 
-// JS calls the C# delegate synchronously; a Task result is marshaled like any other Task value.
-function _marshalDelegateToJs(arg: JSMarshalerArgument, resConverter?: MarshalerToJs, arg1Converter?: MarshalerToCs, arg2Converter?: MarshalerToCs, arg3Converter?: MarshalerToCs): Function {
+function _marshalDelegateToJs(arg: JSMarshalerArgument, resConverter?: MarshalerToJs, arg1Converter?: MarshalerToCs, arg2Converter?: MarshalerToCs, arg3Converter?: MarshalerToCs, isAsyncDelegate?: boolean): Function {
     const callbackGcHandle = getArgGcHandle(arg);
     let result = lookupJsOwnedObject(callbackGcHandle);
     if (result === null || result === undefined) {
         // this will create new Function for the C# delegate
-        result = (arg1Js: any, arg2Js: any, arg3Js: any): any => {
+        const invoke = (arg1Js: any, arg2Js: any, arg3Js: any): any => {
             dotnetAssert.check(!result.isDisposed, "Delegate is disposed and should not be invoked anymore.");
             // arg numbers are shifted by one, the real first is a gc handle of the callback
             return callDelegate(callbackGcHandle, arg1Js, arg2Js, arg3Js, resConverter, arg1Converter, arg2Converter, arg3Converter);
         };
+        result = !jsInteropState.deferManagedInterop
+            ? invoke
+            : isAsyncDelegate
+                ? (arg1: unknown, arg2: unknown, arg3: unknown) => enqueueManagedCall(() => invoke(arg1, arg2, arg3))
+                : () => {
+                    throw new Error("The runtime does not support synchronous calls to managed delegates. Use a delegate that returns Task or Task<T> instead.");
+                };
         result.dispose = () => {
             if (!result.isDisposed) {
                 result.isDisposed = true;

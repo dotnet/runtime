@@ -16,6 +16,7 @@
     </PropertyGroup>
     <ResolvePrecompressedWasmRuntimeAssets Condition="Exists('$(_WasmPrecompressedManifest)')"
         RuntimePackDirectory="$(_WasmPrecompressedPackDirectory)"
+        RuntimeIdentifier="$(RuntimeIdentifier)"
         OutputPath="$(_WasmPrecompressedNativeDirectory)"
         RuntimeAssets="@(RuntimePackAsset)" CopyLocalAssets="@(ReferenceCopyLocalPaths)">
       <Output TaskParameter="UpdatedRuntimeAssets" ItemName="_WasmPrecompressedRuntimeAssets" />
@@ -48,13 +49,14 @@
           '$(WasmBuildNative)' != 'true' and '$(RunAOTCompilation)' != 'true' and
           '$(_IsPublishing)' != 'true' and '$(DeployOnBuild)' != 'true' and
           '$(WasmBuildOnlyAfterPublish)' != 'true' and '$(WasmBuildingForNestedPublish)' != 'true'">true</_WasmUsePrecompressedAssets>
-      <_WasmPrecompressedPackR2RDirectory>$([MSBuild]::NormalizeDirectory('$(_WasmPrecompressedPackDirectory)', 'runtimes', 'browser-wasm', 'native', 'r2r'))</_WasmPrecompressedPackR2RDirectory>
+      <_WasmPrecompressedPackR2RDirectory>$([MSBuild]::NormalizeDirectory('$(_WasmPrecompressedPackDirectory)', 'runtimes', '$(RuntimeIdentifier)', 'native', 'r2r'))</_WasmPrecompressedPackR2RDirectory>
       <!-- The pack ships ReadyToRun images only as gzip; decode them when the SDK stages them without reuse. -->
       <_WasmMaterializePrecompressedR2R Condition="'$(_WasmUsePrecompressedAssets)' != 'true' and
           '$(_WasmBuildPrebuiltR2RDirectory)' == '$(_WasmPrecompressedPackR2RDirectory)'">true</_WasmMaterializePrecompressedR2R>
     </PropertyGroup>
     <ResolvePrecompressedWasmRuntimeAssets Condition="'$(_WasmMaterializePrecompressedR2R)' == 'true'"
         RuntimePackDirectory="$(_WasmPrecompressedPackDirectory)"
+        RuntimeIdentifier="$(RuntimeIdentifier)"
         OutputPath="$(_WasmPrecompressedNativeDirectory)" IncludeReadyToRun="true">
       <Output TaskParameter="FileWrites" ItemName="FileWrites" />
     </ResolvePrecompressedWasmRuntimeAssets>
@@ -64,6 +66,7 @@
     </PropertyGroup>
     <ResolvePrecompressedWasmAssemblies Condition="'$(_WasmUsePrecompressedAssets)' == 'true'"
         RuntimePackDirectory="$(_WasmPrecompressedPackDirectory)"
+        RuntimeIdentifier="$(RuntimeIdentifier)"
         OutputPath="$(_WasmBuildWebcilPath)"
         PrebuiltR2RDirectory="$(_WasmBuildPrebuiltR2RDirectory)"
         WebcilVersion="$(_WasmWebcilVersion)"
