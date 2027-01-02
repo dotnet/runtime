@@ -24,7 +24,7 @@ namespace Microsoft.Win32.SafeHandles
 
         internal void DisposeAndCheckForError() => Dispose();
 
-        public static partial void CreateAnonymousPipe(out SafeFileHandle readHandle, out SafeFileHandle writeHandle, bool asyncRead, bool asyncWrite)
+        public static unsafe partial void CreateAnonymousPipe(out SafeFileHandle readHandle, out SafeFileHandle writeHandle, bool asyncRead, bool asyncWrite)
         {
             Interop.Kernel32.SECURITY_ATTRIBUTES securityAttributes = Interop.Kernel32.SECURITY_ATTRIBUTES.Create();
             SafeFileHandle? tempReadHandle;
@@ -57,10 +57,11 @@ namespace Microsoft.Win32.SafeHandles
                 // so that it works in AppContainer and outside of it.
                 string pipeName = $@"\\.\pipe\LOCAL\dotnet_{Guid.NewGuid():N}";
 
-                // Security: we don't need to specify a security descriptor, because
-                // we allow only for 1 instance of the pipe and immediately open the write end,
-                // so there is no time window for another process to open the pipe with different permissions.
-                // Even if that happens, we are going to fail to open the write end and throw an exception, so there is no security risk.
+                // Security: CreatePipe passes a NULL security descriptor to NtCreateNamedPipeFile, so the kernel
+                // applies the token's TokenDefaultDacl. CreateNamedPipe with a NULL security descriptor ignores
+                // TokenDefaultDacl and applies a hardcoded default DACL instead, which can deny Open() below
+                // under restricted tokens whose TokenDefaultDacl was configured to allow access.
+                // Query the effective token's TokenDefaultDacl and pass it explicitly to match CreatePipe.
 
                 // Determine the open mode for the read end
                 int openMode = (int)Interop.Kernel32.PipeOptions.PIPE_ACCESS_INBOUND |
@@ -73,18 +74,32 @@ namespace Microsoft.Win32.SafeHandles
 
                 const int pipeMode = (int)(Interop.Kernel32.PipeOptions.PIPE_TYPE_BYTE | Interop.Kernel32.PipeOptions.PIPE_READMODE_BYTE); // Data is read from the pipe as a stream of bytes
 
-                tempReadHandle = Interop.Kernel32.CreateNamedPipeFileHandle(
-                    pipeName,
-                    openMode,
-                    pipeMode,
-                    maxInstances: 1, // we don't want anybody else to open this pipe
-                    outBufferSize: 0, // unused (we use it only for reading)
-                    inBufferSize: 4 * 4096, // CreatePipe uses a 4096 buffer by default, we use bigger buffer for better performance
-                    defaultTimeout: (int)TimeSpan.FromSeconds(120).TotalMilliseconds, // same as the default for CreatePipe
-                    ref securityAttributes);
+                const int DefaultDaclBufferSize =
+#if DEBUG
+                    16; // Intentionally small to exercise the ERROR_INSUFFICIENT_BUFFER fallback in Debug builds
+#else
+                    256;
+#endif
+
+                nint* stackBuffer = stackalloc nint[DefaultDaclBufferSize / nint.Size];
+                nint* sd = stackalloc nint[Interop.Advapi32.SECURITY_DESCRIPTOR_MIN_LENGTH / nint.Size];
+                void* heapBuffer = null;
+                tempReadHandle = null;
 
                 try
                 {
+                    TryInitializeDefaultDaclSecurityAttributes(stackBuffer, DefaultDaclBufferSize, sd, ref securityAttributes, out heapBuffer);
+
+                    tempReadHandle = Interop.Kernel32.CreateNamedPipeFileHandle(
+                        pipeName,
+                        openMode,
+                        pipeMode,
+                        maxInstances: 1, // we don't want anybody else to open this pipe
+                        outBufferSize: 0, // unused (we use it only for reading)
+                        inBufferSize: 4 * 4096, // CreatePipe uses a 4096 buffer by default, we use bigger buffer for better performance
+                        defaultTimeout: (int)TimeSpan.FromSeconds(120).TotalMilliseconds, // same as the default for CreatePipe
+                        ref securityAttributes);
+
                     if (tempReadHandle.IsInvalid)
                     {
                         throw new Win32Exception();
@@ -96,14 +111,61 @@ namespace Microsoft.Win32.SafeHandles
                 }
                 catch
                 {
-                    tempReadHandle.Dispose();
+                    tempReadHandle?.Dispose();
 
                     throw;
+                }
+                finally
+                {
+                    NativeMemory.Free(heapBuffer);
                 }
             }
 
             readHandle = tempReadHandle;
             writeHandle = tempWriteHandle;
+        }
+
+        private static unsafe void TryInitializeDefaultDaclSecurityAttributes(
+            nint* stackBuffer,
+            uint stackBufferByteLength,
+            nint* securityDescriptor,
+            ref Interop.Kernel32.SECURITY_ATTRIBUTES securityAttributes,
+            out void* heapBuffer)
+        {
+            const nint CurrentThreadEffectiveToken = -6; // GetCurrentThreadEffectiveToken() pseudo-handle
+
+            heapBuffer = null;
+
+            void* tokenInfo = stackBuffer;
+            bool hasDefaultDacl = Interop.Advapi32.GetTokenInformation(
+                CurrentThreadEffectiveToken,
+                (uint)Interop.Advapi32.TOKEN_INFORMATION_CLASS.TokenDefaultDacl,
+                (nint)tokenInfo,
+                stackBufferByteLength,
+                out uint returnLength);
+
+            if (!hasDefaultDacl && Marshal.GetLastPInvokeError() == Interop.Errors.ERROR_INSUFFICIENT_BUFFER && returnLength > 0)
+            {
+                heapBuffer = NativeMemory.Alloc(returnLength);
+                tokenInfo = heapBuffer;
+                hasDefaultDacl = Interop.Advapi32.GetTokenInformation(
+                    CurrentThreadEffectiveToken,
+                    (uint)Interop.Advapi32.TOKEN_INFORMATION_CLASS.TokenDefaultDacl,
+                    (nint)tokenInfo,
+                    returnLength,
+                    out _);
+            }
+
+            if (hasDefaultDacl)
+            {
+                nint defaultDacl = *(nint*)tokenInfo;
+                if (defaultDacl != 0 &&
+                    Interop.Advapi32.InitializeSecurityDescriptor((nint)securityDescriptor, Interop.Advapi32.SECURITY_DESCRIPTOR_REVISION) &&
+                    Interop.Advapi32.SetSecurityDescriptorDacl((nint)securityDescriptor, bDaclPresent: true, defaultDacl, bDaclDefaulted: false))
+                {
+                    securityAttributes = Interop.Kernel32.SECURITY_ATTRIBUTES.Create(securityDescriptor);
+                }
+            }
         }
 
         public bool IsAsync => (GetFileOptions() & FileOptions.Asynchronous) != 0;

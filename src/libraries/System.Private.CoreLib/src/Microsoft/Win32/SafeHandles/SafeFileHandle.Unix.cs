@@ -317,7 +317,7 @@ namespace Microsoft.Win32.SafeHandles
             }
         }
 
-        public static partial void CreateAnonymousPipe(out SafeFileHandle readHandle, out SafeFileHandle writeHandle, bool asyncRead, bool asyncWrite)
+        public static unsafe partial void CreateAnonymousPipe(out SafeFileHandle readHandle, out SafeFileHandle writeHandle, bool asyncRead, bool asyncWrite)
         {
             // Allocate the handles first, so in case of OOM we don't leak any handles.
             SafeFileHandle tempReadHandle = new(FileHandleType.Pipe, nonBlocking: asyncRead);
