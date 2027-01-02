@@ -188,6 +188,29 @@ endif()
 target_link_libraries(coreclr_static PUBLIC ${CORECLR_LIBRARIES} ${CORECLR_STATIC_CLRJIT_STATIC} ${CORECLR_STATIC_CLRINTERPRETER_STATIC} vm_gc_wks $<TARGET_NAME_IF_EXISTS:vm_gc_svr> cee_wks_core ${CEE_WKS_STATIC} ${FOUNDATION})
 target_compile_definitions(coreclr_static PUBLIC CORECLR_EMBEDDED)
 
+if (CLR_CMAKE_TARGET_BROWSER)
+    add_library_clr(coreclr_static_browser_production STATIC EXCLUDE_FROM_ALL ${CLR_SOURCES})
+    set_target_properties(coreclr_static_browser_production PROPERTIES
+        BROWSER_PRODUCTION TRUE
+        OUTPUT_NAME coreclr_static
+        ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/browser-production")
+    target_compile_definitions(coreclr_static_browser_production PUBLIC CORECLR_EMBEDDED)
+    foreach(library IN LISTS CORECLR_LIBRARIES CORECLR_STATIC_CLRINTERPRETER_STATIC)
+        if (library STREQUAL "eventpipe")
+            target_link_libraries(coreclr_static_browser_production PRIVATE coreclr-eventpipe-disabled_browser_production)
+        elseif (TARGET ${library}_browser_production)
+            target_link_libraries(coreclr_static_browser_production PRIVATE ${library}_browser_production)
+        else()
+            target_link_libraries(coreclr_static_browser_production PRIVATE ${library})
+        endif()
+    endforeach()
+    target_link_libraries(coreclr_static_browser_production PRIVATE vm_gc_wks_browser_production
+        $<TARGET_NAME_IF_EXISTS:vm_gc_svr_browser_production> cee_wks_core_browser_production cee_wks_browser_production)
+    add_dependencies(browser-production coreclr_static_browser_production)
+    install(TARGETS coreclr_static_browser_production
+        DESTINATION browser-production/sharedFramework COMPONENT browser-production EXCLUDE_FROM_ALL)
+endif()
+
 if(FEATURE_INPROC_CRASHREPORT AND NOT CLR_CROSS_COMPONENTS_BUILD)
     target_sources(coreclr_static PRIVATE $<TARGET_OBJECTS:inproccrashreport>)
 endif()

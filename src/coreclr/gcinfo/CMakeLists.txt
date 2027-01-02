@@ -36,6 +36,7 @@ if (FEATURE_INTERPRETER_DIRECT_CALLS)
   )
   add_dependencies(gcinfo eventing_headers)
 endif()
+add_browser_production_objects(gcinfo)
 
 install (FILES gcinfoencoder.cpp
                DESTINATION gcinfo)

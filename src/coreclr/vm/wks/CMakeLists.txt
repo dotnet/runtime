@@ -55,6 +55,9 @@ if (FEATURE_PERFTRACING AND FEATURE_PERFTRACING_DISABLE_THREADS)
   target_compile_definitions(cee_wks_core PRIVATE PERFTRACING_DISABLE_THREADS)
 endif()
 
+add_browser_production_objects(cee_wks_core)
+add_browser_production_objects(cee_wks)
+
 if (CLR_CMAKE_HOST_WIN32)
     link_natvis_sources_for_target(cee_wks INTERFACE ../vm.natvis)
     link_natvis_sources_for_target(cee_wks_mergeable INTERFACE ../vm.natvis)

@@ -3,6 +3,7 @@
   <PropertyGroup>
     <_BuildNativeTargetOS>$(TargetOS)</_BuildNativeTargetOS>
     <_BuildNativeTargetOS Condition="'$(TargetsLinuxBionic)' == 'true'">linux-bionic</_BuildNativeTargetOS>
+    <_BuildBrowserProductionOnly Condition="'$(TargetsBrowser)' == 'true' and '$(ClrBrowserProductionOnly)' == 'true'">true</_BuildBrowserProductionOnly>
     <HasCdacBuildTool Condition="'$(ClrFullNativeBuild)' == 'true' or '$(ClrRuntimeSubset)' == 'true' or '$(ClrDebugSubset)' == 'true' or '$(ClrCrossComponentsSubset)' == 'true' or '$(ClrNativeAotSubset)' == 'true'">true</HasCdacBuildTool>
     <HasCdacDumpCollectProvider Condition="'$(UseCdacDumpCollectProvider)' == 'true' and ('$(ClrFullNativeBuild)' == 'true' or '$(ClrRuntimeSubset)' == 'true')">true</HasCdacDumpCollectProvider>
     <BuildRuntimeDependsOnTargets>GetPgoDataPackagePath</BuildRuntimeDependsOnTargets>
@@ -86,7 +87,7 @@
       <_CoreClrBuildArg Include="-cmakeargs -DCLR_CMAKE_CXX_ABI_LIBRARY=$(CxxAbiLibrary)" />
     </ItemGroup>
 
-    <ItemGroup Condition="'$(ClrFullNativeBuild)' != 'true'">
+    <ItemGroup Condition="'$(ClrFullNativeBuild)' != 'true' and '$(_BuildBrowserProductionOnly)' != 'true'">
       <_CoreClrBuildArg Condition="'$(ClrHostsSubset)' == 'true'" Include="-component hosts" />
       <_CoreClrBuildArg Condition="'$(ClrRuntimeSubset)' == 'true'" Include="-component runtime" />
       <_CoreClrBuildArg Condition="'$(ClrJitSubset)' == 'true'" Include="-component jit" />
@@ -99,7 +100,12 @@
       <_CoreClrBuildArg Condition="'$(ClrSpmiSubset)' == 'true'" Include="-component spmi" />
       <_CoreClrBuildArg Condition="'$(ClrCrossComponentsSubset)' == 'true'" Include="-component crosscomponents" />
       <_CoreClrBuildArg Condition="'$(ClrDebugSubset)' == 'true'" Include="-component debug" />
-      <_CoreClrBuildArg Condition="'$(ClrCdacSubset)' == 'true'" Include= "-component cdac" />
+      <_CoreClrBuildArg Condition="'$(ClrCdacSubset)' == 'true'" Include="-component cdac" />
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(_BuildBrowserProductionOnly)' == 'true'">
+      <!-- The Browser runtime build has already configured this component in the same native build tree. -->
+      <_CoreClrBuildArg Include="-skipconfigure;-component browser-production" />
     </ItemGroup>
 
     <PropertyGroup Condition="('$(TargetsAndroid)' == 'true' or '$(TargetsLinuxBionic)' == 'true') and '$(HostCrossOS)' == '' and '$(ANDROID_NDK_ROOT)' != ''">
@@ -144,7 +150,7 @@
 
   <Target Name="CreateNativeAotBreadcrumbs"
           AfterTargets="BuildRuntime"
-          Condition="'$(ClrNativeAotSubset)' == 'true' or '$(ClrFullNativeBuild)' == 'true'">
+          Condition="'$(_BuildBrowserProductionOnly)' != 'true' and ('$(ClrNativeAotSubset)' == 'true' or '$(ClrFullNativeBuild)' == 'true')">
 
     <!-- Create breadcrumb to disable dynamic linking of release crt for debug runtime -->
     <WriteLinesToFile

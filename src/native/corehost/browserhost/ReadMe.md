@@ -45,19 +45,25 @@ intermediate native directories and uses `BrowserWasmApp.CoreCLR.targets`, the s
 used by applications. Interop helpers are generated for the managed framework during each link;
 application relinks generate interop helpers for their own managed assembly closure.
 
-The production flavor links the disabled EventPipe component. Managed `EventSource` events can
-still reach in-process `EventListener` instances when `EventSourceSupport` is enabled. The
-production flavor is placed alongside the native libraries in the libraries `sharedFramework`
-output. The diagnostics flavor links the enabled
-EventPipe component and is placed under `sharedFramework/native-flavors/diagnostics`. The runtime
-pack ships that alternative asset set under `data/native-flavors/diagnostics`, outside the runtime
-asset group, so the SDK can select it without colliding with the production filenames.
+The Production host requests the `browser-production` component from the regular CoreCLR build
+target. It reuses the configured Browser native build tree and is not built by `clr.runtime` alone.
+
+The Production prelink omits:
+
+- Native EventPipe and the diagnostic server.
+- `MetadataUpdater`.
+
+Both flavors support in-process managed `EventListener` delivery when `EventSourceSupport` is enabled.
+The Production assets are placed alongside the native libraries in `sharedFramework`. Development
+assets go under `sharedFramework/native-flavors/diagnostics` and ship in the pack under
+`data/native-flavors/diagnostics`, outside the runtime asset group.
+
 Selecting diagnostics does not require a native relink. Set `WasmNativeFlavor` to `Development`
 (diagnostics) or `Production`, independently of `Configuration` and the application environment.
-An explicit `EnableDiagnostics` takes precedence. With neither property set, builds select
-`Development` and publishes select `Production`, even in the same MSBuild invocation. When publishing a prelink,
-the SDK stages it per project so multiple Blazor clients can share a runtime pack without
-sharing static web asset identities.
+An explicit `EnableDiagnostics` takes precedence. With neither property set, builds default to
+`Development` and publishes default to `Production` unless the app requests a feature the
+Production prelink omits. When publishing a prelink, the SDK stages it per project so multiple
+Blazor clients can share a runtime pack without sharing static web asset identities.
 `libs.pretest` copies the production layout into the testhost, and runtime-pack generation packages
 both flavors together with the static component archives and relinking headers.
 Link optimization and assertions follow `HostConfiguration`; memory defaults come from

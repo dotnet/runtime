@@ -579,6 +579,7 @@ void Module::SetDebuggerInfoBits(DebuggerAssemblyControlFlags newBits)
 }
 
 #ifndef DACCESS_COMPILE
+#ifdef FEATURE_METADATA_UPDATER
 static BOOL IsEditAndContinueCapable(Assembly *pAssembly, PEAssembly *pPEAssembly)
 {
     CONTRACTL
@@ -597,6 +598,7 @@ static BOOL IsEditAndContinueCapable(Assembly *pAssembly, PEAssembly *pPEAssembl
               pPEAssembly->IsSystem() ||
               pPEAssembly->IsReflectionEmit());
 }
+#endif // FEATURE_METADATA_UPDATER
 
 /* static */
 Module *Module::Create(Assembly *pAssembly, PEAssembly *pPEAssembly, AllocMemTracker *pamTracker)

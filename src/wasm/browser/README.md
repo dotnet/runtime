@@ -271,15 +271,21 @@ For questions or advanced scenarios, see the [WebAssembly build instructions](..
 ## Native runtime flavor
 
 For CoreCLR browser apps, set `WasmNativeFlavor` to `Development` to include
-native diagnostics or `Production` to omit them. Builds default to `Development`
-and publishes default to `Production`, independently of `Configuration` and the
-application environment. An explicit `EnableDiagnostics` takes precedence.
+native diagnostics or `Production` to omit them. Builds default to `Development`.
+Publishes default to the `Production` prelink unless the app requests a feature
+it does not support. These defaults are independent of `Configuration` and the
+application environment. An explicit `EnableDiagnostics` takes precedence over
+`WasmNativeFlavor`.
 Neither property by itself requires a native relink when the matching prelinked
 runtime is available.
 
 `Development` selects the pack's diagnostics assets. Instrumented publishes
 (`WasmPerformanceInstrumentation`) must explicitly opt into diagnostics via
 `WasmNativeFlavor=Development` or `EnableDiagnostics=true`.
+
+The Production prelink omits `MetadataUpdater`, the runtime capability required by
+Hot Reload. For example, `MetadataUpdaterSupport=true` selects `Development`
+when neither native flavor nor native diagnostics is specified.
 
 ## Upgrading Emscripten
 

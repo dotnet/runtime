@@ -58,3 +58,4 @@ convert_to_absolute_path(BINDER_SOURCES ${BINDER_SOURCES})
 
 add_library_clr(v3binder OBJECT ${BINDER_SOURCES})
 add_dependencies(v3binder eventing_headers)
+add_browser_production_objects(v3binder)

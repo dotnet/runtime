@@ -14,6 +14,7 @@ add_eventpipe_writer_objects(eventpipe_gen_objs ${CORECLR_EVENT_DATA_OUTPUTS})
 if (CLR_CMAKE_TARGET_BROWSER)
   add_eventpipe_writer_objects(eventpipe_stub_gen_objs ${CORECLR_EVENTPIPE_STUB_OUTPUTS})
   add_dependencies(eventpipe_stub_gen_objs eventpipe_stub_sources)
+  add_browser_production_objects(eventpipe_stub_gen_objs)
   list(APPEND CORECLR_EVENTPIPE_SHIM_SOURCES
     eventpipeadapter.cpp
   )
@@ -67,11 +68,14 @@ if (CLR_CMAKE_TARGET_BROWSER)
   target_precompile_headers(coreclr-eventpipe-enabled PRIVATE [["common.h"]])
   add_dependencies(coreclr-eventpipe-enabled eventing_headers)
 
-  add_library_clr(coreclr-eventpipe-disabled STATIC
+  set(CORECLR_EVENTPIPE_DISABLED_SOURCES
     ${SHARED_EVENTPIPE_SOURCE_PATH}/eventpipe-interface-disabled.cpp
     ep-rt-coreclr-wasm-sampling-stub.cpp
     eventpipeadapter-stub.cpp
     eventpipeinternal-stub.cpp
+  )
+  add_library_clr(coreclr-eventpipe-disabled STATIC
+    ${CORECLR_EVENTPIPE_DISABLED_SOURCES}
     $<TARGET_OBJECTS:eventpipe_stub_gen_objs>
   )
   set_target_properties(coreclr-eventpipe-disabled PROPERTIES OUTPUT_NAME eventpipe-disabled)
@@ -82,6 +86,23 @@ if (CLR_CMAKE_TARGET_BROWSER)
     target_compile_definitions(coreclr-eventpipe-enabled PRIVATE PERFTRACING_DISABLE_THREADS)
     target_compile_definitions(coreclr-eventpipe-disabled PRIVATE PERFTRACING_DISABLE_THREADS)
   endif()
+
+  add_library_clr(coreclr-eventpipe-disabled_browser_production STATIC EXCLUDE_FROM_ALL
+    ${CORECLR_EVENTPIPE_DISABLED_SOURCES}
+    $<TARGET_OBJECTS:eventpipe_stub_gen_objs_browser_production>
+  )
+  set_target_properties(coreclr-eventpipe-disabled_browser_production PROPERTIES
+    OUTPUT_NAME eventpipe-disabled
+    ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/browser-production")
+  target_precompile_headers(coreclr-eventpipe-disabled_browser_production PRIVATE [["common.h"]])
+  add_dependencies(coreclr-eventpipe-disabled_browser_production eventing_headers)
+  configure_browser_production_target(coreclr-eventpipe-disabled_browser_production PRIVATE)
+  if (FEATURE_PERFTRACING_DISABLE_THREADS)
+    target_compile_definitions(coreclr-eventpipe-disabled_browser_production PRIVATE PERFTRACING_DISABLE_THREADS)
+  endif()
+  add_dependencies(browser-production coreclr-eventpipe-disabled_browser_production)
+  install(TARGETS coreclr-eventpipe-disabled_browser_production
+    DESTINATION browser-production/sharedFramework COMPONENT browser-production EXCLUDE_FROM_ALL)
 
   target_link_libraries(eventpipe INTERFACE coreclr-eventpipe-enabled)
 
