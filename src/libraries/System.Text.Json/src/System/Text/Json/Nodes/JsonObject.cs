@@ -255,7 +255,7 @@ namespace System.Text.Json.Nodes
             if (child is not null)
             {
                 string propertyName = FindValue(child)!.Value.Key;
-                if (propertyName.AsSpan().ContainsSpecialCharacters())
+                if (propertyName.AsSpan().RequiresBracketNotation())
                 {
                     path.Append("['");
                     path.AppendEscapedPropertyName(propertyName);

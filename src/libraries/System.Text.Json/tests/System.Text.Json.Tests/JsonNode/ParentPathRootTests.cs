@@ -88,6 +88,7 @@ namespace System.Text.Json.Nodes.Tests
         }
 
         [Theory]
+        [InlineData("", "$['']")]
         [InlineData("$defs", "$['$defs']")]
         [InlineData("foo['bar", "$['foo[\\'bar']")]
         [InlineData("a'b", "$['a\\'b']")]

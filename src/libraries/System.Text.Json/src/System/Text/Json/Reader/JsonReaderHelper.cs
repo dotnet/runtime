@@ -18,8 +18,8 @@ namespace System.Text.Json
         // Characters that need to be escaped in the single-quoted bracket notation.
         private static readonly SearchValues<char> s_charactersToEscape = SearchValues.Create("'\\");
 
-        public static bool ContainsSpecialCharacters(this ReadOnlySpan<char> text) =>
-            text.ContainsAny(s_specialCharacters);
+        public static bool RequiresBracketNotation(this ReadOnlySpan<char> propertyName) =>
+            propertyName.IsEmpty || propertyName.ContainsAny(s_specialCharacters);
 
         /// <summary>
         /// Appends a property name escaped for use in JSON Path single-quoted bracket notation.
