@@ -4,6 +4,7 @@
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 
 namespace System.Reflection.Metadata.Ecma335
 {
@@ -158,10 +159,10 @@ namespace System.Reflection.Metadata.Ecma335
             }
 
             return ImmutableArray.Create(
-                userStringSizes.ToImmutableArray(),
-                stringSizes.ToImmutableArray(),
-                blobSizes.ToImmutableArray(),
-                guidSizes.ToImmutableArray());
+                ImmutableCollectionsMarshal.AsImmutableArray(userStringSizes),
+                ImmutableCollectionsMarshal.AsImmutableArray(stringSizes),
+                ImmutableCollectionsMarshal.AsImmutableArray(blobSizes),
+                ImmutableCollectionsMarshal.AsImmutableArray(guidSizes));
         }
 
         private static ImmutableArray<ImmutableArray<RowCounts>> CalculateRowCounts(
@@ -184,10 +185,10 @@ namespace System.Reflection.Metadata.Ecma335
             var immutable = new ImmutableArray<T>[array.Length];
             for (int i = 0; i < array.Length; i++)
             {
-                immutable[i] = array[i].ToImmutableArray();
+                immutable[i] = ImmutableCollectionsMarshal.AsImmutableArray(array[i]);
             }
 
-            return immutable.ToImmutableArray();
+            return ImmutableCollectionsMarshal.AsImmutableArray(immutable);
         }
 
         // internal for testing
