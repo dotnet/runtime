@@ -1322,6 +1322,9 @@ ThrowOverflow:
 
             internal static bool Equals(in decimal d1, in decimal d2)
             {
+                if (d1._flags == d2._flags)
+                    return d1._lo64 == d2._lo64 && d1._hi32 == d2._hi32;
+
                 if ((d2._lo64 | d2._hi32) == 0)
                     return (d1._lo64 | d1._hi32) == 0;
 

@@ -1,5 +1,35 @@
 <linker>
   <assembly fullname="System.Private.CoreLib">
+    <!-- The SoA prototype's column tests and benchmarks bind these internal accessors by name. -->
+    <type fullname="System.Array">
+      <method name="GetSoaPrototypeColumn" />
+      <method name="GetSoaPrototypeColumnByField" />
+    </type>
+    <!-- CoreCLR looks up this type by name for the physical layout of a SoA ref field. -->
+    <type fullname="System.SoaReferenceStorage" preserve="fields" />
+    <type fullname="System.ReadOnlySpan`1">
+      <method name="GetSoaRows" />
+      <method name="SequenceEqualPrepared" />
+      <method name="TryGetSoaSelectorColumn" />
+      <method name="TryGetGreaterThanPredicateColumn" />
+    </type>
+    <!-- CoreCLR resolves these dispatchers by name or calls them from generated IL. -->
+    <type fullname="System.Runtime.CompilerServices.VirtualDispatchHelpers">
+      <method name="PrepareSoaMulticast" />
+      <method name="ResolveSoaOpenDelegateListTarget" />
+      <method name="InvokeSoaOpenVirtual" />
+      <method name="InvokeSoaOpenVirtualVoid" />
+      <method name="InvokeSoaOpenVirtualValue" />
+      <method name="InvokeSoaRowMulticast" />
+      <method name="InvokeSoaRowMulticastVoid" />
+      <method name="InvokeSoaRowMulticastValue" />
+      <method name="InvokeSoaRowPairMulticast" />
+      <method name="InvokeSoaRowPairMulticastVoid" />
+      <method name="InvokeSoaRowPairMulticastValue" />
+      <method name="InvokeSoaRowAndValueMulticast" />
+      <method name="InvokeSoaRowAndValueMulticastVoid" />
+      <method name="InvokeSoaRowAndValueMulticastValue" />
+    </type>
     <!-- Preserve configuration-independent metadata for the prebuilt WebAssembly entrypoint tables. -->
     <type fullname="System.Runtime.DependentHandle">
       <method name="GetTargetWithDebugValidation" />

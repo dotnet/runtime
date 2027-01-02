@@ -208,6 +208,125 @@ static void InitArrayMethodDesc(
 }
 
 /*****************************************************************************************/
+unsigned FieldDesc::GetSoaPrototypeColumnWidth(CorElementType type, MethodTable* valueType)
+{
+    WRAPPER_NO_CONTRACT;
+    switch (type)
+    {
+        case ELEMENT_TYPE_I4:
+        case ELEMENT_TYPE_R4:
+            return sizeof(INT32);
+        case ELEMENT_TYPE_I8:
+        case ELEMENT_TYPE_R8:
+            return sizeof(INT64);
+        case ELEMENT_TYPE_VALUETYPE:
+            if (valueType != nullptr)
+            {
+                if (CoreLibBinder::IsClass(valueType, CLASS__DATE_TIME))
+                    return sizeof(INT64);
+                if (CoreLibBinder::IsClass(valueType, CLASS__DECIMAL))
+                    return 2 * sizeof(INT64);
+            }
+            break;
+        default:
+            break;
+    }
+    return 0;
+}
+
+bool MethodTable::IsSoaPrototypeEnabled()
+{
+#if defined(TARGET_WINDOWS) && defined(TARGET_AMD64)
+    // The experiment uses JIT-compiled array access nodes.
+    static const bool enabled = []()
+    {
+        WCHAR value[2];
+        return GetEnvironmentVariableW(W("DOTNET_ExperimentalSoa"), value, ARRAY_SIZE(value)) == 1 &&
+               value[0] == W('1');
+    }();
+    return enabled;
+#else
+    return false;
+#endif
+}
+
+unsigned MethodTable::GetSoaPrototypeElementShape()
+{
+#if defined(TARGET_WINDOWS) && defined(TARGET_AMD64)
+    if ((m_dwFlags2 & enum_flag_HasSoaPrototypeColumns) == 0 || g_pConfig->ReadyToRun())
+        return 0;
+
+#ifdef FEATURE_INTERPRETER
+    if (g_pConfig->EnableInterpreter())
+        return 0;
+#endif
+    if (!IsValueType() || !IsManagedSequential() || HasInstantiation() || GetClass()->IsInlineArray() ||
+        IsByRefLike())
+        return 0;
+
+    auto* layoutClass = static_cast<LayoutEEClass*>(GetClass());
+    BYTE cached = VolatileLoad(&layoutClass->m_cachedSoaPrototypeShape);
+    if (cached != 0)
+        return cached - 1;
+
+    unsigned shape = [&]() -> unsigned
+    {
+        unsigned fieldCount = GetNumInstanceFields();
+        unsigned rowSize = GetNumInstanceFieldBytes();
+        if (fieldCount == 0 || rowSize > 128 || rowSize % sizeof(INT32) != 0)
+            return 0;
+
+        FieldDesc* fields = GetApproxFieldDescListRaw();
+        unsigned firstColumnOffset = rowSize;
+        unsigned endOfOrdinaryFields = 0;
+        unsigned ordinaryAlignment = sizeof(INT32);
+        for (unsigned i = 0; i < fieldCount; i++)
+        {
+            const unsigned offset = fields[i].GetOffset();
+            const CorElementType fieldType = fields[i].GetFieldType();
+            MethodTable* fieldMT = fieldType == ELEMENT_TYPE_VALUETYPE
+                ? fields[i].GetApproxFieldTypeHandleThrowing().AsMethodTable()
+                : nullptr;
+            const bool isReference = CorTypeInfo::IsObjRef(fieldType);
+            const unsigned fieldSize = isReference ? TARGET_POINTER_SIZE : FieldDesc::GetSoaPrototypeColumnWidth(fieldType, fieldMT);
+            if (fieldSize == 0)
+            {
+                return 0;
+            }
+            const unsigned fieldAlignment = min(fieldSize, 8u);
+            if (offset % fieldAlignment != 0 || offset + fieldSize > rowSize)
+                return 0;
+            if (fields[i].IsSoaPrototypeColumn())
+            {
+                if (isReference)
+                    return 0;
+                firstColumnOffset = min(firstColumnOffset, offset);
+            }
+            else
+            {
+                ordinaryAlignment = max(ordinaryAlignment, fieldAlignment);
+                endOfOrdinaryFields = max(endOfOrdinaryFields, offset + fieldSize);
+            }
+        }
+
+        // The first marked field offset is the stride of the ordinary row. Each
+        // column starts at length * its managed field offset, leaving any layout
+        // padding between columns instead of interleaving it with their elements.
+        if (firstColumnOffset < rowSize && endOfOrdinaryFields <= firstColumnOffset &&
+            firstColumnOffset % ordinaryAlignment == 0)
+            return 1 + firstColumnOffset / sizeof(INT32);
+        return 0;
+    }();
+
+    // Concurrent first readers can compute the same shape from the immutable layout.
+    _ASSERTE(shape < UINT8_MAX);
+    VolatileStore(&layoutClass->m_cachedSoaPrototypeShape, static_cast<BYTE>(shape + 1));
+    return shape;
+#else
+    return 0;
+#endif
+}
+
 MethodTable* Module::CreateArrayMethodTable(TypeHandle elemTypeHnd, CorElementType arrayKind, unsigned Rank, AllocMemTracker *pamTracker)
 {
     CONTRACTL {
@@ -380,6 +499,11 @@ MethodTable* Module::CreateArrayMethodTable(TypeHandle elemTypeHnd, CorElementTy
 
     _ASSERTE(FitsIn<WORD>(dwComponentSize));
     pMT->SetComponentSize(static_cast<WORD>(dwComponentSize));
+
+    const unsigned soaShape = arrayKind == ELEMENT_TYPE_SZARRAY && !elemTypeHnd.IsTypeDesc()
+        ? pElemMT->GetSoaPrototypeElementShape() : 0;
+    if (soaShape != 0)
+        pMT->SetIsSoaPrototypeArray();
 
     pMT->SetModule(elemTypeHnd.GetModule());
 
@@ -562,6 +686,11 @@ MethodTable* Module::CreateArrayMethodTable(TypeHandle elemTypeHnd, CorElementTy
             pSeries->SetSeriesOffset(ArrayBase::GetDataPtrOffset(pMT)
                 + (pElemSeries[0].GetSeriesOffset()) - OBJECT_SIZE);
 
+            // A split array repeats the pointer series only in its ordinary prefix.
+            const size_t soaStride = soaShape == 0 ? 0 : (soaShape - 1) * sizeof(INT32);
+            if (soaStride != 0)
+                pSeries->SetSoaRepeatingOffset(pSeries->GetSeriesOffset(), soaStride);
+
             for (int index = 0; index < nSeries; index ++)
             {
                 size_t numPtrsInBytes = pElemSeries[-index].GetSeriesSize()
@@ -572,6 +701,10 @@ MethodTable* Module::CreateArrayMethodTable(TypeHandle elemTypeHnd, CorElementTy
                 if (index != nSeries-1)
                 {
                     skip = pElemSeries[-(index+1)].GetSeriesOffset()-currentOffset;
+                }
+                else if (soaStride != 0)
+                {
+                    skip = pElemSeries[0].GetSeriesOffset() + soaStride - currentOffset;
                 }
                 else if (index == 0)
                 {

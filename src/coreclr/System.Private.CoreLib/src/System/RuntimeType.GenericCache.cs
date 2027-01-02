@@ -21,6 +21,7 @@ namespace System
             internal CreateUninitializedCache? _createUninitializedCache;
             internal RuntimeTypeCache.FunctionPointerCache? _functionPointerCache;
             internal Array.ArrayInitializeCache? _arrayInitializeCache;
+            internal Array.SoaPrototypeFieldLayout? _soaPrototypeFieldLayout;
             internal IGenericCacheEntry? _enumInfo;
             internal BoxCache? _boxCache;
             internal Marshal.LayoutTypeMarshalerMethods? _marshalerMethods;

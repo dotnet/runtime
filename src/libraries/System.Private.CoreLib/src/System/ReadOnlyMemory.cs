@@ -209,6 +209,10 @@ namespace System
                         // 'tmpObject is T[]' below also handles things like int[] <-> uint[] being convertible
                         Debug.Assert(tmpObject is T[]);
 
+#if CORECLR
+                        if (Array.HasSoaLayout(Unsafe.As<T[]>(tmpObject)))
+                            return new ReadOnlySpan<T>(Unsafe.As<T[]>(tmpObject), _index & ReadOnlyMemory<T>.RemoveFlagsBitMask, _length);
+#endif
                         refToReturn = ref MemoryMarshal.GetArrayDataReference(Unsafe.As<T[]>(tmpObject));
                         lengthOfUnderlyingSpan = Unsafe.As<T[]>(tmpObject).Length;
                     }
@@ -222,6 +226,10 @@ namespace System
 
                         Debug.Assert(tmpObject is MemoryManager<T>);
                         Span<T> memoryManagerSpan = Unsafe.As<MemoryManager<T>>(tmpObject).GetSpan();
+#if CORECLR
+                        if (memoryManagerSpan.IsSoa)
+                            return memoryManagerSpan.Slice(_index & ReadOnlyMemory<T>.RemoveFlagsBitMask, _length);
+#endif
                         refToReturn = ref MemoryMarshal.GetReference(memoryManagerSpan);
                         lengthOfUnderlyingSpan = memoryManagerSpan.Length;
                     }

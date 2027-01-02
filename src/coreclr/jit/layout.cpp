@@ -942,11 +942,38 @@ ClassLayoutBuilder ClassLayoutBuilder::BuildArray(Compiler* compiler, CORINFO_CL
     {
         if (elementLayout->HasGCPtr())
         {
-            unsigned offset = OFFSETOF__CORINFO_Array__data;
-            for (unsigned i = 0; i < length; i++)
+            const unsigned flags = JitConfig.ExperimentalSoa() == 1
+                                       ? compiler->info.compCompHnd->getClassAttribs(elemClsHnd)
+                                       : 0;
+            if ((flags & CORINFO_FLG_SOA_PROTOTYPE) != 0)
             {
-                builder.CopyGCInfoFrom(offset, elementLayout);
-                offset += elementSize;
+                // Only the ordinary prefix of a split row contains GC slots.
+                const unsigned prefix =
+                    ((flags & CORINFO_FLG_SOA_OFFSET_LOW_MASK) | ((flags & CORINFO_FLG_SOA_OFFSET_HIGH_MASK) >> 4)) * 4;
+                assert(prefix != 0 && prefix < elementSize && prefix % TARGET_POINTER_SIZE == 0);
+                const unsigned prefixSlots = prefix / TARGET_POINTER_SIZE;
+                for (unsigned slot = 0; slot < elementLayout->GetSlotCount(); slot++)
+                {
+                    CorInfoGCType gcType = elementLayout->GetGCPtr(slot);
+                    if (gcType == TYPE_GC_NONE)
+                        continue;
+
+                    assert(slot < prefixSlots && gcType == TYPE_GC_REF);
+                    unsigned arraySlot = OFFSETOF__CORINFO_Array__data / TARGET_POINTER_SIZE + slot;
+                    for (unsigned i = 0; i < length; i++, arraySlot += prefixSlots)
+                    {
+                        builder.SetGCPtr(arraySlot, gcType);
+                    }
+                }
+            }
+            else
+            {
+                unsigned offset = OFFSETOF__CORINFO_Array__data;
+                for (unsigned i = 0; i < length; i++)
+                {
+                    builder.CopyGCInfoFrom(offset, elementLayout);
+                    offset += elementSize;
+                }
             }
         }
     }

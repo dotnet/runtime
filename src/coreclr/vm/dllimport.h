@@ -232,6 +232,10 @@ enum ILStubTypes
     ILSTUB_DELEGATE_INVOKE_METHOD        = 0x8000000A,
     ILSTUB_DELEGATE_SHUFFLE_THUNK        = 0x8000000B,
     ILSTUB_ASYNC_RESUME                  = 0x8000000C,
+    ILSTUB_SOA_ROW_REF                   = 0x8000000D,
+    ILSTUB_SOA_MULTICAST                 = 0x8000000E,
+    ILSTUB_SOA_ROW_REF_LIST              = 0x8000000F,
+    ILSTUB_SOA_OPEN_DELEGATE             = 0x80000010,
 };
 
 inline bool SF_IsVarArgStub            (DWORD dwStubFlags) { LIMITED_METHOD_CONTRACT; return (dwStubFlags < PINVOKESTUB_FL_INVALID && 0 != (dwStubFlags & PINVOKESTUB_FL_CONVSIGASVARARG)); }

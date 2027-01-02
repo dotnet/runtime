@@ -55,12 +55,14 @@ public:
     MethodDesc* GetStubMethodDesc();
     MethodDesc* GetStubTargetMethodDesc();
     COR_ILMETHOD_DECODER* GetILHeader();
+    COR_ILMETHOD* GetSoaSourceIL() { LIMITED_METHOD_CONTRACT; return m_pSoaSourceIL; }
 
 #ifndef DACCESS_COMPILE
     void SetTokenLookupMap(TokenLookupMap* pMap);
     void SetJitFlags(CORJIT_FLAGS jitFlags);
     void SetStubMethodDesc(MethodDesc* pStubMD);
     void SetStubTargetMethodDesc(MethodDesc* pStubTargetMD);
+    void SetSoaSourceIL(COR_ILMETHOD* pIL) { LIMITED_METHOD_CONTRACT; m_pSoaSourceIL = pIL; }
     void SetStubTargetMethodSig(PCCOR_SIGNATURE pStubTargetMethodSig, DWORD cbStubTargetSigLength);
 
     COR_ILMETHOD_DECODER* AllocGeneratedIL(size_t cbCode, DWORD cbLocalSig, UINT maxStack);
@@ -100,6 +102,7 @@ protected:
 
     PTR_MethodDesc          m_pStubMD;
     PTR_MethodDesc          m_pStubTargetMD;
+    COR_ILMETHOD*          m_pSoaSourceIL = nullptr;
     CORJIT_FLAGS            m_jitFlags;
 
     // Next resolver in the owning collectible LoaderAllocator's ILStubCache.

@@ -16,4 +16,20 @@ namespace System
 
         public static ByReference Create<T>(ref T p) => new ByReference(ref Unsafe.As<T, byte>(ref p));
     }
+
+    // Physical storage for a managed ref field whose referent may be a split row.
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    internal ref struct SoaReferenceStorage
+    {
+        internal object? Array;
+        internal ref byte Raw;
+        internal nint Index;
+
+        internal SoaReferenceStorage(object? array, ref byte raw, nint index)
+        {
+            Array = array;
+            Raw = ref raw;
+            Index = index;
+        }
+    }
 }

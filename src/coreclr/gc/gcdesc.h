@@ -111,6 +111,24 @@ public:
     {
         return startoffset;
     }
+
+    // Repeating SoA series use the otherwise unused low bit of the aligned
+    // offset as a tag and encode the ordinary row stride in the upper bits.
+    void SetSoaRepeatingOffset(size_t offset, size_t stride)
+    {
+        _ASSERTE(offset < 0x10000 && (offset & 1) == 0 && stride > 0);
+        startoffset = (stride << 16) | offset | 1;
+    }
+
+    size_t GetSoaRepeatingStride() const
+    {
+        return (startoffset & 1) != 0 ? startoffset >> 16 : 0;
+    }
+
+    size_t GetRepeatingOffset() const
+    {
+        return (startoffset & 1) != 0 ? startoffset & 0xfffe : startoffset;
+    }
 };
 
 

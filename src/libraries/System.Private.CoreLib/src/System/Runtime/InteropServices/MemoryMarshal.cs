@@ -79,13 +79,23 @@ namespace System.Runtime.InteropServices
         /// Returns a reference to the 0th element of the Span. If the Span is empty, returns a reference to the location where the 0th element
         /// would have been stored. Such a reference may or may not be null. It can be used for pinning but must never be dereferenced.
         /// </summary>
-        public static ref T GetReference<T>(Span<T> span) => ref span._reference;
+        public static ref T GetReference<T>(Span<T> span)
+        {
+            if (span.IsSoa)
+                throw new PlatformNotSupportedException();
+            return ref span._reference;
+        }
 
         /// <summary>
         /// Returns a reference to the 0th element of the ReadOnlySpan. If the ReadOnlySpan is empty, returns a reference to the location where the 0th element
         /// would have been stored. Such a reference may or may not be null. It can be used for pinning but must never be dereferenced.
         /// </summary>
-        public static ref T GetReference<T>(ReadOnlySpan<T> span) => ref span._reference;
+        public static ref T GetReference<T>(ReadOnlySpan<T> span)
+        {
+            if (span.IsSoa)
+                throw new PlatformNotSupportedException();
+            return ref span._reference;
+        }
 
         /// <summary>
         /// Returns a reference to the 0th element of <paramref name="array"/>. If the array is empty, returns a reference to where the 0th element
@@ -99,7 +109,19 @@ namespace System.Runtime.InteropServices
         [Intrinsic]
         [NonVersionable]
         public static ref T GetArrayDataReference<T>(T[] array) =>
-            ref GetArrayDataReference(array);
+            ref Unsafe.As<byte, T>(ref GetArrayDataReference((Array)array));
+
+        // Callers validate the range and any array variance before constructing the view.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static Span<T> GetArrayDataSpan<T>(T[] array, int start, int length)
+        {
+#if CORECLR
+            if (Array.HasSoaLayout(array))
+                return new Span<T>(array, start, length, soa: true);
+#endif
+            ref T first = ref Unsafe.Add(ref GetArrayDataReference(array), (nint)(uint)start);
+            return new Span<T>(ref first, length);
+        }
 
         /// <summary>
         /// Returns a reference to the 0th element of <paramref name="array"/>. If the array is empty, returns a reference to where the 0th element
@@ -120,7 +142,12 @@ namespace System.Runtime.InteropServices
             // to special-case arrays of known type and dimension.
 
             // See comment on RawArrayData (in RuntimeHelpers.CoreCLR.cs / RuntimeHelpers.NativeAot.cs) for details
-            return ref Unsafe.AddByteOffset(ref Unsafe.As<RawData>(array).Data, (nuint)RuntimeHelpers.GetMethodTable(array)->BaseSize - (nuint)(2 * sizeof(IntPtr)));
+            var methodTable = RuntimeHelpers.GetMethodTable(array);
+#if CORECLR
+            if (methodTable->IsSoaPrototypeArray)
+                throw new PlatformNotSupportedException();
+#endif
+            return ref Unsafe.AddByteOffset(ref Unsafe.As<RawData>(array).Data, (nuint)methodTable->BaseSize - (nuint)(2 * sizeof(IntPtr)));
         }
 
         /// <summary>
@@ -128,14 +155,14 @@ namespace System.Runtime.InteropServices
         /// for pinning but must never be dereferenced. This is useful for interop with methods that do not accept null pointers for zero-sized buffers.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static unsafe ref T GetNonNullPinnableReference<T>(Span<T> span) => ref (span.Length != 0) ? ref Unsafe.AsRef(in span._reference) : ref Unsafe.AsRef<T>((void*)1);
+        internal static unsafe ref T GetNonNullPinnableReference<T>(Span<T> span) => ref (span.Length != 0) ? ref GetReference(span) : ref Unsafe.AsRef<T>((void*)1);
 
         /// <summary>
         /// Returns a reference to the 0th element of the ReadOnlySpan. If the ReadOnlySpan is empty, returns a reference to fake non-null pointer. Such a reference
         /// can be used for pinning but must never be dereferenced. This is useful for interop with methods that do not accept null pointers for zero-sized buffers.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static unsafe ref T GetNonNullPinnableReference<T>(ReadOnlySpan<T> span) => ref (span.Length != 0) ? ref Unsafe.AsRef(in span._reference) : ref Unsafe.AsRef<T>((void*)1);
+        internal static unsafe ref T GetNonNullPinnableReference<T>(ReadOnlySpan<T> span) => ref (span.Length != 0) ? ref GetReference(span) : ref Unsafe.AsRef<T>((void*)1);
 
         /// <summary>
         /// Casts a Span of one primitive type <typeparamref name="TFrom"/> to another primitive type <typeparamref name="TTo"/>.
@@ -189,7 +216,7 @@ namespace System.Runtime.InteropServices
             }
 
             return new Span<TTo>(
-                ref Unsafe.As<TFrom, TTo>(ref span._reference),
+                ref Unsafe.As<TFrom, TTo>(ref GetReference(span)),
                 toLength);
         }
 
@@ -261,6 +288,9 @@ namespace System.Runtime.InteropServices
         /// Even though the ref is annotated as scoped, it will be stored into the returned span, and the lifetime
         /// of the returned span will not be validated for safety, even by span-aware languages.
         /// </remarks>
+#if CORECLR
+        [Intrinsic]
+#endif
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Span<T> CreateSpan<T>(scoped ref T reference, int length) =>
             new Span<T>(ref Unsafe.AsRef(in reference), length);
@@ -278,6 +308,9 @@ namespace System.Runtime.InteropServices
         /// Even though the ref is annotated as scoped, it will be stored into the returned span, and the lifetime
         /// of the returned span will not be validated for safety, even by span-aware languages.
         /// </remarks>
+#if CORECLR
+        [Intrinsic]
+#endif
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static ReadOnlySpan<T> CreateReadOnlySpan<T>(scoped ref readonly T reference, int length) =>
             new ReadOnlySpan<T>(ref Unsafe.AsRef(in reference), length);

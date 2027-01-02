@@ -289,6 +289,10 @@ namespace System
                         // 'tmpObject is T[]' below also handles things like int[] <-> uint[] being convertible
                         Debug.Assert(tmpObject is T[]);
 
+#if CORECLR
+                        if (Array.HasSoaLayout(Unsafe.As<T[]>(tmpObject)))
+                            return new Span<T>(Unsafe.As<T[]>(tmpObject), _index & ReadOnlyMemory<T>.RemoveFlagsBitMask, _length);
+#endif
                         refToReturn = ref MemoryMarshal.GetArrayDataReference(Unsafe.As<T[]>(tmpObject));
                         lengthOfUnderlyingSpan = Unsafe.As<T[]>(tmpObject).Length;
                     }
@@ -302,6 +306,10 @@ namespace System
 
                         Debug.Assert(tmpObject is MemoryManager<T>);
                         Span<T> memoryManagerSpan = Unsafe.As<MemoryManager<T>>(tmpObject).GetSpan();
+#if CORECLR
+                        if (memoryManagerSpan.IsSoa)
+                            return memoryManagerSpan.Slice(_index & ReadOnlyMemory<T>.RemoveFlagsBitMask, _length);
+#endif
                         refToReturn = ref MemoryMarshal.GetReference(memoryManagerSpan);
                         lengthOfUnderlyingSpan = memoryManagerSpan.Length;
                     }
@@ -386,19 +394,21 @@ namespace System
                 {
                     // 'tmpObject is T[]' below also handles things like int[] <-> uint[] being convertible
                     Debug.Assert(tmpObject is T[]);
+                    // Validate that the array exposes contiguous storage before allocating a handle.
+                    ref T first = ref MemoryMarshal.GetArrayDataReference(Unsafe.As<T[]>(tmpObject));
 
                     // Array is already pre-pinned
                     if (_index < 0)
                     {
                         // Unsafe.AsPointer is safe since it's pinned
-                        void* pointer = Unsafe.Add<T>(Unsafe.AsPointer(ref MemoryMarshal.GetArrayDataReference(Unsafe.As<T[]>(tmpObject))), _index & ReadOnlyMemory<T>.RemoveFlagsBitMask);
+                        void* pointer = Unsafe.Add<T>(Unsafe.AsPointer(ref first), _index & ReadOnlyMemory<T>.RemoveFlagsBitMask);
                         return new MemoryHandle(pointer);
                     }
                     else
                     {
                         // Unsafe.AsPointer is safe since the handle pins it
                         GCHandle handle = GCHandle.Alloc(tmpObject, GCHandleType.Pinned);
-                        void* pointer = Unsafe.Add<T>(Unsafe.AsPointer(ref MemoryMarshal.GetArrayDataReference(Unsafe.As<T[]>(tmpObject))), _index);
+                        void* pointer = Unsafe.Add<T>(Unsafe.AsPointer(ref first), _index);
                         return new MemoryHandle(pointer, handle);
                     }
                 }

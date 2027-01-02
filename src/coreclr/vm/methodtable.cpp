@@ -4703,7 +4703,18 @@ void MethodTable::DoFullyLoad(Generics::RecursionGraph * const pVisited,  const 
 
                 if (fNeedAccessChecks)
                 {
-                    DoAccessibilityCheck(this, th.GetMethodTable(), E_ACCESSDENIED);
+                    // The carrier is internal to CoreLib. Check access to the
+                    // declared referent rather than to the substituted layout.
+                    TypeHandle accessed = th;
+                    if (FieldDesc::IsSoaRefFieldStorageType(th))
+                    {
+                        MetaSig fieldSig(pField);
+                        fieldSig.NextArg();
+                        TypeHandle declared = fieldSig.GetLastTypeHandleThrowing();
+                        if (declared.IsByRef())
+                            accessed = declared.GetTypeParam();
+                    }
+                    DoAccessibilityCheck(this, accessed.GetMethodTable(), E_ACCESSDENIED);
                 }
 
             }

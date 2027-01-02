@@ -112,6 +112,12 @@ namespace System.Linq
 
             if (source.TryGetSpan(out ReadOnlySpan<TSource> span))
             {
+                if (TryScanGreaterThan(span, predicate, GreaterThanScan.FirstMatch, out int index))
+                {
+                    found = index >= 0;
+                    return found ? span[index] : default;
+                }
+
                 foreach (TSource element in span)
                 {
                     if (predicate(element))

@@ -324,6 +324,13 @@ enum NamedIntrinsic : unsigned short
     NI_System_SZArrayHelper_GetEnumerator,
     NI_System_Array_T_GetEnumerator,
     NI_System_Collections_Generic_IEnumerable_GetEnumerator,
+
+    NI_System_Array_MayHaveSoaLayout,
+    NI_System_Array_ReadSoaStrided,
+    NI_System_Array_ReadSoaPrepared,
+    NI_System_Array_WriteSoaStrided,
+    NI_System_Array_CanSortStrided,
+    NI_System_Array_HasSoaLayout,
 };
 
 #endif // _NAMEDINTRINSICLIST_H_

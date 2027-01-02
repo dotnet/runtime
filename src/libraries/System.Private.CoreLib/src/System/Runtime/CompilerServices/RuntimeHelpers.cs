@@ -54,6 +54,14 @@ namespace System.Runtime.CompilerServices
                 dest = Unsafe.As<T[]>(Array.CreateInstanceFromArrayType(array.GetType(), length));
             }
 
+#if CORECLR
+            if (Array.HasSoaLayout(array))
+            {
+                // Column offsets depend on the backing array length.
+                Array.Copy(array, offset, dest, 0, length);
+                return dest;
+            }
+#endif
             // In either case, the newly-allocated array is the exact same type as the
             // original incoming array. It's safe for us to SpanHelpers.Memmove the contents
             // from the source array to the destination array, otherwise the contents

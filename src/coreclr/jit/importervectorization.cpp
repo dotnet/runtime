@@ -679,8 +679,11 @@ GenTree* Compiler::impUtf16SpanComparison(StringComparisonKind kind, CORINFO_SIG
         lvaSetStruct(spanLclNum, spanCls, false);
     }
 
-    GenTreeLclFld* spanReferenceFld = gtNewLclFldNode(spanLclNum, TYP_BYREF, OFFSETOF__CORINFO_Span__reference);
-    GenTreeLclFld* spanLengthFld    = gtNewLclFldNode(spanLclNum, TYP_INT, OFFSETOF__CORINFO_Span__length);
+    CORINFO_CLASS_HANDLE spanCls = lvaGetDesc(spanLclNum)->GetLayout()->GetClassHandle();
+    unsigned refOffset = getSpanFieldOffset(spanCls, 0);
+    unsigned lenOffset = getSpanFieldOffset(spanCls, 1);
+    GenTreeLclFld* spanReferenceFld = gtNewLclFldNode(spanLclNum, TYP_BYREF, refOffset);
+    GenTreeLclFld* spanLengthFld    = gtNewLclFldNode(spanLclNum, TYP_INT, lenOffset);
     GenTree*       unrolled =
         impExpandHalfConstEquals(spanReferenceFld, spanLengthFld, false, kind, (WCHAR*)str, cnsLength, 0, cmpMode);
 
