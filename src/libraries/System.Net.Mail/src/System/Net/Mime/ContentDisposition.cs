@@ -300,7 +300,7 @@ namespace System.Net.Mime
                     string? paramValue;
 
                     // verify the next character after the parameter is correct
-                    if (_disposition[offset++] != '=')
+                    if (offset >= _disposition.Length || _disposition[offset++] != '=')
                     {
                         throw new FormatException(SR.MailHeaderFieldMalformedHeader);
                     }

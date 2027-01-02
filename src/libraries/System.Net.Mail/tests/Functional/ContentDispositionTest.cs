@@ -50,6 +50,7 @@ namespace System.Net.Mime.Tests
         [InlineData(typeof(ArgumentNullException), null)]
         [InlineData(typeof(FormatException), "inline; creation-date=\"" + InvalidDate + "\";")]
         [InlineData(typeof(FormatException), "inline; size=\"notANumber\"")]
+        [InlineData(typeof(FormatException), "inline; size")]
         public static void Ctor_InvalidThrows(Type exceptionType, string? contentDisposition)
         {
             Assert.Throws(exceptionType, () => new ContentDisposition(contentDisposition));
