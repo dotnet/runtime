@@ -489,6 +489,73 @@ namespace System.Text.RegularExpressions.Tests
             yield return (@"\w*n\b", "barn door", RegexOptions.None, 0, 9, true, "barn");
             yield return (@"\w*n\b", "n door", RegexOptions.None, 0, 6, true, "n");
             yield return (@"\w*n\b", "bark door", RegexOptions.None, 0, 9, false, string.Empty);
+
+            // Loops followed by \B (NonBoundary / NonECMABoundary) must not be made atomic or
+            // have backtracking reduced to a single position, since adjacent loop characters satisfy \B.
+            yield return (@"\W+\B", "  a", RegexOptions.None, 0, 3, true, " ");
+            yield return (@"\W+\B", " a", RegexOptions.None, 0, 2, false, string.Empty);
+            yield return (@"\W+\B", "  ", RegexOptions.None, 0, 2, true, "  ");
+            yield return (@"\W+\B#", "!!#", RegexOptions.None, 0, 3, true, "!!#");
+            yield return (@"\W+\B\W", "!!", RegexOptions.None, 0, 2, true, "!!");
+            yield return (@"\W+\B\W+", "!!!", RegexOptions.None, 0, 3, true, "!!!");
+            yield return (@"\W+?\B", "   ", RegexOptions.None, 0, 3, true, " ");
+            yield return (@"\W+?\B", "   a", RegexOptions.None, 0, 4, true, " ");
+            yield return (@"\W{1,3}\B", "  a", RegexOptions.None, 0, 3, true, " ");
+            yield return (@"\W{1,3}?\B", "   ", RegexOptions.None, 0, 3, true, " ");
+            yield return (@"\D+\B", "aba", RegexOptions.None, 0, 3, true, "ab");
+            yield return (@"\D+\B", "  a", RegexOptions.None, 0, 3, true, " ");
+            yield return (@"\D+?\B", "abc", RegexOptions.None, 0, 3, true, "a");
+            yield return (@"\D+?\B", "  a", RegexOptions.None, 0, 3, true, " ");
+            yield return (@"\D+\B#", "a!#", RegexOptions.None, 0, 3, true, "a!#");
+            yield return (@"\D+\Ba", "aba", RegexOptions.None, 0, 3, true, "aba");
+            yield return (@" +\B", "  a", RegexOptions.None, 0, 3, true, " ");
+            yield return (@" +\B", " a", RegexOptions.None, 0, 2, false, string.Empty);
+            yield return (@" +\B ", "  ", RegexOptions.None, 0, 2, true, "  ");
+            yield return (@" +?\B", "   ", RegexOptions.None, 0, 3, true, " ");
+            yield return (@" +?\B", "   a", RegexOptions.None, 0, 4, true, " ");
+            yield return (@"!{1,3}\B", "!!a", RegexOptions.None, 0, 3, true, "!");
+            yield return (@"!{1,3}?\B", "!!!", RegexOptions.None, 0, 3, true, "!");
+            yield return (@"\W+!\B", "!!!a", RegexOptions.None, 0, 4, true, "!!");
+            yield return (@"\W+!\B", "!!a", RegexOptions.None, 0, 3, false, string.Empty);
+            yield return (@"\D+a\B", "aaa!", RegexOptions.None, 0, 4, true, "aa");
+            yield return (@"\D+[a-z]\B", "abc!", RegexOptions.None, 0, 4, true, "ab");
+            yield return (@" + \B", "   a", RegexOptions.None, 0, 4, true, "  ");
+            yield return (@"(\B\W+){2}", "  ", RegexOptions.None, 0, 2, true, "  ");
+            yield return (@"(\B +){2}", "  ", RegexOptions.None, 0, 2, true, "  ");
+            yield return (@"(\B\D+){2}", "abc", RegexOptions.None, 0, 3, true, "bc");
+            yield return (@"\W+(?:\B|a)", "  b", RegexOptions.None, 0, 3, true, " ");
+            yield return (@"(?:\W!)+\B", "!!!!a", RegexOptions.None, 0, 5, true, "!!");
+            yield return (@"(?:\W!)+?\B", "!!!!", RegexOptions.None, 0, 4, true, "!!");
+            yield return (@"\W+\B", "  A", RegexOptions.IgnoreCase, 0, 3, true, " ");
+            yield return (@" +\B", "  A", RegexOptions.IgnoreCase, 0, 3, true, " ");
+            yield return (@"\D+a\B", "AAA!", RegexOptions.IgnoreCase, 0, 4, true, "AA");
+            yield return (@"\W+\B", "  \u200C", RegexOptions.None, 0, 3, true, " ");
+            yield return (@"\W+\b", " \u200C ", RegexOptions.None, 0, 3, true, " \u200C");
+            if (!RegexHelpers.IsNonBacktracking(engine))
+            {
+                yield return (@"\W+(?=\B)", "  a", RegexOptions.None, 0, 3, true, " ");
+                yield return (@" +(?=\B)", "  a", RegexOptions.None, 0, 3, true, " ");
+                yield return (@"\D+(?=\B)", "aba", RegexOptions.None, 0, 3, true, "ab");
+                yield return (@"\W+(?(\B)\B|\B)", "  a", RegexOptions.None, 0, 3, true, " ");
+                yield return (@"\W+\B", "  a", RegexOptions.ECMAScript, 0, 3, true, " ");
+                yield return (@"\W+\B#", "!!#", RegexOptions.ECMAScript, 0, 3, true, "!!#");
+                yield return (@"\W+\B\W", "!!", RegexOptions.ECMAScript, 0, 2, true, "!!");
+                yield return (@"\W+?\B", "   ", RegexOptions.ECMAScript, 0, 3, true, " ");
+                yield return (@"\W+?\B", "   a", RegexOptions.ECMAScript, 0, 4, true, " ");
+                yield return (@"\D+\B", "aba", RegexOptions.ECMAScript, 0, 3, true, "ab");
+                yield return (@"\D+?\B", "abc", RegexOptions.ECMAScript, 0, 3, true, "a");
+                yield return (@" +\B", "  a", RegexOptions.ECMAScript, 0, 3, true, " ");
+                yield return (@" +?\B", "   ", RegexOptions.ECMAScript, 0, 3, true, " ");
+                yield return (@"\W+!\B", "!!!a", RegexOptions.ECMAScript, 0, 4, true, "!!");
+                yield return (@"\D+a\B", "aaa!", RegexOptions.ECMAScript, 0, 4, true, "aa");
+                yield return (@"(\B\W+){2}", "  ", RegexOptions.ECMAScript, 0, 2, true, "  ");
+                yield return (@"\W+\B", "\u00E9\u00E9a", RegexOptions.ECMAScript, 0, 3, true, "\u00E9");
+                yield return (@"\u00E9+\B", "\u00E9\u00E9a", RegexOptions.ECMAScript, 0, 3, true, "\u00E9");
+                yield return (@"\W+\B", "  a", RegexOptions.RightToLeft, 0, 3, true, " ");
+                yield return (@"\B\W+", "a  ", RegexOptions.RightToLeft, 0, 3, true, " ");
+                yield return (@"\B\D+", "aaa", RegexOptions.RightToLeft, 0, 3, true, "aa");
+            }
+
             yield return (@"(?:m(?:((e)?)??)|a)\b", "you me you", RegexOptions.None, 0, 10, true, "me");
             yield return (@"(?:m(?:((e)?)??)|a)\b", "you a you", RegexOptions.None, 0, 9, true, "a");
             yield return (@"(?:m(?:((e)?)??)|a)\b", "you and you", RegexOptions.None, 0, 11, false, "");

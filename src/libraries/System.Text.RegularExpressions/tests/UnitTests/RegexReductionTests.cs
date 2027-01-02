@@ -404,10 +404,6 @@ namespace System.Text.RegularExpressions.Tests
         [InlineData("\\w+\\ba", "(?>\\w+)\\ba")]
         [InlineData("\\w+\\b\\w", "(?>\\w+)\\b\\w")]
         [InlineData("\\d+\\b", "(?>\\d+)\\b")]
-        [InlineData("\\W+\\B", "(?>\\W+)\\B")]
-        [InlineData("\\W+\\B#", "(?>\\W+)\\B#")]
-        [InlineData("\\W+\\B\\W", "(?>\\W+)\\B\\W")]
-        [InlineData("\\D+\\B", "(?>\\D+)\\B")]
         [InlineData(@"[0-9]+\b", @"(?>[0-9]+)\b")]
         [InlineData(@"[a-z]+\b", @"(?>[a-z]+)\b")]
         [InlineData(@"[A-Z]+\b", @"(?>[A-Z]+)\b")]
@@ -619,6 +615,24 @@ namespace System.Text.RegularExpressions.Tests
         [InlineData(@"\w*\b\w+", @"(?>\w*)\b\w+")]
         [InlineData(@"\W+\B\W+", @"(?>\W+)\B\W")]
         [InlineData(@"\W*\B\W+", @"(?>\W*)\B\W")]
+        [InlineData(@"\W+\B", @"(?>\W+)\B")]
+        [InlineData(@"\W+\B#", @"(?>\W+)\B#")]
+        [InlineData(@"\W+\B\W", @"(?>\W+)\B\W")]
+        [InlineData(@"\W+\B\W+", @"(?>\W+)\B(?>\W+)")]
+        [InlineData(@"\W+?\B", @"(?>\W+)\B")]
+        [InlineData(@"\D+\B", @"(?>\D+)\B")]
+        [InlineData(@"\D+?\B", @"(?>\D+)\B")]
+        [InlineData(@" +\B", @"(?> +)\B")]
+        [InlineData(@" +?\B", @"(?> +)\B")]
+        [InlineData(@"(\B\W+){2}", @"(\B(?>\W+)){2}")]
+        [InlineData(@"(\B +){2}", @"(\B(?> +)){2}")]
+        [InlineData(@"\W+(?=\B)", @"(?>\W+)(?=\B)")]
+        [InlineData(@"\W+\B", @"(?>\W+)\B", (int)RegexOptions.ECMAScript)]
+        [InlineData(@"\W+?\B", @"(?>\W+)\B", (int)RegexOptions.ECMAScript)]
+        [InlineData(@"\D+\B", @"(?>\D+)\B", (int)RegexOptions.ECMAScript)]
+        [InlineData(@"\D+?\B", @"(?>\D+)\B", (int)RegexOptions.ECMAScript)]
+        [InlineData(@" +\B", @"(?> +)\B", (int)RegexOptions.ECMAScript)]
+        [InlineData(@" +?\B", @"(?> +)\B", (int)RegexOptions.ECMAScript)]
         [InlineData(@"a?\b", @"(?>a?)\b")]
         [InlineData(@"\w*\b", @"(?>\w*)\b")]
         [InlineData(@"\d*\b", @"(?>\d*)\b")]
@@ -686,12 +700,12 @@ namespace System.Text.RegularExpressions.Tests
         // After alternation prefix extraction, optional patterns should differ from non-optional
         [InlineData("(?i)(?:ab|abc)d", "(?i)abcd")]
         [InlineData("(?:[ab][0-9]|[ab])x", "[ab][0-9]x")]
-        public void PatternsReduceDifferently(string actual, string expected)
+        public void PatternsReduceDifferently(string actual, string expected, int options = 0)
         {
             // NOTE: RegexNode.ToString is only compiled into debug builds, so DEBUG is currently set on the unit tests project.
 
-            string actualStr = RegexParser.Parse(actual, RegexOptions.None, CultureInfo.InvariantCulture).Root.ToString();
-            string expectedStr = RegexParser.Parse(expected, RegexOptions.None, CultureInfo.InvariantCulture).Root.ToString();
+            string actualStr = RegexParser.Parse(actual, (RegexOptions)options, CultureInfo.InvariantCulture).Root.ToString();
+            string expectedStr = RegexParser.Parse(expected, (RegexOptions)options, CultureInfo.InvariantCulture).Root.ToString();
             if (actualStr == expectedStr)
             {
                 throw Xunit.Sdk.NotEqualException.ForEqualValues(expectedStr, actualStr);
