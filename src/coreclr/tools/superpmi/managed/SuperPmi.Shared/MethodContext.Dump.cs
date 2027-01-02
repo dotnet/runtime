@@ -595,7 +595,7 @@ public sealed partial class MethodContext
 
     public void dmpResolveVirtualMethod(in Agnostic_ResolveVirtualMethodKey key, in Agnostic_ResolveVirtualMethodResult result)
     {
-        Out.Write($"ResolveVirtualMethod key virtMethod-{key.virtualMethod:X16}, objClass-{key.objClass:X16}, context-{key.context:X16} " +
+        Out.Write($"ResolveVirtualMethod key virtMethod-{key.virtualMethod:X16}, callerMethod-{key.callerMethod:X16}, objClass-{key.objClass:X16}, context-{key.context:X16} " +
             $"pResolvedTokenVirtualMethodNonNull-{key.pResolvedTokenVirtualMethodNonNull:X8} " +
             $"pResolvedTokenVirtualMethod{{{((key.pResolvedTokenVirtualMethodNonNull != 0) ? SpmiDumpHelper.DumpAgnostic_CORINFO_RESOLVED_TOKEN(key.pResolvedTokenVirtualMethod) : "???")}}}");
         Out.Write($", value returnValue-{((result.returnValue != 0) ? "true" : "false")}, devirtMethod-{result.devirtualizedMethod:X16}, " +

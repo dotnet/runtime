@@ -29,24 +29,24 @@ public sealed unsafe partial class MethodContext
         tempAllocations = null;
     }
 
-    // 'keyFormat' describes the key for the failure message, as a composite format string of a, b, c and d. It is only
+    // 'keyFormat' describes the key for the failure message, as a composite format string of a, b, c, d and e. It is only
     // formatted on failure, so that the lookups that succeed don't format anything.
     private static TItem LookupByKeyOrMiss<TKey, TItem>(LightWeightMap<TKey, TItem> map, TKey key, string keyFormat = "",
-        ulong a = 0, ulong b = 0, ulong c = 0, ulong d = 0,
+        ulong a = 0, ulong b = 0, ulong c = 0, ulong d = 0, ulong e = 0,
         [CallerArgumentExpression(nameof(map))] string mapName = "", [CallerArgumentExpression(nameof(key))] string keyName = "")
         where TKey : unmanaged
         where TItem : unmanaged
     {
         if (map == null)
             ErrorHandling.LogException(ExceptionCodes.MC, "SuperPMI assertion failed (missing map " +
-                $"{mapName}){string.Format(CultureInfo.InvariantCulture, keyFormat, a, b, c, d)}");
+                $"{mapName}){string.Format(CultureInfo.InvariantCulture, keyFormat, a, b, c, d, e)}");
 
         int index = map.GetIndex(key);
         if (index == -1)
         {
             ErrorHandling.LogException(ExceptionCodes.MC,
                 $"SuperPMI assertion failed (missing key \"{(keyName == "0u" ? "0" : keyName)}\" in map " +
-                    $"{mapName}){string.Format(CultureInfo.InvariantCulture, keyFormat, a, b, c, d)}");
+                    $"{mapName}){string.Format(CultureInfo.InvariantCulture, keyFormat, a, b, c, d, e)}");
         }
 
         return map.GetItem(index);
@@ -670,6 +670,7 @@ public sealed unsafe partial class MethodContext
         var key = new Agnostic_ResolveVirtualMethodKey
         {
             virtualMethod = CastHandle(info->virtualMethod),
+            callerMethod = CastHandle(info->callerMethod),
             objClass = CastHandle(info->objClass),
             context = CastHandle(info->context),
             pResolvedTokenVirtualMethodNonNull = info->pResolvedTokenVirtualMethod != null ? 1u : 0u,
@@ -677,8 +678,8 @@ public sealed unsafe partial class MethodContext
         if (key.pResolvedTokenVirtualMethodNonNull != 0)
             key.pResolvedTokenVirtualMethod = StoreAgnostic_CORINFO_RESOLVED_TOKEN(ref *info->pResolvedTokenVirtualMethod, ResolveToken);
 
-        Agnostic_ResolveVirtualMethodResult result = LookupByKeyOrMiss(ResolveVirtualMethod, key, ": {0:X16}-{1:X16}-{2:X16}-{3:X8}",
-            key.virtualMethod, key.objClass, key.context, key.pResolvedTokenVirtualMethodNonNull);
+        Agnostic_ResolveVirtualMethodResult result = LookupByKeyOrMiss(ResolveVirtualMethod, key, ": {0:X16}-{1:X16}-{2:X16}-{3:X16}-{4:X8}",
+            key.virtualMethod, key.callerMethod, key.objClass, key.context, key.pResolvedTokenVirtualMethodNonNull);
 
         info->devirtualizedMethod = (CORINFO_METHOD_STRUCT_*)result.devirtualizedMethod;
         info->tokenLookupContext = (CORINFO_CONTEXT_STRUCT*)result.tokenLookupContext;

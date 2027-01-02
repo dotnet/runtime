@@ -911,6 +911,7 @@ public sealed unsafe partial class MethodContext
 
         Agnostic_ResolveVirtualMethodKey key = default;
         key.virtualMethod  = CastHandle(info->virtualMethod);
+        key.callerMethod   = CastHandle(info->callerMethod);
         key.objClass       = CastHandle(info->objClass);
         key.context        = CastHandle(info->context);
 
