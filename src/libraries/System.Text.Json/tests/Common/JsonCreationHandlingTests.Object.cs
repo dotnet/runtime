@@ -531,6 +531,45 @@ public abstract partial class JsonCreationHandlingTests : SerializerTests
         public string DerivedClassProp { get; set; } = "DerivedInitial";
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PreferredPopulate_PolymorphicPropertyFallsBackToReplace(bool configureOnType)
+    {
+        JsonSerializerOptions options = Serializer.CreateOptions(
+            configure: options => options.PreferredObjectCreationHandling = configureOnType ? JsonObjectCreationHandling.Replace : JsonObjectCreationHandling.Populate,
+            modifier: typeInfo =>
+            {
+                if (configureOnType && typeInfo.Type == typeof(ClassWithAmbientPolymorphicProperties))
+                {
+                    typeInfo.PreferredPropertyObjectCreationHandling = JsonObjectCreationHandling.Populate;
+                }
+            });
+
+        string json = """{"Property":{"$type":"derived","BaseClassProp":"new","DerivedClassProp":"new derived"},"ReadOnlyProperty":{"BaseClassProp":"new"},"SerializationOnlyProperty":{"BaseClassProp":"new"}}""";
+        var obj = await Serializer.DeserializeWrapper<ClassWithAmbientPolymorphicProperties>(json, options);
+
+        var derived = Assert.IsType<DerivedClass_DerivingFrom_BaseClassWithPolymorphism>(obj.Property);
+        Assert.Equal("new", derived.BaseClassProp);
+        Assert.Equal("new derived", derived.DerivedClassProp);
+        Assert.Equal("original", obj.ReadOnlyProperty.BaseClassProp);
+        Assert.IsType<DerivedClass_DerivingFrom_BaseClassWithPolymorphismOnSerializationOnly>(obj.SerializationOnlyProperty);
+        Assert.Equal("new", obj.SerializationOnlyProperty.BaseClassProp);
+        Assert.Equal("original", ((DerivedClass_DerivingFrom_BaseClassWithPolymorphismOnSerializationOnly)obj.SerializationOnlyProperty).DerivedClassProp);
+
+        obj = await Serializer.DeserializeWrapper<ClassWithAmbientPolymorphicProperties>("""{"Property":{"BaseClassProp":"new"}}""", options);
+        Assert.IsType<BaseClassWithPolymorphism>(obj.Property);
+        Assert.Equal("new", obj.Property.BaseClassProp);
+    }
+
+    public class ClassWithAmbientPolymorphicProperties
+    {
+        public BaseClassWithPolymorphism Property { get; set; } = new DerivedClass_DerivingFrom_BaseClassWithPolymorphism { BaseClassProp = "original" };
+        public BaseClassWithPolymorphism ReadOnlyProperty { get; } = new DerivedClass_DerivingFrom_BaseClassWithPolymorphism { BaseClassProp = "original" };
+        public BaseClassWithPolymorphismOnSerializationOnly SerializationOnlyProperty { get; set; } =
+            new DerivedClass_DerivingFrom_BaseClassWithPolymorphismOnSerializationOnly { DerivedClassProp = "original" };
+    }
+
     [Fact]
     public async Task CreationHandlingSetWithAttribute_CannotPopulateOrSerialize_ClassWithEnabledPolymorphismOnBothSerializationAndDeserializationRecursive()
     {
