@@ -40,6 +40,7 @@ namespace System.Security.Cryptography.X509Certificates.Tests.Common
         RootAuthorityHasDesignatedOcspResponder = 1 << 17,
         NoIssuerCertDistributionUri = 1 << 18,
         NoRootCertDistributionUri = 1 << 18,
+        Offline = NoIssuerCertDistributionUri | NoRootCertDistributionUri,
     }
 
     internal sealed class CertificateAuthority : IDisposable
@@ -961,11 +962,12 @@ SingleResponse ::= SEQUENCE {
             bool issuerDistributionViaHttp = !pkiOptions.HasFlag(PkiOptions.NoIssuerCertDistributionUri);
             bool endEntityRevocationViaCrl = pkiOptions.HasFlag(PkiOptions.EndEntityRevocationViaCrl);
             bool endEntityRevocationViaOcsp = pkiOptions.HasFlag(PkiOptions.EndEntityRevocationViaOcsp);
+            bool offline = pkiOptions == PkiOptions.Offline;
 
             Assert.True(
-                issuerRevocationViaCrl || issuerRevocationViaOcsp ||
+                offline || issuerRevocationViaCrl || issuerRevocationViaOcsp ||
                     endEntityRevocationViaCrl || endEntityRevocationViaOcsp,
-                "At least one revocation mode is enabled");
+                "At least one revocation mode is required for an online PKI");
 
             // default to client
             extensions ??= new X509ExtensionCollection() { s_eeConstraints, s_eeKeyUsage, s_tlsClientEku };
@@ -1020,17 +1022,16 @@ SingleResponse ::= SEQUENCE {
 
                 // Don't dispose this, it's being transferred to the CertificateAuthority
                 X509Certificate2 rootCert = rootReq.CreateSelfSigned(start.AddDays(-2), end.AddDays(2));
-                responder = RevocationResponder.CreateAndListen();
-
-                string certUrl = $"{responder.UriPrefix}cert/{rootSkid.SubjectKeyIdentifier}.cer";
-                string cdpUrl = $"{responder.UriPrefix}crl/{rootSkid.SubjectKeyIdentifier}.crl";
-                string ocspUrl = $"{responder.UriPrefix}ocsp/{rootSkid.SubjectKeyIdentifier}";
+                responder = offline ? null : RevocationResponder.CreateAndListen();
+                string uriPrefix = responder?.UriPrefix;
 
                 rootAuthority = new CertificateAuthority(
                     rootCert,
-                    rootDistributionViaHttp ? certUrl : null,
-                    issuerRevocationViaCrl || (endEntityRevocationViaCrl && intermediateAuthorityCount == 0) ? cdpUrl : null,
-                    issuerRevocationViaOcsp || (endEntityRevocationViaOcsp && intermediateAuthorityCount == 0) ? ocspUrl : null);
+                    rootDistributionViaHttp ? $"{uriPrefix}cert/{rootSkid.SubjectKeyIdentifier}.cer" : null,
+                    issuerRevocationViaCrl || (endEntityRevocationViaCrl && intermediateAuthorityCount == 0)
+                        ? $"{uriPrefix}crl/{rootSkid.SubjectKeyIdentifier}.crl" : null,
+                    issuerRevocationViaOcsp || (endEntityRevocationViaOcsp && intermediateAuthorityCount == 0)
+                        ? $"{uriPrefix}ocsp/{rootSkid.SubjectKeyIdentifier}" : null);
 
                 CertificateAuthority issuingAuthority = rootAuthority;
                 intermediateAuthorities = new CertificateAuthority[intermediateAuthorityCount];
@@ -1054,15 +1055,11 @@ SingleResponse ::= SEQUENCE {
                     X509SubjectKeyIdentifierExtension intermedSkid =
                         intermedCert.Extensions.OfType<X509SubjectKeyIdentifierExtension>().Single();
 
-                    certUrl = $"{responder.UriPrefix}cert/{intermedSkid.SubjectKeyIdentifier}.cer";
-                    cdpUrl = $"{responder.UriPrefix}crl/{intermedSkid.SubjectKeyIdentifier}.crl";
-                    ocspUrl = $"{responder.UriPrefix}ocsp/{intermedSkid.SubjectKeyIdentifier}";
-
                     CertificateAuthority intermediateAuthority = new CertificateAuthority(
                         intermedCert,
-                        issuerDistributionViaHttp ? certUrl : null,
-                        endEntityRevocationViaCrl ? cdpUrl : null,
-                        endEntityRevocationViaOcsp ? ocspUrl : null);
+                        issuerDistributionViaHttp ? $"{uriPrefix}cert/{intermedSkid.SubjectKeyIdentifier}.cer" : null,
+                        endEntityRevocationViaCrl ? $"{uriPrefix}crl/{intermedSkid.SubjectKeyIdentifier}.crl" : null,
+                        endEntityRevocationViaOcsp ? $"{uriPrefix}ocsp/{intermedSkid.SubjectKeyIdentifier}" : null);
 
                     issuingAuthority = intermediateAuthority;
                     intermediateAuthorities[intermediateIndex] = intermediateAuthority;
@@ -1078,7 +1075,7 @@ SingleResponse ::= SEQUENCE {
                 tmp.Dispose();
             }
 
-            if (registerAuthorities)
+            if (registerAuthorities && responder is not null)
             {
                 responder.AddCertificateAuthority(rootAuthority);
 
