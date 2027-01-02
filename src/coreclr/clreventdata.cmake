@@ -5,10 +5,9 @@ set(EVENT_DATA_GENERATOR ${CMAKE_CURRENT_LIST_DIR}/scripts/EventDataGenerator.cs
 set(EVENT_MANIFEST ${CMAKE_CURRENT_LIST_DIR}/vm/ClrEtwAll.man)
 set(EVENT_EXCLUSIONS ${CMAKE_CURRENT_LIST_DIR}/vm/ClrEtwAllMeta.lst)
 
-if(NOT CLR_DOTNET_HOST_PATH)
-  message(FATAL_ERROR "CLR_DOTNET_HOST_PATH is required to generate the eventing sources. Build with "
-    "build.sh/build.cmd or build-runtime.sh/.cmd, which pass it.")
-endif()
+# If CLR_DOTNET_HOST_PATH is not set, use the "dotnet" command from PATH.
+# global.json specifies the correct .NET SDK version and location.
+set(CLR_DOTNET_HOST_PATH "dotnet" CACHE STRING "Path to the .NET host used for generating eventing sources")
 
 # The Visual Studio environment sets Platform to the target architecture, which MSBuild would build the tool for.
 set(EVENT_DATA_DOTNET "${CMAKE_COMMAND}" -E env --unset=Platform "${CLR_DOTNET_HOST_PATH}")
