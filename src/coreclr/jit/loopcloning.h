@@ -270,38 +270,47 @@ struct LcOptInfo
 
 /**
  *
- * Optimization info for a multi-dimensional array.
+ * Optimization info for a multi-dimensional array per-dimension bounds check.
+ *
+ * Captures one dimension's bounds check after fgMorphArrayOps has lowered
+ * GT_ARR_ELEM into the per-dim form:
+ *   COMMA(STORE_LCL_VAR(effIdx, SUB(origIdx, MDARR_LOWER_BOUND(arr, dim, rank))),
+ *         COMMA(BOUNDS_CHECK(effIdx, MDARR_LENGTH(arr, dim, rank)), LCL_VAR effIdx))
+ *
+ * Cloning emits `origIdx < MDARR_LENGTH(arr, dim, rank)` as a fast-path
+ * guard and strips the corresponding BOUNDS_CHECK on the fast clone.
  */
 struct LcMdArrayOptInfo : public LcOptInfo
 {
-    GenTreeArrElem* arrElem; // "arrElem" node of an MD array.
-    unsigned        dim;     // "dim" represents up to what level of the rank this optimization applies to.
-                             //    For example, a[i,j,k] could be the MD array "arrElem" but if "dim" is 2,
-                             //    then this node is treated as though it were a[i,j]
-    ArrIndex* index;         // "index" cached computation in the form of an ArrIndex representation.
+    unsigned    arrLcl;       // The MD array local
+    unsigned    dim;          // Which dimension this bounds check covers (0-based)
+    unsigned    rank;         // Total rank of the MD array
+    GenTree*    bndsChkComma; // Outer COMMA containing the STORE_LCL_VAR + BOUNDS_CHECK COMMA
+    BasicBlock* useBlock;     // Block containing the bounds check
+    Statement*  stmt;         // Statement containing the bounds check
+    unsigned    invIdxLcl;    // Loop-invariant index local, or BAD_VAR_NUM if indexed by the loop iter var
 
-    LcMdArrayOptInfo(GenTreeArrElem* arrElem, unsigned dim)
+    LcMdArrayOptInfo(unsigned    arrLcl,
+                     unsigned    dim,
+                     unsigned    rank,
+                     GenTree*    bndsChkComma,
+                     BasicBlock* useBlock,
+                     Statement*  stmt,
+                     unsigned    invIdxLcl = BAD_VAR_NUM)
         : LcOptInfo(LcMdArray)
-        , arrElem(arrElem)
+        , arrLcl(arrLcl)
         , dim(dim)
-        , index(nullptr)
+        , rank(rank)
+        , bndsChkComma(bndsChkComma)
+        , useBlock(useBlock)
+        , stmt(stmt)
+        , invIdxLcl(invIdxLcl)
     {
     }
 
-    ArrIndex* GetArrIndexForDim(CompAllocator alloc)
+    bool HasInvariantIndex() const
     {
-        if (index == nullptr)
-        {
-            index       = new (alloc) ArrIndex(alloc);
-            index->rank = arrElem->gtArrRank;
-            for (unsigned i = 0; i < dim; ++i)
-            {
-                index->indLcls.Push(arrElem->gtArrInds[i]->AsLclVarCommon()->GetLclNum());
-            }
-            index->arrLcl  = arrElem->gtArrObj->AsLclVarCommon()->GetLclNum();
-            index->arrType = arrElem->gtArrObj->TypeGet();
-        }
-        return index;
+        return invIdxLcl != BAD_VAR_NUM;
     }
 };
 
@@ -420,6 +429,8 @@ struct LC_Array
     {
         None,
         ArrLen,
+        LowerBound,
+        UpperBound, // MdArray only: LowerBound + (ArrLen - 1)
     };
 
     ArrType   type;     // The type of the array on which to invoke length operator.
@@ -435,14 +446,26 @@ struct LC_Array
         {
             printf(".Length");
         }
+        else if (oper == LowerBound)
+        {
+            printf(".LowerBound(%d)", dim);
+        }
+        else if (oper == UpperBound)
+        {
+            printf(".UpperBound(%d)", dim);
+        }
     }
 #endif
 
     int dim; // For MdArray, the dimension to invoke arrLen on. Unused (-1) for Jagged.
 
+    // For MdArray: total rank of the array (passed to the GT_MDARR_LENGTH node).
+    unsigned mdRank;
+
     LC_Array()
         : type(Invalid)
         , dim(-1)
+        , mdRank(0)
     {
     }
     LC_Array(ArrType type, ArrIndex* arrIndex, int dim, OperType oper)
@@ -450,6 +473,7 @@ struct LC_Array
         , arrIndex(arrIndex)
         , oper(oper)
         , dim(dim)
+        , mdRank(0)
     {
     }
 
@@ -458,6 +482,7 @@ struct LC_Array
         , arrIndex(arrIndex)
         , oper(oper)
         , dim(-1)
+        , mdRank(0)
     {
     }
 
@@ -468,7 +493,8 @@ struct LC_Array
 
         // Types match and the array base matches.
         return (type == that.type) && (arrIndex->arrLcl == that.arrIndex->arrLcl) &&
-               (arrIndex->arrType == that.arrIndex->arrType) && (oper == that.oper) && (dim == that.dim);
+               (arrIndex->arrType == that.arrIndex->arrType) && (oper == that.oper) && (dim == that.dim) &&
+               ((type != MdArray) || (mdRank == that.mdRank));
     }
 
     // Get a tree representation for this symbolic a.length
@@ -608,6 +634,12 @@ public:
     {
         assert((type == Var) || (type == IndirOfLocal));
         return lclNum;
+    }
+
+    const LC_Array& GetArrAccess() const
+    {
+        assert(type == ArrAccess);
+        return arrAccess;
     }
 
 #ifdef DEBUG
@@ -880,11 +912,15 @@ struct LoopCloneContext
     // The array of object dereference conditions found in each loop.
     jitstd::vector<JitExpandArrayStack<LC_Ident>*> objDerefs;
 
-    // The array of block conditions for each loop: null checks that must pass, in their own
-    // block, before the cloning conditions can be evaluated. (loop x conditions)
+    // The array of block conditions for each loop: null checks that must pass before
+    // the cloning conditions are evaluated. (loop x conditions)
     jitstd::vector<JitExpandArrayStack<LC_Condition>*> blockConditions;
 
     jitstd::vector<NaturalLoopIterInfo*> iterInfo;
+
+    // Statements with MD-array accesses whose checks were removed in some loop. Once all loops
+    // are done, optUnshareMdEffectiveIndices revisits them.
+    jitstd::vector<Statement*> mdArrayStmts;
 
     LoopCloneContext(unsigned loopCount, CompAllocator alloc)
         : alloc(alloc)
@@ -894,6 +930,7 @@ struct LoopCloneContext
         , objDerefs(alloc)
         , blockConditions(alloc)
         , iterInfo(alloc)
+        , mdArrayStmts(alloc)
     {
         optInfo.resize(loopCount, nullptr);
         conditions.resize(loopCount, nullptr);
