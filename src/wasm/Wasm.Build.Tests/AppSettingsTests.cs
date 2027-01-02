@@ -56,7 +56,7 @@ public class AppSettingsTests : WasmTemplateTestsBase
         if (forceVfs && !includeVfsFiles)
         {
             if (publish)
-                PublishProject(info, config, new PublishOptions(ExtraMSBuildArgs: "-p:_WasmFilesystemUsageDetected=false -p:PublishTrimmed=false"));
+                PublishProject(info, config, new PublishOptions(ExtraMSBuildArgs: "-p:_WasmFilesystemUsageDetected=false -p:PublishTrimmed=false") { ExpectUntrimmed = true });
             else
                 BuildProject(info, config, new BuildOptions(ExtraMSBuildArgs: "-p:_WasmFilesystemUsageDetected=false"));
         }
@@ -64,7 +64,7 @@ public class AppSettingsTests : WasmTemplateTestsBase
         if (publish && forceVfs && !includeVfsFiles)
             args += " -p:PublishTrimmed=false";
         (string _, string buildOutput) = publish
-            ? PublishProject(info, config, new PublishOptions(ExtraMSBuildArgs: args, UseCache: false))
+            ? PublishProject(info, config, new PublishOptions(ExtraMSBuildArgs: args, UseCache: false) { ExpectUntrimmed = forceVfs && !includeVfsFiles })
             : BuildProject(info, config, new BuildOptions(ExtraMSBuildArgs: args, UseCache: false));
         MatchCollection detection = Regex.Matches(buildOutput, @"Appsettings filesystem usage: (true|false)");
         Assert.NotEmpty(detection);

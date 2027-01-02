@@ -1,0 +1,7 @@
+<linker>
+  <assembly fullname="System.Private.CoreLib">
+    <type fullname="System.Reflection.Metadata.MetadataUpdater">
+      <method signature="System.Boolean TryApplyUpdate(System.Reflection.RuntimeAssembly,System.ReadOnlySpan`1&lt;System.Byte&gt;,System.ReadOnlySpan`1&lt;System.Byte&gt;,System.ReadOnlySpan`1&lt;System.Byte&gt;)" body="stub" value="false" />
+    </type>
+  </assembly>
+</linker>

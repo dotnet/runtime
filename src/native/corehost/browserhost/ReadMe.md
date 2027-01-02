@@ -56,6 +56,9 @@ The Production prelink omits:
 The Production assets are placed alongside the native libraries in `sharedFramework`. Development
 assets go under `sharedFramework/native-flavors/diagnostics` and ship in the pack under
 `data/native-flavors/diagnostics`, outside the runtime asset group.
+Production generates call helpers from the trimmed CoreLib, which ships under
+`data/native-flavors/production`. The SDK selects that CoreLib before trimming the
+app for Production. Untrimmed apps still use the shared CoreLib and Development prelink.
 
 Selecting tracing with `EventSourceSupport` does not require a native relink. The SDK selects
 Development if a requested feature is unavailable in Production. `WasmNativeFlavor` can pin

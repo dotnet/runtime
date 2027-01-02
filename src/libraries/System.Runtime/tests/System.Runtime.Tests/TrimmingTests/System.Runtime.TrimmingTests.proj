@@ -70,6 +70,13 @@
       <EnabledProperties>UseWindowsThreadPool</EnabledProperties>
     </TestConsoleAppSourceFiles>
   </ItemGroup>
+  <ItemGroup Condition="'$(TargetsBrowser)' == 'true'">
+    <TestConsoleAppSourceFiles Include="BrowserProductionCoreLib.cs">
+      <DisabledProperties>EventSourceSupport;MetadataUpdaterSupport</DisabledProperties>
+      <ExtraTrimmerArgs>--substitutions &quot;$([MSBuild]::NormalizePath('$(CoreClrProjectRoot)', 'System.Private.CoreLib', 'src', 'ILLink', 'ILLink.Substitutions.BrowserProduction.xml'))&quot;</ExtraTrimmerArgs>
+      <NativeAotIncompatible>true</NativeAotIncompatible>
+    </TestConsoleAppSourceFiles>
+  </ItemGroup>
   <ItemGroup Condition="'$(TargetsBrowser)' == 'true' and '$(WasmEnableThreads)' != 'true'">
     <TestConsoleAppSourceFiles Include="BrowserDoesNotIncludeConcurrentTypes.cs" />
     <TestConsoleAppSourceFiles Include="BrowserDoesNotIncludeStackTraceSymbols.cs">

@@ -483,7 +483,8 @@ public abstract class ProjectProviderBase(ITestOutputHelper _testOutput, string?
     }
 
     protected static string GetPrelinkedNativeAssetPath(string name, MSBuildOptions buildOptions)
-        => RuntimePackAssets.GetPrelinkedNativePath(name, buildOptions.EnableDiagnostics ?? !buildOptions.IsPublish);
+        => RuntimePackAssets.GetPrelinkedNativePath(name,
+            !buildOptions.IsPublish || buildOptions.EnableDiagnostics is true || buildOptions is PublishOptions { ExpectUntrimmed: true });
 
     public static void AssertDotNetJsSymbols(AssertBundleOptions assertOptions)
     {

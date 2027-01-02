@@ -189,7 +189,7 @@ namespace System.Threading
                 _pNativeOverlapped = pNativeOverlapped;
 
 #if FEATURE_PERFTRACING
-                if (NativeRuntimeEventSource.Log.IsEnabled())
+                if (EventSource.IsSupported && NativeRuntimeEventSource.Log.IsEnabled())
                     NativeRuntimeEventSource.Log.ThreadPoolIOPack(pNativeOverlapped);
 #endif
 

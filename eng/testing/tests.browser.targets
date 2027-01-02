@@ -321,8 +321,7 @@
       <_HasDotnetNativeJs Condition="'%(WasmNativeAsset.FileName)%(WasmNativeAsset.Extension)' == 'dotnet.native.js'">true</_HasDotnetNativeJs>
       <_TestEnableDiagnostics>$(_WasmBuildEnableDiagnostics)</_TestEnableDiagnostics>
       <_TestEnableDiagnostics Condition="'$(_TestEnableDiagnostics)' == ''">$(EventSourceSupport)</_TestEnableDiagnostics>
-      <_TestPrelinkedNativeDir>$(MicrosoftNetCoreAppRuntimePackRidNativeDir)</_TestPrelinkedNativeDir>
-      <_TestPrelinkedNativeDir Condition="'$(WasmNativeFlavor)' == 'Development' or ('$(WasmNativeFlavor)' == '' and ('$(_TestEnableDiagnostics)' == 'true' or '$(MetadataUpdaterSupport)' == 'true'))">$([MSBuild]::NormalizeDirectory('$(MicrosoftNetCoreAppRuntimePackDir)', 'data', 'native-flavors', 'diagnostics'))</_TestPrelinkedNativeDir>
+      <_TestPrelinkedNativeDir>$([MSBuild]::NormalizeDirectory('$(MicrosoftNetCoreAppRuntimePackDir)', 'data', 'native-flavors', 'diagnostics'))</_TestPrelinkedNativeDir>
       <_WasmIcuDataFileName Condition="'$(WasmIcuDataFileName)' != '' and Exists('$(WasmIcuDataFileName)')">$(WasmIcuDataFileName)</_WasmIcuDataFileName>
       <_WasmIcuDataFileName Condition="'$(WasmIcuDataFileName)' != '' and !Exists('$(WasmIcuDataFileName)')">$(MicrosoftNetCoreAppRuntimePackRidNativeDir)$(WasmIcuDataFileName)</_WasmIcuDataFileName>
     </PropertyGroup>

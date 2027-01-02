@@ -50,6 +50,7 @@ Copyright (c) .NET Foundation. All rights reserved.
                                                    '$(WasmBuildOnlyAfterPublish)' == 'true' or '$(DeployOnBuild)' == 'true'">true</_WasmCoreClrBuildUsesPublishTracing>
     <_WasmCoreClrPrelinkedMetadataUpdaterConflict>MetadataUpdater requires the Development native prelink. Remove WasmNativeFlavor=Production or relink the app.</_WasmCoreClrPrelinkedMetadataUpdaterConflict>
     <_WasmCoreClrPrelinkedEventSourceConflict>EventSourceSupport=true requires the Development native prelink. Remove WasmNativeFlavor=Production or relink the app.</_WasmCoreClrPrelinkedEventSourceConflict>
+    <_WasmCoreClrPrelinkedTrimmingConflict>The Production native prelink requires a trimmed publish. Remove WasmNativeFlavor=Production or enable trimming for publish.</_WasmCoreClrPrelinkedTrimmingConflict>
   </PropertyGroup>
 
   <Target Name="_WasmCoreClrResolvePublishDiagnostics"
@@ -119,18 +120,46 @@ Copyright (c) .NET Foundation. All rights reserved.
            Text="$(_WasmCoreClrPrelinkedMetadataUpdaterConflict)" />
     <Error Condition="'$(WasmNativeFlavor)' == 'Production' and '$(_WasmBuildEnableDiagnostics)' == 'true' and '$(_WasmCoreClrBuildUsesPublishTracing)' != 'true' and '$(PublishAot)' != 'true'"
            Text="$(_WasmCoreClrPrelinkedEventSourceConflict)" />
-    <PropertyGroup>
-      <_WasmCoreClrPrelinkedBuildFlavor>production</_WasmCoreClrPrelinkedBuildFlavor>
-      <_WasmCoreClrPrelinkedBuildFlavor Condition="'$(WasmNativeFlavor)' == 'Development' or
-                                                 ('$(WasmNativeFlavor)' == '' and ('$(_WasmBuildEnableDiagnostics)' == 'true' or '$(_WasmCoreClrRequiresMetadataUpdater)' == 'true'))">diagnostics</_WasmCoreClrPrelinkedBuildFlavor>
-    </PropertyGroup>
+    <Error Condition="'$(WasmNativeFlavor)' == 'Production' and '$(PublishTrimmed)' != 'true' and '$(_WasmCoreClrBuildUsesPublishTracing)' != 'true'"
+           Text="$(_WasmCoreClrPrelinkedTrimmingConflict)" />
     <ItemGroup>
-      <_WasmCoreClrPrelinkedBuildAsset Include="@(_WasmCoreClrPrelinkedNativeAsset->WithMetadataValue('NativeFlavor', '$(_WasmCoreClrPrelinkedBuildFlavor)'))" />
+      <_WasmCoreClrPrelinkedBuildAsset Include="@(_WasmCoreClrPrelinkedNativeAsset->WithMetadataValue('NativeFlavor', 'diagnostics'))" />
     </ItemGroup>
     <Error Condition="!Exists('%(_WasmCoreClrPrelinkedBuildAsset.Identity)')"
            Text="The CoreCLR browser native flavor is missing '%(_WasmCoreClrPrelinkedBuildAsset.Identity)'. Install wasm-tools and set WasmBuildNative=true, or use a runtime pack that contains this flavor." />
     <ItemGroup>
       <WasmNativeAsset Include="@(_WasmCoreClrPrelinkedBuildAsset)" RemoveMetadata="NativeFlavor" PrelinkedNativeAsset="true" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_WasmCoreClrSelectProductionCoreLib"
+          BeforeTargets="_ComputeManagedAssemblyToLink"
+          DependsOnTargets="ResolveRuntimePackAssets;_ResolveGlobalizationConfiguration;_WasmCoreClrResolvePublishDiagnostics"
+          Condition="'$(_TargetingNET120OrLater)' == 'true' and '$(PublishAot)' != 'true' and
+                     '$(PublishTrimmed)' == 'true' and '$(RunILLink)' != 'false'">
+    <ItemGroup>
+      <_WasmCoreClrSharedCoreLib Include="@(ResolvedFileToPublish->WithMetadataValue('Filename', 'System.Private.CoreLib')->WithMetadataValue('Extension', '.dll'))" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_WasmCoreClrProductionCoreLibPath>$([MSBuild]::NormalizePath('$(_RuntimePackDir)', 'data', 'native-flavors', 'production', 'System.Private.CoreLib.dll'))</_WasmCoreClrProductionCoreLibPath>
+      <_WasmCoreClrUseProductionCoreLib Condition="'@(_WasmCoreClrSharedCoreLib)' != '' and '$(WasmNativeFlavor)' != 'Development' and
+                                                  '$(_WasmPublishEnableDiagnostics)' != 'true' and '$(MetadataUpdaterSupport)' != 'true'">true</_WasmCoreClrUseProductionCoreLib>
+      <_WasmCoreClrTrimCoreLibPath>@(_WasmCoreClrSharedCoreLib->'%(FullPath)')</_WasmCoreClrTrimCoreLibPath>
+      <_WasmCoreClrTrimCoreLibPath Condition="'$(_WasmCoreClrUseProductionCoreLib)' == 'true'">$(_WasmCoreClrProductionCoreLibPath)</_WasmCoreClrTrimCoreLibPath>
+      <_WasmCoreClrTrimCoreLibStamp>$(_LinkSemaphore).wasm-corelib</_WasmCoreClrTrimCoreLibStamp>
+    </PropertyGroup>
+    <Error Condition="'$(_WasmCoreClrUseProductionCoreLib)' == 'true' and !Exists('$(_WasmCoreClrProductionCoreLibPath)')"
+           Text="The Browser runtime pack is missing the trimmed Production CoreLib: '$(_WasmCoreClrProductionCoreLibPath)'." />
+    <!-- A flavor change can select an older input without changing any feature switches. -->
+    <ReadLinesFromFile File="$(_WasmCoreClrTrimCoreLibStamp)" Condition="Exists('$(_WasmCoreClrTrimCoreLibStamp)')">
+      <Output TaskParameter="Lines" PropertyName="_WasmCoreClrPreviousTrimCoreLibPath" />
+    </ReadLinesFromFile>
+    <Delete Files="$(_LinkSemaphore)" Condition="'$(_WasmCoreClrPreviousTrimCoreLibPath)' != '$(_WasmCoreClrTrimCoreLibPath)'" />
+    <WriteLinesToFile File="$(_WasmCoreClrTrimCoreLibStamp)" Lines="$(_WasmCoreClrTrimCoreLibPath)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <FileWrites Include="$(_WasmCoreClrTrimCoreLibStamp)" />
+      <ResolvedFileToPublish Remove="@(_WasmCoreClrSharedCoreLib)" Condition="'$(_WasmCoreClrUseProductionCoreLib)' == 'true'" />
+      <ResolvedFileToPublish Include="@(_WasmCoreClrSharedCoreLib->'$(_WasmCoreClrProductionCoreLibPath)')" Condition="'$(_WasmCoreClrUseProductionCoreLib)' == 'true'" />
     </ItemGroup>
   </Target>
 
@@ -147,10 +176,11 @@ Copyright (c) .NET Foundation. All rights reserved.
            Text="$(_WasmCoreClrPrelinkedMetadataUpdaterConflict)" />
     <Error Condition="'@(_WasmCoreClrRelinkedWasm)' == '' and '$(WasmNativeFlavor)' == 'Production' and '$(_WasmPublishEnableDiagnostics)' == 'true' and '$(PublishAot)' != 'true'"
            Text="$(_WasmCoreClrPrelinkedEventSourceConflict)" />
+    <Error Condition="'@(_WasmCoreClrRelinkedWasm)' == '' and '$(WasmNativeFlavor)' == 'Production' and '$(_WasmCoreClrUseProductionCoreLib)' != 'true'"
+           Text="$(_WasmCoreClrPrelinkedTrimmingConflict)" />
     <PropertyGroup>
-      <_WasmCoreClrPrelinkedPublishFlavor>production</_WasmCoreClrPrelinkedPublishFlavor>
-      <_WasmCoreClrPrelinkedPublishFlavor Condition="'$(WasmNativeFlavor)' == 'Development' or
-                                                   ('$(WasmNativeFlavor)' == '' and ('$(_WasmPublishEnableDiagnostics)' == 'true' or '$(_WasmCoreClrRequiresMetadataUpdater)' == 'true'))">diagnostics</_WasmCoreClrPrelinkedPublishFlavor>
+      <_WasmCoreClrPrelinkedPublishFlavor>diagnostics</_WasmCoreClrPrelinkedPublishFlavor>
+      <_WasmCoreClrPrelinkedPublishFlavor Condition="'$(_WasmCoreClrUseProductionCoreLib)' == 'true'">production</_WasmCoreClrPrelinkedPublishFlavor>
       <_WasmCoreClrPrelinkedPublishDir>$([MSBuild]::NormalizeDirectory('$(IntermediateOutputPath)', 'wasm', 'prelinked', '$(_WasmCoreClrPrelinkedPublishFlavor)'))</_WasmCoreClrPrelinkedPublishDir>
     </PropertyGroup>
     <ItemGroup Condition="'@(_WasmCoreClrRelinkedWasm)' == ''">

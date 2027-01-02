@@ -44,14 +44,23 @@ namespace System.Reflection.Metadata
                 throw new ArgumentException(SR.Argument_MustBeRuntimeAssembly);
             }
 
+            if (!TryApplyUpdate(runtimeAssembly, metadataDelta, ilDelta, pdbDelta))
+            {
+                throw new PlatformNotSupportedException();
+            }
+        }
+
+        private static bool TryApplyUpdate(RuntimeAssembly assembly, ReadOnlySpan<byte> metadataDelta, ReadOnlySpan<byte> ilDelta, ReadOnlySpan<byte> pdbDelta)
+        {
             unsafe
             {
-                RuntimeAssembly rtAsm = runtimeAssembly;
                 fixed (byte* metadataDeltaPtr = metadataDelta, ilDeltaPtr = ilDelta, pdbDeltaPtr = pdbDelta)
                 {
-                    ApplyUpdate(new QCallAssembly(ref rtAsm), metadataDeltaPtr, metadataDelta.Length, ilDeltaPtr, ilDelta.Length, pdbDeltaPtr, pdbDelta.Length);
+                    ApplyUpdate(new QCallAssembly(ref assembly), metadataDeltaPtr, metadataDelta.Length, ilDeltaPtr, ilDelta.Length, pdbDeltaPtr, pdbDelta.Length);
                 }
             }
+
+            return true;
         }
 
         /// <summary>

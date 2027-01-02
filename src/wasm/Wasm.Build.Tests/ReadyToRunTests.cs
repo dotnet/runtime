@@ -456,7 +456,7 @@ namespace Wasm.Build.Tests
                 new PublishOptions(
                     UseCache: false,
                     Label: label,
-                    ExtraMSBuildArgs: r2rArgs));
+                    ExtraMSBuildArgs: r2rArgs) { ExpectUntrimmed = true });
             return GetBlazorBinFrameworkDir(config, forPublish: true);
         }
 

@@ -766,7 +766,7 @@ namespace System.Diagnostics.Tracing
         {
             // If the EventSource is set to emit all events as TraceLogging events, skip this initialization.
             // Events will be defined when they are emitted for the first time.
-            if (SelfDescribingEvents)
+            if (!IsSupported || SelfDescribingEvents)
             {
                 return;
             }
@@ -3066,7 +3066,7 @@ namespace System.Diagnostics.Tracing
                     if (eventSourceAttrib != null && eventSourceAttrib.LocalizationResources != null)
                         resources = new ResourceManager(eventSourceAttrib.LocalizationResources, eventSourceType.Assembly);
 
-                    if (source?.GetType() == typeof(NativeRuntimeEventSource))
+                    if (IsSupported && source?.GetType() == typeof(NativeRuntimeEventSource))
                     {
                         // Don't emit nor generate the manifest for NativeRuntimeEventSource i.e., Microsoft-Windows-DotNETRuntime.
                         manifest = new ManifestBuilder(resources, flags);
