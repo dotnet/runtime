@@ -1530,9 +1530,11 @@ void Compiler::fgFindJumpTargets(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
                         // Only count intrinsics that never become calls as expanded.
                         expandedIntrinsic = ((ni > NI_SRCS_UNSAFE_START) && (ni < NI_SRCS_UNSAFE_END)) ||
                                             ((ni > NI_PRIMITIVE_START) && (ni < NI_PRIMITIVE_END)) ||
-                                            ((ni > NI_HW_INTRINSIC_START) && (ni < NI_HW_INTRINSIC_END)) ||
                                             (IsMathIntrinsic(ni) && IsTargetIntrinsic(ni)) ||
                                             (ni == NI_System_Span_get_Item) || (ni == NI_System_ReadOnlySpan_get_Item);
+#ifdef FEATURE_HW_INTRINSICS
+                        expandedIntrinsic |= (ni > NI_HW_INTRINSIC_START) && (ni < NI_HW_INTRINSIC_END);
+#endif // FEATURE_HW_INTRINSICS
                     }
                 }
 
