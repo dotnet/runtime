@@ -725,6 +725,7 @@ namespace System.Collections
                 int newByteLength = GetAlignedByteArrayLength(value);
                 if (newByteLength > _array.Length)
                 {
+                    _array.AsSpan(GetByteArrayLengthFromBitLength(_bitLength)).Clear();
                     Array.Resize(ref _array, newByteLength);
                 }
                 else
@@ -743,6 +744,12 @@ namespace System.Collections
                             Array.Resize(ref _array, newByteLength);
                         }
                     }
+                }
+
+                if (value > _bitLength)
+                {
+                    // AsBytes can expose padding that would otherwise become part of the array.
+                    ClearHighExtraBits();
                 }
 
                 _bitLength = value;
@@ -980,10 +987,18 @@ namespace System.Collections
         /// <returns>The number of set bits in the <see cref="BitArray"/>.</returns>
         public int PopCount()
         {
+            (uint fullWords, uint extraBits) = Math.DivRem((uint)_bitLength, BitsPerInt32);
+            ReadOnlySpan<int> words = MemoryMarshal.Cast<byte, int>(_array);
             int count = 0;
-            foreach (int i in MemoryMarshal.Cast<byte, int>(_array))
+            foreach (int word in words.Slice(0, (int)fullWords))
             {
-                count += int.PopCount(i);
+                count += int.PopCount(word);
+            }
+
+            if (extraBits != 0)
+            {
+                int mask = ReverseIfBE((int)((1u << (int)extraBits) - 1));
+                count += int.PopCount(words[(int)fullWords] & mask);
             }
 
             return count;
