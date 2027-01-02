@@ -5946,10 +5946,10 @@ bool CEEInfo::isObjectImmutable(CORINFO_OBJECT_HANDLE objHandle)
         // These types are always immutable
         isImmutable = true;
     }
-    else if (type->IsArray() && ((ArrayBase*)OBJECTREFToObject(obj))->GetComponentSize() == 0)
+    else if (type->IsArray())
     {
         // Empty arrays are always immutable
-        isImmutable = true;
+        isImmutable = (((ArrayBase*)OBJECTREFToObject(obj))->GetNumComponents() == 0);
     }
     else if (type->IsDelegate() || type->GetNumInstanceFields() == 0)
     {
