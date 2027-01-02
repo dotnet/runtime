@@ -3,8 +3,7 @@
 
 using System;
 using System.Collections.Generic;
-using System.Data;
-using System.Linq;
+using System.Collections.Immutable;
 using System.Runtime.InteropServices.JavaScript;
 using Microsoft.CodeAnalysis;
 
@@ -13,50 +12,56 @@ namespace Microsoft.Interop.JavaScript
     internal sealed class JSMarshalAsAttributeParser : IMarshallingInfoAttributeParser, IUseSiteAttributeParser
     {
         private readonly INamedTypeSymbol _jsMarshalAsAttribute;
+        private readonly INamedTypeSymbol? _jsType;
 
         public JSMarshalAsAttributeParser(Compilation compilation)
         {
             _jsMarshalAsAttribute = compilation.GetTypeByMetadataName(Constants.JSMarshalAsAttribute)!.ConstructUnboundGenericType();
+            _jsType = compilation.GetTypeByMetadataName(Constants.JSType);
         }
         public bool CanParseAttributeType(INamedTypeSymbol attributeType) => attributeType.IsGenericType && SymbolEqualityComparer.Default.Equals(_jsMarshalAsAttribute, attributeType.ConstructUnboundGenericType());
         public MarshallingInfo ParseAttribute(AttributeData attributeData, ITypeSymbol type, int indirectionDepth, UseSiteAttributeProvider useSiteAttributes, GetMarshallingInfoCallback marshallingInfoCallback)
         {
-            JSTypeFlags jsType = JSTypeFlags.None;
-            List<JSTypeFlags> jsTypeArguments = new List<JSTypeFlags>();
-            INamedTypeSymbol? jsTypeArgs = attributeData.AttributeClass.TypeArguments[0] as INamedTypeSymbol;
-            if (jsTypeArgs.IsGenericType)
-            {
-                string gt = jsTypeArgs.ConstructUnboundGenericType().ToDisplayString();
-                string name = gt.Substring(gt.IndexOf("JSType") + "JSType.".Length);
-                name = name.Substring(0, name.IndexOf('<'));
+            bool valid = true;
+            JSTypeAnnotation annotation = ParseJSType(attributeData.AttributeClass!.TypeArguments[0], ref valid);
+            return new JSUnresolvedMarshallingInfo(JSTypeInfo.CreateJSTypeInfoForTypeSymbol(type), valid ? annotation : JSInvalidAnnotation.Instance);
+        }
 
-                Enum.TryParse(name, out jsType);
-
-                foreach (var ta in jsTypeArgs.TypeArguments.Cast<INamedTypeSymbol>().Select(x => x.ToDisplayString()))
-                {
-                    string argName = ta.Substring(ta.IndexOf("JSType") + "JSType.".Length);
-                    JSTypeFlags jsTypeArg = JSTypeFlags.None;
-                    Enum.TryParse(argName, out jsTypeArg);
-                    jsTypeArguments.Add(jsTypeArg);
-                }
-            }
-            else
+        // Anything else is invalid: a C# type such as string or int[], a type parameter, or a type that doesn't exist. Valid is false then, and the caller makes one invalid annotation of the whole.
+        // The part keeps its position, so an annotation with an argument of the wrong kind still has the right number of arguments.
+        private JSTypeAnnotation ParseJSType(ITypeSymbol type, ref bool valid)
+        {
+            if (type is not INamedTypeSymbol { TypeKind: not TypeKind.Error } namedType
+                || !SymbolEqualityComparer.Default.Equals(namedType.ContainingType, _jsType)
+                || !Enum.TryParse(namedType.Name, out JSTypeFlags jsType))
             {
-                string st = jsTypeArgs.ToDisplayString();
-                string name = st.Substring(st.IndexOf("JSType") + "JSType.".Length);
-                Enum.TryParse(name, out jsType);
+                return InvalidPart(ref valid);
             }
 
-            if (jsType == JSTypeFlags.None)
+            return (jsType, namedType.TypeArguments) switch
             {
-                return new JSMissingMarshallingInfo(JSTypeInfo.CreateJSTypeInfoForTypeSymbol(type));
-            }
-
-            return new JSMarshallingInfo(NoMarshallingInfo.Instance, JSTypeInfo.CreateJSTypeInfoForTypeSymbol(type))
-            {
-                JSType = jsType,
-                JSTypeArguments = jsTypeArguments.ToSequenceEqualImmutableArray(),
+                (JSTypeFlags.Promise, [var result]) => new JSPromiseAnnotation(ParseJSType(result, ref valid)),
+                (JSTypeFlags.Array, [var element]) => new JSArrayAnnotation(ParseJSType(element, ref valid)),
+                (JSTypeFlags.Function, var arguments) => new JSFunctionAnnotation(ParseJSTypes(arguments, ref valid)),
+                (JSTypeFlags.Promise or JSTypeFlags.Array, _) => InvalidPart(ref valid),
+                _ => new JSSimpleAnnotation(jsType),
             };
+        }
+
+        private SequenceEqualImmutableArray<JSTypeAnnotation> ParseJSTypes(ImmutableArray<ITypeSymbol> types, ref bool valid)
+        {
+            var annotations = new List<JSTypeAnnotation>(types.Length);
+            foreach (ITypeSymbol type in types)
+            {
+                annotations.Add(ParseJSType(type, ref valid));
+            }
+            return annotations.ToSequenceEqualImmutableArray();
+        }
+
+        private static JSInvalidAnnotation InvalidPart(ref bool valid)
+        {
+            valid = false;
+            return JSInvalidAnnotation.Instance;
         }
 
         UseSiteAttributeData IUseSiteAttributeParser.ParseAttribute(AttributeData attributeData, IElementInfoProvider elementInfoProvider, GetMarshallingInfoCallback marshallingInfoCallback)

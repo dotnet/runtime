@@ -7,16 +7,20 @@ using System.Runtime.InteropServices.JavaScript;
 
 namespace Microsoft.Interop.JavaScript
 {
-    internal record JSMarshallingInfo(MarshallingInfo Inner, JSTypeInfo TypeInfo) : MarshallingInfo
+    // What the parser knows about a parameter or a return value: its type and its JSMarshalAs annotation, Missing for a type without the attribute.
+    // The parser sees one parameter at a time, so it cannot resolve them: JSMethodResolver does, with the whole method in view, and replaces this with a JSMarshallingInfo.
+    internal sealed record JSUnresolvedMarshallingInfo(JSTypeInfo TypeInfo, JSTypeAnnotation Annotation) : MarshallingInfo
     {
-        protected JSMarshallingInfo()
-            :this(NoMarshallingInfo.Instance, new JSInvalidTypeInfo())
-        {
-            Inner = null;
-        }
+        public static JSUnresolvedMarshallingInfo CreateMissing(JSTypeInfo typeInfo) => new(typeInfo, JSMissingAnnotation.Instance);
+    }
 
-        public JSTypeFlags JSType { get; init; }
-        public SequenceEqualImmutableArray<JSTypeFlags>? JSTypeArguments { get; init; }
+    // What the generator knows about a parameter or a return value: what its type and JSMarshalAs annotation resolve to.
+    internal sealed record JSMarshallingInfo(JSTypeResolution Resolution) : MarshallingInfo
+    {
+        // For an element that is made after the signature is resolved. The annotation is Missing for a type without a JSMarshalAs attribute.
+        public static JSMarshallingInfo Create(JSTypeInfo typeInfo, JSTypeAnnotation annotation) => new(JSTypeResolver.Create(typeInfo, annotation).Resolve());
+
+        public static JSMarshallingInfo CreateMissing(JSTypeInfo typeInfo) => Create(typeInfo, JSMissingAnnotation.Instance);
 
         private SequenceEqualImmutableArray<TypePositionInfo> _elementDependencies = new(ImmutableArray<TypePositionInfo>.Empty);
         public override IEnumerable<TypePositionInfo> ElementDependencies => _elementDependencies;
@@ -24,15 +28,6 @@ namespace Microsoft.Interop.JavaScript
         public JSMarshallingInfo AddElementDependencies(IEnumerable<TypePositionInfo> elementDependencies)
         {
             return this with { _elementDependencies = _elementDependencies.Array.AddRange(elementDependencies).ToSequenceEqual() };
-        }
-    }
-
-    internal sealed record JSMissingMarshallingInfo : JSMarshallingInfo
-    {
-        public JSMissingMarshallingInfo(JSTypeInfo typeInfo)
-        {
-            JSType = JSTypeFlags.Missing;
-            TypeInfo = typeInfo;
         }
     }
 }

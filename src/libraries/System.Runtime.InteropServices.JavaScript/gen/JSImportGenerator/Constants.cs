@@ -5,7 +5,9 @@ namespace Microsoft.Interop.JavaScript
 {
     internal static class Constants
     {
+        public const string JavaScriptNamespace = "System.Runtime.InteropServices.JavaScript";
         public const string JSMarshalAsAttribute = "System.Runtime.InteropServices.JavaScript.JSMarshalAsAttribute`1";
+        public const string JSType = "System.Runtime.InteropServices.JavaScript.JSType";
         public const string MarshalUsingAttribute = "System.Runtime.InteropServices.Marshalling.MarshalUsingAttribute";
         public const string JSImportAttribute = "System.Runtime.InteropServices.JavaScript.JSImportAttribute";
         public const string JSExportAttribute = "System.Runtime.InteropServices.JavaScript.JSExportAttribute";

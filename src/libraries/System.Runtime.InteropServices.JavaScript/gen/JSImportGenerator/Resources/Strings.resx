@@ -187,15 +187,11 @@
   <data name="DiscardNoWaitOnlyVoid" xml:space="preserve">
     <value>'JSType.DiscardNoWait' could be only used with void returning method.</value>
   </data>
-  <data name="FuncArgumentNotSupported" xml:space="preserve">
-    <value>Type {0} is not supported as argument of marshaled function.</value>
-    <comment>{0} is a type of the argument</comment>
-  </data>
   <data name="FuncTooManyArgs" xml:space="preserve">
     <value>Only functions with up to 3 arguments are currently supported by source-generated JavaScript interop.</value>
   </data>
-  <data name="FuncWrongArgumentCount" xml:space="preserve">
-    <value>'JSType.Function' should have same number of generic arguments as the marshaled managed type.</value>
+  <data name="AnnotationNotJSType" xml:space="preserve">
+    <value>The 'JSMarshalAs' annotation is not made of 'JSType' types.</value>
   </data>
   <data name="InOutRefNotSupported" xml:space="preserve">
     <value>Parameters with 'in', 'out' and 'ref' modifiers are not supported by source-generated JavaScript interop.</value>
@@ -206,6 +202,10 @@
   <data name="TypeNotSupportedName" xml:space="preserve">
     <value>Type {0} is not supported by source-generated JavaScript interop.</value>
     <comment>{0} is a type of the argument</comment>
+  </data>
+  <data name="TypeNotSupportedWithAnnotation" xml:space="preserve">
+    <value>Type {0} cannot be marshaled as {1} by source-generated JavaScript interop.</value>
+    <comment>{0} is a type of the argument, {1} is its JSMarshalAs annotation</comment>
   </data>
   <data name="UseJSMarshalAsAttribute" xml:space="preserve">
     <value>Please annotate the argument with 'JSMarshalAsAttribute' to specify marshaling of {0}.</value>

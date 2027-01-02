@@ -1,12 +1,11 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Globalization;
 using System.Runtime.InteropServices.JavaScript;
 
 namespace Microsoft.Interop.JavaScript
 {
-    internal sealed class FuncJSGenerator(TypePositionInfo info, StubCodeContext context, bool isAction, MarshalerKind[] argumentMarshalerTypes) : BaseJSGenerator(info, context)
+    internal sealed class FuncJSGenerator(TypePositionInfo info, StubCodeContext context, JSDelegateNode node) : BaseJSGenerator(info, context)
     {
         public override void Generate(IndentedTextWriter writer, StubIdentifierContext context)
         {
@@ -31,24 +30,11 @@ namespace Microsoft.Interop.JavaScript
 
         private void WriteMarshal(IndentedTextWriter writer, StubIdentifierContext context, bool toManaged)
         {
-            var functionType = (JSFunctionTypeInfo)((JSMarshallingInfo)TypeInfo.MarshallingAttributeInfo).TypeInfo;
             var (managed, js) = context.GetIdentifiers(TypeInfo);
-            MarshalerKind marshalerKind = isAction ? MarshalerKind.Action : MarshalerKind.Function;
+            MarshalerKind marshalerKind = node.IsAction ? MarshalerKind.Action : MarshalerKind.Function;
             string method = toManaged ? GetToManagedMethod(marshalerKind) : GetToJSMethod(marshalerKind);
             writer.Write($"{js}.{method}({(toManaged ? "out " : "")}{managed}");
-            for (int i = 0; i < functionType.ArgsTypeInfo.Length; i++)
-            {
-                bool isReturn = !isAction && i == functionType.ArgsTypeInfo.Length - 1;
-                string index = (i + 1).ToString(CultureInfo.InvariantCulture);
-                writer.Write(", ");
-                WriteMarshallingLambda(
-                    writer,
-                    functionType.ArgsTypeInfo[i].FullTypeName,
-                    "__delegate_arg_arg" + index,
-                    "__delegate_arg" + index,
-                    argumentMarshalerTypes[i],
-                    toManaged == isReturn);
-            }
+            WriteMarshallingLambdas(writer, node, toManaged, depth: 0);
             writer.WriteLine(");");
         }
     }

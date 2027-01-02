@@ -29,6 +29,7 @@ namespace Microsoft.Interop.JavaScript
         public SignatureContext SignatureContext { get; private init; }
 
         public static JSSignatureContext Create(
+            JSMethodDeclaration declaration,
             IMethodSymbol method,
             StubEnvironment env,
             GeneratorDiagnosticsBag diagnostics,
@@ -45,6 +46,14 @@ namespace Microsoft.Interop.JavaScript
                 ImmutableArray.Create<IMarshallingInfoAttributeParser>(new JSMarshalAsAttributeParser(env.Compilation)),
                 ImmutableArray.Create<ITypeBasedMarshallingInfoProvider>(new FallbackJSMarshallingInfoProvider()));
             SignatureContext sigContext = SignatureContext.Create(method, jsMarshallingAttributeParser, env, new CodeEmitOptions(SkipInit: true), typeof(JSImportGenerator).Assembly);
+
+            // the parser saw one parameter at a time; from here on every element is resolved, with the declaration of the method in view
+            JSMethodResolution resolution = JSMethodResolver.Resolve(declaration, sigContext.ElementTypeInformation);
+            sigContext = sigContext with { ElementTypeInformation = resolution.Elements.Array };
+            foreach (JSMethodResolutionFailure failure in resolution.Failures.Array)
+            {
+                ReportFailure(diagnostics, declaration, failure);
+            }
 
             string stubTypeFullName = method.ContainingType.ToDisplayString(TypeContainingTypesAndNamespacesStyle);
 
@@ -77,6 +86,58 @@ namespace Microsoft.Interop.JavaScript
                 BindingName = "__signature_" + method.Name + "_" + typesHashString,
                 WrapperName = "__Wrapper_" + method.Name + "_" + typesHashString,
                 AssemblyName = env.Compilation.AssemblyName,
+                HasFailures = !resolution.Failures.Array.IsEmpty,
+            };
+        }
+
+        private static void ReportFailure(GeneratorDiagnosticsBag diagnostics, JSMethodDeclaration declaration, JSMethodResolutionFailure failure)
+        {
+            switch (failure.Kind)
+            {
+                case JSMethodResolutionFailureKind.InvalidImportShape:
+                    diagnostics.ReportDiagnostic(DiagnosticInfo.Create(GeneratorDiagnostics.InvalidImportAttributedMethodSignature, declaration.Location, declaration.Name));
+                    break;
+                case JSMethodResolutionFailureKind.ImportContainingTypeNotPartial:
+                    diagnostics.ReportDiagnostic(DiagnosticInfo.Create(GeneratorDiagnostics.InvalidImportAttributedMethodContainingTypeMissingModifiers, declaration.Location, declaration.Name, declaration.NonPartialContainingType!));
+                    break;
+                case JSMethodResolutionFailureKind.UnreadableImportAttribute:
+                    diagnostics.ReportDiagnostic(DiagnosticInfo.Create(GeneratorDiagnostics.ConfigurationNotSupported, declaration.Import!.Location, "Invalid syntax"));
+                    break;
+                case JSMethodResolutionFailureKind.InvalidExportShape:
+                    diagnostics.ReportDiagnostic(DiagnosticInfo.Create(GeneratorDiagnostics.InvalidExportAttributedMethodSignature, declaration.Location, declaration.Name));
+                    break;
+                case JSMethodResolutionFailureKind.ExportContainingTypeNotPartial:
+                    diagnostics.ReportDiagnostic(DiagnosticInfo.Create(GeneratorDiagnostics.InvalidExportAttributedMethodContainingTypeMissingModifiers, declaration.Location, declaration.Name, declaration.NonPartialContainingType!));
+                    break;
+                case JSMethodResolutionFailureKind.RefReturn:
+                    diagnostics.ReportDiagnostic(DiagnosticInfo.Create(GeneratorDiagnostics.ReturnConfigurationNotSupported, declaration.Location, "ref return", declaration.DisplayName));
+                    break;
+                case JSMethodResolutionFailureKind.ElementNotResolved:
+                    diagnostics.ReportGeneratorDiagnostics([new GeneratorDiagnostic.NotSupported(failure.Element!)
+                    {
+                        NotSupportedDetails = GetElementFailureMessage(failure.Element!),
+                    }]);
+                    break;
+                case JSMethodResolutionFailureKind.SpanAndTask:
+                    diagnostics.ReportGeneratorDiagnostics([new GeneratorDiagnostic.NotSupported(failure.Element!)
+                    {
+                        NotSupportedDetails = SR.SpanAndTaskNotSupported,
+                    }]);
+                    break;
+                default:
+                    throw new UnreachableException();
+            }
+        }
+
+        private static string? GetElementFailureMessage(TypePositionInfo element)
+        {
+            JSTypeResolutionFailure failure = ((JSMarshallingInfo)element.MarshallingAttributeInfo).Resolution.Failure;
+            return failure.Kind switch
+            {
+                JSTypeResolutionFailureKind.Unsupported => SR.Format(SR.TypeNotSupportedName, element.ManagedType.FullTypeName),
+                JSTypeResolutionFailureKind.NeedsAnnotation => SR.Format(SR.UseJSMarshalAsAttribute, element.ManagedType.FullTypeName),
+                JSTypeResolutionFailureKind.Reason => failure.Reason,
+                _ => throw new UnreachableException(),
             };
         }
 
@@ -98,6 +159,7 @@ namespace Microsoft.Interop.JavaScript
         public string BindingName { get; init; }
         public string WrapperName { get; init; }
         public string AssemblyName { get; init; }
+        public bool HasFailures { get; init; }
 
         public override int GetHashCode()
         {

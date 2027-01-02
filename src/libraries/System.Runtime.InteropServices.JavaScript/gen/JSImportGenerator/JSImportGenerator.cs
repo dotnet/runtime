@@ -3,13 +3,10 @@
 
 using System;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.Linq;
-using System.Threading;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 using SourceGenerators;
+using ImportStubContext = Microsoft.Interop.JavaScript.JSMethodStubPipeline.StubGenerationContext;
 
 [assembly: System.Resources.NeutralResourcesLanguage("en-US")]
 
@@ -18,95 +15,24 @@ namespace Microsoft.Interop.JavaScript
     [Generator]
     public sealed class JSImportGenerator : IIncrementalGenerator
     {
-        internal sealed record IncrementalStubGenerationContext(
-            JSSignatureContext SignatureContext,
-            ContainingSyntaxContext ContainingSyntaxContext,
-            DeclarationHeader StubMethodSyntaxTemplate,
-            MethodSignatureDiagnosticLocations DiagnosticLocation,
-            JSImportData JSImportData);
-
         public static class StepNames
         {
-            public const string CalculateStubInformation = nameof(CalculateStubInformation);
+            public const string CalculateStubInformation = JSMethodStubPipeline.CalculateStubInformationStep;
             public const string GenerateSingleStub = nameof(GenerateSingleStub);
         }
 
         public void Initialize(IncrementalGeneratorInitializationContext context)
         {
-            // Invalid declarations are diagnosed by the analyzer.
-            var methodsToGenerate = context.SyntaxProvider
-                .ForAttributeWithMetadataName(Constants.JSImportAttribute,
-                    static (node, ct) => node is MethodDeclarationSyntax,
-                    static (context, ct) => new { Syntax = (MethodDeclarationSyntax)context.TargetNode, Symbol = (IMethodSymbol)context.TargetSymbol })
-                .Where(static data =>
-                    JSInteropDiagnosticsAnalyzer.GetDiagnosticIfInvalidMethodForGeneration(
-                        data.Syntax, data.Symbol,
-                        GeneratorDiagnostics.InvalidImportAttributedMethodSignature,
-                        GeneratorDiagnostics.InvalidImportAttributedMethodContainingTypeMissingModifiers,
-                        requiresImplementation: false) is null);
-
-            IncrementalValueProvider<StubEnvironment> stubEnvironment = context.CreateStubEnvironmentProvider();
-
-            IncrementalValuesProvider<string> generateSingleStub = methodsToGenerate
-                .Combine(stubEnvironment)
-                .Select(static (data, ct) => CalculateStubInformation(data.Left.Syntax, data.Left.Symbol, data.Right, ct))
-                .WithTrackingName(StepNames.CalculateStubInformation)
-                .Select(static (data, ct) => GenerateSource(data))
+            IncrementalValuesProvider<string> generateSingleStub = JSMethodStubPipeline
+                .GetStubContexts(context, Constants.JSImportAttribute)
+                .Select(static (data, ct) => data.CanGenerate ? GenerateSource(data) : GeneratePlaceholder(data))
                 .WithComparer(StringComparer.Ordinal)
                 .WithTrackingName(StepNames.GenerateSingleStub);
 
             context.RegisterConcatenatedOutputs(generateSingleStub, "JSImports.g.cs");
         }
 
-        internal static JSImportData? ProcessJSImportAttribute(AttributeData attrData)
-        {
-            // This can occur when targeting an incompatible reference assembly.
-            if (attrData.AttributeClass?.TypeKind is null or TypeKind.Error)
-            {
-                return null;
-            }
-
-            if (attrData.ConstructorArguments.Length == 1)
-            {
-                return new JSImportData(attrData.ConstructorArguments[0].Value!.ToString(), null);
-            }
-            if (attrData.ConstructorArguments.Length == 2)
-            {
-                return new JSImportData(attrData.ConstructorArguments[0].Value!.ToString(), attrData.ConstructorArguments[1].Value!.ToString());
-            }
-            return null;
-        }
-
-        private static IncrementalStubGenerationContext CalculateStubInformation(
-            MethodDeclarationSyntax originalSyntax,
-            IMethodSymbol symbol,
-            StubEnvironment environment,
-            CancellationToken ct)
-        {
-            ct.ThrowIfCancellationRequested();
-            AttributeData? jsImportAttr = null;
-            foreach (AttributeData attr in symbol.GetAttributes())
-            {
-                if (attr.AttributeClass is not null
-                    && attr.AttributeClass.ToDisplayString() == Constants.JSImportAttribute)
-                {
-                    jsImportAttr = attr;
-                }
-            }
-
-            Debug.Assert(jsImportAttr is not null);
-
-            var locations = new MethodSignatureDiagnosticLocations(originalSyntax);
-            var generatorDiagnostics = new GeneratorDiagnosticsBag(new DescriptorProvider(), locations, SR.ResourceManager, typeof(FxResources.Microsoft.Interop.JavaScript.JSImportGenerator.SR));
-            JSImportData jsImportData = ProcessJSImportAttribute(jsImportAttr!) ?? new JSImportData("INVALID_CSHARP_SYNTAX", null);
-            var signatureContext = JSSignatureContext.Create(symbol, environment, generatorDiagnostics, ct);
-            ContainingSyntaxContext containingTypeContext = originalSyntax.GetContainingSyntaxContext();
-            DeclarationHeader methodTemplate = ContainingTypeUtilities.GetDeclarationHeader(originalSyntax);
-
-            return new IncrementalStubGenerationContext(signatureContext, containingTypeContext, methodTemplate, locations, jsImportData);
-        }
-
-        private static string GenerateSource(IncrementalStubGenerationContext incrementalContext)
+        private static string GenerateSource(ImportStubContext incrementalContext)
         {
             var diagnostics = new GeneratorDiagnosticsBag(new DescriptorProvider(), incrementalContext.DiagnosticLocation, SR.ResourceManager, typeof(FxResources.Microsoft.Interop.JavaScript.JSImportGenerator.SR));
             const int NumImplicitArguments = 2;
@@ -115,7 +41,7 @@ namespace Microsoft.Interop.JavaScript
 
             TypePositionInfo nativeOnlyParameterTemplate = new TypePositionInfo(
                 SpecialTypeInfo.Void,
-                new JSMarshallingInfo(NoMarshallingInfo.Instance, new JSInvalidTypeInfo()))
+                JSMarshallingInfo.CreateMissing(new JSInvalidTypeInfo("")))
             {
                 ManagedIndex = TypePositionInfo.UnsetIndex,
             };
@@ -156,9 +82,7 @@ namespace Microsoft.Interop.JavaScript
                 typeInfoBuilder.ToImmutable(),
                 setLastError: false,
                 diagnostics,
-                new CompositeMarshallingGeneratorResolver(
-                    new NoSpanAndTaskMixingResolver(),
-                    new JSGeneratorResolver()),
+                new JSGeneratorResolver(),
                 new CodeEmitOptions(SkipInit: true));
 
             var writer = new IndentedTextWriter();
@@ -169,9 +93,27 @@ namespace Microsoft.Interop.JavaScript
             return writer.ToString();
         }
 
+        // The project does not build, so this never runs. It only gives the partial method an implementation.
+        private static string GeneratePlaceholder(ImportStubContext context)
+        {
+            if (context.PlaceholderSignature is not { } signature)
+            {
+                return "";
+            }
+
+            // a containing type that is not partial is then reported on that type (CS0260), and not as a second type in generated code
+            ContainingSyntaxContext containingTypes = context.ContainingSyntaxContext with
+            {
+                ContainingSyntax = context.ContainingSyntaxContext.ContainingSyntax
+                    .Select(static type => type with { Modifiers = CodeWriterHelpers.AddModifier(type.Modifiers, "partial") })
+                    .ToImmutableArray(),
+            };
+            return containingTypes.WrapMemberInContainingSyntax($"{signature} => throw new global::System.NotSupportedException();");
+        }
+
         private static void WriteImport(
             IndentedTextWriter writer,
-            IncrementalStubGenerationContext context,
+            ImportStubContext context,
             ManagedToNativeStubGenerator stubGenerator,
             bool hasReturn)
         {
@@ -186,7 +128,7 @@ namespace Microsoft.Interop.JavaScript
                 writer.WriteLine("unsafe");
                 using (writer.WriteBlock())
                 {
-                    WriteBinding(writer, context.JSImportData, context.SignatureContext);
+                    WriteBinding(writer, context.Declaration.Import!, context.SignatureContext);
                     writer.WriteLine();
                     stubGenerator.GenerateStubBody(writer, LocalFunctionName);
                     writer.WriteLine();
@@ -197,11 +139,12 @@ namespace Microsoft.Interop.JavaScript
             writer.WriteLine($"static {Constants.JSFunctionSignatureGlobal} {context.SignatureContext.BindingName};");
         }
 
-        private static void WriteBinding(IndentedTextWriter writer, JSImportData jsImportData, JSSignatureContext signature)
+        private static void WriteBinding(IndentedTextWriter writer, JSImportInfo import, JSSignatureContext signature)
         {
-            string functionName = CodeWriterHelpers.StringLiteral(jsImportData.FunctionName);
-            string moduleName = jsImportData.ModuleName is null ? "null" : CodeWriterHelpers.StringLiteral(jsImportData.ModuleName);
-            string signatures = SignatureBindingHelpers.CreateSignaturesArgument(signature.SignatureContext.ElementTypeInformation, StubCodeContext.DefaultManagedToNativeStub);
+            // not null: a method whose attribute cannot be read has no stub
+            string functionName = CodeWriterHelpers.StringLiteral(import.FunctionName!);
+            string moduleName = import.ModuleName is null ? "null" : CodeWriterHelpers.StringLiteral(import.ModuleName);
+            string signatures = SignatureBindingHelpers.CreateSignaturesArgument(signature.SignatureContext.ElementTypeInformation);
             writer.WriteLine($"if ({signature.BindingName} == null)");
             using (writer.WriteBlock())
             {

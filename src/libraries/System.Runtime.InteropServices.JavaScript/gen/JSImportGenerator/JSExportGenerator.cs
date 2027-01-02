@@ -3,49 +3,29 @@
 
 using System;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
-using System.Threading;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+using ExportStubContext = Microsoft.Interop.JavaScript.JSMethodStubPipeline.StubGenerationContext;
 
 namespace Microsoft.Interop.JavaScript
 {
     [Generator]
     public sealed class JSExportGenerator : IIncrementalGenerator
     {
-        internal sealed record IncrementalStubGenerationContext(
-            JSSignatureContext SignatureContext,
-            ContainingSyntaxContext ContainingSyntaxContext,
-            MethodSignatureDiagnosticLocations DiagnosticLocation,
-            JSExportData JSExportData);
-
         public static class StepNames
         {
-            public const string CalculateStubInformation = nameof(CalculateStubInformation);
+            public const string CalculateStubInformation = JSMethodStubPipeline.CalculateStubInformationStep;
             public const string GenerateSingleStub = nameof(GenerateSingleStub);
         }
 
         public void Initialize(IncrementalGeneratorInitializationContext context)
         {
             var assemblyName = context.CompilationProvider.Select(static (compilation, ct) => compilation.AssemblyName);
-            var methodsToGenerate = context.SyntaxProvider
-                .ForAttributeWithMetadataName(Constants.JSExportAttribute,
-                    static (node, ct) => node is MethodDeclarationSyntax,
-                    static (context, ct) => new { Syntax = (MethodDeclarationSyntax)context.TargetNode, Symbol = (IMethodSymbol)context.TargetSymbol })
-                .Where(static data =>
-                    JSInteropDiagnosticsAnalyzer.GetDiagnosticIfInvalidMethodForGeneration(
-                        data.Syntax, data.Symbol,
-                        GeneratorDiagnostics.InvalidExportAttributedMethodSignature,
-                        GeneratorDiagnostics.InvalidExportAttributedMethodContainingTypeMissingModifiers,
-                        requiresImplementation: true) is null);
-
-            IncrementalValueProvider<StubEnvironment> stubEnvironment = context.CreateStubEnvironmentProvider();
-            IncrementalValuesProvider<(string Source, string Registration, string Attribute)> generateSingleStub = methodsToGenerate
-                .Combine(stubEnvironment)
-                .Select(static (data, ct) => CalculateStubInformation(data.Left.Syntax, data.Left.Symbol, data.Right, ct))
-                .WithTrackingName(StepNames.CalculateStubInformation)
+            IncrementalValuesProvider<(string Source, string Registration, string Attribute)> generateSingleStub = JSMethodStubPipeline
+                .GetStubContexts(context, Constants.JSExportAttribute)
+                .Where(static data => data.CanGenerate)
                 .Select(static (data, ct) => GenerateSource(data))
                 .WithTrackingName(StepNames.GenerateSingleStub);
 
@@ -65,44 +45,6 @@ namespace Microsoft.Interop.JavaScript
                 }
                 context.AddSource("JSExports.g.cs", writer.ToString());
             });
-        }
-
-        private static JSExportData? ProcessJSExportAttribute(AttributeData attrData)
-        {
-            if (attrData.AttributeClass?.TypeKind is null or TypeKind.Error)
-            {
-                return null;
-            }
-
-            return new JSExportData();
-        }
-
-        private static IncrementalStubGenerationContext CalculateStubInformation(
-            MethodDeclarationSyntax originalSyntax,
-            IMethodSymbol symbol,
-            StubEnvironment environment,
-            CancellationToken ct)
-        {
-            ct.ThrowIfCancellationRequested();
-            AttributeData? jsExportAttr = null;
-            foreach (AttributeData attr in symbol.GetAttributes())
-            {
-                if (attr.AttributeClass is not null
-                    && attr.AttributeClass.ToDisplayString() == Constants.JSExportAttribute)
-                {
-                    jsExportAttr = attr;
-                }
-            }
-
-            Debug.Assert(jsExportAttr is not null);
-
-            var locations = new MethodSignatureDiagnosticLocations(originalSyntax);
-            var generatorDiagnostics = new GeneratorDiagnosticsBag(new DescriptorProvider(), locations, SR.ResourceManager, typeof(FxResources.Microsoft.Interop.JavaScript.JSImportGenerator.SR));
-            JSExportData jsExportData = ProcessJSExportAttribute(jsExportAttr!) ?? new JSExportData();
-            var signatureContext = JSSignatureContext.Create(symbol, environment, generatorDiagnostics, ct);
-            ContainingSyntaxContext containingTypeContext = originalSyntax.GetContainingSyntaxContext();
-
-            return new IncrementalStubGenerationContext(signatureContext, containingTypeContext, locations, jsExportData);
         }
 
         private static void WriteRegistrationSource(
@@ -151,16 +93,15 @@ namespace Microsoft.Interop.JavaScript
             }
         }
 
-        private static (string Source, string Registration, string Attribute) GenerateSource(IncrementalStubGenerationContext incrementalContext)
+        private static (string Source, string Registration, string Attribute) GenerateSource(ExportStubContext incrementalContext)
         {
             var diagnostics = new GeneratorDiagnosticsBag(new DescriptorProvider(), incrementalContext.DiagnosticLocation, SR.ResourceManager, typeof(FxResources.Microsoft.Interop.JavaScript.JSImportGenerator.SR));
             ImmutableArray<TypePositionInfo> signatureElements = incrementalContext.SignatureContext.SignatureContext.ElementTypeInformation;
             ImmutableArray<TypePositionInfo> allElements = signatureElements.Add(new TypePositionInfo(
                 new ReferenceTypeInfo(Constants.ExceptionGlobal, Constants.ExceptionGlobal),
-                new JSMarshallingInfo(NoMarshallingInfo.Instance, new JSSimpleTypeInfo(KnownManagedType.Exception, Constants.ExceptionGlobal))
-                {
-                    JSType = System.Runtime.InteropServices.JavaScript.JSTypeFlags.Error,
-                })
+                JSMarshallingInfo.Create(
+                    new JSSimpleTypeInfo(KnownManagedType.Exception, Constants.ExceptionGlobal),
+                    new JSSimpleAnnotation(System.Runtime.InteropServices.JavaScript.JSTypeFlags.Error)))
             {
                 InstanceIdentifier = Constants.ArgumentException,
                 ManagedIndex = TypePositionInfo.ExceptionIndex,
@@ -186,9 +127,7 @@ namespace Microsoft.Interop.JavaScript
             var stubGenerator = new UnmanagedToManagedStubGenerator(
                 allElements,
                 diagnostics,
-                new CompositeMarshallingGeneratorResolver(
-                    new NoSpanAndTaskMixingResolver(),
-                    new JSGeneratorResolver()));
+                new JSGeneratorResolver());
 
             var writer = new IndentedTextWriter();
             incrementalContext.ContainingSyntaxContext.WriteTo(
@@ -197,7 +136,7 @@ namespace Microsoft.Interop.JavaScript
                 static (writer, state) => WriteWrapper(writer, state.Context, state.Generator));
 
             JSSignatureContext signature = incrementalContext.SignatureContext;
-            string signatures = SignatureBindingHelpers.CreateSignaturesArgument(signatureElements, StubCodeContext.DefaultNativeToManagedStub);
+            string signatures = SignatureBindingHelpers.CreateSignaturesArgument(signatureElements);
             string registration = $"{Constants.JSFunctionSignatureGlobal}.{Constants.BindCSFunctionMethod}({CodeWriterHelpers.StringLiteral(signature.QualifiedMethodName)}, {signature.TypesHash.ToString(CultureInfo.InvariantCulture)}, {signatures});";
             string attribute = $"{Constants.DynamicDependencyAttributeGlobal}({CodeWriterHelpers.StringLiteral(signature.WrapperName)}, {CodeWriterHelpers.StringLiteral(signature.StubTypeFullName)}, {CodeWriterHelpers.StringLiteral(signature.AssemblyName)})";
 
@@ -206,7 +145,7 @@ namespace Microsoft.Interop.JavaScript
 
         private static void WriteWrapper(
             IndentedTextWriter writer,
-            IncrementalStubGenerationContext context,
+            ExportStubContext context,
             UnmanagedToManagedStubGenerator stubGenerator)
         {
             const string InnerWrapperName = "__Stub";

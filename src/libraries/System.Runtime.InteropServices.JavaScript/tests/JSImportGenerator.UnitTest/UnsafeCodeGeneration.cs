@@ -22,6 +22,8 @@ namespace JSImportGenerator.Unit.Tests
             yield return new object[] { nameof(CodeSnippets.AllAnnotated), CodeSnippets.AllAnnotated };
             yield return new object[] { nameof(CodeSnippets.AllAnnotatedExport), CodeSnippets.AllAnnotatedExport };
             yield return new object[] { nameof(CodeSnippets.TaskAndDelegateSignatures), CodeSnippets.TaskAndDelegateSignatures };
+            yield return new object[] { nameof(CodeSnippets.NestedTaskAndDelegateSignatures), CodeSnippets.NestedTaskAndDelegateSignatures };
+            yield return new object[] { nameof(CodeSnippets.ComposedTypeSignatures), CodeSnippets.ComposedTypeSignatures };
         }
 
         [Theory]

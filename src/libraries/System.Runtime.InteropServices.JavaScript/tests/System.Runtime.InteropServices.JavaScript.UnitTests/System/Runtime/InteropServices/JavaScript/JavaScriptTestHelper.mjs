@@ -431,11 +431,7 @@ export function getAsyncProducer(value, delayed) {
     return () => delayed ? delay(0).then(() => value) : Promise.resolve(value);
 }
 
-export function promiseOfValueMaybeDelayed(value, delayed) {
-    return delayed ? delay(0).then(() => value) : Promise.resolve(value);
-}
-
-// what a JS caller of a hand-bound [JSExport] got, as a string that tells null, undefined, 0 and the array type apart
+// what a JS caller of a [JSExport] got, as a string that tells null, undefined, 0 and the array type apart
 function describeValue(value) {
     if (value === null) return "null";
     if (value === undefined) return "undefined";
@@ -443,16 +439,12 @@ function describeValue(value) {
     return typeof value + ":" + value;
 }
 
-function getHandBoundExports() {
-    return dllExports.System.Runtime.InteropServices.JavaScript.Tests.HandBoundExports;
+export async function describeExportedTaskOfInt32Array(pending) {
+    return describeValue(await getTestHelperExport("ExportedTaskOfInt32Array")(pending));
 }
 
-export async function callHandBoundExportOfIntArray(pending) {
-    return describeValue(await getHandBoundExports().TaskOfIntArray(pending));
-}
-
-export async function callHandBoundExportOfNullable(value, pending) {
-    return describeValue(await getHandBoundExports().TaskOfNullable(value, pending));
+export async function describeExportedTaskOfNullable(value, pending) {
+    return describeValue(await getTestHelperExport("ExportedTaskOfNullable")(value, pending));
 }
 
 // counterpart of thenvoid: JS never observes the promise it was handed
@@ -891,6 +883,35 @@ function getTestHelperExport(name) {
     return dllExports.System.Runtime.InteropServices.JavaScript.Tests.JavaScriptTestHelper[name];
 }
 
+// resolves to a function that adds value, right away when delayMs is 0
+export function taskOfAdder(value, delayMs) {
+    const adder = x => x + value;
+    return delayMs === 0 ? Promise.resolve(adder) : delay(delayMs).then(() => adder);
+}
+
+export function taskOfNull() {
+    return Promise.resolve(null);
+}
+
+export async function awaitAndCallAction(promise, value) {
+    const action = await promise;
+    action(value);
+}
+
+export async function invokeExportedTaskOfFunc(name, value) {
+    const fn = await getTestHelperExport(name)();
+    return fn(value);
+}
+
+// awaits the Task the C# callback returns; -1 stands for a null Task
+export async function awaitFuncOfTask(callback) {
+    const promise = callback();
+    if (promise === null) {
+        return -1;
+    }
+    return await promise;
+}
+
 // hands the C# callback a promise that is resolved, resolved later or rejected, or null
 export function callActionOfTask(callback, mode, value) {
     if (mode === "resolved") {
@@ -904,9 +925,71 @@ export function callActionOfTask(callback, mode, value) {
     }
 }
 
+export async function invokeExportedFuncOfTask(name, value) {
+    const callback = getTestHelperExport(name)();
+    return await callback(value);
+}
+
+// calls a JSExport that hands its callback one Task and returns another, and adds both results
+export async function invokeExportWithTaskCallback(name) {
+    let fromCallback = null;
+    const result = getTestHelperExport(name)(promise => { fromCallback = promise; });
+    return (await result) + (await fromCallback);
+}
+
 // composed nested types
 
-// for the hand-bound JSImports
+// a promise of an async function: either resolves now or later, or rejects; or the function returns null, or the promise resolves to null
+export function getTaskOfAsyncCallback(mode, value) {
+    let callback = async () => value;
+    if (mode === "inner-later") {
+        callback = () => delay(10).then(() => value);
+    } else if (mode === "inner-rejected") {
+        callback = async () => { throw new Error("inner-rejected"); };
+    } else if (mode === "inner-null") {
+        callback = () => null;
+    }
+    if (mode === "outer-later") {
+        return delay(10).then(() => callback);
+    } else if (mode === "outer-rejected") {
+        return Promise.reject(new Error("outer-rejected"));
+    } else if (mode === "outer-null") {
+        return Promise.resolve(null);
+    }
+    return Promise.resolve(callback);
+}
+
+// awaits the promise of a C# async callback, calls it twice and adds the results
+export async function sumTaskOfAsyncCallback(promise) {
+    const callback = await promise;
+    if (callback === null) {
+        return -1;
+    }
+    const first = await callback();
+    const second = await callback();
+    return first + second;
+}
+
+export async function sumExportedTaskOfAsyncCallback(outerPending, innerPending) {
+    const callback = await getTestHelperExport("ExportedTaskOfAsyncCallback")(outerPending, innerPending);
+    const first = await callback();
+    const second = await callback();
+    return first + second;
+}
+
+export function sumTaskOfAsyncCallbackInExport(mode, value) {
+    return getTestHelperExport("SumTaskOfAsyncCallback")(getTaskOfAsyncCallback(mode, value));
+}
+
+export async function sumArrayFromAsyncCallback(callback) {
+    const values = await callback();
+    return values.reduce((sum, value) => sum + value, 0);
+}
+
+export async function callActionFromAsyncCallback(callback, value) {
+    const action = await callback();
+    action(value);
+}
 
 export function promiseOfValue(value) {
     return Promise.resolve(value);
@@ -914,16 +997,6 @@ export function promiseOfValue(value) {
 
 export function callWithNumbers(callback) {
     callback([1, 2, 3]);
-}
-
-export function mapNumbers(callback, values) {
-    return callback(values);
-}
-
-export function callWithCallback(outer) {
-    let received = null;
-    outer(values => { received = values; });
-    return received;
 }
 
 // Nullable, array and Task children in Tasks and delegates
@@ -950,10 +1023,6 @@ export function callWithNullables(callback) {
 // null maps to 7, 7 to null, anything else to the value minus one
 export function getBigIntMapper() {
     return value => value === null ? 7n : value === 7n ? null : value - 1n;
-}
-
-export function getStringMapper() {
-    return values => values.map(value => value === null ? null : value + "!");
 }
 
 export function callWithNullElementArray(callback) {
@@ -1071,4 +1140,24 @@ export function getNullableRecorder() {
 
 export function describeLastNullable() {
     return lastNullable === null ? "null" : `${typeof lastNullable}:${lastNullable}`;
+}
+
+// composed types: arrays, segments, delegates and Tasks in every position
+
+// Wraps every function and promise in a new one, so that a call crosses the boundary again in both directions.
+export function deepWrap(value) {
+    if (typeof value === "function") {
+        return (...args) => deepWrap(value(...args.map(deepWrap)));
+    }
+    if (value !== null && value !== undefined && typeof value.then === "function") {
+        return value.then(deepWrap);
+    }
+    return value;
+}
+
+// Calls the JSExport with the wrapped value and wraps what it returns.
+export function invokeWrapped(value, name) {
+    const JavaScriptTestHelper = dllExports.System.Runtime.InteropServices.JavaScript.Tests.JavaScriptTestHelper;
+    const fn = JavaScriptTestHelper[name];
+    return deepWrap(fn(deepWrap(value)));
 }
