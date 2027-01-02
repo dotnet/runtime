@@ -30,85 +30,141 @@ namespace System.Numerics.Tensors
 
             if (typeof(TFrom) == typeof(short) && typeof(TTo) == typeof(sbyte))
             {
-                InvokeSpanIntoSpan_2to1<short, sbyte, NarrowInt16ToSByteSaturatingOperator>(Rename<TFrom, short>(source), Rename<TTo, sbyte>(destination));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    InvokeSpanIntoSpan_2to1<short, sbyte, NarrowInt16ToSByteSaturatingOperator>(Rename<TFrom, short>(source), Rename<TTo, sbyte>(destination));
+                }
                 return;
             }
 
             if (typeof(TFrom) == typeof(ushort) && typeof(TTo) == typeof(byte))
             {
-                InvokeSpanIntoSpan_2to1<ushort, byte, NarrowUInt16ToByteSaturatingOperator>(Rename<TFrom, ushort>(source), Rename<TTo, byte>(destination));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    InvokeSpanIntoSpan_2to1<ushort, byte, NarrowUInt16ToByteSaturatingOperator>(Rename<TFrom, ushort>(source), Rename<TTo, byte>(destination));
+                }
                 return;
             }
 
             if (IsInt32Like<TFrom>() && typeof(TTo) == typeof(short))
             {
-                InvokeSpanIntoSpan_2to1<int, short, NarrowInt32ToInt16SaturatingOperator>(Rename<TFrom, int>(source), Rename<TTo, short>(destination));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    InvokeSpanIntoSpan_2to1<int, short, NarrowInt32ToInt16SaturatingOperator>(Rename<TFrom, int>(source), Rename<TTo, short>(destination));
+                }
                 return;
             }
 
             if (IsUInt32Like<TFrom>() && typeof(TTo) == typeof(ushort))
             {
-                InvokeSpanIntoSpan_2to1<uint, ushort, NarrowUInt32ToUInt16SaturatingOperator>(Rename<TFrom, uint>(source), Rename<TTo, ushort>(destination));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    InvokeSpanIntoSpan_2to1<uint, ushort, NarrowUInt32ToUInt16SaturatingOperator>(Rename<TFrom, uint>(source), Rename<TTo, ushort>(destination));
+                }
                 return;
             }
 
             if (IsInt64Like<TFrom>() && IsInt32Like<TTo>())
             {
-                InvokeSpanIntoSpan_2to1<long, int, NarrowInt64ToInt32SaturatingOperator>(Rename<TFrom, long>(source), Rename<TTo, int>(destination));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    InvokeSpanIntoSpan_2to1<long, int, NarrowInt64ToInt32SaturatingOperator>(Rename<TFrom, long>(source), Rename<TTo, int>(destination));
+                }
                 return;
             }
 
             if (IsUInt64Like<TFrom>() && IsUInt32Like<TTo>())
             {
-                InvokeSpanIntoSpan_2to1<ulong, uint, NarrowUInt64ToUInt32SaturatingOperator>(Rename<TFrom, ulong>(source), Rename<TTo, uint>(destination));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    InvokeSpanIntoSpan_2to1<ulong, uint, NarrowUInt64ToUInt32SaturatingOperator>(Rename<TFrom, ulong>(source), Rename<TTo, uint>(destination));
+                }
                 return;
             }
 
             if (typeof(TFrom) == typeof(sbyte) && typeof(TTo) == typeof(byte))
             {
-                InvokeSpanIntoSpan<sbyte, byte, ConvertSaturatingSignedToUnsignedOperator<sbyte, byte>>(Rename<TFrom, sbyte>(source), Rename<TTo, byte>(destination));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    InvokeSpanIntoSpan<sbyte, byte, ConvertSaturatingSignedToUnsignedOperator<sbyte, byte>>(Rename<TFrom, sbyte>(source), Rename<TTo, byte>(destination));
+                }
                 return;
             }
 
             if (typeof(TFrom) == typeof(byte) && typeof(TTo) == typeof(sbyte))
             {
-                InvokeSpanIntoSpan<byte, sbyte, ConvertSaturatingUnsignedToSignedOperator<byte, sbyte>>(Rename<TFrom, byte>(source), Rename<TTo, sbyte>(destination));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    InvokeSpanIntoSpan<byte, sbyte, ConvertSaturatingUnsignedToSignedOperator<byte, sbyte>>(Rename<TFrom, byte>(source), Rename<TTo, sbyte>(destination));
+                }
                 return;
             }
 
             if (typeof(TFrom) == typeof(short) && typeof(TTo) == typeof(ushort))
             {
-                InvokeSpanIntoSpan<short, ushort, ConvertSaturatingSignedToUnsignedOperator<short, ushort>>(Rename<TFrom, short>(source), Rename<TTo, ushort>(destination));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    InvokeSpanIntoSpan<short, ushort, ConvertSaturatingSignedToUnsignedOperator<short, ushort>>(Rename<TFrom, short>(source), Rename<TTo, ushort>(destination));
+                }
                 return;
             }
 
             if (typeof(TFrom) == typeof(ushort) && typeof(TTo) == typeof(short))
             {
-                InvokeSpanIntoSpan<ushort, short, ConvertSaturatingUnsignedToSignedOperator<ushort, short>>(Rename<TFrom, ushort>(source), Rename<TTo, short>(destination));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    InvokeSpanIntoSpan<ushort, short, ConvertSaturatingUnsignedToSignedOperator<ushort, short>>(Rename<TFrom, ushort>(source), Rename<TTo, short>(destination));
+                }
                 return;
             }
 
             if (IsInt32Like<TFrom>() && IsUInt32Like<TTo>())
             {
-                InvokeSpanIntoSpan<int, uint, ConvertSaturatingSignedToUnsignedOperator<int, uint>>(Rename<TFrom, int>(source), Rename<TTo, uint>(destination));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    InvokeSpanIntoSpan<int, uint, ConvertSaturatingSignedToUnsignedOperator<int, uint>>(Rename<TFrom, int>(source), Rename<TTo, uint>(destination));
+                }
                 return;
             }
 
             if (IsUInt32Like<TFrom>() && IsInt32Like<TTo>())
             {
-                InvokeSpanIntoSpan<uint, int, ConvertSaturatingUnsignedToSignedOperator<uint, int>>(Rename<TFrom, uint>(source), Rename<TTo, int>(destination));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    InvokeSpanIntoSpan<uint, int, ConvertSaturatingUnsignedToSignedOperator<uint, int>>(Rename<TFrom, uint>(source), Rename<TTo, int>(destination));
+                }
                 return;
             }
 
             if (IsInt64Like<TFrom>() && IsUInt64Like<TTo>())
             {
-                InvokeSpanIntoSpan<long, ulong, ConvertSaturatingSignedToUnsignedOperator<long, ulong>>(Rename<TFrom, long>(source), Rename<TTo, ulong>(destination));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    InvokeSpanIntoSpan<long, ulong, ConvertSaturatingSignedToUnsignedOperator<long, ulong>>(Rename<TFrom, long>(source), Rename<TTo, ulong>(destination));
+                }
                 return;
             }
 
             if (IsUInt64Like<TFrom>() && IsInt64Like<TTo>())
             {
-                InvokeSpanIntoSpan<ulong, long, ConvertSaturatingUnsignedToSignedOperator<ulong, long>>(Rename<TFrom, ulong>(source), Rename<TTo, long>(destination));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    InvokeSpanIntoSpan<ulong, long, ConvertSaturatingUnsignedToSignedOperator<ulong, long>>(Rename<TFrom, ulong>(source), Rename<TTo, long>(destination));
+                }
                 return;
             }
 

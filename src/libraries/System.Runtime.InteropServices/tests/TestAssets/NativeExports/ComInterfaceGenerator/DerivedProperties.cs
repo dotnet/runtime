@@ -11,10 +11,10 @@ using static System.Runtime.InteropServices.ComWrappers;
 
 namespace NativeExports.ComInterfaceGenerator
 {
-    public static unsafe class DerivedPropertiesExports
+    public static class DerivedPropertiesExports
     {
         [UnmanagedCallersOnly(EntryPoint = "new_derived_properties")]
-        public static void* CreateComObject()
+        public static unsafe void* CreateComObject()
         {
             MyComWrapper cw = new();
             var myObject = new DerivedPropertiesImplementation();
@@ -25,85 +25,105 @@ namespace NativeExports.ComInterfaceGenerator
 
         private sealed class MyComWrapper : ComWrappers
         {
-            private static void* _basePropertiesVtable;
-            private static void* BasePropertiesVtable
+            private static unsafe void* _basePropertiesVtable;
+            private static unsafe void* BasePropertiesVtable
             {
                 get
                 {
-                    if (_basePropertiesVtable is not null)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        return _basePropertiesVtable;
+                        if (_basePropertiesVtable is not null)
+                        {
+                            return _basePropertiesVtable;
+                        }
                     }
 
                     void** vtable = (void**)RuntimeHelpers.AllocateTypeAssociatedMemory(typeof(DerivedPropertiesExports), sizeof(void*) * 13);
                     GetIUnknownImpl(out var fpQueryInterface, out var fpAddReference, out var fpRelease);
-                    vtable[0] = (void*)fpQueryInterface;
-                    vtable[1] = (void*)fpAddReference;
-                    vtable[2] = (void*)fpRelease;
-                    vtable[3] = (delegate* unmanaged<void*, int*, int>)&DerivedPropertiesImplementation.ABI.GetIntProperty;
-                    vtable[4] = (delegate* unmanaged<void*, int, int>)&DerivedPropertiesImplementation.ABI.SetIntProperty;
-                    vtable[5] = (delegate* unmanaged<void*, int*, int>)&DerivedPropertiesImplementation.ABI.GetReadOnlyInt;
-                    vtable[6] = (delegate* unmanaged<void*, int, int>)&DerivedPropertiesImplementation.ABI.SetWriteOnlyInt;
-                    vtable[7] = (delegate* unmanaged<void*, Guid*, int>)&DerivedPropertiesImplementation.ABI.GetGuidProperty;
-                    vtable[8] = (delegate* unmanaged<void*, Guid, int>)&DerivedPropertiesImplementation.ABI.SetGuidProperty;
-                    vtable[9] = (delegate* unmanaged<void*, ushort**, int>)&DerivedPropertiesImplementation.ABI.GetStringProperty;
-                    vtable[10] = (delegate* unmanaged<void*, ushort*, int>)&DerivedPropertiesImplementation.ABI.SetStringProperty;
-                    vtable[11] = (delegate* unmanaged<void*, void**, int>)&DerivedPropertiesImplementation.ABI.GetSelf;
-                    vtable[12] = (delegate* unmanaged<void*, void*, int>)&DerivedPropertiesImplementation.ABI.SetSelf;
-                    _basePropertiesVtable = vtable;
-                    return _basePropertiesVtable;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        vtable[0] = (void*)fpQueryInterface;
+                        vtable[1] = (void*)fpAddReference;
+                        vtable[2] = (void*)fpRelease;
+                        vtable[3] = (delegate* unmanaged<void*, int*, int>)&DerivedPropertiesImplementation.ABI.GetIntProperty;
+                        vtable[4] = (delegate* unmanaged<void*, int, int>)&DerivedPropertiesImplementation.ABI.SetIntProperty;
+                        vtable[5] = (delegate* unmanaged<void*, int*, int>)&DerivedPropertiesImplementation.ABI.GetReadOnlyInt;
+                        vtable[6] = (delegate* unmanaged<void*, int, int>)&DerivedPropertiesImplementation.ABI.SetWriteOnlyInt;
+                        vtable[7] = (delegate* unmanaged<void*, Guid*, int>)&DerivedPropertiesImplementation.ABI.GetGuidProperty;
+                        vtable[8] = (delegate* unmanaged<void*, Guid, int>)&DerivedPropertiesImplementation.ABI.SetGuidProperty;
+                        vtable[9] = (delegate* unmanaged<void*, ushort**, int>)&DerivedPropertiesImplementation.ABI.GetStringProperty;
+                        vtable[10] = (delegate* unmanaged<void*, ushort*, int>)&DerivedPropertiesImplementation.ABI.SetStringProperty;
+                        vtable[11] = (delegate* unmanaged<void*, void**, int>)&DerivedPropertiesImplementation.ABI.GetSelf;
+                        vtable[12] = (delegate* unmanaged<void*, void*, int>)&DerivedPropertiesImplementation.ABI.SetSelf;
+                        _basePropertiesVtable = vtable;
+                        return _basePropertiesVtable;
+                    }
                 }
             }
 
-            private static void* _derivedPropertiesVtable;
-            private static void* DerivedPropertiesVtable
+            private static unsafe void* _derivedPropertiesVtable;
+            private static unsafe void* DerivedPropertiesVtable
             {
                 get
                 {
-                    if (_derivedPropertiesVtable is not null)
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        return _derivedPropertiesVtable;
+                        if (_derivedPropertiesVtable is not null)
+                        {
+                            return _derivedPropertiesVtable;
+                        }
                     }
 
                     void** vtable = (void**)RuntimeHelpers.AllocateTypeAssociatedMemory(typeof(DerivedPropertiesExports), sizeof(void*) * 18);
                     GetIUnknownImpl(out var fpQueryInterface, out var fpAddReference, out var fpRelease);
-                    vtable[0] = (void*)fpQueryInterface;
-                    vtable[1] = (void*)fpAddReference;
-                    vtable[2] = (void*)fpRelease;
-                    // Inherited slots — must match the IProperties vtable layout above byte-for-byte
-                    // so the IDerivedProperties RCW can dispatch base accessors through this pointer.
-                    vtable[3] = (delegate* unmanaged<void*, int*, int>)&DerivedPropertiesImplementation.ABI.GetIntProperty;
-                    vtable[4] = (delegate* unmanaged<void*, int, int>)&DerivedPropertiesImplementation.ABI.SetIntProperty;
-                    vtable[5] = (delegate* unmanaged<void*, int*, int>)&DerivedPropertiesImplementation.ABI.GetReadOnlyInt;
-                    vtable[6] = (delegate* unmanaged<void*, int, int>)&DerivedPropertiesImplementation.ABI.SetWriteOnlyInt;
-                    vtable[7] = (delegate* unmanaged<void*, Guid*, int>)&DerivedPropertiesImplementation.ABI.GetGuidProperty;
-                    vtable[8] = (delegate* unmanaged<void*, Guid, int>)&DerivedPropertiesImplementation.ABI.SetGuidProperty;
-                    vtable[9] = (delegate* unmanaged<void*, ushort**, int>)&DerivedPropertiesImplementation.ABI.GetStringProperty;
-                    vtable[10] = (delegate* unmanaged<void*, ushort*, int>)&DerivedPropertiesImplementation.ABI.SetStringProperty;
-                    vtable[11] = (delegate* unmanaged<void*, void**, int>)&DerivedPropertiesImplementation.ABI.GetSelf;
-                    vtable[12] = (delegate* unmanaged<void*, void*, int>)&DerivedPropertiesImplementation.ABI.SetSelf;
-                    // Derived-only slots.
-                    vtable[13] = (delegate* unmanaged<void*, int*, int>)&DerivedPropertiesImplementation.ABI.GetDerivedIntProperty;
-                    vtable[14] = (delegate* unmanaged<void*, int, int>)&DerivedPropertiesImplementation.ABI.SetDerivedIntProperty;
-                    vtable[15] = (delegate* unmanaged<void*, ushort**, int>)&DerivedPropertiesImplementation.ABI.GetDerivedStringProperty;
-                    vtable[16] = (delegate* unmanaged<void*, ushort*, int>)&DerivedPropertiesImplementation.ABI.SetDerivedStringProperty;
-                    vtable[17] = (delegate* unmanaged<void*, int*, int>)&DerivedPropertiesImplementation.ABI.GetDerivedReadOnlyInt;
-                    _derivedPropertiesVtable = vtable;
-                    return _derivedPropertiesVtable;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        vtable[0] = (void*)fpQueryInterface;
+                        vtable[1] = (void*)fpAddReference;
+                        vtable[2] = (void*)fpRelease;
+                        // Inherited slots — must match the IProperties vtable layout above byte-for-byte
+                        // so the IDerivedProperties RCW can dispatch base accessors through this pointer.
+                        vtable[3] = (delegate* unmanaged<void*, int*, int>)&DerivedPropertiesImplementation.ABI.GetIntProperty;
+                        vtable[4] = (delegate* unmanaged<void*, int, int>)&DerivedPropertiesImplementation.ABI.SetIntProperty;
+                        vtable[5] = (delegate* unmanaged<void*, int*, int>)&DerivedPropertiesImplementation.ABI.GetReadOnlyInt;
+                        vtable[6] = (delegate* unmanaged<void*, int, int>)&DerivedPropertiesImplementation.ABI.SetWriteOnlyInt;
+                        vtable[7] = (delegate* unmanaged<void*, Guid*, int>)&DerivedPropertiesImplementation.ABI.GetGuidProperty;
+                        vtable[8] = (delegate* unmanaged<void*, Guid, int>)&DerivedPropertiesImplementation.ABI.SetGuidProperty;
+                        vtable[9] = (delegate* unmanaged<void*, ushort**, int>)&DerivedPropertiesImplementation.ABI.GetStringProperty;
+                        vtable[10] = (delegate* unmanaged<void*, ushort*, int>)&DerivedPropertiesImplementation.ABI.SetStringProperty;
+                        vtable[11] = (delegate* unmanaged<void*, void**, int>)&DerivedPropertiesImplementation.ABI.GetSelf;
+                        vtable[12] = (delegate* unmanaged<void*, void*, int>)&DerivedPropertiesImplementation.ABI.SetSelf;
+                        // Derived-only slots.
+                        vtable[13] = (delegate* unmanaged<void*, int*, int>)&DerivedPropertiesImplementation.ABI.GetDerivedIntProperty;
+                        vtable[14] = (delegate* unmanaged<void*, int, int>)&DerivedPropertiesImplementation.ABI.SetDerivedIntProperty;
+                        vtable[15] = (delegate* unmanaged<void*, ushort**, int>)&DerivedPropertiesImplementation.ABI.GetDerivedStringProperty;
+                        vtable[16] = (delegate* unmanaged<void*, ushort*, int>)&DerivedPropertiesImplementation.ABI.SetDerivedStringProperty;
+                        vtable[17] = (delegate* unmanaged<void*, int*, int>)&DerivedPropertiesImplementation.ABI.GetDerivedReadOnlyInt;
+                        _derivedPropertiesVtable = vtable;
+                        return _derivedPropertiesVtable;
+                    }
                 }
             }
 
-            protected override ComInterfaceEntry* ComputeVtables(object obj, CreateComInterfaceFlags flags, out int count)
+            protected override unsafe ComInterfaceEntry* ComputeVtables(object obj, CreateComInterfaceFlags flags, out int count)
             {
                 if (obj is DerivedPropertiesImplementation)
                 {
                     ComInterfaceEntry* comInterfaceEntry = (ComInterfaceEntry*)RuntimeHelpers.AllocateTypeAssociatedMemory(typeof(DerivedPropertiesImplementation), sizeof(ComInterfaceEntry) * 2);
                     // Listing the derived entry first means the default IUnknown for the CCW exposes
                     // the derived vtable, so a QI for IID_IDerivedProperties resolves directly.
-                    comInterfaceEntry[0].IID = new Guid(IDerivedProperties.IID);
-                    comInterfaceEntry[0].Vtable = (nint)DerivedPropertiesVtable;
-                    comInterfaceEntry[1].IID = new Guid(IProperties.IID);
-                    comInterfaceEntry[1].Vtable = (nint)BasePropertiesVtable;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        comInterfaceEntry[0].IID = new Guid(IDerivedProperties.IID);
+                        comInterfaceEntry[0].Vtable = (nint)DerivedPropertiesVtable;
+                        comInterfaceEntry[1].IID = new Guid(IProperties.IID);
+                        comInterfaceEntry[1].Vtable = (nint)BasePropertiesVtable;
+                    }
                     count = 2;
                     return comInterfaceEntry;
                 }
@@ -184,11 +204,15 @@ namespace NativeExports.ComInterfaceGenerator
             public static class ABI
             {
                 [UnmanagedCallersOnly(EntryPoint = "dprops_get_IntProperty")]
-                public static int GetIntProperty(void* @this, int* value)
+                public static unsafe int GetIntProperty(void* @this, int* value)
                 {
                     try
                     {
-                        *value = ComInterfaceDispatch.GetInstance<IProperties>((ComInterfaceDispatch*)@this).IntProperty;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *value = ComInterfaceDispatch.GetInstance<IProperties>((ComInterfaceDispatch*)@this).IntProperty;
+                        }
                         return 0;
                     }
                     catch (Exception e)
@@ -198,7 +222,7 @@ namespace NativeExports.ComInterfaceGenerator
                 }
 
                 [UnmanagedCallersOnly(EntryPoint = "dprops_set_IntProperty")]
-                public static int SetIntProperty(void* @this, int newValue)
+                public static unsafe int SetIntProperty(void* @this, int newValue)
                 {
                     try
                     {
@@ -212,11 +236,15 @@ namespace NativeExports.ComInterfaceGenerator
                 }
 
                 [UnmanagedCallersOnly(EntryPoint = "dprops_get_ReadOnlyInt")]
-                public static int GetReadOnlyInt(void* @this, int* value)
+                public static unsafe int GetReadOnlyInt(void* @this, int* value)
                 {
                     try
                     {
-                        *value = ComInterfaceDispatch.GetInstance<IProperties>((ComInterfaceDispatch*)@this).ReadOnlyInt;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *value = ComInterfaceDispatch.GetInstance<IProperties>((ComInterfaceDispatch*)@this).ReadOnlyInt;
+                        }
                         return 0;
                     }
                     catch (Exception e)
@@ -226,7 +254,7 @@ namespace NativeExports.ComInterfaceGenerator
                 }
 
                 [UnmanagedCallersOnly(EntryPoint = "dprops_set_WriteOnlyInt")]
-                public static int SetWriteOnlyInt(void* @this, int newValue)
+                public static unsafe int SetWriteOnlyInt(void* @this, int newValue)
                 {
                     try
                     {
@@ -241,11 +269,15 @@ namespace NativeExports.ComInterfaceGenerator
 
                 // dnne_guid is declared by Properties.cs for the whole assembly; do not redeclare it here.
                 [UnmanagedCallersOnly(EntryPoint = "dprops_get_GuidProperty")]
-                public static int GetGuidProperty(void* @this, [DNNE.C99Type("struct dnne_guid*")] Guid* value)
+                public static unsafe int GetGuidProperty(void* @this, [DNNE.C99Type("struct dnne_guid*")] Guid* value)
                 {
                     try
                     {
-                        *value = ComInterfaceDispatch.GetInstance<IProperties>((ComInterfaceDispatch*)@this).GuidProperty;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *value = ComInterfaceDispatch.GetInstance<IProperties>((ComInterfaceDispatch*)@this).GuidProperty;
+                        }
                         return 0;
                     }
                     catch (Exception e)
@@ -255,7 +287,7 @@ namespace NativeExports.ComInterfaceGenerator
                 }
 
                 [UnmanagedCallersOnly(EntryPoint = "dprops_set_GuidProperty")]
-                public static int SetGuidProperty(void* @this, [DNNE.C99Type("struct dnne_guid")] Guid newValue)
+                public static unsafe int SetGuidProperty(void* @this, [DNNE.C99Type("struct dnne_guid")] Guid newValue)
                 {
                     try
                     {
@@ -269,12 +301,16 @@ namespace NativeExports.ComInterfaceGenerator
                 }
 
                 [UnmanagedCallersOnly(EntryPoint = "dprops_get_StringProperty")]
-                public static int GetStringProperty(void* @this, ushort** value)
+                public static unsafe int GetStringProperty(void* @this, ushort** value)
                 {
                     try
                     {
                         string currValue = ComInterfaceDispatch.GetInstance<IProperties>((ComInterfaceDispatch*)@this).StringProperty;
-                        *value = Utf16StringMarshaller.ConvertToUnmanaged(currValue);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *value = Utf16StringMarshaller.ConvertToUnmanaged(currValue);
+                        }
                         return 0;
                     }
                     catch (Exception e)
@@ -284,7 +320,7 @@ namespace NativeExports.ComInterfaceGenerator
                 }
 
                 [UnmanagedCallersOnly(EntryPoint = "dprops_set_StringProperty")]
-                public static int SetStringProperty(void* @this, ushort* newValue)
+                public static unsafe int SetStringProperty(void* @this, ushort* newValue)
                 {
                     try
                     {
@@ -299,24 +335,32 @@ namespace NativeExports.ComInterfaceGenerator
                 }
 
                 [UnmanagedCallersOnly(EntryPoint = "dprops_get_Self")]
-                public static int GetSelf(void* @this, void** value)
+                public static unsafe int GetSelf(void* @this, void** value)
                 {
-                    *value = null;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        *value = null;
+                    }
                     return 0;
                 }
 
                 [UnmanagedCallersOnly(EntryPoint = "dprops_set_Self")]
-                public static int SetSelf(void* @this, void* value)
+                public static unsafe int SetSelf(void* @this, void* value)
                 {
                     return 0;
                 }
 
                 [UnmanagedCallersOnly(EntryPoint = "dprops_get_DerivedIntProperty")]
-                public static int GetDerivedIntProperty(void* @this, int* value)
+                public static unsafe int GetDerivedIntProperty(void* @this, int* value)
                 {
                     try
                     {
-                        *value = ComInterfaceDispatch.GetInstance<IDerivedProperties>((ComInterfaceDispatch*)@this).DerivedIntProperty;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *value = ComInterfaceDispatch.GetInstance<IDerivedProperties>((ComInterfaceDispatch*)@this).DerivedIntProperty;
+                        }
                         return 0;
                     }
                     catch (Exception e)
@@ -326,7 +370,7 @@ namespace NativeExports.ComInterfaceGenerator
                 }
 
                 [UnmanagedCallersOnly(EntryPoint = "dprops_set_DerivedIntProperty")]
-                public static int SetDerivedIntProperty(void* @this, int newValue)
+                public static unsafe int SetDerivedIntProperty(void* @this, int newValue)
                 {
                     try
                     {
@@ -340,12 +384,16 @@ namespace NativeExports.ComInterfaceGenerator
                 }
 
                 [UnmanagedCallersOnly(EntryPoint = "dprops_get_DerivedStringProperty")]
-                public static int GetDerivedStringProperty(void* @this, ushort** value)
+                public static unsafe int GetDerivedStringProperty(void* @this, ushort** value)
                 {
                     try
                     {
                         string currValue = ComInterfaceDispatch.GetInstance<IDerivedProperties>((ComInterfaceDispatch*)@this).DerivedStringProperty;
-                        *value = Utf16StringMarshaller.ConvertToUnmanaged(currValue);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *value = Utf16StringMarshaller.ConvertToUnmanaged(currValue);
+                        }
                         return 0;
                     }
                     catch (Exception e)
@@ -355,7 +403,7 @@ namespace NativeExports.ComInterfaceGenerator
                 }
 
                 [UnmanagedCallersOnly(EntryPoint = "dprops_set_DerivedStringProperty")]
-                public static int SetDerivedStringProperty(void* @this, ushort* newValue)
+                public static unsafe int SetDerivedStringProperty(void* @this, ushort* newValue)
                 {
                     try
                     {
@@ -370,11 +418,15 @@ namespace NativeExports.ComInterfaceGenerator
                 }
 
                 [UnmanagedCallersOnly(EntryPoint = "dprops_get_DerivedReadOnlyInt")]
-                public static int GetDerivedReadOnlyInt(void* @this, int* value)
+                public static unsafe int GetDerivedReadOnlyInt(void* @this, int* value)
                 {
                     try
                     {
-                        *value = ComInterfaceDispatch.GetInstance<IDerivedProperties>((ComInterfaceDispatch*)@this).DerivedReadOnlyInt;
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            *value = ComInterfaceDispatch.GetInstance<IDerivedProperties>((ComInterfaceDispatch*)@this).DerivedReadOnlyInt;
+                        }
                         return 0;
                     }
                     catch (Exception e)

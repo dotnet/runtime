@@ -7,9 +7,9 @@ using System.Collections.Immutable;
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
-using static ILDisassembler.MetadataHelpers;
+using static Microsoft.DotNet.ILDisassembler.MetadataHelpers;
 
-namespace ILDisassembler;
+namespace Microsoft.DotNet.ILDisassembler;
 
 /// <summary>
 /// Metadata access helpers.

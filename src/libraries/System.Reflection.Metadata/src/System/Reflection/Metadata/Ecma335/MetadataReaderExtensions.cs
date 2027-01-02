@@ -111,14 +111,18 @@ namespace System.Reflection.Metadata.Ecma335
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="reader"/> is null.</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="tableIndex"/> is not a valid table index.</exception>
-        public static unsafe int GetTableMetadataOffset(this MetadataReader reader, TableIndex tableIndex)
+        public static int GetTableMetadataOffset(this MetadataReader reader, TableIndex tableIndex)
         {
             if (reader is null)
             {
                 Throw.ArgumentNull(nameof(reader));
             }
 
-            return (int)(reader.GetTableMetadataBlock(tableIndex).Pointer - reader.Block.Pointer);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (int)(reader.GetTableMetadataBlock(tableIndex).Pointer - reader.Block.Pointer);
+            }
         }
 
         private static MemoryBlock GetTableMetadataBlock(this MetadataReader reader, TableIndex tableIndex)
@@ -207,14 +211,18 @@ namespace System.Reflection.Metadata.Ecma335
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="reader"/> is null.</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="heapIndex"/> is not a valid heap index.</exception>
-        public static unsafe int GetHeapMetadataOffset(this MetadataReader reader, HeapIndex heapIndex)
+        public static int GetHeapMetadataOffset(this MetadataReader reader, HeapIndex heapIndex)
         {
             if (reader is null)
             {
                 Throw.ArgumentNull(nameof(reader));
             }
 
-            return (int)(reader.GetMetadataBlock(heapIndex).Pointer - reader.Block.Pointer);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return (int)(reader.GetMetadataBlock(heapIndex).Pointer - reader.Block.Pointer);
+            }
         }
 
         /// <summary>

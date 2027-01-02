@@ -22,17 +22,28 @@ namespace System.SpanTests
                 a = new uint[] { 0x11223344, 0x55667788 };
             }
             Span<uint> span = new Span<uint>(a);
-            Span<byte> asBytes = MemoryMarshal.AsBytes<uint>(span);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Span<byte> asBytes = MemoryMarshal.AsBytes<uint>(span);
 
-            Assert.True(Unsafe.AreSame<byte>(ref Unsafe.As<uint, byte>(ref MemoryMarshal.GetReference(span)), ref MemoryMarshal.GetReference(asBytes)));
-            asBytes.Validate<byte>(0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88);
+                Assert.True(Unsafe.AreSame<byte>(ref Unsafe.As<uint, byte>(ref MemoryMarshal.GetReference(span)), ref MemoryMarshal.GetReference(asBytes)));
+                asBytes.Validate<byte>(0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88);
+            }
         }
 
         [Fact]
         public static void Span_AsBytesContainsReferences()
         {
             Span<TestHelpers.StructWithReferences> span = new Span<TestHelpers.StructWithReferences>(Array.Empty<TestHelpers.StructWithReferences>());
-            TestHelpers.AssertThrows<ArgumentException, TestHelpers.StructWithReferences>(span, (_span) => MemoryMarshal.AsBytes(_span).DontBox());
+            TestHelpers.AssertThrows<ArgumentException, TestHelpers.StructWithReferences>(span, (_span) =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.AsBytes(_span).DontBox();
+                }
+            });
         }
 
         [Fact]
@@ -42,8 +53,12 @@ namespace System.SpanTests
             // is passed to AsBytes, the Span<T> overload is selected, returning Span<byte>.
             // This is enabled by [OverloadResolutionPriority(1)] on the Span<T> overload.
             int[] array = [0x44332211];
-            Span<byte> asBytes = MemoryMarshal.AsBytes<int>(array);
-            Assert.Equal(4, asBytes.Length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Span<byte> asBytes = MemoryMarshal.AsBytes<int>(array);
+                Assert.Equal(4, asBytes.Length);
+            }
         }
     }
 }

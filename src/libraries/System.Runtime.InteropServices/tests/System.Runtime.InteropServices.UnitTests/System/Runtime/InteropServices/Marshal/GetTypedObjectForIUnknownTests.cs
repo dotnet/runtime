@@ -70,11 +70,19 @@ namespace System.Runtime.InteropServices.Tests
             IntPtr ptr = Marshal.GetIUnknownForObject(o);
             try
             {
-                Assert.Equal(o, Marshal.GetTypedObjectForIUnknown(ptr, type));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(o, Marshal.GetTypedObjectForIUnknown(ptr, type));
+                }
             }
             finally
             {
-                Marshal.Release(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Release(ptr);
+                }
             }
         }
 
@@ -82,13 +90,27 @@ namespace System.Runtime.InteropServices.Tests
         [PlatformSpecific(TestPlatforms.AnyUnix)]
         public void GetTypedObjectForIUnknown_Unix_ThrowsPlatformNotSupportedException()
         {
-            Assert.Throws<PlatformNotSupportedException>(() => Marshal.GetTypedObjectForIUnknown(IntPtr.Zero, typeof(int)));
+            Assert.Throws<PlatformNotSupportedException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.GetTypedObjectForIUnknown(IntPtr.Zero, typeof(int));
+                }
+            });
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
         public void GetTypedObjectForIUnknown_ZeroUnknown_ThrowsArgumentNullException()
         {
-            AssertExtensions.Throws<ArgumentNullException>("pUnk", () => Marshal.GetTypedObjectForIUnknown(IntPtr.Zero, typeof(int)));
+            AssertExtensions.Throws<ArgumentNullException>("pUnk", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.GetTypedObjectForIUnknown(IntPtr.Zero, typeof(int));
+                }
+            });
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
@@ -97,11 +119,22 @@ namespace System.Runtime.InteropServices.Tests
             IntPtr iUnknown = Marshal.GetIUnknownForObject(new object());
             try
             {
-                AssertExtensions.Throws<ArgumentNullException>("t", () => Marshal.GetTypedObjectForIUnknown(iUnknown, null));
+                AssertExtensions.Throws<ArgumentNullException>("t", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Marshal.GetTypedObjectForIUnknown(iUnknown, null);
+                    }
+                });
             }
             finally
             {
-                Marshal.Release(iUnknown);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Release(iUnknown);
+                }
             }
         }
 
@@ -126,11 +159,22 @@ namespace System.Runtime.InteropServices.Tests
             IntPtr ptr = Marshal.GetIUnknownForObject(new object());
             try
             {
-                AssertExtensions.Throws<ArgumentException>("t", () => Marshal.GetTypedObjectForIUnknown(ptr, type));
+                AssertExtensions.Throws<ArgumentException>("t", () =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Marshal.GetTypedObjectForIUnknown(ptr, type);
+                    }
+                });
             }
             finally
             {
-                Marshal.Release(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Release(ptr);
+                }
             }
         }
 
@@ -161,11 +205,22 @@ namespace System.Runtime.InteropServices.Tests
             IntPtr ptr = Marshal.GetIUnknownForObject(o);
             try
             {
-                Assert.Throws<InvalidCastException>(() => Marshal.GetTypedObjectForIUnknown(ptr, type));
+                Assert.Throws<InvalidCastException>(() =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Marshal.GetTypedObjectForIUnknown(ptr, type);
+                    }
+                });
             }
             finally
             {
-                Marshal.Release(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Release(ptr);
+                }
             }
         }
 
@@ -183,11 +238,22 @@ namespace System.Runtime.InteropServices.Tests
             IntPtr ptr = Marshal.GetIUnknownForObject(o);
             try
             {
-                Assert.Throws<BadImageFormatException>(() => Marshal.GetTypedObjectForIUnknown(ptr, o.GetType()));
+                Assert.Throws<BadImageFormatException>(() =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return Marshal.GetTypedObjectForIUnknown(ptr, o.GetType());
+                    }
+                });
             }
             finally
             {
-                Marshal.Release(ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Release(ptr);
+                }
             }
         }
 

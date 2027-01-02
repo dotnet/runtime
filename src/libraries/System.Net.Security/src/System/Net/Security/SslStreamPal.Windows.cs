@@ -71,7 +71,11 @@ namespace System.Net.Security
                 dwTokenType = Interop.SChannel.SCHANNEL_SESSION,
                 dwFlags = Interop.SChannel.SSL_SESSION_DISABLE_RECONNECTS,
             };
-            return MemoryMarshal.AsBytes(new ReadOnlySpan<Interop.SChannel.SCHANNEL_SESSION_TOKEN>(in schannelSessionToken)).ToArray();
+            // SAFETY: To be audited
+            unsafe
+            {
+                return MemoryMarshal.AsBytes(new ReadOnlySpan<Interop.SChannel.SCHANNEL_SESSION_TOKEN>(in schannelSessionToken)).ToArray();
+            }
         }
 
         public static void VerifyPackageInfo()
@@ -79,7 +83,7 @@ namespace System.Net.Security
             SSPIWrapper.GetVerifyPackageInfo(GlobalSSPI.SSPISecureChannel, SecurityPackage, true);
         }
 
-        private static unsafe void SetAlpn(ref InputSecurityBuffers inputBuffers, List<SslApplicationProtocol> alpn, Span<byte> localBuffer)
+        private static void SetAlpn(ref InputSecurityBuffers inputBuffers, List<SslApplicationProtocol> alpn, Span<byte> localBuffer)
         {
             if (alpn.Count == 1 && alpn[0] == SslApplicationProtocol.Http11)
             {
@@ -117,7 +121,7 @@ namespace System.Net.Security
             throw new PlatformNotSupportedException(nameof(SelectApplicationProtocol));
         }
 
-        public static unsafe ProtocolToken AcceptSecurityContext(
+        public static ProtocolToken AcceptSecurityContext(
             ref SafeFreeCredentials? credentialsHandle,
             ref SafeDeleteSslContext? context,
             ReadOnlySpan<byte> inputBuffer,
@@ -168,7 +172,7 @@ namespace System.Net.Security
             return false;
         }
 
-        public static unsafe ProtocolToken InitializeSecurityContext(
+        public static ProtocolToken InitializeSecurityContext(
             ref SafeFreeCredentials? credentialsHandle,
             ref SafeDeleteSslContext? context,
             string? targetName,
@@ -301,9 +305,13 @@ namespace System.Net.Security
             catch (Win32Exception e) when (e.NativeErrorCode == (int)Interop.SECURITY_STATUS.NoCredentials && certificateContext != null)
             {
                 Debug.Assert(certificate!.HasPrivateKey);
-                using SafeCertContextHandle safeCertContextHandle = Interop.Crypt32.CertDuplicateCertificateContext(certificate.Handle);
-                // on Windows we do not support ephemeral keys.
-                throw new AuthenticationException(safeCertContextHandle.HasEphemeralPrivateKey ? SR.net_auth_ephemeral : SR.net_auth_SSPI, e);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    using SafeCertContextHandle safeCertContextHandle = Interop.Crypt32.CertDuplicateCertificateContext(certificate.Handle);
+                    // on Windows we do not support ephemeral keys.
+                    throw new AuthenticationException(safeCertContextHandle.HasEphemeralPrivateKey ? SR.net_auth_ephemeral : SR.net_auth_SSPI, e);
+                }
             }
             catch (Win32Exception e)
             {
@@ -311,17 +319,22 @@ namespace System.Net.Security
             }
         }
 
-        private static unsafe void AttachCertificateStore(SafeFreeCredentials cred, X509Store store)
+        private static void AttachCertificateStore(SafeFreeCredentials cred, X509Store store)
         {
             Interop.SspiCli.SecPkgCred_ClientCertPolicy clientCertPolicy = default;
             fixed (char* ptr = store.Name)
             {
-                clientCertPolicy.pwszSslCtlStoreName = ptr;
-                Interop.SECURITY_STATUS errorCode = Interop.SspiCli.SetCredentialsAttributesW(
-                            cred._handle,
-                            (uint)Interop.SspiCli.ContextAttribute.SECPKG_ATTR_CLIENT_CERT_POLICY,
-                            clientCertPolicy,
-                            (uint)sizeof(Interop.SspiCli.SecPkgCred_ClientCertPolicy));
+                Interop.SECURITY_STATUS errorCode;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    clientCertPolicy.pwszSslCtlStoreName = ptr;
+                    errorCode = Interop.SspiCli.SetCredentialsAttributesW(
+                                cred._handle,
+                                (uint)Interop.SspiCli.ContextAttribute.SECPKG_ATTR_CLIENT_CERT_POLICY,
+                                clientCertPolicy,
+                                (uint)sizeof(Interop.SspiCli.SecPkgCred_ClientCertPolicy));
+                }
 
                 if (errorCode != Interop.SECURITY_STATUS.OK)
                 {
@@ -334,7 +347,7 @@ namespace System.Net.Security
 
         // This is legacy crypto API used on older Windows versions.
         // It only supports TLS up to 1.2
-        public static unsafe SafeFreeCredentials AcquireCredentialsHandleSchannelCred(SslAuthenticationOptions authOptions, X509Certificate2? certificate)
+        public static SafeFreeCredentials AcquireCredentialsHandleSchannelCred(SslAuthenticationOptions authOptions, X509Certificate2? certificate)
         {
             bool isServer = authOptions.IsServer;
             int protocolFlags = GetProtocolFlagsFromSslProtocols(authOptions.EnabledSslProtocols, isServer);
@@ -401,14 +414,22 @@ namespace System.Net.Security
             {
                 secureCredential.cCreds = 1;
                 certificateContext = (Interop.Crypt32.CERT_CONTEXT*)certificate.Handle;
-                secureCredential.paCred = &certificateContext;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    secureCredential.paCred = &certificateContext;
+                }
             }
 
-            return AcquireCredentialsHandle(direction, &secureCredential);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return AcquireCredentialsHandle(direction, &secureCredential);
+            }
         }
 
         // This function uses new crypto API to support TLS 1.3 and beyond.
-        public static unsafe SafeFreeCredentials AcquireCredentialsHandleSchCredentials(SslAuthenticationOptions authOptions, X509Certificate2? certificate)
+        public static SafeFreeCredentials AcquireCredentialsHandleSchCredentials(SslAuthenticationOptions authOptions, X509Certificate2? certificate)
         {
             bool isServer = authOptions.IsServer;
             int protocolFlags = GetProtocolFlagsFromSslProtocols(authOptions.EnabledSslProtocols, isServer);
@@ -482,14 +503,22 @@ namespace System.Net.Security
             {
                 credential.cCreds = 1;
                 certificateContext = (Interop.Crypt32.CERT_CONTEXT*)certificate.Handle;
-                credential.paCred = &certificateContext;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    credential.paCred = &certificateContext;
+                }
             }
 
             if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(null, $"flags=({flags}), ProtocolFlags=({protocolFlags}), EncryptionPolicy={policy}");
 
             Interop.SspiCli.TLS_PARAMETERS tlsParameters = default;
             credential.cTlsParameters = 1;
-            credential.pTlsParameters = &tlsParameters;
+            // SAFETY: To be audited
+            unsafe
+            {
+                credential.pTlsParameters = &tlsParameters;
+            }
 
             if (protocolFlags != 0)
             {
@@ -513,7 +542,11 @@ namespace System.Net.Security
                         eAlgorithmUsage = Interop.SspiCli.CRYPTO_SETTINGS.TlsAlgorithmUsage.TlsParametersCngAlgUsageCertSig
                     };
 
-                    Interop.NtDll.RtlInitUnicodeString(out cryptoSettings[cryptoSettingsCount].strCngAlgId, algIdPtrs[cryptoSettingsCount]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.NtDll.RtlInitUnicodeString(out cryptoSettings[cryptoSettingsCount].strCngAlgId, algIdPtrs[cryptoSettingsCount]);
+                    }
                     cryptoSettingsCount++;
                 }
 
@@ -525,14 +558,22 @@ namespace System.Net.Security
                     {
                         eAlgorithmUsage = Interop.SspiCli.CRYPTO_SETTINGS.TlsAlgorithmUsage.TlsParametersCngAlgUsageCertSig
                     };
-                    Interop.NtDll.RtlInitUnicodeString(out cryptoSettings[cryptoSettingsCount].strCngAlgId, algIdPtrs[cryptoSettingsCount]);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.NtDll.RtlInitUnicodeString(out cryptoSettings[cryptoSettingsCount].strCngAlgId, algIdPtrs[cryptoSettingsCount]);
+                    }
                     cryptoSettingsCount++;
                 }
 
-                tlsParameters.pDisabledCrypto = (Interop.SspiCli.CRYPTO_SETTINGS*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(cryptoSettings));
-                tlsParameters.cDisabledCrypto = cryptoSettingsCount;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    tlsParameters.pDisabledCrypto = (Interop.SspiCli.CRYPTO_SETTINGS*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(cryptoSettings));
+                    tlsParameters.cDisabledCrypto = cryptoSettingsCount;
 
-                return AcquireCredentialsHandle(direction, &credential);
+                    return AcquireCredentialsHandle(direction, &credential);
+                }
             }
             finally
             {
@@ -540,13 +581,17 @@ namespace System.Net.Security
                 {
                     if (algIdPtr != IntPtr.Zero)
                     {
-                        Marshal.FreeHGlobal(algIdPtr);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Marshal.FreeHGlobal(algIdPtr);
+                        }
                     }
                 }
             }
         }
 
-        public static unsafe ProtocolToken EncryptMessage(SafeDeleteSslContext securityContext, ReadOnlyMemory<byte> input, int headerSize, int trailerSize)
+        public static ProtocolToken EncryptMessage(SafeDeleteSslContext securityContext, ReadOnlyMemory<byte> input, int headerSize, int trailerSize)
         {
             ProtocolToken token = default;
             token.RentBuffer = true;
@@ -559,10 +604,15 @@ namespace System.Net.Security
 
             const int NumSecBuffers = 4; // header + data + trailer + empty
             Span<Interop.SspiCli.SecBuffer> unmanagedBuffers = stackalloc Interop.SspiCli.SecBuffer[NumSecBuffers];
-            Interop.SspiCli.SecBufferDesc sdcInOut = new Interop.SspiCli.SecBufferDesc(NumSecBuffers)
+            Interop.SspiCli.SecBufferDesc sdcInOut;
+            // SAFETY: To be audited
+            unsafe
             {
-                pBuffers = Unsafe.AsPointer(ref MemoryMarshal.GetReference(unmanagedBuffers))
-            };
+                sdcInOut = new Interop.SspiCli.SecBufferDesc(NumSecBuffers)
+                {
+                    pBuffers = Unsafe.AsPointer(ref MemoryMarshal.GetReference(unmanagedBuffers))
+                };
+            }
             fixed (byte* outputPtr = token.Payload)
             {
                 ref Interop.SspiCli.SecBuffer headerSecBuffer = ref unmanagedBuffers[0];
@@ -606,7 +656,7 @@ namespace System.Net.Security
             return token;
         }
 
-        public static unsafe SecurityStatusPal DecryptMessage(
+        public static SecurityStatusPal DecryptMessage(
             SafeDeleteSslContext? securityContext,
             Span<byte> encrypted,
             Span<byte> destination,
@@ -635,10 +685,15 @@ namespace System.Net.Security
                 dataBuffer.pvBuffer = (IntPtr)bufferPtr;
                 dataBuffer.cbBuffer = encrypted.Length;
 
-                Interop.SspiCli.SecBufferDesc sdcInOut = new Interop.SspiCli.SecBufferDesc(NumSecBuffers)
+                Interop.SspiCli.SecBufferDesc sdcInOut;
+                // SAFETY: To be audited
+                unsafe
                 {
-                    pBuffers = Unsafe.AsPointer(ref MemoryMarshal.GetReference(unmanagedBuffers))
-                };
+                    sdcInOut = new Interop.SspiCli.SecBufferDesc(NumSecBuffers)
+                    {
+                        pBuffers = Unsafe.AsPointer(ref MemoryMarshal.GetReference(unmanagedBuffers))
+                    };
+                }
                 Interop.SECURITY_STATUS errorCode = (Interop.SECURITY_STATUS)GlobalSSPI.SSPISecureChannel.DecryptMessage(securityContext!, ref sdcInOut, out _);
 
                 // Decrypt may repopulate the sec buffers, likely with header + data + trailer + empty.
@@ -675,7 +730,12 @@ namespace System.Net.Security
                 dwAlertType = (uint)alertType,
                 dwAlertNumber = (uint)alertMessage
             };
-            byte[] buffer = MemoryMarshal.AsBytes(new ReadOnlySpan<Interop.SChannel.SCHANNEL_ALERT_TOKEN>(in alertToken)).ToArray();
+            byte[] buffer;
+            // SAFETY: To be audited
+            unsafe
+            {
+                buffer = MemoryMarshal.AsBytes(new ReadOnlySpan<Interop.SChannel.SCHANNEL_ALERT_TOKEN>(in alertToken)).ToArray();
+            }
             var securityBuffer = new SecurityBuffer(buffer, SecurityBufferType.SECBUFFER_TOKEN);
 
             var errorCode = (Interop.SECURITY_STATUS)SSPIWrapper.ApplyControlToken(
@@ -740,23 +800,28 @@ namespace System.Net.Security
             return protocolFlags;
         }
 
-        private static unsafe Interop.SspiCli.SCHANNEL_CRED CreateSecureCredential(
+        private static Interop.SspiCli.SCHANNEL_CRED CreateSecureCredential(
             Interop.SspiCli.SCHANNEL_CRED.Flags flags,
             int protocols, EncryptionPolicy policy)
         {
-            var credential = new Interop.SspiCli.SCHANNEL_CRED()
+            Interop.SspiCli.SCHANNEL_CRED credential;
+            // SAFETY: To be audited
+            unsafe
             {
-                hRootStore = IntPtr.Zero,
-                aphMappers = IntPtr.Zero,
-                palgSupportedAlgs = IntPtr.Zero,
-                paCred = null,
-                cCreds = 0,
-                cMappers = 0,
-                cSupportedAlgs = 0,
-                dwSessionLifespan = 0,
-                reserved = 0,
-                dwVersion = Interop.SspiCli.SCHANNEL_CRED.CurrentVersion
-            };
+                credential = new Interop.SspiCli.SCHANNEL_CRED()
+                {
+                    hRootStore = IntPtr.Zero,
+                    aphMappers = IntPtr.Zero,
+                    palgSupportedAlgs = IntPtr.Zero,
+                    paCred = null,
+                    cCreds = 0,
+                    cMappers = 0,
+                    cSupportedAlgs = 0,
+                    dwSessionLifespan = 0,
+                    reserved = 0,
+                    dwVersion = Interop.SspiCli.SCHANNEL_CRED.CurrentVersion
+                };
+            }
 
             if (policy == EncryptionPolicy.RequireEncryption)
             {
@@ -804,12 +869,20 @@ namespace System.Net.Security
                 using SafeAccessTokenHandle invalidHandle = SafeAccessTokenHandle.InvalidHandle;
                 return WindowsIdentity.RunImpersonated<SafeFreeCredentials>(invalidHandle, () =>
                 {
-                    return SSPIWrapper.AcquireCredentialsHandle(GlobalSSPI.SSPISecureChannel, SecurityPackage, credUsage, secureCredential);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return SSPIWrapper.AcquireCredentialsHandle(GlobalSSPI.SSPISecureChannel, SecurityPackage, credUsage, secureCredential);
+                    }
                 });
             }
             catch
             {
-                return SSPIWrapper.AcquireCredentialsHandle(GlobalSSPI.SSPISecureChannel, SecurityPackage, credUsage, secureCredential);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return SSPIWrapper.AcquireCredentialsHandle(GlobalSSPI.SSPISecureChannel, SecurityPackage, credUsage, secureCredential);
+                }
             }
         }
 
@@ -825,12 +898,20 @@ namespace System.Net.Security
                 using SafeAccessTokenHandle invalidHandle = SafeAccessTokenHandle.InvalidHandle;
                 return WindowsIdentity.RunImpersonated<SafeFreeCredentials>(invalidHandle, () =>
                 {
-                    return SSPIWrapper.AcquireCredentialsHandle(GlobalSSPI.SSPISecureChannel, SecurityPackage, credUsage, secureCredential);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return SSPIWrapper.AcquireCredentialsHandle(GlobalSSPI.SSPISecureChannel, SecurityPackage, credUsage, secureCredential);
+                    }
                 });
             }
             catch
             {
-                return SSPIWrapper.AcquireCredentialsHandle(GlobalSSPI.SSPISecureChannel, SecurityPackage, credUsage, secureCredential);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return SSPIWrapper.AcquireCredentialsHandle(GlobalSSPI.SSPISecureChannel, SecurityPackage, credUsage, secureCredential);
+                }
             }
         }
 

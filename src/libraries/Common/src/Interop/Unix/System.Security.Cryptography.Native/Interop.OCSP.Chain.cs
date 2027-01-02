@@ -13,14 +13,19 @@ internal static partial class Interop
     internal static partial class Crypto
     {
         [LibraryImport(Libraries.CryptoNative, StringMarshalling = StringMarshalling.Utf8)]
-        private static partial int CryptoNative_X509ChainGetCachedOcspStatus(
+        private static unsafe partial int CryptoNative_X509ChainGetCachedOcspStatus(
             SafeX509StoreCtxHandle ctx,
             string cachePath,
             int chainDepth);
 
         internal static X509VerifyStatusCode X509ChainGetCachedOcspStatus(SafeX509StoreCtxHandle ctx, string cachePath, int chainDepth)
         {
-            X509VerifyStatusCode response = (X509VerifyStatusCode)CryptoNative_X509ChainGetCachedOcspStatus(ctx, cachePath, chainDepth);
+            X509VerifyStatusCode response;
+            // SAFETY: To be audited
+            unsafe
+            {
+                response = (X509VerifyStatusCode)CryptoNative_X509ChainGetCachedOcspStatus(ctx, cachePath, chainDepth);
+            }
 
             if (response.Code < 0)
             {
@@ -32,11 +37,16 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative)]
-        private static partial int CryptoNative_X509ChainHasStapledOcsp(SafeX509StoreCtxHandle storeCtx);
+        private static unsafe partial int CryptoNative_X509ChainHasStapledOcsp(SafeX509StoreCtxHandle storeCtx);
 
         internal static bool X509ChainHasStapledOcsp(SafeX509StoreCtxHandle storeCtx)
         {
-            int resp = CryptoNative_X509ChainHasStapledOcsp(storeCtx);
+            int resp;
+            // SAFETY: To be audited
+            unsafe
+            {
+                resp = CryptoNative_X509ChainHasStapledOcsp(storeCtx);
+            }
 
             if (resp == 1)
             {
@@ -48,7 +58,7 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative, StringMarshalling = StringMarshalling.Utf8)]
-        private static partial int CryptoNative_X509ChainVerifyOcsp(
+        private static unsafe partial int CryptoNative_X509ChainVerifyOcsp(
             SafeX509StoreCtxHandle ctx,
             SafeOcspRequestHandle req,
             SafeOcspResponseHandle resp,
@@ -62,7 +72,12 @@ internal static partial class Interop
             string cachePath,
             int chainDepth)
         {
-            X509VerifyStatusCode response = (X509VerifyStatusCode)CryptoNative_X509ChainVerifyOcsp(ctx, req, resp, cachePath, chainDepth);
+            X509VerifyStatusCode response;
+            // SAFETY: To be audited
+            unsafe
+            {
+                response = (X509VerifyStatusCode)CryptoNative_X509ChainVerifyOcsp(ctx, req, resp, cachePath, chainDepth);
+            }
 
             if (response.Code < 0)
             {
@@ -74,13 +89,18 @@ internal static partial class Interop
         }
 
         [LibraryImport(Libraries.CryptoNative)]
-        private static partial SafeOcspRequestHandle CryptoNative_X509ChainBuildOcspRequest(
+        private static unsafe partial SafeOcspRequestHandle CryptoNative_X509ChainBuildOcspRequest(
             SafeX509StoreCtxHandle storeCtx,
             int chainDepth);
 
         internal static SafeOcspRequestHandle X509ChainBuildOcspRequest(SafeX509StoreCtxHandle storeCtx, int chainDepth)
         {
-            SafeOcspRequestHandle req = CryptoNative_X509ChainBuildOcspRequest(storeCtx, chainDepth);
+            SafeOcspRequestHandle req;
+            // SAFETY: To be audited
+            unsafe
+            {
+                req = CryptoNative_X509ChainBuildOcspRequest(storeCtx, chainDepth);
+            }
 
             if (req.IsInvalid)
             {

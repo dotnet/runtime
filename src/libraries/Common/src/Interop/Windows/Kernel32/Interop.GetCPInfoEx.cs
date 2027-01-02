@@ -38,37 +38,45 @@ internal static partial class Interop
 #endif
         }
 
-        internal static unsafe int GetLeadByteRanges(int codePage, byte[] leadByteRanges)
+        internal static int GetLeadByteRanges(int codePage, byte[] leadByteRanges)
         {
             int count = 0;
             CPINFOEXW cpInfo;
-            if (GetCPInfoExW((uint)codePage, 0, &cpInfo) != BOOL.FALSE)
+            // SAFETY: To be audited
+            unsafe
             {
-                // we don't care about the last 2 bytes as those are nulls
-                for (int i = 0; i < 10 && leadByteRanges[i] != 0; i += 2)
+                if (GetCPInfoExW((uint)codePage, 0, &cpInfo) != BOOL.FALSE)
                 {
-                    leadByteRanges[i] = cpInfo.LeadByte[i];
-                    leadByteRanges[i + 1] = cpInfo.LeadByte[i + 1];
-                    count++;
+                    // we don't care about the last 2 bytes as those are nulls
+                    for (int i = 0; i < 10 && leadByteRanges[i] != 0; i += 2)
+                    {
+                        leadByteRanges[i] = cpInfo.LeadByte[i];
+                        leadByteRanges[i + 1] = cpInfo.LeadByte[i + 1];
+                        count++;
+                    }
                 }
             }
             return count;
         }
 
-        internal static unsafe bool TryGetACPCodePage(out int codePage)
+        internal static bool TryGetACPCodePage(out int codePage)
         {
             // Note: GetACP is not available in the Windows Store Profile, but calling
             // GetCPInfoEx with the value CP_ACP (0) yields the same result.
             CPINFOEXW cpInfo;
-            if (GetCPInfoExW(CP_ACP, 0, &cpInfo) != BOOL.FALSE)
+            // SAFETY: To be audited
+            unsafe
             {
-                codePage = (int)cpInfo.CodePage;
-                return true;
-            }
-            else
-            {
-                codePage = 0;
-                return false;
+                if (GetCPInfoExW(CP_ACP, 0, &cpInfo) != BOOL.FALSE)
+                {
+                    codePage = (int)cpInfo.CodePage;
+                    return true;
+                }
+                else
+                {
+                    codePage = 0;
+                    return false;
+                }
             }
         }
     }

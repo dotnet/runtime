@@ -2621,7 +2621,6 @@ PhaseStatus Compiler::fgWasmFindGCRefCandidates()
             fgAddHandlerLiveVars(block, ehLive, memoryLive);
         }
 
-        compCurLifeTree = nullptr;
         VarSetOps::Assign(this, compCurLife, block->bbLiveIn);
         for (GenTree* tree : LIR::AsRange(block))
         {
@@ -4488,7 +4487,7 @@ PhaseStatus Compiler::fgWasmVirtualIP()
 
             GenTree* const spLocal = gtNewLclVarNode(lvaWasmSpArg, TYP_I_IMPL);
             GenTree* const virtualIPslotAddr =
-                gtNewOperNode(GT_ADD, TYP_I_IMPL, spLocal, gtNewIconNode(TARGET_POINTER_SIZE));
+                gtNewOperNode(GT_ADD, TYP_I_IMPL, spLocal, gtNewIconNode(TARGET_POINTER_SIZE, TYP_I_IMPL));
             GenTreeFlags indirFlags = GTF_IND_NONFAULTING | GTF_IND_TGT_NOT_HEAP;
             setVirtualIP            = gtNewStoreIndNode(TYP_INT, virtualIPslotAddr, virtualIPValue, indirFlags);
         }

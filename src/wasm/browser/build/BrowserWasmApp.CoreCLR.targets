@@ -555,14 +555,28 @@
   <!-- Check overrides after all imports; the SDK resolver cannot use the in-repo crossgen2 layout.
        Keep CallTarget separate so its output items reach the generator. -->
   <Target Name="_CoreCLRResolvePortableCallHelpersGenerator"
-          BeforeTargets="_CoreCLRGenerateManagedToNative"
           Condition="'$(Crossgen2Path)' == '' and '$(Crossgen2InBuildDir)' == '' and '$(Crossgen2ToolPath)' == ''"
           DependsOnTargets="ResolveFrameworkReferences">
     <CallTarget Targets="ResolveReadyToRunCompilers"
                 Condition="'@(ResolvedCrossgen2Pack)' != ''" />
   </Target>
 
-  <Target Name="_CoreCLRGenerateManagedToNative">
+  <Target Name="_CoreCLRResolveCrossgen2ForNativeObjects" DependsOnTargets="_CoreCLRResolvePortableCallHelpersGenerator">
+    <PropertyGroup>
+      <_Crossgen2ExeSuffix Condition="'$(OS)' == 'Windows_NT'">.exe</_Crossgen2ExeSuffix>
+      <Crossgen2Path Condition="'$(Crossgen2Path)' == '' and '$(Crossgen2InBuildDir)' != ''">$([MSBuild]::NormalizePath('$(Crossgen2InBuildDir)', 'crossgen2$(_Crossgen2ExeSuffix)'))</Crossgen2Path>
+      <Crossgen2Path Condition="'$(Crossgen2Path)' == ''">$(Crossgen2ToolPath)</Crossgen2Path>
+      <Crossgen2Path Condition="'$(Crossgen2Path)' == ''">@(Crossgen2Tool)</Crossgen2Path>
+    </PropertyGroup>
+    <Error Condition="'$(Crossgen2Path)' == ''"
+           Text="Could not resolve crossgen2. Update the .NET SDK and restore the project, or set %24(Crossgen2Path) to a crossgen2 executable." />
+    <Error Condition="'$([System.IO.Path]::GetExtension(`$(Crossgen2Path)`))' == '.dll'"
+           Text="Set %24(Crossgen2Path) to a crossgen2 executable, not the DLL '$(Crossgen2Path)'." />
+    <Error Condition="!Exists('$(Crossgen2Path)')"
+           Text="crossgen2 executable not found: '$(Crossgen2Path)'. Build or restore crossgen2, or correct %24(Crossgen2Path)." />
+  </Target>
+
+  <Target Name="_CoreCLRGenerateManagedToNative" DependsOnTargets="_CoreCLRResolveCrossgen2ForNativeObjects">
     <PropertyGroup>
       <_WasmCallHelpersObjectPath>$(_WasmIntermediateOutputPath)callhelpers.o</_WasmCallHelpersObjectPath>
     </PropertyGroup>
@@ -624,21 +638,6 @@
     <ItemGroup Condition="'$(_HasCoreLib)' != 'true'">
       <_WasmManagedAssemblies Include="$(_CoreLibPath)" />
     </ItemGroup>
-
-    <!-- crossgen2 provides the wasm type layout needed to generate call helpers. -->
-    <PropertyGroup>
-      <_Crossgen2ExeSuffix Condition="'$(OS)' == 'Windows_NT'">.exe</_Crossgen2ExeSuffix>
-      <Crossgen2Path Condition="'$(Crossgen2Path)' == '' and '$(Crossgen2InBuildDir)' != ''">$([MSBuild]::NormalizePath('$(Crossgen2InBuildDir)', 'crossgen2$(_Crossgen2ExeSuffix)'))</Crossgen2Path>
-      <Crossgen2Path Condition="'$(Crossgen2Path)' == ''">$(Crossgen2ToolPath)</Crossgen2Path>
-      <Crossgen2Path Condition="'$(Crossgen2Path)' == ''">@(Crossgen2Tool)</Crossgen2Path>
-    </PropertyGroup>
-
-    <Error Condition="'$(Crossgen2Path)' == ''"
-           Text="Could not resolve crossgen2. Update the .NET SDK and restore the project, or set %24(Crossgen2Path) to a crossgen2 executable." />
-    <Error Condition="'$([System.IO.Path]::GetExtension(`$(Crossgen2Path)`))' == '.dll'"
-           Text="Set %24(Crossgen2Path) to a crossgen2 executable, not the DLL '$(Crossgen2Path)'." />
-    <Error Condition="!Exists('$(Crossgen2Path)')"
-           Text="crossgen2 executable not found: '$(Crossgen2Path)'. Build or restore crossgen2, or correct %24(Crossgen2Path)." />
 
     <PropertyGroup>
       <_Crossgen2GeneratorRsp>$(_WasmIntermediateOutputPath)callhelpers-generator.rsp</_Crossgen2GeneratorRsp>
@@ -735,10 +734,11 @@
       <_WasmRuntimeLibrary Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libz.a" />
     </ItemGroup>
 
-    <!-- Only app relinks can replace the default timezone archive. -->
-    <ItemGroup Condition="'$(IsBrowserWasmProject)' != 'true' or '$(WasmCustomTimezoneDataDirectory)' == ''">
+    <ItemGroup>
       <_WasmRuntimeLibrary Condition="'$(InvariantTimezone)' != 'true'" Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libSystem.Native.TimeZoneData.a" />
       <_WasmRuntimeLibrary Condition="'$(InvariantTimezone)' == 'true'" Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libSystem.Native.TimeZoneData.Invariant.a" />
+      <_WasmRuntimeLibrary Condition="'$(InvariantTimezone)' != 'true' and ('$(IsBrowserWasmProject)' != 'true' or '$(WasmCustomTimezoneDataDirectory)' == '')"
+                           Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)timezone-data.o" />
     </ItemGroup>
   </Target>
 

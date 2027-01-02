@@ -57,7 +57,7 @@ internal sealed class MethodCollector(CollectorTarget target)
             || !_capturedCodeBlocks.Add(codeBlock.Address))
             return;
 
-        executionManager.GetGCInfo(codeBlock, out _, out _);
+        EnumerateGCInfo(instructionPointer, codeBlock);
 
         IDebugInfo debugInfo = _collectorTarget.Target.Contracts.DebugInfo;
         if (!debugInfo.HasDebugInfo(instructionPointer))
@@ -69,6 +69,31 @@ internal sealed class MethodCollector(CollectorTarget target)
 
         foreach (DebugVarInfo _ in debugInfo.GetMethodVarInfo(instructionPointer, out _))
         {
+        }
+    }
+
+    private void EnumerateGCInfo(TargetCodePointer instructionPointer, CodeBlockHandle codeBlock)
+    {
+        IExecutionManager executionManager = _collectorTarget.Target.Contracts.ExecutionManager;
+        executionManager.GetGCInfo(codeBlock, out TargetPointer gcInfoAddress, out uint gcVersion);
+        if (gcInfoAddress == TargetPointer.Null)
+            return;
+
+        try
+        {
+            IGCInfo gcInfo = _collectorTarget.Target.Contracts.GCInfo;
+            IGCInfoHandle handle = executionManager.GetCodeKind(instructionPointer) == CodeKind.Interpreter
+                ? gcInfo.DecodeInterpreterGCInfo(gcInfoAddress, gcVersion)
+                : gcInfo.DecodePlatformSpecificGCInfo(gcInfoAddress, gcVersion);
+
+            // Force decoding of all GCInfo tables (header, interruptible/no-GC ranges, safe points,
+            // slot lifetimes, and x86 transitions) so the read shim records every byte GCInfo consumers read.
+            _ = gcInfo.GetInterruptibleRanges(handle);
+            _ = gcInfo.GetSlotLifetimes(handle);
+        }
+        catch (System.Exception ex) when (ex.HResult != HResults.COR_E_OPERATIONCANCELED)
+        {
+            // Best-effort: an unreadable or unsupported GCInfo blob must not abort debug-info enumeration.
         }
     }
 

@@ -21,14 +21,22 @@ namespace System.Runtime.InteropServices.Tests
             IntPtr memory = Marshal.AllocHGlobal(size + sizeof(int));
             try
             {
-                Marshal.WriteInt32(memory, size, 0xFF);
-                Marshal.StructureToPtr(structure1, memory, false);
-                Marshal.StructureToPtr(structure1, memory, true);
-                Assert.Equal(0xFF, Marshal.ReadInt32(memory, size));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.WriteInt32(memory, size, 0xFF);
+                    Marshal.StructureToPtr(structure1, memory, false);
+                    Marshal.StructureToPtr(structure1, memory, true);
+                    Assert.Equal(0xFF, Marshal.ReadInt32(memory, size));
+                }
             }
             finally
             {
-                Marshal.FreeHGlobal(memory);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeHGlobal(memory);
+                }
             }
         }
 
@@ -50,12 +58,20 @@ namespace System.Runtime.InteropServices.Tests
             IntPtr memory = Marshal.AllocHGlobal(size);
             try
             {
-                Marshal.StructureToPtr(structure, memory, false);
-                Marshal.StructureToPtr(structure, memory, true);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.StructureToPtr(structure, memory, false);
+                    Marshal.StructureToPtr(structure, memory, true);
+                }
             }
             finally
             {
-                Marshal.FreeHGlobal(memory);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeHGlobal(memory);
+                }
             }
         }
 
@@ -79,12 +95,20 @@ namespace System.Runtime.InteropServices.Tests
             IntPtr memory = Marshal.AllocHGlobal(size);
             try
             {
-                Marshal.StructureToPtr(structure, memory, false);
-                Marshal.StructureToPtr(structure, memory, true);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.StructureToPtr(structure, memory, false);
+                    Marshal.StructureToPtr(structure, memory, true);
+                }
             }
             finally
             {
-                Marshal.FreeHGlobal(memory);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeHGlobal(memory);
+                }
             }
         }
 
@@ -103,28 +127,64 @@ namespace System.Runtime.InteropServices.Tests
             IntPtr memory = Marshal.AllocHGlobal(size);
             try
             {
-                Marshal.StructureToPtr(structure, memory, false);
-                Marshal.StructureToPtr(structure, memory, true);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.StructureToPtr(structure, memory, false);
+                    Marshal.StructureToPtr(structure, memory, true);
+                }
             }
             finally
             {
-                Marshal.DestroyStructure(memory, structure.GetType());
-                Marshal.FreeHGlobal(memory);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.DestroyStructure(memory, structure.GetType());
+                    Marshal.FreeHGlobal(memory);
+                }
             }
         }
 
         [Fact]
         public void StructureToPtr_NullPtr_ThrowsArgumentNullException()
         {
-            AssertExtensions.Throws<ArgumentNullException>("ptr", () => Marshal.StructureToPtr((object)new SomeTestStruct_Auto(), IntPtr.Zero, fDeleteOld: true));
-            AssertExtensions.Throws<ArgumentNullException>("ptr", () => Marshal.StructureToPtr(new SomeTestStruct_Auto(), IntPtr.Zero, fDeleteOld: true));
+            AssertExtensions.Throws<ArgumentNullException>("ptr", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.StructureToPtr((object)new SomeTestStruct_Auto(), IntPtr.Zero, fDeleteOld: true);
+                }
+            });
+            AssertExtensions.Throws<ArgumentNullException>("ptr", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.StructureToPtr(new SomeTestStruct_Auto(), IntPtr.Zero, fDeleteOld: true);
+                }
+            });
         }
 
         [Fact]
         public void StructureToPtr_NullStructure_ThrowsArgumentNullException()
         {
-            AssertExtensions.Throws<ArgumentNullException>("structure", () => Marshal.StructureToPtr(null, (IntPtr)1, fDeleteOld: true));
-            AssertExtensions.Throws<ArgumentNullException>("structure", () => Marshal.StructureToPtr<object>(null, (IntPtr)1, fDeleteOld: true));
+            AssertExtensions.Throws<ArgumentNullException>("structure", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.StructureToPtr(null, (IntPtr)1, fDeleteOld: true);
+                }
+            });
+            AssertExtensions.Throws<ArgumentNullException>("structure", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.StructureToPtr<object>(null, (IntPtr)1, fDeleteOld: true);
+                }
+            });
         }
 
         public static IEnumerable<object[]> StructureToPtr_GenericClass_TestData()
@@ -137,8 +197,22 @@ namespace System.Runtime.InteropServices.Tests
         [MemberData(nameof(StructureToPtr_GenericClass_TestData))]
         public void StructureToPtr_GenericObject_ThrowsArgumentException(object o)
         {
-            AssertExtensions.Throws<ArgumentException>("structure", () => Marshal.StructureToPtr(o, (IntPtr)1, fDeleteOld: true));
-            AssertExtensions.Throws<ArgumentException>("structure", () => Marshal.StructureToPtr<object>(o, (IntPtr)1, fDeleteOld: true));
+            AssertExtensions.Throws<ArgumentException>("structure", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.StructureToPtr(o, (IntPtr)1, fDeleteOld: true);
+                }
+            });
+            AssertExtensions.Throws<ArgumentException>("structure", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.StructureToPtr<object>(o, (IntPtr)1, fDeleteOld: true);
+                }
+            });
         }
 
         public static IEnumerable<object[]> StructureToPtr_NonBlittableObject_TestData()
@@ -152,8 +226,22 @@ namespace System.Runtime.InteropServices.Tests
         [MemberData(nameof(StructureToPtr_NonBlittableObject_TestData))]
         public void StructureToPtr_NonBlittable_ThrowsArgumentException(object o)
         {
-            AssertExtensions.Throws<ArgumentException>("structure", () => Marshal.StructureToPtr(o, (IntPtr)1, fDeleteOld: true));
-            AssertExtensions.Throws<ArgumentException>("structure", () => Marshal.StructureToPtr<object>(o, (IntPtr)1, fDeleteOld: true));
+            AssertExtensions.Throws<ArgumentException>("structure", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.StructureToPtr(o, (IntPtr)1, fDeleteOld: true);
+                }
+            });
+            AssertExtensions.Throws<ArgumentException>("structure", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.StructureToPtr<object>(o, (IntPtr)1, fDeleteOld: true);
+                }
+            });
         }
 
         [Fact]
@@ -161,8 +249,22 @@ namespace System.Runtime.InteropServices.Tests
         public void StructureToPtr_AutoLayout_ThrowsArgumentException()
         {
             var someTs_Auto = new SomeTestStruct_Auto();
-            AssertExtensions.Throws<ArgumentException>("structure", () => Marshal.StructureToPtr((object)someTs_Auto, (IntPtr)1, fDeleteOld: true));
-            AssertExtensions.Throws<ArgumentException>("structure", () => Marshal.StructureToPtr(someTs_Auto, (IntPtr)1, fDeleteOld: true));
+            AssertExtensions.Throws<ArgumentException>("structure", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.StructureToPtr((object)someTs_Auto, (IntPtr)1, fDeleteOld: true);
+                }
+            });
+            AssertExtensions.Throws<ArgumentException>("structure", () =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.StructureToPtr(someTs_Auto, (IntPtr)1, fDeleteOld: true);
+                }
+            });
         }
 
         [Fact]
@@ -183,77 +285,134 @@ namespace System.Runtime.InteropServices.Tests
             IntPtr memory = Marshal.AllocHGlobal(size);
             try
             {
-                Assert.Throws<ArgumentException>(() => Marshal.StructureToPtr(structure, memory, false));
-                Assert.Throws<ArgumentException>(() => Marshal.StructureToPtr(structure, memory, true));
+                Assert.Throws<ArgumentException>(() =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.StructureToPtr(structure, memory, false);
+                    }
+                });
+                Assert.Throws<ArgumentException>(() =>
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.StructureToPtr(structure, memory, true);
+                    }
+                });
             }
             finally
             {
-                Marshal.FreeHGlobal(memory);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeHGlobal(memory);
+                }
             }
         }
 
         [Fact]
-        public unsafe void StructureToPtr_StructWithBlittableFixedBuffer_In_NonBlittable_Success()
+        public void StructureToPtr_StructWithBlittableFixedBuffer_In_NonBlittable_Success()
         {
             var str = default(NonBlittableContainingBuffer);
 
             // Assign values to the bytes.
             byte* ptr = (byte*)&str.bufferStruct;
             for (int i = 0; i < sizeof(HasFixedBuffer); i++)
-                ptr[i] = (byte)(0x11 * (i + 1));
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    ptr[i] = (byte)(0x11 * (i + 1));
+                }
+            }
 
             HasFixedBuffer* original = (HasFixedBuffer*)ptr;
 
             // Marshal the parent struct.
             var parentStructIntPtr = Marshal.AllocHGlobal(Marshal.SizeOf<NonBlittableContainingBuffer>());
-            Marshal.StructureToPtr(str, parentStructIntPtr, false);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.StructureToPtr(str, parentStructIntPtr, false);
+            }
             try
             {
                 HasFixedBuffer* bufferStructPtr = (HasFixedBuffer*)parentStructIntPtr.ToPointer();
-                Assert.Equal(original->buffer[0], bufferStructPtr->buffer[0]);
-                Assert.Equal(original->buffer[1], bufferStructPtr->buffer[1]);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(original->buffer[0], bufferStructPtr->buffer[0]);
+                    Assert.Equal(original->buffer[1], bufferStructPtr->buffer[1]);
+                }
             }
             finally
             {
-                Marshal.DestroyStructure<NonBlittableContainingBuffer>(parentStructIntPtr);
-                Marshal.FreeHGlobal(parentStructIntPtr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.DestroyStructure<NonBlittableContainingBuffer>(parentStructIntPtr);
+                    Marshal.FreeHGlobal(parentStructIntPtr);
+                }
             }
         }
 
         [Fact]
-        public unsafe void StructureToPtr_NonBlittableStruct_WithBlittableFixedBuffer_Success()
+        public void StructureToPtr_NonBlittableStruct_WithBlittableFixedBuffer_Success()
         {
             NonBlittableWithBlittableBuffer x = new NonBlittableWithBlittableBuffer();
-            x.f[0] = 1;
-            x.f[1] = 2;
-            x.f[2] = 3;
+            // SAFETY: To be audited
+            unsafe
+            {
+                x.f[0] = 1;
+                x.f[1] = 2;
+                x.f[2] = 3;
+            }
             x.s = null;
 
             int size = Marshal.SizeOf(typeof(NonBlittableWithBlittableBuffer));
             byte* p = stackalloc byte[size];
-            Marshal.StructureToPtr(x, (IntPtr)p, false);
-            NonBlittableWithBlittableBuffer y = Marshal.PtrToStructure<NonBlittableWithBlittableBuffer>((IntPtr)p);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.StructureToPtr(x, (IntPtr)p, false);
+                NonBlittableWithBlittableBuffer y = Marshal.PtrToStructure<NonBlittableWithBlittableBuffer>((IntPtr)p);
 
-            Assert.Equal(x.f[0], y.f[0]);
-            Assert.Equal(x.f[1], y.f[1]);
-            Assert.Equal(x.f[2], y.f[2]);
+                Assert.Equal(x.f[0], y.f[0]);
+                Assert.Equal(x.f[1], y.f[1]);
+                Assert.Equal(x.f[2], y.f[2]);
+            }
         }
 
         [Fact]
-        public unsafe void StructureToPtr_OpaqueStruct_In_NonBlittableStructure_Success()
+        public void StructureToPtr_OpaqueStruct_In_NonBlittableStructure_Success()
         {
             NonBlittableWithOpaque x = new NonBlittableWithOpaque();
             byte* opaqueData = (byte*)&x.opaque;
-            *opaqueData = 1;
+            // SAFETY: To be audited
+            unsafe
+            {
+                *opaqueData = 1;
+            }
 
             int size = Marshal.SizeOf(typeof(NonBlittableWithOpaque));
             byte* p = stackalloc byte[size];
-            Marshal.StructureToPtr(x, (IntPtr)p, false);
-            NonBlittableWithOpaque y = Marshal.PtrToStructure<NonBlittableWithOpaque>((IntPtr)p);
+            NonBlittableWithOpaque y;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.StructureToPtr(x, (IntPtr)p, false);
+                y = Marshal.PtrToStructure<NonBlittableWithOpaque>((IntPtr)p);
+            }
 
             byte* marshaledOpaqueData = (byte*)&y.opaque;
 
-            Assert.Equal(*opaqueData, *marshaledOpaqueData);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(*opaqueData, *marshaledOpaqueData);
+            }
         }
 
         [Fact]
@@ -272,12 +431,16 @@ namespace System.Runtime.InteropServices.Tests
                 b = 0x55,
             });
 
-            static unsafe void MarshalAndDestroy<T>(T value) where T : struct
+            static void MarshalAndDestroy<T>(T value) where T : struct
             {
                 int sizeof_T = Marshal.SizeOf<T>();
                 void* ptr = stackalloc byte[sizeof_T];
-                Marshal.StructureToPtr(value, (IntPtr)ptr, false);
-                Marshal.DestroyStructure<T>((IntPtr)ptr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.StructureToPtr(value, (IntPtr)ptr, false);
+                    Marshal.DestroyStructure<T>((IntPtr)ptr);
+                }
             }
         }
 
@@ -311,7 +474,7 @@ namespace System.Runtime.InteropServices.Tests
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        public unsafe struct HasFixedBuffer
+        public struct HasFixedBuffer
         {
             public short member;
             public fixed byte buffer[2];
@@ -326,7 +489,7 @@ namespace System.Runtime.InteropServices.Tests
             public IntPtr intPtr;
         }
 
-        unsafe struct NonBlittableWithBlittableBuffer
+        struct NonBlittableWithBlittableBuffer
         {
             public fixed int f[100];
             public string s;

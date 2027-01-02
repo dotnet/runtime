@@ -347,7 +347,12 @@ namespace Microsoft.Win32.SafeHandles
         /// </summary>
         internal bool ReleaseNativeWithNCryptFreeObject()
         {
-            ErrorCode errorCode = Interop.NCrypt.NCryptFreeObject(handle);
+            ErrorCode errorCode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                errorCode = Interop.NCrypt.NCryptFreeObject(handle);
+            }
             bool success = (errorCode == ErrorCode.ERROR_SUCCESS);
             Debug.Assert(success);
             return success;

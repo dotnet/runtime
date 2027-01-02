@@ -16,7 +16,11 @@ namespace Microsoft.Win32.SafeHandles
 
         protected override bool ReleaseHandle()
         {
-            Interop.Crypto.X509ExtensionDestroy(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Crypto.X509ExtensionDestroy(handle);
+            }
             SetHandle(IntPtr.Zero);
             return true;
         }

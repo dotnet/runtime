@@ -59,7 +59,11 @@ namespace System.Security.Cryptography
         internal LiteHash(PAL_HashAlgorithm algorithm)
         {
             int hashSizeInBytes;
-            _ctx = Interop.AppleCrypto.DigestCreate(algorithm, out hashSizeInBytes);
+            // SAFETY: To be audited
+            unsafe
+            {
+                _ctx = Interop.AppleCrypto.DigestCreate(algorithm, out hashSizeInBytes);
+            }
 
             if (hashSizeInBytes < 0)
             {
@@ -103,7 +107,12 @@ namespace System.Security.Cryptography
 
         public LiteHash Clone()
         {
-            SafeDigestCtxHandle cloneCtx = Interop.AppleCrypto.DigestClone(_ctx);
+            SafeDigestCtxHandle cloneCtx;
+            // SAFETY: To be audited
+            unsafe
+            {
+                cloneCtx = Interop.AppleCrypto.DigestClone(_ctx);
+            }
 
             if (cloneCtx.IsInvalid)
             {
@@ -146,7 +155,12 @@ namespace System.Security.Cryptography
 
         public void Reset()
         {
-            int ret = Interop.AppleCrypto.DigestReset(_ctx);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = Interop.AppleCrypto.DigestReset(_ctx);
+            }
 
             if (ret != Success)
             {
@@ -173,7 +187,11 @@ namespace System.Security.Cryptography
         internal LiteHmac(PAL_HashAlgorithm algorithm, ReadOnlySpan<byte> key, bool preinitialize)
         {
             int hashSizeInBytes = 0;
-            _ctx = Interop.AppleCrypto.HmacCreate(algorithm, ref hashSizeInBytes);
+            // SAFETY: To be audited
+            unsafe
+            {
+                _ctx = Interop.AppleCrypto.HmacCreate(algorithm, ref hashSizeInBytes);
+            }
 
             if (hashSizeInBytes < 0)
             {
@@ -224,7 +242,12 @@ namespace System.Security.Cryptography
 
         public LiteHmac Clone()
         {
-            SafeHmacHandle cloneCtx = Interop.AppleCrypto.HmacClone(_ctx);
+            SafeHmacHandle cloneCtx;
+            // SAFETY: To be audited
+            unsafe
+            {
+                cloneCtx = Interop.AppleCrypto.HmacClone(_ctx);
+            }
 
             if (cloneCtx.IsInvalid)
             {

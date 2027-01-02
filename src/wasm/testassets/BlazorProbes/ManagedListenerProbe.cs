@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Diagnostics.Metrics;
 using System.Diagnostics.Tracing;
 
 namespace BlazorBasicTestApp;
@@ -24,7 +25,9 @@ internal static class ManagedListenerProbe
             {
                 EventSource.SetCurrentThreadActivityId(previousActivityId);
             }
+            listener.DisableEvents(source);
             Console.WriteLine($"Managed listener received: {listener.Received}");
+            Console.WriteLine($"Managed listener received event: {listener.Received == 42}");
             Console.WriteLine($"Managed listener preserved activity ID: {listener.ActivityId == activityId}");
         }
 
@@ -35,6 +38,24 @@ internal static class ManagedListenerProbe
             source.Write("Message", new EventSourceOptions { Level = EventLevel.Informational });
             Console.WriteLine($"Managed listener received dynamic event: {listener.ReceivedDynamic}");
         }
+    }
+
+    public static void RunMetrics()
+    {
+        using var meter = new Meter("BrowserTestMetrics");
+        using var listener = new MeterListener();
+        int measurement = 0;
+        listener.InstrumentPublished = (instrument, meterListener) =>
+        {
+            if (ReferenceEquals(instrument.Meter, meter))
+            {
+                meterListener.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<int>((_, value, _, _) => measurement += value);
+        listener.Start();
+        meter.CreateCounter<int>("measurements").Add(7);
+        Console.WriteLine($"Managed listener received measurement: {measurement}");
     }
 
     private sealed class TestEventSource : EventSource

@@ -181,7 +181,7 @@ restriction prevents custom modifiers from forming recursive TypeSpec encodings.
 
 ### 3. Custom modifiers can go in more places than specified
 
-Most notably, II.23.2.14 and II.23.21.12 (`Type` and `TypeSpec` grammars)
+Most notably, II.23.2.12 and II.23.2.14 (`Type` and `TypeSpec` grammars)
 are missing custom modifiers for the element type of `ARRAY` and the
 type arguments of `GENERICINST`.
 
@@ -291,7 +291,7 @@ Already addressed by changes in proposal #3 above.
 ### 5. TypeSpecs can encode more than specified
 
 In II.23.2.14, the grammar for a `TypeSpec` blob is a subset of the
-`Type` grammar defined in II.23.21.12. However, in practice, it is
+`Type` grammar defined in II.23.2.12. However, in practice, it is
 possible to have other types than what is listed.
 
 Most notably, the important use of the `constrained.` IL prefix with
@@ -976,7 +976,7 @@ conv.ovf.i4.un
 ```
 was ambiguous, it could treat -1 as 0xFFFFFFFF and return 0xFFFFFFFF or it could throw an overflow exception.
 
-### III.3.19, conv.ovf.to type.un (page 354)
+### III.3.29, conv.ovf.to type.un (page 354)
 (Edit 1st Description paragraph:)
 Convert the value on top of the stack to the type specified in the opcode, and leave that converted
 value on the top of the stack. If the value cannot be represented, an exception is thrown.
@@ -1158,7 +1158,7 @@ A conforming CLI shall guarantee that read and write access of *built-in primiti
 
 ## Backward branch constraints
 
-Section "II.1.7.5 Backward branch constraints" is deleted. These constraints were not enforced by any mainstream .NET runtime and they are not respected by .NET compilers. It means that it is not possible to infer the exact state of the evaluation stack at every instruction with a single forward-pass through the CIL instruction stream.
+Section "III.1.7.5 Backward branch constraints" is deleted. These constraints were not enforced by any mainstream .NET runtime and they are not respected by .NET compilers. It means that it is not possible to infer the exact state of the evaluation stack at every instruction with a single forward-pass through the CIL instruction stream.
 
 ## Transient pointers
 
@@ -1190,7 +1190,7 @@ In section II.10.1, `extended` is added as a possible value for `ClassAttr`.
 
 In section II.10.1.2, `extended` is added as a type layout attribute, and the following entry is added in the list of layout attributes:
 
-- **extended**: The CLI shal lay out the files based on the rules indicated by the first parameter to a custom attribute of type `System.Runtime.InteropServices.ExtendedLayoutAttribute` on the type.
+- **extended**: The CLI shall lay out the fields based on the rules indicated by the first parameter to a custom attribute of type `System.Runtime.InteropServices.ExtendedLayoutAttribute` on the type.
 
 In section II.10.7, the following clause is appended:
 
@@ -1221,7 +1221,7 @@ In section II.23.1.15, the following row is added to the table:
 |-----|------|------|
 | `ExtendedLayout` | 0x00000018 | Layout is supplied by a `System.Runtime.InteropServices.ExtendedLayoutAttribute` custom attribute |
 
-## Implict argument coercion rules
+## Implicit argument coercion rules
 
 Implicit argument coercion as defined in section III.1.6 does not match with existing practice in CLR runtimes. Notably, implicit argument coercion of an `int32` on the IL evaluation stack to a `native unsigned int` is a sign extending operation, not a zero-extending operation.
 

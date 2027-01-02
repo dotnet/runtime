@@ -38,7 +38,7 @@ namespace System.Numerics.Tensors
             InvokeSpanIntoSpan(x, new RotateRightOperator<T>(rotateAmount), destination);
 
         /// <summary>T.RotateLeft(amount)</summary>
-        private readonly unsafe struct RotateLeftOperator<T>(int amount) : IStatefulUnaryOperator<T> where T : IBinaryInteger<T>
+        private readonly struct RotateLeftOperator<T>(int amount) : IStatefulUnaryOperator<T> where T : IBinaryInteger<T>
         {
             private readonly int _amount = amount;
 
@@ -51,7 +51,7 @@ namespace System.Numerics.Tensors
         }
 
         /// <summary>T.RotateRight(amount)</summary>
-        private readonly unsafe struct RotateRightOperator<T>(int amount) : IStatefulUnaryOperator<T> where T : IBinaryInteger<T>
+        private readonly struct RotateRightOperator<T>(int amount) : IStatefulUnaryOperator<T> where T : IBinaryInteger<T>
         {
             private readonly int _amount = amount;
 

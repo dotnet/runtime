@@ -180,14 +180,18 @@ namespace System.Security.Cryptography.X509Certificates
             {
                 int cbData = IntPtr.Size;
 
-                if (Interop.Crypt32.CertGetCertificateContextProperty(
-                    certificateContext,
-                    Interop.Crypt32.CertContextPropId.CERT_NCRYPT_KEY_HANDLE_PROP_ID,
-                    out IntPtr privateKeyPtr,
-                    ref cbData))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    handleOptions = CngKeyHandleOpenOptions.EphemeralKey;
-                    return CreateSafeNCryptKeyHandle(privateKeyPtr, certificateContext);
+                    if (Interop.Crypt32.CertGetCertificateContextProperty(
+                        certificateContext,
+                        Interop.Crypt32.CertContextPropId.CERT_NCRYPT_KEY_HANDLE_PROP_ID,
+                        out IntPtr privateKeyPtr,
+                        ref cbData))
+                    {
+                        handleOptions = CngKeyHandleOpenOptions.EphemeralKey;
+                        return CreateSafeNCryptKeyHandle(privateKeyPtr, certificateContext);
+                    }
                 }
             }
 
@@ -196,21 +200,25 @@ namespace System.Security.Cryptography.X509Certificates
             handleOptions = CngKeyHandleOpenOptions.None;
             try
             {
-                if (!Interop.Crypt32.CryptAcquireCertificatePrivateKey(
-                    certificateContext,
-                    Interop.Crypt32.CryptAcquireCertificatePrivateKeyFlags.CRYPT_ACQUIRE_ONLY_NCRYPT_KEY_FLAG,
-                    IntPtr.Zero,
-                    out privateKey,
-                    out Interop.Crypt32.CryptKeySpec _,
-                    out freeKey))
+                // SAFETY: To be audited
+                unsafe
                 {
+                    if (!Interop.Crypt32.CryptAcquireCertificatePrivateKey(
+                        certificateContext,
+                        Interop.Crypt32.CryptAcquireCertificatePrivateKeyFlags.CRYPT_ACQUIRE_ONLY_NCRYPT_KEY_FLAG,
+                        IntPtr.Zero,
+                        out privateKey,
+                        out Interop.Crypt32.CryptKeySpec _,
+                        out freeKey))
+                    {
 
-                    // The documentation for CryptAcquireCertificatePrivateKey says that freeKey
-                    // should already be false if "key acquisition fails", and it can be presumed
-                    // that privateKey was set to 0.  But, just in case:
-                    freeKey = false;
-                    privateKey?.SetHandleAsInvalid();
-                    return null;
+                        // The documentation for CryptAcquireCertificatePrivateKey says that freeKey
+                        // should already be false if "key acquisition fails", and it can be presumed
+                        // that privateKey was set to 0.  But, just in case:
+                        freeKey = false;
+                        privateKey?.SetHandleAsInvalid();
+                        return null;
+                    }
                 }
 
                 // It is very unlikely that Windows will tell us !freeKey other than when reporting failure,
@@ -257,18 +265,23 @@ namespace System.Security.Cryptography.X509Certificates
         internal static CspParameters? GetPrivateKeyCsp(SafeCertContextHandle hCertContext)
         {
             int cbData = 0;
-            if (!Interop.Crypt32.CertGetCertificateContextProperty(hCertContext, Interop.Crypt32.CertContextPropId.CERT_KEY_PROV_INFO_PROP_ID, null, ref cbData))
+            // SAFETY: To be audited
+            unsafe
             {
+                if (!Interop.Crypt32.CertGetCertificateContextProperty(hCertContext, Interop.Crypt32.CertContextPropId.CERT_KEY_PROV_INFO_PROP_ID, null, ref cbData))
+                {
 #if NETFRAMEWORK
-                int dwErrorCode = Marshal.GetHRForLastWin32Error();
+                    int dwErrorCode = Marshal.GetHRForLastWin32Error();
 #else
-                int dwErrorCode = Marshal.GetLastPInvokeError();
+                    int dwErrorCode = Marshal.GetLastPInvokeError();
 #endif
-                if (dwErrorCode == ErrorCode.CRYPT_E_NOT_FOUND)
-                    return null;
-                throw dwErrorCode.ToCryptographicException();
+                    if (dwErrorCode == ErrorCode.CRYPT_E_NOT_FOUND)
+                        return null;
+                    throw dwErrorCode.ToCryptographicException();
+                }
             }
 
+            // SAFETY: To be audited
             unsafe
             {
                 byte[] privateKey = new byte[cbData];
@@ -293,7 +306,7 @@ namespace System.Security.Cryptography.X509Certificates
 #if !SYSTEM_SECURITY_CRYPTOGRAPHY
         [UnsupportedOSPlatform("browser")]
 #endif
-        internal static unsafe TCertificate? CopyWithPersistedCngKey(TCertificate certificate, CngKey cngKey)
+        internal static TCertificate? CopyWithPersistedCngKey(TCertificate certificate, CngKey cngKey)
         {
             if (string.IsNullOrEmpty(cngKey.KeyName))
             {
@@ -316,20 +329,28 @@ namespace System.Security.Cryptography.X509Certificates
             fixed (char* keyNamePtr = cngKey.KeyName)
             fixed (char* provNamePtr = cngKey.Provider!.Provider)
             {
-                keyProvInfo.pwszContainerName = keyNamePtr;
-                keyProvInfo.pwszProvName = provNamePtr;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    keyProvInfo.pwszContainerName = keyNamePtr;
+                    keyProvInfo.pwszProvName = provNamePtr;
+                }
                 keyProvInfo.dwFlags = machineKey ? Interop.Crypt32.CryptAcquireContextFlags.CRYPT_MACHINE_KEYSET : 0;
                 keyProvInfo.dwKeySpec = keySpec;
 
-                if (!Interop.Crypt32.CertSetCertificateContextProperty(
-                    newCert.Handle,
-                    Interop.Crypt32.CertContextPropId.CERT_KEY_PROV_INFO_PROP_ID,
-                    Interop.Crypt32.CertSetPropertyFlags.None,
-                    &keyProvInfo))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    Exception e = GetExceptionForLastError();
-                    newCert.Dispose();
-                    throw e;
+                    if (!Interop.Crypt32.CertSetCertificateContextProperty(
+                        newCert.Handle,
+                        Interop.Crypt32.CertContextPropId.CERT_KEY_PROV_INFO_PROP_ID,
+                        Interop.Crypt32.CertSetPropertyFlags.None,
+                        &keyProvInfo))
+                    {
+                        Exception e = GetExceptionForLastError();
+                        newCert.Dispose();
+                        throw e;
+                    }
                 }
             }
 
@@ -352,13 +373,17 @@ namespace System.Security.Cryptography.X509Certificates
                 TCertificate newCert = CopyFromRawBytes(certificate);
                 try
                 {
-                    if (!Interop.Crypt32.CertSetCertificateContextProperty(
-                        newCert.Handle,
-                        Interop.Crypt32.CertContextPropId.CERT_NCRYPT_KEY_HANDLE_PROP_ID,
-                        Interop.Crypt32.CertSetPropertyFlags.CERT_SET_PROPERTY_INHIBIT_PERSIST_FLAG,
-                        handle))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        throw GetExceptionForLastError();
+                        if (!Interop.Crypt32.CertSetCertificateContextProperty(
+                            newCert.Handle,
+                            Interop.Crypt32.CertContextPropId.CERT_NCRYPT_KEY_HANDLE_PROP_ID,
+                            Interop.Crypt32.CertSetPropertyFlags.CERT_SET_PROPERTY_INHIBIT_PERSIST_FLAG,
+                            handle))
+                        {
+                            throw GetExceptionForLastError();
+                        }
                     }
 
                     // The value was transferred to the certificate.

@@ -54,17 +54,28 @@ namespace System.Text.Encodings.Web
 
 
         [Fact]
-        public unsafe void TryEncodeUnicodeScalar_NegativeLengthBuffer()
+        public void TryEncodeUnicodeScalar_NegativeLengthBuffer()
         {
-            Assert.Throws<ArgumentOutOfRangeException>(() => HtmlEncoder.Default.TryEncodeUnicodeScalar(2, null, -1, out int _));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return HtmlEncoder.Default.TryEncodeUnicodeScalar(2, null, -1, out int _);
+                }
+            });
         }
 
         [Fact]
-        public unsafe void TryEncodeUnicodeScalar_InsufficientRoom()
+        public void TryEncodeUnicodeScalar_InsufficientRoom()
         {
             char* buffer = stackalloc char[1];
             int numberWritten;
-            Assert.False(HtmlEncoder.Default.TryEncodeUnicodeScalar(0x10000, buffer, 1, out numberWritten));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.False(HtmlEncoder.Default.TryEncodeUnicodeScalar(0x10000, buffer, 1, out numberWritten));
+            }
             Assert.Equal(0, numberWritten);
         }
 

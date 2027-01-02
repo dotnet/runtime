@@ -224,14 +224,22 @@ namespace System.Media
                 IsLoadCompleted = true;
 
                 ValidateSoundFile(localPath);
-                Interop.WinMM.PlaySound(localPath, IntPtr.Zero, Interop.WinMM.SND_NODEFAULT | flags);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.WinMM.PlaySound(localPath, IntPtr.Zero, Interop.WinMM.SND_NODEFAULT | flags);
+                }
             }
             else
             {
                 LoadSync();
                 Debug.Assert(_streamData != null);
                 ValidateSoundData(_streamData);
-                Interop.WinMM.PlaySound(_streamData, IntPtr.Zero, Interop.WinMM.SND_MEMORY | Interop.WinMM.SND_NODEFAULT | flags);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.WinMM.PlaySound(_streamData, IntPtr.Zero, Interop.WinMM.SND_MEMORY | Interop.WinMM.SND_NODEFAULT | flags);
+                }
             }
         }
 
@@ -425,7 +433,11 @@ namespace System.Media
 
         public void Stop()
         {
-            Interop.WinMM.PlaySound((byte[]?)null, IntPtr.Zero, Interop.WinMM.SND_PURGE);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.WinMM.PlaySound((byte[]?)null, IntPtr.Zero, Interop.WinMM.SND_PURGE);
+            }
         }
 
         public event AsyncCompletedEventHandler? LoadCompleted
@@ -536,9 +548,14 @@ namespace System.Media
             }
         }
 
-        private unsafe void ValidateSoundFile(string fileName)
+        private void ValidateSoundFile(string fileName)
         {
-            IntPtr hMIO = Interop.WinMM.mmioOpen(fileName, IntPtr.Zero, Interop.WinMM.MMIO_READ | Interop.WinMM.MMIO_ALLOCBUF);
+            IntPtr hMIO;
+            // SAFETY: To be audited
+            unsafe
+            {
+                hMIO = Interop.WinMM.mmioOpen(fileName, IntPtr.Zero, Interop.WinMM.MMIO_READ | Interop.WinMM.MMIO_ALLOCBUF);
+            }
             if (hMIO == IntPtr.Zero)
             {
                 throw new FileNotFoundException(SR.SoundAPIFileDoesNotExist, _soundLocation);
@@ -552,46 +569,54 @@ namespace System.Media
                     fccType = mmioFOURCC('W', 'A', 'V', 'E')
                 };
                 var ck = default(Interop.WinMM.MMCKINFO);
-                if (Interop.WinMM.mmioDescend(hMIO, &ckRIFF, null, Interop.WinMM.MMIO_FINDRIFF) != 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    throw new InvalidOperationException(SR.Format(SR.SoundAPIInvalidWaveFile, _soundLocation));
+                    if (Interop.WinMM.mmioDescend(hMIO, &ckRIFF, null, Interop.WinMM.MMIO_FINDRIFF) != 0)
+                    {
+                        throw new InvalidOperationException(SR.Format(SR.SoundAPIInvalidWaveFile, _soundLocation));
+                    }
                 }
 
-                while (Interop.WinMM.mmioDescend(hMIO, &ck, &ckRIFF, 0) == 0)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    if (ck.dwDataOffset + ck.cksize > ckRIFF.dwDataOffset + ckRIFF.cksize)
+                    while (Interop.WinMM.mmioDescend(hMIO, &ck, &ckRIFF, 0) == 0)
                     {
-                        throw new InvalidOperationException(SR.SoundAPIInvalidWaveHeader);
-                    }
-
-                    if (ck.ckID == mmioFOURCC('f', 'm', 't', ' '))
-                    {
-                        if (waveFormat == null)
+                        if (ck.dwDataOffset + ck.cksize > ckRIFF.dwDataOffset + ckRIFF.cksize)
                         {
-                            int dw = ck.cksize;
-                            if (dw < Marshal.SizeOf<Interop.WinMM.WAVEFORMATEX>())
-                            {
-                                dw = Marshal.SizeOf<Interop.WinMM.WAVEFORMATEX>();
-                            }
+                            throw new InvalidOperationException(SR.SoundAPIInvalidWaveHeader);
+                        }
 
-                            waveFormat = new Interop.WinMM.WAVEFORMATEX();
-                            var data = new byte[dw];
-                            if (Interop.WinMM.mmioRead(hMIO, data, dw) != dw)
+                        if (ck.ckID == mmioFOURCC('f', 'm', 't', ' '))
+                        {
+                            if (waveFormat == null)
                             {
-                                throw new InvalidOperationException(SR.Format(SR.SoundAPIReadError, _soundLocation));
-                            }
+                                int dw = ck.cksize;
+                                if (dw < Marshal.SizeOf<Interop.WinMM.WAVEFORMATEX>())
+                                {
+                                    dw = Marshal.SizeOf<Interop.WinMM.WAVEFORMATEX>();
+                                }
 
-                            fixed (byte* pdata = data)
+                                waveFormat = new Interop.WinMM.WAVEFORMATEX();
+                                var data = new byte[dw];
+                                if (Interop.WinMM.mmioRead(hMIO, data, dw) != dw)
+                                {
+                                    throw new InvalidOperationException(SR.Format(SR.SoundAPIReadError, _soundLocation));
+                                }
+
+                                fixed (byte* pdata = data)
+                                {
+                                    Marshal.PtrToStructure((IntPtr)pdata, waveFormat);
+                                }
+                            }
+                            else
                             {
-                                Marshal.PtrToStructure((IntPtr)pdata, waveFormat);
+                                // multiple formats?
                             }
                         }
-                        else
-                        {
-                            // multiple formats?
-                        }
+                        Interop.WinMM.mmioAscend(hMIO, &ck, 0);
                     }
-                    Interop.WinMM.mmioAscend(hMIO, &ck, 0);
                 }
 
                 if (waveFormat == null)
@@ -610,7 +635,11 @@ namespace System.Media
             {
                 if (hMIO != IntPtr.Zero)
                 {
-                    Interop.WinMM.mmioClose(hMIO, 0);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.WinMM.mmioClose(hMIO, 0);
+                    }
                 }
             }
         }

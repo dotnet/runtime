@@ -15,13 +15,17 @@ namespace System.Net.NetworkInformation
         private readonly bool _supportsMulticast;
         private readonly long _speed;
 
-        private unsafe BsdNetworkInterface(string name, int index) : base(name)
+        private BsdNetworkInterface(string name, int index) : base(name)
         {
             _index = index;
             Interop.Sys.NativeIPInterfaceStatistics nativeStats;
-            if (Interop.Sys.GetNativeIPInterfaceStatistics(name, out nativeStats) == -1)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new NetworkInformationException(SR.net_PInvokeError);
+                if (Interop.Sys.GetNativeIPInterfaceStatistics(name, out nativeStats) == -1)
+                {
+                    throw new NetworkInformationException(SR.net_PInvokeError);
+                }
             }
 
             if ((nativeStats.Flags & (ulong)Interop.Sys.InterfaceFlags.InterfaceError) != 0)
@@ -76,11 +80,19 @@ namespace System.Net.NetworkInformation
             Context* context = (Context*)pContext;
             try
             {
-                context->GetOrCreate(ifaceName, ipAddr->InterfaceIndex).ProcessIpv4Address(ipAddr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    context->GetOrCreate(ifaceName, ipAddr->InterfaceIndex).ProcessIpv4Address(ipAddr);
+                }
             }
             catch (Exception e)
             {
-                context->AddException(e);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    context->AddException(e);
+                }
             }
         }
 
@@ -90,11 +102,19 @@ namespace System.Net.NetworkInformation
             Context* context = (Context*)pContext;
             try
             {
-                context->GetOrCreate(ifaceName, ipAddr->InterfaceIndex).ProcessIpv6Address(ipAddr, *scopeId);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    context->GetOrCreate(ifaceName, ipAddr->InterfaceIndex).ProcessIpv6Address(ipAddr, *scopeId);
+                }
             }
             catch (Exception e)
             {
-                context->AddException(e);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    context->AddException(e);
+                }
             }
         }
 
@@ -104,15 +124,23 @@ namespace System.Net.NetworkInformation
             Context* context = (Context*)pContext;
             try
             {
-                context->GetOrCreate(ifaceName, llAddr->InterfaceIndex).ProcessLinkLayerAddress(llAddr);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    context->GetOrCreate(ifaceName, llAddr->InterfaceIndex).ProcessLinkLayerAddress(llAddr);
+                }
             }
             catch (Exception e)
             {
-                context->AddException(e);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    context->AddException(e);
+                }
             }
         }
 
-        public static unsafe NetworkInterface[] GetBsdNetworkInterfaces()
+        public static NetworkInterface[] GetBsdNetworkInterfaces()
         {
             const int MaxTries = 3;
             for (int attempt = 0; attempt < MaxTries; attempt++)
@@ -124,7 +152,12 @@ namespace System.Net.NetworkInformation
                 // Because these callbacks are executed in a reverse-PInvoke, we do not want any exceptions
                 // to propagate out, because they will not be catchable. Instead, we track all the exceptions
                 // that are thrown in these callbacks, and aggregate them at the end.
-                int result = Interop.Sys.EnumerateInterfaceAddresses(&context, &ProcessIpv4Address, &ProcessIpv6Address, &ProcessLinkLayerAddress);
+                int result;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    result = Interop.Sys.EnumerateInterfaceAddresses(&context, &ProcessIpv4Address, &ProcessIpv6Address, &ProcessLinkLayerAddress);
+                }
                 if (context._exceptions != null)
                 {
                     throw new NetworkInformationException(SR.net_PInvokeError, new AggregateException(context._exceptions));

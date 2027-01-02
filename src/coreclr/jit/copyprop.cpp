@@ -275,8 +275,6 @@ bool Compiler::optCopyProp(BasicBlock*          block,
         // don't have tools to prove it. So we skip this case.
         if (newLclDefVN != lclDefVN)
         {
-            JITDUMP("orig [%06u] copy [%06u] VNs proved equivalent\n", dspTreeID(tree),
-                    dspTreeID(newLclDef.GetDefNode()));
             continue;
         }
 
@@ -365,12 +363,16 @@ bool Compiler::optCopyProp(BasicBlock*          block,
             tree->gtFlags |= GTF_GLOB_REF;
         }
 
-        // Update VN to match, and propagate up through any enclosing commas.
+        // Uses of a loop header phi that were numbered before the phi was renumbered
+        // (see fgValueNumberBlocks) still carry its original phi VN. Give them the VN
+        // of the new def, and propagate up through any enclosing commas.
         // (we could in principle try updating through other parents, but
         // we lack VN's context for memory, so can't get them all).
         //
-        if (newLclDefVN != lclDefVN)
+        if (tree->OperIs(GT_LCL_VAR) && (tree->gtVNPair != newLclSsaDef->m_vnPair) &&
+            vnStore->IsPhiDef(tree->gtVNPair.GetLiberal()))
         {
+            vnStore->CopyCheckedBoundFlags(tree->gtVNPair.GetConservative(), newLclSsaDef->m_vnPair.GetConservative());
             tree->SetVNs(newLclSsaDef->m_vnPair);
             GenTree* parent = tree->gtGetParent(nullptr);
 
@@ -478,8 +480,6 @@ bool Compiler::optBlockCopyProp(BasicBlock*          block,
     TreeLifeUpdater<false> treeLifeUpdater(this);
     bool                   madeChanges = false;
 
-    // There are no definitions at the start of the block. So clear it.
-    compCurLifeTree = nullptr;
     VarSetOps::Assign(this, compCurLife, block->bbLiveIn);
     for (Statement* const stmt : block->Statements())
     {

@@ -3,7 +3,7 @@
 
 import { loaderConfig } from "./config";
 import { dotnetLogger } from "./cross-module";
-import { exit } from "./exit";
+import { abort } from "./exit";
 
 export async function invokeLibraryInitializers(functionName: string, args: any[]): Promise<void> {
     const allModules = [
@@ -35,7 +35,7 @@ async function invokeWithErrorHandling(
         const message = err instanceof Error ? err.message : String(err);
         const wrappedError = new Error(`Failed to invoke '${functionName}' on library initializer '${name}': ${message}`, { cause: err });
         dotnetLogger.warn(wrappedError.message);
-        exit(1, wrappedError);
+        abort(1, wrappedError);
         throw wrappedError;
     }
 }

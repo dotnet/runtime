@@ -17,7 +17,7 @@ internal static partial class Interop
     {
         [LibraryImport(Libraries.AppleCryptoNative, EntryPoint = "AppleCryptoNative_X25519DeriveRawSecretAgreement")]
         [UnmanagedCallConv(CallConvs = [ typeof(CallConvSwift) ])]
-        private static partial int AppleCryptoNative_X25519DeriveRawSecretAgreement(
+        private static unsafe partial int AppleCryptoNative_X25519DeriveRawSecretAgreement(
             SafeX25519KeyHandle key,
             SafeX25519KeyHandle peerKey,
             Span<byte> destination,
@@ -25,7 +25,7 @@ internal static partial class Interop
 
         [LibraryImport(Libraries.AppleCryptoNative, EntryPoint = "AppleCryptoNative_X25519DeriveRawSecretAgreementWithBytes")]
         [UnmanagedCallConv(CallConvs = [ typeof(CallConvSwift) ])]
-        private static partial int AppleCryptoNative_X25519DeriveRawSecretAgreementWithBytes(
+        private static unsafe partial int AppleCryptoNative_X25519DeriveRawSecretAgreementWithBytes(
             SafeX25519KeyHandle key,
             ReadOnlySpan<byte> peerKey,
             int peerKeyLength,
@@ -34,27 +34,27 @@ internal static partial class Interop
 
         [LibraryImport(Libraries.AppleCryptoNative, EntryPoint = "AppleCryptoNative_X25519ExportPrivateKey")]
         [UnmanagedCallConv(CallConvs = [ typeof(CallConvSwift) ])]
-        private static partial int AppleCryptoNative_X25519ExportPrivateKey(
+        private static unsafe partial int AppleCryptoNative_X25519ExportPrivateKey(
             SafeX25519KeyHandle key,
             Span<byte> destination,
             int destinationLength);
 
         [LibraryImport(Libraries.AppleCryptoNative, EntryPoint = "AppleCryptoNative_X25519ExportPublicKey")]
         [UnmanagedCallConv(CallConvs = [ typeof(CallConvSwift) ])]
-        private static partial int AppleCryptoNative_X25519ExportPublicKey(
+        private static unsafe partial int AppleCryptoNative_X25519ExportPublicKey(
             SafeX25519KeyHandle key,
             Span<byte> destination,
             int destinationLength);
 
         [LibraryImport(Libraries.AppleCryptoNative, EntryPoint = "AppleCryptoNative_X25519ImportPrivateKey")]
         [UnmanagedCallConv(CallConvs = [ typeof(CallConvSwift) ])]
-        private static partial SafeX25519KeyHandle AppleCryptoNative_X25519ImportPrivateKey(
+        private static unsafe partial SafeX25519KeyHandle AppleCryptoNative_X25519ImportPrivateKey(
             ReadOnlySpan<byte> source,
             int sourceLength);
 
         [LibraryImport(Libraries.AppleCryptoNative, EntryPoint = "AppleCryptoNative_X25519ImportPublicKey")]
         [UnmanagedCallConv(CallConvs = [ typeof(CallConvSwift) ])]
-        private static partial SafeX25519KeyHandle AppleCryptoNative_X25519ImportPublicKey(
+        private static unsafe partial SafeX25519KeyHandle AppleCryptoNative_X25519ImportPublicKey(
             ReadOnlySpan<byte> source,
             int sourceLength);
 
@@ -62,11 +62,16 @@ internal static partial class Interop
         {
             const int Success = 1;
             const int KeyDerivationFailed = 0;
-            int ret = AppleCryptoNative_X25519DeriveRawSecretAgreement(
-                key,
-                peerKey,
-                destination,
-                destination.Length);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = AppleCryptoNative_X25519DeriveRawSecretAgreement(
+                    key,
+                    peerKey,
+                    destination,
+                    destination.Length);
+            }
 
             switch (ret)
             {
@@ -87,12 +92,17 @@ internal static partial class Interop
         {
             const int Success = 1;
             const int KeyDerivationFailed = 0;
-            int ret = AppleCryptoNative_X25519DeriveRawSecretAgreementWithBytes(
-                key,
-                peerKey,
-                peerKey.Length,
-                destination,
-                destination.Length);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = AppleCryptoNative_X25519DeriveRawSecretAgreementWithBytes(
+                    key,
+                    peerKey,
+                    peerKey.Length,
+                    destination,
+                    destination.Length);
+            }
 
             switch (ret)
             {
@@ -109,7 +119,12 @@ internal static partial class Interop
         internal static void X25519ExportPrivateKey(SafeX25519KeyHandle key, Span<byte> destination)
         {
             const int Success = 1;
-            int ret = AppleCryptoNative_X25519ExportPrivateKey(key, destination, destination.Length);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = AppleCryptoNative_X25519ExportPrivateKey(key, destination, destination.Length);
+            }
 
             if (ret != Success)
             {
@@ -121,7 +136,12 @@ internal static partial class Interop
         internal static void X25519ExportPublicKey(SafeX25519KeyHandle key, Span<byte> destination)
         {
             const int Success = 1;
-            int ret = AppleCryptoNative_X25519ExportPublicKey(key, destination, destination.Length);
+            int ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = AppleCryptoNative_X25519ExportPublicKey(key, destination, destination.Length);
+            }
 
             if (ret != Success)
             {
@@ -132,7 +152,12 @@ internal static partial class Interop
 
         internal static SafeX25519KeyHandle X25519ImportPrivateKey(ReadOnlySpan<byte> source)
         {
-            SafeX25519KeyHandle ret = AppleCryptoNative_X25519ImportPrivateKey(source, source.Length);
+            SafeX25519KeyHandle ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = AppleCryptoNative_X25519ImportPrivateKey(source, source.Length);
+            }
 
             if (ret.IsInvalid)
             {
@@ -145,7 +170,12 @@ internal static partial class Interop
 
         internal static SafeX25519KeyHandle X25519ImportPublicKey(ReadOnlySpan<byte> source)
         {
-            SafeX25519KeyHandle ret = AppleCryptoNative_X25519ImportPublicKey(source, source.Length);
+            SafeX25519KeyHandle ret;
+            // SAFETY: To be audited
+            unsafe
+            {
+                ret = AppleCryptoNative_X25519ImportPublicKey(source, source.Length);
+            }
 
             if (ret.IsInvalid)
             {
@@ -158,11 +188,11 @@ internal static partial class Interop
 
         [LibraryImport(Libraries.AppleCryptoNative, EntryPoint = "AppleCryptoNative_X25519FreeKey")]
         [UnmanagedCallConv(CallConvs = [ typeof(CallConvSwift) ])]
-        internal static partial void X25519FreeKey(IntPtr ptr);
+        internal static unsafe partial void X25519FreeKey(IntPtr ptr);
 
         [LibraryImport(Libraries.AppleCryptoNative, EntryPoint = "AppleCryptoNative_X25519GenerateKey")]
         [UnmanagedCallConv(CallConvs = [ typeof(CallConvSwift) ])]
-        internal static partial SafeX25519KeyHandle X25519GenerateKey();
+        internal static unsafe partial SafeX25519KeyHandle X25519GenerateKey();
     }
 }
 
@@ -176,7 +206,11 @@ namespace System.Security.Cryptography.Apple
 
         protected override bool ReleaseHandle()
         {
-            Interop.AppleCrypto.X25519FreeKey(handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.AppleCrypto.X25519FreeKey(handle);
+            }
             SetHandle(IntPtr.Zero);
             return true;
         }

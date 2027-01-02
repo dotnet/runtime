@@ -239,7 +239,8 @@ namespace Microsoft.Win32.SafeHandles
         }
 
         // To minimize thread-static storage, this holds either the handle being disposed
-        // or a boxed ErrorInfo if closing that handle fails.
+        // or the boxed errno if closing that handle fails. Storing the errno instead of ErrorInfo
+        // avoids rooting ErrorInfo.ToString and Enum stringification.
         [ThreadStatic]
         private static object? t_closeState;
 
@@ -258,9 +259,9 @@ namespace Microsoft.Win32.SafeHandles
                 t_closeState = previousState;
             }
 
-            if (closeState is Interop.ErrorInfo error)
+            if (closeState is int errno)
             {
-                throw Interop.GetExceptionForIoErrno(error, _path);
+                throw Interop.GetExceptionForIoErrno(new Interop.ErrorInfo(errno), _path);
             }
         }
 
@@ -302,7 +303,7 @@ namespace Microsoft.Win32.SafeHandles
             int result = Interop.Sys.Close(handle);
             if (result != 0 && t_closeState == this)
             {
-                t_closeState = Interop.Sys.GetLastErrorInfo();
+                t_closeState = Marshal.GetLastPInvokeError();
             }
             return result == 0;
         }

@@ -18,16 +18,28 @@ namespace System.Runtime.InteropServices.Tests
             {
                 for (int i = 0; i < Size; i++)
                 {
-                    Marshal.WriteByte(p1 + i, (byte)i);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Marshal.WriteByte(p1 + i, (byte)i);
+                    }
                 }
 
                 int add = 1;
                 do
                 {
-                    p2 = Marshal.ReAllocHGlobal(p2, (IntPtr)(Size + add));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        p2 = Marshal.ReAllocHGlobal(p2, (IntPtr)(Size + add));
+                    }
                     for (int i = 0; i < Size; i++)
                     {
-                        Assert.Equal((byte)i, Marshal.ReadByte(p2 + i));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Assert.Equal((byte)i, Marshal.ReadByte(p2 + i));
+                        }
                     }
 
                     add++;
@@ -36,7 +48,11 @@ namespace System.Runtime.InteropServices.Tests
             }
             finally
             {
-                Marshal.FreeHGlobal(p2);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.FreeHGlobal(p2);
+                }
             }
         }
 
@@ -46,27 +62,49 @@ namespace System.Runtime.InteropServices.Tests
         [Theory]
         public void ReAllocHGlobal_PositiveSize(int size)
         {
-            IntPtr p = Marshal.ReAllocHGlobal(IntPtr.Zero, (IntPtr)size);
-            Assert.NotEqual(IntPtr.Zero, p);
+            // SAFETY: To be audited
+            unsafe
+            {
+                IntPtr p = Marshal.ReAllocHGlobal(IntPtr.Zero, (IntPtr)size);
+                Assert.NotEqual(IntPtr.Zero, p);
 
-            IntPtr p1 = Marshal.ReAllocHGlobal(p, (IntPtr)(size + 1));
-            Assert.NotEqual(IntPtr.Zero, p1);
+                IntPtr p1 = Marshal.ReAllocHGlobal(p, (IntPtr)(size + 1));
+                Assert.NotEqual(IntPtr.Zero, p1);
 
-            // ReAllocHGlobal never returns null, even for 0 size (different from standard C/C++ realloc)
-            IntPtr p2 = Marshal.ReAllocHGlobal(p1, IntPtr.Zero);
-            Assert.NotEqual(IntPtr.Zero, p2);
+                // ReAllocHGlobal never returns null, even for 0 size (different from standard C/C++ realloc)
+                IntPtr p2 = Marshal.ReAllocHGlobal(p1, IntPtr.Zero);
+                Assert.NotEqual(IntPtr.Zero, p2);
 
-            Marshal.FreeHGlobal(p2);
+                Marshal.FreeHGlobal(p2);
+            }
         }
 
         [Fact]
         public void ReAllocHGlobal_NegativeSize_ThrowsOutOfMemoryException()
         {
-            Assert.Throws<OutOfMemoryException>(() => Marshal.ReAllocHGlobal(IntPtr.Zero, (IntPtr)(-1)));
+            Assert.Throws<OutOfMemoryException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.ReAllocHGlobal(IntPtr.Zero, (IntPtr)(-1));
+                }
+            });
 
             IntPtr p = Marshal.AllocHGlobal((IntPtr)1);
-            Assert.Throws<OutOfMemoryException>(() => Marshal.ReAllocHGlobal(p, (IntPtr)(-1)));
-            Marshal.FreeHGlobal(p);
+            Assert.Throws<OutOfMemoryException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Marshal.ReAllocHGlobal(p, (IntPtr)(-1));
+                }
+            });
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.FreeHGlobal(p);
+            }
         }
     }
 }

@@ -9,11 +9,11 @@ internal static partial class Interop
     internal static partial class Crypt32
     {
         [StructLayout(LayoutKind.Sequential)]
-        internal unsafe struct CRYPT_ATTRIBUTE
+        internal struct CRYPT_ATTRIBUTE
         {
             internal IntPtr pszObjId;
             internal int cValue;
-            internal DATA_BLOB* rgValue;
+            internal unsafe DATA_BLOB* rgValue;
         }
     }
 }

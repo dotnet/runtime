@@ -51,7 +51,7 @@ namespace System.IO
             return _startIndex >= _endIndex; // Everything has been processed;
         }
 
-        internal unsafe void AppendExtraBuffer(ReadOnlySpan<byte> buffer)
+        internal void AppendExtraBuffer(ReadOnlySpan<byte> buffer)
         {
             // Most inputs to this will have a buffer length of one.
             // The cases where it is larger than one only occur in ReadKey
@@ -87,7 +87,12 @@ namespace System.IO
 
         internal static unsafe int ReadStdin(byte* buffer, int bufferSize)
         {
-            int result = Interop.CheckIo(Interop.Sys.ReadStdin(buffer, bufferSize));
+            int result;
+            // SAFETY: To be audited
+            unsafe
+            {
+                result = Interop.CheckIo(Interop.Sys.ReadStdin(buffer, bufferSize));
+            }
             Debug.Assert(result >= 0 && result <= bufferSize); // may be 0 if hits EOL
             return result;
         }
@@ -158,7 +163,11 @@ namespace System.IO
             // Don't carry over chars from previous ReadLine call.
             _readLineSB.Clear();
 
-            Interop.Sys.InitializeConsoleBeforeRead();
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Sys.InitializeConsoleBeforeRead();
+            }
             try
             {
                 // Read key-by-key until we've read a line.
@@ -265,7 +274,11 @@ namespace System.IO
             }
             finally
             {
-                Interop.Sys.UninitializeConsoleAfterRead();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Sys.UninitializeConsoleAfterRead();
+                }
 
                 // If we're not consuming the read input, make the keys available for a future read
                 while (_tmpKeys.Count > 0)
@@ -335,22 +348,35 @@ namespace System.IO
             return keyInfo;
         }
 
-        private unsafe ConsoleKeyInfo ReadKey()
+        private ConsoleKeyInfo ReadKey()
         {
             Debug.Assert(_availableKeys.Count == 0);
 
-            Interop.Sys.InitializeConsoleBeforeRead();
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Sys.InitializeConsoleBeforeRead();
+            }
             try
             {
                 if (IsUnprocessedBufferEmpty())
                 {
                     // Read in bytes
                     byte* bufPtr = stackalloc byte[BytesToBeRead];
-                    int result = ReadStdin(bufPtr, BytesToBeRead);
+                    int result;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        result = ReadStdin(bufPtr, BytesToBeRead);
+                    }
                     if (result > 0)
                     {
                         // Append them
-                        AppendExtraBuffer(new ReadOnlySpan<byte>(bufPtr, result));
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            AppendExtraBuffer(new ReadOnlySpan<byte>(bufPtr, result));
+                        }
                     }
                     else
                     {
@@ -369,14 +395,18 @@ namespace System.IO
             }
             finally
             {
-                Interop.Sys.UninitializeConsoleAfterRead();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Interop.Sys.UninitializeConsoleAfterRead();
+                }
             }
         }
 
         /// <summary>Gets whether there's input waiting on stdin.</summary>
         internal static bool StdinReady => Interop.Sys.StdinReady();
 
-        private unsafe void EchoToTerminal(char c)
+        private void EchoToTerminal(char c)
         {
             Span<byte> bytes = stackalloc byte[32]; // 32 bytes seems ample
             int bytesWritten = 1;

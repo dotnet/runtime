@@ -11,13 +11,21 @@ namespace System.Runtime.InteropServices.Tests
         public void FreeBSTR_ValidPointer_Success()
         {
             IntPtr ptr = Marshal.StringToBSTR("hello");
-            Marshal.FreeBSTR(ptr);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.FreeBSTR(ptr);
+            }
         }
 
         [Fact]
         public void FreeBSTR_Zero_Nop()
         {
-            Marshal.FreeBSTR(IntPtr.Zero);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.FreeBSTR(IntPtr.Zero);
+            }
         }
 
         [Fact]
@@ -26,7 +34,11 @@ namespace System.Runtime.InteropServices.Tests
         {
             // Windows Marshal has specific checks that do not free
             // anything if the ptr is less than 64K.
-            Marshal.FreeBSTR((IntPtr)1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.FreeBSTR((IntPtr)1);
+            }
         }
     }
 }

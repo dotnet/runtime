@@ -86,18 +86,18 @@ internal static partial class Interop
 
         // From  sys/user.h
         [StructLayout(LayoutKind.Sequential)]
-        public unsafe struct @kinfo_proc
+        public struct @kinfo_proc
         {
             public int ki_structsize;                   /* size of this structure */
             private int ki_layout;                      /* reserved: layout identifier */
-            private void* ki_args;                      /* address of command arguments */
-            private void* ki_paddr;                     /* address of proc */
-            private void* ki_addr;                      /* kernel virtual addr of u-area */
-            private vnode* ki_tracep;                   /* pointer to trace file */
-            private vnode* ki_textvp;                   /* pointer to executable file */
-            private void* ki_fd;                        /* pointer to open file info */
-            private void* ki_vmspace;                   /* pointer to kernel vmspace struct */
-            private void* ki_wchan;                     /* sleep address */
+            private unsafe void* ki_args;                      /* address of command arguments */
+            private unsafe void* ki_paddr;                     /* address of proc */
+            private unsafe void* ki_addr;                      /* kernel virtual addr of u-area */
+            private unsafe vnode* ki_tracep;                   /* pointer to trace file */
+            private unsafe vnode* ki_textvp;                   /* pointer to executable file */
+            private unsafe void* ki_fd;                        /* pointer to open file info */
+            private unsafe void* ki_vmspace;                   /* pointer to kernel vmspace struct */
+            private unsafe void* ki_wchan;                     /* sleep address */
             public int ki_pid;                          /* Process identifier */
             public int ki_ppid;                         /* parent process id */
             private int ki_pgid;                        /* process group id */
@@ -166,10 +166,10 @@ internal static partial class Interop
             public rusage ki_rusage;                    /* process rusage statistics */
             /* XXX - most fields in ki_rusage_ch are not (yet) filled in */
             private rusage ki_rusage_ch;                /* rusage of children processes */
-            private void* ki_pcb;                       /* kernel virtual addr of pcb */
-            private void* ki_kstack;                    /* kernel virtual addr of stack */
-            private void* ki_udata;                     /* User convenience pointer */
-            public void* ki_tdaddr;                     /* address of thread */
+            private unsafe void* ki_pcb;                       /* kernel virtual addr of pcb */
+            private unsafe void* ki_kstack;                    /* kernel virtual addr of stack */
+            private unsafe void* ki_udata;                     /* User convenience pointer */
+            public unsafe void* ki_tdaddr;                     /* address of thread */
 
             private SparePtrsBuffer ki_spareptrs;     /* spare room for growth */
             private SpareLongsBuffer ki_sparelongs;   /* spare room for growth */
@@ -270,11 +270,19 @@ internal static partial class Interop
 
             byte* pBuffer = null;
             uint bytesLength = 0;
-            Interop.Sys.Sysctl(sysctlName, ref pBuffer, ref bytesLength, allowMissingProcess: pid != 0 && allowMissingProcess);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.Sys.Sysctl(sysctlName, ref pBuffer, ref bytesLength, allowMissingProcess: pid != 0 && allowMissingProcess);
+            }
 
             kinfo_proc* kinfo = (kinfo_proc*)pBuffer;
 
-            Debug.Assert(bytesLength == 0 || kinfo->ki_structsize == sizeof(kinfo_proc));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Debug.Assert(bytesLength == 0 || kinfo->ki_structsize == sizeof(kinfo_proc));
+            }
 
             count = (int)(bytesLength / sizeof(kinfo_proc));
 

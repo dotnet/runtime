@@ -12,7 +12,7 @@ internal static partial class Interop
     internal static partial class Crypto
     {
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EvpPKeyDeriveSecretAgreement")]
-        private static partial int EvpPKeyDeriveSecretAgreement(
+        private static unsafe partial int EvpPKeyDeriveSecretAgreement(
             SafeEvpPKeyHandle pkey,
             IntPtr extraHandle,
             SafeEvpPKeyHandle peerKey,
@@ -26,12 +26,17 @@ internal static partial class Interop
             Debug.Assert(peerKey != null);
             Debug.Assert(!peerKey.IsInvalid);
 
-            int written = EvpPKeyDeriveSecretAgreement(
-                pkey,
-                pkey.ExtraHandle,
-                peerKey,
-                ref MemoryMarshal.GetReference(destination),
-                (uint)destination.Length);
+            int written;
+            // SAFETY: To be audited
+            unsafe
+            {
+                written = EvpPKeyDeriveSecretAgreement(
+                    pkey,
+                    pkey.ExtraHandle,
+                    peerKey,
+                    ref MemoryMarshal.GetReference(destination),
+                    (uint)destination.Length);
+            }
 
             if (written <= 0)
             {

@@ -391,7 +391,7 @@ namespace System.Security.Cryptography
         ///   encoding rules.
         /// </p>
         /// </remarks>
-        public unsafe string ExportPkcs8PrivateKeyPem()
+        public string ExportPkcs8PrivateKeyPem()
         {
             byte[] exported = ExportPkcs8PrivateKey();
 
@@ -444,7 +444,7 @@ namespace System.Security.Cryptography
         ///   encoding rules.
         /// </p>
         /// </remarks>
-        public unsafe string ExportEncryptedPkcs8PrivateKeyPem(ReadOnlySpan<char> password, PbeParameters pbeParameters)
+        public string ExportEncryptedPkcs8PrivateKeyPem(ReadOnlySpan<char> password, PbeParameters pbeParameters)
         {
             byte[] exported = ExportEncryptedPkcs8PrivateKey(password, pbeParameters);
 
@@ -492,7 +492,7 @@ namespace System.Security.Cryptography
         ///   encoding rules.
         /// </para>
         /// </remarks>
-        public unsafe string ExportEncryptedPkcs8PrivateKeyPem(ReadOnlySpan<byte> passwordBytes, PbeParameters pbeParameters)
+        public string ExportEncryptedPkcs8PrivateKeyPem(ReadOnlySpan<byte> passwordBytes, PbeParameters pbeParameters)
         {
             byte[] exported = ExportEncryptedPkcs8PrivateKey(passwordBytes, pbeParameters);
 
@@ -776,7 +776,7 @@ namespace System.Security.Cryptography
 
         private delegate bool TryExport(Span<byte> destination, out int bytesWritten);
 
-        private static unsafe byte[] ExportArray<T>(
+        private static byte[] ExportArray<T>(
             ReadOnlySpan<T> password,
             PbeParameters pbeParameters,
             TryExportPbe<T> exporter)
@@ -809,7 +809,7 @@ namespace System.Security.Cryptography
             }
         }
 
-        private static unsafe byte[] ExportArray(TryExport exporter)
+        private static byte[] ExportArray(TryExport exporter)
         {
             int bufSize = 4096;
 

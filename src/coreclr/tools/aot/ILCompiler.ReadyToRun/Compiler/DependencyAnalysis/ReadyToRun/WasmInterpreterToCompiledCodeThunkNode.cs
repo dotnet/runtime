@@ -127,8 +127,8 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
                 // Write TERMINATE_R2R_STACK_WALK into the framePointer at new SP
                 expressions.Add(Linked.GlobalGet(stackPointer));
-                expressions.Add(I32.Const(WasmThunkConstants.TerminateR2RStackWalk));
-                expressions.Add(I32.Store(0));
+                expressions.Add(ptr.Const(WasmThunkConstants.TerminateR2RStackWalk));
+                expressions.Add(ptr.Store(0));
             }
 
             // If there is a wasm return value, push pRet underneath all the call args

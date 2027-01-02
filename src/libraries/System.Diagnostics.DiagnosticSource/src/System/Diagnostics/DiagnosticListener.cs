@@ -146,9 +146,11 @@ namespace System.Diagnostics
                 s_allListeners = this;
             }
 
-            // Touch DiagnosticSourceEventSource.Logger so we ensure that the
-            // DiagnosticSourceEventSource has been constructed (and thus is responsive to ETW requests to be enabled).
-            GC.KeepAlive(DiagnosticSourceEventSource.Log);
+            if (EventSourceBridge.IsSupported)
+            {
+                // Register the bridge so EventSource listeners can enable it.
+                GC.KeepAlive(DiagnosticSourceEventSource.Log);
+            }
         }
 
         /// <summary>

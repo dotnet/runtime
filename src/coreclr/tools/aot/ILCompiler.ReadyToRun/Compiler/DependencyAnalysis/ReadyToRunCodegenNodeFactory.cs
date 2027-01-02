@@ -160,7 +160,7 @@ namespace ILCompiler.DependencyAnalysis
 
             // The IL implementation of the generic unboxing thunk does not support a MethodDesc
             // generic context. Wasm uses a generated assembly stub for this case instead.
-            if (targetMethod.RequiresInstMethodDescArg() && Target.Architecture != TargetArchitecture.Wasm32)
+            if (targetMethod.RequiresInstMethodDescArg() && !Target.IsWasm)
                 return false;
 
             // TODO See comment in UnboxingThunk.EmitIL
@@ -188,7 +188,7 @@ namespace ILCompiler.DependencyAnalysis
         {
             Debug.Assert(NeedsUnboxingStub(targetMethod));
 
-            if (Target.Architecture == TargetArchitecture.Wasm32)
+            if (Target.IsWasm)
             {
                 return _wasmUnboxingStubTargets.GetOrAdd(targetMethod);
             }
@@ -376,7 +376,7 @@ namespace ILCompiler.DependencyAnalysis
 
             Header = new GlobalHeaderNode(flags, associatedModule);
             ImageBase = imageBase;
-            if (!win32Resources.IsEmpty)
+            if (win32Resources is { IsEmpty: false })
                 Win32ResourcesNode = new Win32ResourcesNode(win32Resources);
 
             if (CompilationModuleGroup.IsCompositeBuildMode)
@@ -1293,7 +1293,7 @@ namespace ILCompiler.DependencyAnalysis
             // as a dependency of any StringDiscoverableAssemblyStubNode that gets marked.
             InjectStringThunksImport = new Import(EagerImports, new InjectStringThunksSignature());
 
-            if ((Target.Architecture != TargetArchitecture.X86) && (Target.Architecture != TargetArchitecture.Wasm32))
+            if (Target.Architecture != TargetArchitecture.X86 && !Target.IsWasm)
             {
                 Import personalityRoutineImport = new Import(EagerImports, new ReadyToRunHelperSignature(
                     ReadyToRunHelper.PersonalityRoutine));

@@ -1614,18 +1614,7 @@ GenTree* Compiler::impSimdCreate(
 {
     if (sig->numArgs == 1)
     {
-        GenTree* op1 = impStackTop().val;
-
-#ifdef TARGET_WASMARCH
-        if (!(op1->IsIntegralConst() || op1->IsCnsFltOrDbl()))
-        {
-            // Vector*.Create(T) with a non-constant operand is not yet supported on Wasm.
-            // Returning nullptr lets the importer fall back to the managed implementation.
-            return nullptr;
-        }
-#endif
-
-        op1 = impPopStack().val;
+        GenTree* op1 = impPopStack().val;
         return gtNewSimdCreateBroadcastNode(retType, op1, simdBaseType, simdSize);
     }
 
@@ -1737,13 +1726,6 @@ GenTree* Compiler::impSimdCreate(
 
         return vecCon;
     }
-#ifdef TARGET_WASMARCH
-    else
-    {
-        // non const Vector128.Create not yet implemented on Wasm
-        return nullptr;
-    }
-#endif
 
     IntrinsicNodeBuilder nodeBuilder(getAllocator(CMK_ASTNode), sig->numArgs);
 
@@ -2633,6 +2615,22 @@ GenTree* Compiler::impHWIntrinsic(NamedIntrinsic        intrinsic,
                     case NI_Sve2_CreateWhileGreaterThanOrEqualMaskUInt64:
                         retNode->AsHWIntrinsic()->SetAuxiliaryType(JitType2PreciseVarType(sigReader.op1JitType));
                         break;
+
+                    case NI_Sve_CompareEqual:
+                    case NI_Sve_CompareGreaterThan:
+                    case NI_Sve_CompareGreaterThanOrEqual:
+                    case NI_Sve_CompareLessThan:
+                    case NI_Sve_CompareLessThanOrEqual:
+                    case NI_Sve_CompareNotEqualTo:
+                    {
+                        var_types op2BaseType = getBaseTypeOfSIMDType(sigReader.op2ClsHnd);
+                        if (genTypeSize(op2BaseType) != genTypeSize(simdBaseType))
+                        {
+                            assert(varTypeIsLong(op2BaseType));
+                            retNode->AsHWIntrinsic()->SetAuxiliaryType(op2BaseType);
+                        }
+                        break;
+                    }
 
                     case NI_Sve_ShiftLeftLogical:
                     case NI_Sve_ShiftRightArithmetic:

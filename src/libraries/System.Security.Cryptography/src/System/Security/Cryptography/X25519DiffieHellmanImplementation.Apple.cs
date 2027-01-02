@@ -30,6 +30,7 @@ namespace System.Security.Cryptography
             }
             else
             {
+                // SAFETY: To be audited
                 unsafe
                 {
                     Span<byte> publicKeyBuffer = stackalloc byte[PublicKeySizeInBytes];
@@ -78,7 +79,11 @@ namespace System.Security.Cryptography
 
         internal static X25519DiffieHellmanImplementation GenerateKeyImpl()
         {
-            return new X25519DiffieHellmanImplementation(Interop.AppleCrypto.X25519GenerateKey(), hasPrivate: true);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return new X25519DiffieHellmanImplementation(Interop.AppleCrypto.X25519GenerateKey(), hasPrivate: true);
+            }
         }
 
         internal static X25519DiffieHellmanImplementation ImportPrivateKeyImpl(ReadOnlySpan<byte> source)

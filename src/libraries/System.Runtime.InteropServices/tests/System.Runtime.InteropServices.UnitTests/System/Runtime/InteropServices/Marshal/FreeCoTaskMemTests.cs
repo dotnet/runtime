@@ -11,13 +11,21 @@ namespace System.Runtime.InteropServices.Tests
         public void FreeCoTaskMem_ValidPointer_Success()
         {
             IntPtr mem = Marshal.AllocCoTaskMem(10);
-            Marshal.FreeCoTaskMem(mem);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.FreeCoTaskMem(mem);
+            }
         }
 
         [Fact]
         public void FreeCoTaskMem_Zero_Nop()
         {
-            Marshal.FreeCoTaskMem(IntPtr.Zero);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.FreeCoTaskMem(IntPtr.Zero);
+            }
         }
 
         [Fact]
@@ -26,7 +34,11 @@ namespace System.Runtime.InteropServices.Tests
         {
             // Windows Marshal has specific checks that do not free
             // anything if the ptr is less than 64K.
-            Marshal.FreeCoTaskMem((IntPtr)1);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.FreeCoTaskMem((IntPtr)1);
+            }
         }
     }
 }

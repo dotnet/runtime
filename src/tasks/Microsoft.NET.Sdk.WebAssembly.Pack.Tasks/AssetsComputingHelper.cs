@@ -66,6 +66,7 @@ public class AssetsComputingHelper
         reason = extension switch
         {
             ".a" when fromRuntimePack => "extension is .a is not supported.",
+            ".o" when fromRuntimePack => "it is a native linker input",
             ".c" when fromRuntimePack => "extension is .c is not supported.",
             ".h" when fromRuntimePack => "extension is .h is not supported.",
             ".hpp" when fromRuntimePack => "extension is .hpp is not supported.",

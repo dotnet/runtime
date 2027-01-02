@@ -107,30 +107,52 @@ namespace System.Runtime.InteropServices.Tests
 
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
         [MemberData(nameof(GetNativeVariantForObject_InvalidArrayType_TestData))]
-        public unsafe void GetNativeVariantForObject_InvalidArrayType_ThrowsInvalidCastException(object obj)
+        public void GetNativeVariantForObject_InvalidArrayType_ThrowsInvalidCastException(object obj)
         {
             ComVariant variant = default;
             nint pNative = (nint)(&variant);
 
-            Assert.Throws<InvalidCastException>(() => Marshal.GetNativeVariantForObject(obj, pNative));
-            Assert.Throws<InvalidCastException>(() => Marshal.GetNativeVariantForObject<object>(obj, pNative));
+            Assert.Throws<InvalidCastException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.GetNativeVariantForObject(obj, pNative);
+                }
+            });
+            Assert.Throws<InvalidCastException>(() =>
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.GetNativeVariantForObject<object>(obj, pNative);
+                }
+            });
         }
 
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
         [InlineData(true, (short)-1)]
         [InlineData(false, (short)0)]
-        public unsafe void GetNativeVariantForObject_Boolean_ReturnsVariantBool(bool value, short expectedRawValue)
+        public void GetNativeVariantForObject_Boolean_ReturnsVariantBool(bool value, short expectedRawValue)
         {
             // VT_BOOL owns no native resources.
             ComVariant variant = default;
-            Marshal.GetNativeVariantForObject(value, (nint)(&variant));
-            Assert.Equal(VarEnum.VT_BOOL, variant.VarType);
-            Assert.Equal(expectedRawValue, variant.GetRawDataRef<short>());
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.GetNativeVariantForObject(value, (nint)(&variant));
+                Assert.Equal(VarEnum.VT_BOOL, variant.VarType);
+                Assert.Equal(expectedRawValue, variant.GetRawDataRef<short>());
+            }
 
             ComVariant genericVariant = default;
-            Marshal.GetNativeVariantForObject<bool>(value, (nint)(&genericVariant));
-            Assert.Equal(VarEnum.VT_BOOL, genericVariant.VarType);
-            Assert.Equal(expectedRawValue, genericVariant.GetRawDataRef<short>());
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.GetNativeVariantForObject<bool>(value, (nint)(&genericVariant));
+                Assert.Equal(VarEnum.VT_BOOL, genericVariant.VarType);
+                Assert.Equal(expectedRawValue, genericVariant.GetRawDataRef<short>());
+            }
         }
 
         public static IEnumerable<object[]> GetNativeVariantForObject_Char_TestData()
@@ -141,12 +163,16 @@ namespace System.Runtime.InteropServices.Tests
 
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
         [MemberData(nameof(GetNativeVariantForObject_Char_TestData))]
-        public unsafe void GetNativeVariantForObject_Char_ReturnsVariantUI2(object value)
+        public void GetNativeVariantForObject_Char_ReturnsVariantUI2(object value)
         {
             ComVariant variant = default;
-            Marshal.GetNativeVariantForObject(value, (nint)(&variant));
-            Assert.Equal(VarEnum.VT_UI2, variant.VarType);
-            Assert.Equal((ushort)'q', variant.GetRawDataRef<ushort>());
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.GetNativeVariantForObject(value, (nint)(&variant));
+                Assert.Equal(VarEnum.VT_UI2, variant.VarType);
+                Assert.Equal((ushort)'q', variant.GetRawDataRef<ushort>());
+            }
         }
 
         private sealed class CharConvertible(char value) : IConvertible

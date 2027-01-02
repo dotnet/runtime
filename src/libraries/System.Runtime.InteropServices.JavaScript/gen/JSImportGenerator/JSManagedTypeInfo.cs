@@ -9,6 +9,11 @@ namespace Microsoft.Interop.JavaScript
 {
     internal abstract record JSTypeInfo(KnownManagedType KnownType)
     {
+        private static bool IsType(ITypeSymbol type, string containingNamespace, string name)
+            => type.Name == name
+            && type.ContainingType is null
+            && type.ContainingNamespace?.ToDisplayString() == containingNamespace;
+
         public static JSTypeInfo CreateJSTypeInfoForTypeSymbol(ITypeSymbol type)
         {
             string fullTypeName = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
@@ -67,7 +72,7 @@ namespace Microsoft.Interop.JavaScript
                 // task
                 case ITypeSymbol when fullTypeName == Constants.TaskGlobal:
                     return new JSTaskTypeInfo(new JSSimpleTypeInfo(KnownManagedType.Void, "void"));
-                case INamedTypeSymbol { TypeArguments.Length: 1 } taskType when fullTypeName.StartsWith(Constants.TaskGlobal, StringComparison.Ordinal):
+                case INamedTypeSymbol { TypeArguments.Length: 1 } taskType when IsType(taskType, Constants.TasksNamespace, "Task"):
                     if (CreateJSTypeInfoForTypeSymbol(taskType.TypeArguments[0]) is JSSimpleTypeInfo rti)
                     {
                         return new JSTaskTypeInfo(rti);
@@ -75,7 +80,7 @@ namespace Microsoft.Interop.JavaScript
                     return new JSInvalidTypeInfo();
 
                 // span
-                case INamedTypeSymbol { TypeArguments.Length: 1 } spanType when fullTypeName.StartsWith(Constants.SpanGlobal, StringComparison.Ordinal):
+                case INamedTypeSymbol { TypeArguments.Length: 1 } spanType when IsType(spanType, Constants.SystemNamespace, "Span"):
                     if (CreateJSTypeInfoForTypeSymbol(spanType.TypeArguments[0]) is JSSimpleTypeInfo sti)
                     {
                         return new JSSpanTypeInfo(sti);
@@ -83,7 +88,7 @@ namespace Microsoft.Interop.JavaScript
                     return new JSInvalidTypeInfo();
 
                 // array segment
-                case INamedTypeSymbol { TypeArguments.Length: 1 } arraySegmentType when fullTypeName.StartsWith(Constants.ArraySegmentGlobal, StringComparison.Ordinal):
+                case INamedTypeSymbol { TypeArguments.Length: 1 } arraySegmentType when IsType(arraySegmentType, Constants.SystemNamespace, "ArraySegment"):
                     if (CreateJSTypeInfoForTypeSymbol(arraySegmentType.TypeArguments[0]) is JSSimpleTypeInfo gti)
                     {
                         return new JSArraySegmentTypeInfo(gti);
@@ -93,7 +98,7 @@ namespace Microsoft.Interop.JavaScript
                 // action
                 case ITypeSymbol when fullTypeName == Constants.ActionGlobal:
                     return new JSFunctionTypeInfo(true, Array.Empty<JSSimpleTypeInfo>());
-                case INamedTypeSymbol actionType when fullTypeName.StartsWith(Constants.ActionGlobal, StringComparison.Ordinal):
+                case INamedTypeSymbol actionType when IsType(actionType, Constants.SystemNamespace, "Action"):
                     var argumentTypes = actionType.TypeArguments
                         .Select(arg => CreateJSTypeInfoForTypeSymbol(arg) as JSSimpleTypeInfo)
                         .ToArray();
@@ -104,7 +109,7 @@ namespace Microsoft.Interop.JavaScript
                     return new JSFunctionTypeInfo(true, argumentTypes);
 
                 // function
-                case INamedTypeSymbol funcType when fullTypeName.StartsWith(Constants.FuncGlobal, StringComparison.Ordinal):
+                case INamedTypeSymbol funcType when IsType(funcType, Constants.SystemNamespace, "Func"):
                     var signatureTypes = funcType.TypeArguments
                         .Select(argName => CreateJSTypeInfoForTypeSymbol(argName) as JSSimpleTypeInfo)
                         .ToArray();

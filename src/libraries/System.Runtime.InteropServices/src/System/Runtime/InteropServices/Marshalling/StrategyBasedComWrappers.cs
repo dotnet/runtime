@@ -111,14 +111,18 @@ namespace System.Runtime.InteropServices.Marshalling
         {
             if (GetOrCreateInterfaceDetailsStrategy().GetComExposedTypeDetails(obj.GetType().TypeHandle) is { } details)
             {
-                return details.GetComInterfaceEntries(out count);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return details.GetComInterfaceEntries(out count);
+                }
             }
             count = 0;
             return null;
         }
 
         /// <inheritdoc cref="ComWrappers.CreateObject(nint, CreateObjectFlags)" />
-        protected sealed override unsafe object CreateObject(nint externalComObject, CreateObjectFlags flags)
+        protected sealed override object CreateObject(nint externalComObject, CreateObjectFlags flags)
         {
             if (flags.HasFlag(CreateObjectFlags.TrackerObject)
                 || flags.HasFlag(CreateObjectFlags.Aggregation))
@@ -126,10 +130,15 @@ namespace System.Runtime.InteropServices.Marshalling
                 throw new NotSupportedException();
             }
 
-            var rcw = new ComObject(GetOrCreateInterfaceDetailsStrategy(), GetOrCreateIUnknownStrategy(), CreateCacheStrategy(), (void*)externalComObject)
+            ComObject? rcw;
+            // SAFETY: To be audited
+            unsafe
             {
-                UniqueInstance = flags.HasFlag(CreateObjectFlags.UniqueInstance)
-            };
+                rcw = new ComObject(GetOrCreateInterfaceDetailsStrategy(), GetOrCreateIUnknownStrategy(), CreateCacheStrategy(), (void*)externalComObject)
+                {
+                    UniqueInstance = flags.HasFlag(CreateObjectFlags.UniqueInstance)
+                };
+            }
 
             return rcw;
         }
