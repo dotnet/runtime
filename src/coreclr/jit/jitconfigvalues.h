@@ -852,6 +852,10 @@ CONFIG_INTEGER(JitSynthesisUseSolver, "JitSynthesisUseSolver", 1)
 // Weight for exception regions for synthesis
 CONFIG_STRING(JitSynthesisExceptionWeight, "JitSynthesisExceptionWeight")
 
+// When repairing measured profile data, cap loops at their measured iteration counts and
+// avoid blending in heuristic likelihoods (unless there are improper loops).
+RELEASE_CONFIG_INTEGER(JitSynthesisRepairMeasured, "JitSynthesisRepairMeasured", 1)
+
 // Devirtualize virtual calls with getExactClasses (NativeAOT only for now)
 RELEASE_CONFIG_INTEGER(JitEnableExactDevirtualization, "JitEnableExactDevirtualization", 1)
 

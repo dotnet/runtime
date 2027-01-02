@@ -2103,6 +2103,14 @@ void Compiler::fgInsertInlineeBlocks(InlineInfo* pInlineInfo)
         }
     }
 
+    // If inlinee likelihoods came from measured data, later re-solves in the root
+    // should preserve them as well.
+    //
+    if (InlineeCompiler->fgPgoMeasuredLikelihoods)
+    {
+        fgPgoMeasuredLikelihoods = true;
+    }
+
     // If we inline a no-return call at a site with profile weight,
     // we will introduce inconsistency.
     //

@@ -71,6 +71,9 @@ private:
     static constexpr weight_t initialBlendFactor    = 0.05;
     static constexpr weight_t blendFactorGrowthRate = 3;
     static constexpr weight_t cappedLikelihood      = 0.999;
+    static constexpr weight_t maxRepairCap          = 0.999999;
+    static constexpr weight_t minRepairCap          = 0.5;
+    static constexpr weight_t repairCapTolerance    = 0.01;
     static constexpr weight_t returnLikelihood      = 0.2;
     static constexpr weight_t ilNextLikelihood      = 0.52;
     static constexpr weight_t loopBackLikelihood    = 0.9;
@@ -94,6 +97,8 @@ private:
 
     void ComputeCyclicProbabilities();
     void ComputeCyclicProbabilities(FlowGraphNaturalLoop* loop);
+    void ComputeMeasuredLoopCaps();
+    bool HasMeasuredLikelihoods() const;
 
     void AssignInputWeights(weight_t entryBlockWeight);
 
@@ -108,6 +113,9 @@ private:
     FlowGraphNaturalLoops* m_loops                     = nullptr;
     BasicBlock*            m_entryBlock                = nullptr;
     weight_t*              m_cyclicProbabilities       = nullptr;
+    weight_t*              m_measuredLoopCaps          = nullptr;
+    bool*                  m_measuredLoopCapApplied    = nullptr;
+    weight_t               m_cappedLikelihood          = cappedLikelihood;
     weight_t               m_blendFactor               = initialBlendFactor;
     weight_t               m_loopExitLikelihood        = loopExitLikelihood;
     weight_t               m_loopBackLikelihood        = loopBackLikelihood;
@@ -117,6 +125,8 @@ private:
     bool                   m_approximate               = false;
     bool                   m_overflow                  = false;
     bool                   m_hasInfiniteLoop           = false;
+    bool                   m_isRetry                   = false;
+    bool                   m_unadjustedCappedLoops     = false;
 };
 
 #endif // !_FGPROFILESYNTHESIS_H_
