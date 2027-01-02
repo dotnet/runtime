@@ -242,7 +242,11 @@ namespace System
             Debug.Assert(len > 0);
             _ = Unsafe.ReadUnaligned<byte>(ref dest);
             _ = Unsafe.ReadUnaligned<byte>(ref src);
+#if TARGET_AMD64
+            MemmoveLargeOrOverlapped(ref dest, ref src, len);
+#else
             MemmoveNative(ref dest, ref src, len);
+#endif
         }
 
         // Non-inlinable wrapper around the QCall that avoids polluting the fast path
