@@ -447,9 +447,39 @@ public sealed partial class QuicConnection : IAsyncDisposable
                     }
                 }
             }
+
+            if (options.LocalEndPointBoundCallback is { } callback)
+            {
+                NotifyLocalEndPointBound(callback, valueTask);
+            }
         }
 
         await valueTask.ConfigureAwait(false);
+    }
+
+    private unsafe void NotifyLocalEndPointBound(Action<IPEndPoint> callback, ValueTask connectTask)
+    {
+        // ConnectionStart queues the bind. A subsequent GetParam runs after it on the connection's worker.
+        QuicAddr localAddress;
+        uint size = (uint)sizeof(QuicAddr);
+        int status = MsQuicApi.Api.GetParam(_handle, QUIC_PARAM_CONN_LOCAL_ADDRESS, &size, &localAddress);
+
+        // On bind failure MsQuic can still report the requested endpoint. Preserve the original connect error.
+        if (connectTask.IsCompleted && !connectTask.IsCompletedSuccessfully)
+        {
+            return;
+        }
+
+        ThrowHelper.ThrowIfMsQuicError(status, "GetParam(QUIC_PARAM_CONN_LOCAL_ADDRESS) failed");
+        IPEndPoint localEndPoint = MsQuicHelpers.QuicAddrToIPEndPoint(&localAddress);
+        try
+        {
+            callback(localEndPoint);
+        }
+        catch (Exception ex)
+        {
+            throw new QuicException(QuicError.CallbackError, null, SR.net_quic_callback_error, ex);
+        }
     }
 
     internal ValueTask FinishHandshakeAsync(QuicServerConnectionOptions options, string targetHost, CancellationToken cancellationToken = default)
