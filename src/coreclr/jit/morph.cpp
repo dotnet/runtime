@@ -11199,10 +11199,20 @@ GenTree* Compiler::fgOptimizeBitwiseXor(GenTreeOp* xorOp)
     }
     else if (op2->IsIntegralConst(-1))
     {
+        /* "~x ^ -1" is "x" */
+        if(op1->OperIs(GT_NOT))
+        {
+            GenTree* x = op1->AsUnOp()->gtGetOp1();
+            DEBUG_DESTROY_NODE(xorOp, op1, op2);
+            return x;
+        }
         /* "x ^ -1" is "~x" */
-        xorOp->ChangeOper(GT_NOT, GenTree::PRESERVE_VN);
-        xorOp->gtOp2 = nullptr;
-        DEBUG_DESTROY_NODE(op2);
+        else
+        {
+            xorOp->ChangeOper(GT_NOT, GenTree::PRESERVE_VN);
+            xorOp->gtOp2 = nullptr;
+            DEBUG_DESTROY_NODE(op2);
+        }
 
         return xorOp;
     }
@@ -11218,7 +11228,6 @@ GenTree* Compiler::fgOptimizeBitwiseXor(GenTreeOp* xorOp)
     else if (varTypeIsFloating(xorOp) && op2->IsFloatNegativeZero())
     {
         // "x ^ -0.0" is "-x"
-
         xorOp->ChangeOper(GT_NEG, GenTree::PRESERVE_VN);
         xorOp->gtOp2 = nullptr;
 
