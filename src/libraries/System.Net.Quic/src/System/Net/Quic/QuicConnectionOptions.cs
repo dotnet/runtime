@@ -148,6 +148,15 @@ public abstract class QuicConnectionOptions
     public Action<QuicConnection, QuicStreamCapacityChangedArgs>? StreamCapacityCallback { get; set; }
 
     /// <summary>
+    /// Gets or sets the TLS exporter request for this connection. The default is <see langword="null"/>.
+    /// </summary>
+    /// <remarks>
+    /// The result is available in <see cref="QuicConnection.ExportedKeyingMaterial"/> after the handshake.
+    /// A requested export must succeed for the connection to be established.
+    /// </remarks>
+    public QuicTlsExporterOptions? TlsExporterOptions { get; set; }
+
+    /// <summary>
     /// Validates the options and potentially sets platform specific defaults.
     /// </summary>
     /// <param name="argumentName">Name of the from the caller.</param>
@@ -160,6 +169,11 @@ public abstract class QuicConnectionOptions
         ValidateErrorCode(argumentName, DefaultCloseErrorCode);
         ValidateErrorCode(argumentName, DefaultStreamErrorCode);
         ValidateTimeSpan(argumentName, HandshakeTimeout);
+
+        if (TlsExporterOptions is not null && !MsQuicApi.SupportsTlsExporter)
+        {
+            throw new PlatformNotSupportedException(SR.net_quic_exporter_not_supported);
+        }
 
         _initialReceiveWindowSizes?.Validate(argumentName);
     }

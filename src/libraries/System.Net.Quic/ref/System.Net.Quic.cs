@@ -23,6 +23,7 @@ namespace System.Net.Quic
     public sealed partial class QuicConnection : System.IAsyncDisposable
     {
         internal QuicConnection() { }
+        public System.ReadOnlyMemory<byte> ExportedKeyingMaterial { get { throw null; } }
         [Runtime.Versioning.SupportedOSPlatformGuard("windows")]
         [Runtime.Versioning.SupportedOSPlatformGuard("linux")]
         [Runtime.Versioning.SupportedOSPlatformGuard("osx")]
@@ -54,6 +55,7 @@ namespace System.Net.Quic
         public int MaxInboundBidirectionalStreams { get { throw null; } set { } }
         public int MaxInboundUnidirectionalStreams { get { throw null; } set { } }
         public System.Action<System.Net.Quic.QuicConnection, System.Net.Quic.QuicStreamCapacityChangedArgs>? StreamCapacityCallback { get { throw null; } set { } }
+        public System.Net.Quic.QuicTlsExporterOptions? TlsExporterOptions { get { throw null; } set { } }
     }
     public enum QuicError
     {
@@ -164,5 +166,12 @@ namespace System.Net.Quic
     {
         Unidirectional = 0,
         Bidirectional = 1,
+    }
+    public sealed partial class QuicTlsExporterOptions
+    {
+        public QuicTlsExporterOptions(string label, int outputLength, System.ReadOnlySpan<byte> context = default(System.ReadOnlySpan<byte>)) { }
+        public System.ReadOnlyMemory<byte> Context { get { throw null; } }
+        public string Label { get { throw null; } }
+        public int OutputLength { get { throw null; } }
     }
 }
