@@ -863,9 +863,14 @@ Assembly * MulticoreJitProfilePlayer::LoadAssembly(SString & assemblyName, bool 
         return NULL;
     }
 
-    // Set the binding context to the load context of the recorded module. Without a binder, that is the default load context.
-    if (m_pBinder != NULL && !isInDefaultContext)
+    if (!isInDefaultContext)
     {
+        // A dependency recorded in a custom context cannot be satisfied by the default context.
+        if (m_pBinder == NULL || m_pBinder == GetAppDomain()->GetDefaultBinder())
+        {
+            return NULL;
+        }
+
         spec.SetBinder(m_pBinder);
     }
 

@@ -198,7 +198,7 @@ namespace System.Runtime.Loader
         {
 #if FEATURE_MULTITHREADING
             // Multi-core JIT doesn't keep the native load context alive, so it must not get one that can be unloaded.
-            // Zero stands for the default load context.
+            // With no custom binder, only dependencies recorded in the default context can be played back.
             StartProfile(profile, IsCollectible ? IntPtr.Zero : _nativeAssemblyLoadContext);
 #endif
         }
