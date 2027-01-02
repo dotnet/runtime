@@ -40,10 +40,10 @@ When completed, the reduced example will be output on stdout.
     It uses the name of the pipeline being run to determine whether Antigen or Fuzzlyn is being used.
 1. `eng/pipeline/coreclr/templates/jit-exploratory-job.yml` : This pipeline will download all the Coreclr/libraries artifacts and create `CORE_ROOT` folder. It further triggers `jit-run-exploratory-job.yml`  pipeline.
 1. `eng/pipeline/coreclr/templates/jit-run-exploratory-job.yml` : This pipeline will perform the actual run in 3 steps:
-   * `src/coreclr/scripts/fuzzer_setup.py`: This script will clone the Antigen/Fuzzlyn repo, build and prepare the payloads to be sent for testing.
-   * `src/coreclr/scripts/<antigen or fuzzlyn>_run.py`: This script will execute the tool and upload back the issues.
-   * `src/coreclr/scripts/<antigen or fuzzlyn>_summarize.py`: In addition to uploading the issues, this script will also summarize the issues that were found so the developer can quickly take a look at them and decide how to proceed.
-   This script is responsible for printing the markdown summary that uses Azure devops features to show up under the "Extensions" tab.
+   * `src/coreclr/scripts/JitFuzzer.cs`: The `setup` command clones the Antigen/Fuzzlyn repo, builds it and prepares the payloads to be sent for testing.
+   * `JitFuzzer run` (on Helix, from the payload): This command will execute the tool and upload back the issues.
+   * `JitFuzzer summarize`: In addition to uploading the issues, this command will also summarize the issues that were found so the developer can quickly take a look at them and decide how to proceed.
+   This command is responsible for printing the markdown summary that uses Azure devops features to show up under the "Extensions" tab.
    Furthermore, it returns an error code if any issues were found.
 1. `src/coreclr/scripts/exploratory.proj`: This proj file is the one that creates the helix jobs. Currently, this file configures to run Antigen/Fuzzlyn on 4 partitions.
     Thus, if Antigen can generate and test 1000 test cases on 1 machine, with current setup, the pipeline will be able to test 4000 test cases.

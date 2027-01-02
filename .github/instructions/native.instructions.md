@@ -32,7 +32,7 @@ For JIT specifics see `jit`; for networking interop see `system-net-interop`.
 
 - **Prefer table-driven approaches over excessive case statements.** For hardware intrinsics and pattern-heavy code, use lookup tables (`AuxiliaryJitType`, `SpecialCodeGen` flags) instead of many explicit case entries.
 - **Order struct fields to minimize padding.** In C/C++ struct definitions, order fields by size (pointers first) to reduce padding.
-- **Run `jit-format` before pushing JIT changes.** JIT code must pass `jit-format` to avoid immediately failing CI. Run it with `python3 src/coreclr/scripts/jitformat.py -r . -o <os> -a <arch>` in the repo root. This should be done automatically when authoring JIT code and prior to pushing.
+- **Run `jit-format` before pushing JIT changes.** JIT code must pass `jit-format` to avoid immediately failing CI. Run it with `./dotnet.sh src/coreclr/scripts/JitFormat.cs -- -r . -o <os> -a <arch>` (`dotnet.cmd` on Windows) in the repo root. This should be done automatically when authoring JIT code and prior to pushing.
 
 ## Platform & Cross-Platform
 
