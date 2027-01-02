@@ -180,17 +180,7 @@ namespace R2RDump
         {
             _reader = reader;
             _model = model;
-            try
-            {
-                _disasm = CoreDisTools.GetDisasm(_reader.Machine);
-            }
-            catch (Exception exception) when (_reader.Machine == WasmMachine.Wasm32 &&
-                exception is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException)
-            {
-                // Wasm images can still be dumped with the managed decoder.
-                Program.WriteWarning($"CoreDisTools is unavailable, using the managed WebAssembly decoder: {exception.Message}");
-                _disasm = IntPtr.Zero;
-            }
+            _disasm = CoreDisTools.GetDisasm(_reader.Machine);
             SetIndentations();
         }
 
