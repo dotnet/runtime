@@ -5528,9 +5528,8 @@ AGAIN:
         jmp->idInsSize(isz);
 #endif
 #elif defined(TARGET_ARM64)
-        // The size of IF_LARGEJMP/IF_LARGEADR/IF_LARGELDC are 8 or 12.
-        // All other code size is 4.
-        assert((sizeDif == 4) || (sizeDif == 8));
+        // Shortening a long branch, address, or load saves 4, 8, 12, or 16 bytes.
+        assert((sizeDif == 4) || (sizeDif == 8) || (sizeDif == 12) || (sizeDif == 16));
 #elif defined(TARGET_RISCV64)
         assert((sizeDif == 0) || (sizeDif == 4) || (sizeDif == 8));
 #elif defined(TARGET_WASMARCH)
