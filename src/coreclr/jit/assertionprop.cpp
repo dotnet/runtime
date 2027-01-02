@@ -458,6 +458,13 @@ static void optAssertionProp_HWIntrinsic(Compiler* comp, GenTreeHWIntrinsic* tre
         return {SymbolicIntegerValue::Zero, UpperBoundForType(rangeType)};
     }
 
+    auto widenToPowerOfTwoMask = [](SymbolicIntegerValue ub) -> SymbolicIntegerValue {
+        // Every non-negative SymbolicIntegerValue except ArrayLenMax is 2^k - 1.
+        ub = (ub == SymbolicIntegerValue::ArrayLenMax) ? SymbolicIntegerValue::IntMax : ub;
+        assert(isPow2(static_cast<uint64_t>(SymbolicToRealValue(ub)) + 1));
+        return ub;
+    };
+
     switch (node->OperGet())
     {
         case GT_EQ:
@@ -484,6 +491,20 @@ static void optAssertionProp_HWIntrinsic(Compiler* comp, GenTreeHWIntrinsic* tre
                 // If only one side is known to be non-negative, however it is harder to
                 // reason about the upper bound.
                 return {SymbolicIntegerValue::Zero, UpperBoundForType(rangeType)};
+            }
+
+            break;
+        }
+
+        case GT_OR:
+        case GT_XOR:
+        {
+            IntegralRange leftRange  = IntegralRange::ForNode(node->gtGetOp1(), compiler);
+            IntegralRange rightRange = IntegralRange::ForNode(node->gtGetOp2(), compiler);
+            if (leftRange.IsNonNegative() && rightRange.IsNonNegative())
+            {
+                SymbolicIntegerValue ub = max(leftRange.GetUpperBound(), rightRange.GetUpperBound());
+                return {SymbolicIntegerValue::Zero, widenToPowerOfTwoMask(ub)};
             }
 
             break;
