@@ -922,8 +922,8 @@ public:
 
             pStubMD->GetSig(&pManagedSig, &cManagedSig);
 
-            PrettyPrintSig(pManagedSig, cManagedSig, "*",  &qbManaged, pStubMD->GetMDImport(), NULL);
-            PrettyPrintSig(pILHeader->LocalVarSig, pILHeader->cbLocalVarSig, NULL, &qbLocal,   pIMDI, NULL);
+            PrettyPrintSig(pManagedSig, cManagedSig, "*",  &qbManaged, pStubMD->GetMDImport());
+            PrettyPrintSig(pILHeader->LocalVarSig, pILHeader->cbLocalVarSig, NULL, &qbLocal,   pIMDI);
 
             LOG((LF_STUBS, LL_INFO1000, "incoming managed sig: %p: %s\n", pManagedSig, (const char*)qbManaged.Ptr()));
             LOG((LF_STUBS, LL_INFO1000, "locals sig:           %p: %s\n", pILHeader->LocalVarSig, (const char*)qbLocal.Ptr()));
@@ -1023,7 +1023,7 @@ public:
         IMDInternalImport *pStubImport = pStubMD->GetModule()->GetMDImport();
 
         CQuickBytes qbLocal;
-        PrettyPrintSig(pbLocalSig, (DWORD)cbSig, NULL, &qbLocal,  pStubImport, NULL);
+        PrettyPrintSig(pbLocalSig, (DWORD)cbSig, NULL, &qbLocal,  pStubImport);
 
         SString strLocalSig(SString::Utf8, (LPCUTF8)qbLocal.Ptr());
 
@@ -1044,7 +1044,7 @@ public:
 
             CQuickBytes qbCallTargetSig;
 
-            PrettyPrintSig(pCallTargetSig, cCallTargetSig, "", &qbCallTargetSig,  pStubImport, NULL);
+            PrettyPrintSig(pCallTargetSig, cCallTargetSig, "", &qbCallTargetSig,  pStubImport);
 
             strNativeSignature.SetUTF8((LPCUTF8)qbCallTargetSig.Ptr());
         }
@@ -5244,8 +5244,7 @@ HRESULT FindPredefinedILStubMethod(MethodDesc *pTargetMD, DWORD dwStubFlags, Met
                 pcStubSig,
                 szMethodNameUTF8,
                 &qbSig,
-                pTargetMD->GetMDImport(),
-                NULL);
+                pTargetMD->GetMDImport());
 
             // Unfortunately the PrettyPrintSig doesn't print 'static' when the function is static
             // so we need to append 'static' here. No need to localize

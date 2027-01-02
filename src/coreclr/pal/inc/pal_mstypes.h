@@ -158,8 +158,6 @@ typedef uintptr_t UINT_PTR, *PUINT_PTR;
 
 #ifdef HOST_64BIT
 
-#define _atoi64 (int64_t)atoll
-
 typedef int64_t LONG_PTR, *PLONG_PTR;
 typedef uint64_t ULONG_PTR, *PULONG_PTR;
 typedef uint64_t DWORD_PTR, *PDWORD_PTR;

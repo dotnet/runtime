@@ -9,7 +9,7 @@
 .assembly extern xunit.core {}
 
 .assembly extern mscorlib { }
-.assembly simple
+.assembly rvasimple
 {
 }
 .class public sequential ansi sealed beforefieldinit Test_simple

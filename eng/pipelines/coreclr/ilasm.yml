@@ -9,7 +9,6 @@ pr:
     - internal/release/*
   paths:
     include:
-    - src/coreclr/ildasm/*
     - src/tools/ilasm/*
     - src/tools/ildasm/*
     - src/coreclr/.nuget/Microsoft.NETCore.ILAsm/*

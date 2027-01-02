@@ -5,7 +5,7 @@
     <CLRTestPriority>1</CLRTestPriority>
     <!-- Testing various TypeLoadExceptions -->
     <NativeAotIncompatible>true</NativeAotIncompatible>
-    <!-- ildasm crashes on genmeth.dll. See https://github.com/dotnet/runtime/issues/127576 -->
+    <!-- Reassembling genmeth.dll needs -ERR, which the round-trip script does not pass. -->
     <IlasmRoundTripIncompatible>true</IlasmRoundTripIncompatible>
   </PropertyGroup>
   <ItemGroup>

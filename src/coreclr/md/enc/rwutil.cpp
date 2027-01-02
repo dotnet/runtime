@@ -14,7 +14,7 @@
 #include "contract.h"
 #include "../inc/mdlog.h"
 
-#if defined(FEATURE_METADATA_IN_VM) && !defined(SELF_NO_HOST) && defined(TARGET_X86) && defined(TARGET_WINDOWS)
+#if defined(FEATURE_METADATA_IN_VM) && defined(TARGET_X86) && defined(TARGET_WINDOWS)
 #define TRACK_METADATA_CANT_STOP_COUNT
 #endif
 

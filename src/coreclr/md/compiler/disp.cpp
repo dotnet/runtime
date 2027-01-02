@@ -468,8 +468,6 @@ Disp::SetOption(
         }
         m_OptionValue.m_ThreadSafetyOptions = (CorThreadSafetyOptions) V_UI4(pvalue);
     }
-// Note: mscordbi had all these options accessible in 3.5/4.0 RTM, let's keep it this way for AppCompat.
-#if defined(FEATURE_METADATA_EMIT_ALL) || defined(FEATURE_METADATA_EMIT_IN_DEBUGGER)
     else if (optionid == MetaDataNotificationForTokenMovement)
     {   // Note: This is not used in CLR sources anymore, but we store the value and return it back in
         // IMetaDataDispenserEx::GetOption (code:RegMeta::GetOption), so we keep it here for backward-compat.
@@ -480,7 +478,6 @@ Disp::SetOption(
         }
         m_OptionValue.m_NotifyRemap = (CorNotificationForTokenMovement)V_UI4(pvalue);
     }
-#endif //FEATURE_METADATA_EMIT_ALL || FEATURE_METADATA_EMIT_IN_DEBUGGER
     else if (optionid == MetaDataSetENC)
     {   // EnC update mode (also aliased as code:MetaDataSetUpdate)
         if (V_VT(pvalue) != VT_UI4)
@@ -498,7 +495,6 @@ Disp::SetOption(
             IfFailGo(E_INVALIDARG);
         }
     }
-#if defined(FEATURE_METADATA_EMIT_ALL) || defined(FEATURE_METADATA_EMIT_IN_DEBUGGER)
     else if (optionid == MetaDataLinkerOptions)
     {   // Used only by code:RegMeta::UnmarkAll (code:IMetaDataFilter::UnmarkAll)
         if (V_VT(pvalue) != VT_UI4)
@@ -535,7 +531,6 @@ Disp::SetOption(
             IfFailGo(E_INVALIDARG);
         }
     }
-#endif //FEATURE_METADATA_EMIT_ALL || FEATURE_METADATA_EMIT_IN_DEBUGGER
     else if (optionid == MetaDataRuntimeVersion)
     {
         if (V_VT(pvalue) != VT_BSTR && V_VT(pvalue) != VT_EMPTY && V_VT(pvalue) != VT_NULL)
@@ -619,21 +614,17 @@ HRESULT Disp::GetOption(                // Return code.
         V_VT(pvalue) = VT_UI4;
         V_UI4(pvalue) = m_OptionValue.m_ErrorIfEmitOutOfOrder;
     }
-// Note: mscordbi had all these options accessible in 3.5/4.0 RTM, let's keep it this way for AppCompat.
-#if defined(FEATURE_METADATA_EMIT_ALL) || defined(FEATURE_METADATA_EMIT_IN_DEBUGGER)
     else if (optionid == MetaDataNotificationForTokenMovement)
     {   // Note: This is not used in CLR sources anymore, but we store the value and return it here,
         // so we keep it for backward-compat.
         V_VT(pvalue) = VT_UI4;
         V_UI4(pvalue) = m_OptionValue.m_NotifyRemap;
     }
-#endif //FEATURE_METADATA_EMIT_ALL || FEATURE_METADATA_EMIT_IN_DEBUGGER
     else if (optionid == MetaDataSetENC)
     {   // EnC update mode (also aliased as code:MetaDataSetUpdate)
         V_VT(pvalue) = VT_UI4;
         V_UI4(pvalue) = m_OptionValue.m_UpdateMode;
     }
-#if defined(FEATURE_METADATA_EMIT_ALL) || defined(FEATURE_METADATA_EMIT_IN_DEBUGGER)
     else if (optionid == MetaDataLinkerOptions)
     {   // Allows enumeration of EnC deleted items by Import API
         V_VT(pvalue) = VT_BOOL;
@@ -645,7 +636,6 @@ HRESULT Disp::GetOption(                // Return code.
         V_VT(pvalue) = VT_BOOL;
         V_BOOL(pvalue) = !!m_OptionValue.m_GenerateTCEAdapters ? VARIANT_TRUE : VARIANT_FALSE;
     }
-#endif //FEATURE_METADATA_EMIT_ALL || FEATURE_METADATA_EMIT_IN_DEBUGGER
     else
     {
         _ASSERTE(!"Invalid GUID");

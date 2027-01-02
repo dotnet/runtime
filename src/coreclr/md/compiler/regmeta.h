@@ -1534,13 +1534,6 @@ protected:
 
     HRESULT PreSave();
 
-    HRESULT _DefinePermissionSet(
-        mdToken     tk,                     // [IN] the object to be decorated.
-        DWORD       dwAction,               // [IN] CorDeclSecurity.
-        void const  *pvPermission,          // [IN] permission blob.
-        ULONG       cbPermission,           // [IN] count of bytes of pvPermission.
-        mdPermission *ppm);                 // [OUT] returned permission token.
-
     HRESULT _DefineTypeRef(
         mdToken     tkResolutionScope,      // [IN] ModuleRef or AssemblyRef.
         const void  *szName,                // [IN] Name of the TypeRef.
@@ -1604,12 +1597,6 @@ protected:
         mdMethodDef mdFire,                 // [IN] Fire method.
         mdMethodDef rmdOtherMethods[],      // [IN] An array of other methods.
         BOOL        bClear);                // [IN] Specifies whether to clear the existing MethodSemantics records.
-
-    HRESULT _SetPermissionSetProps(         // Return hresult.
-        mdPermission tkPerm,                // [IN] Permission token.
-        DWORD       dwAction,               // [IN] CorDeclSecurity.
-        void const  *pvPermission,          // [IN] Permission blob.
-        ULONG       cbPermission);          // [IN] Count of bytes of pvPermission.
 
     HRESULT _DefinePinvokeMap(              // Return hresult.
         mdToken     tk,                     // [IN] FieldDef or MethodDef.

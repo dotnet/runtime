@@ -62,7 +62,3 @@ add_library_clr(mdruntime-dbi ${MDRUNTIME_SOURCES})
 set_target_properties(mdruntime-dbi PROPERTIES DBI_COMPONENT TRUE)
 target_compile_definitions(mdruntime-dbi PRIVATE FEATURE_METADATA_PUBLIC_INTERFACES)
 target_precompile_headers(mdruntime-dbi PRIVATE stdafx.h)
-
-add_library_clr(mdruntime_nohost ${MDRUNTIME_SOURCES})
-target_compile_definitions(mdruntime_nohost PRIVATE FEATURE_METADATA_PERMISSION_SETS FEATURE_METADATA_PUBLIC_INTERFACES FEATURE_METADATA_INTERNAL_FIND_TYPEREF_BY_NAME SELF_NO_HOST)
-target_precompile_headers(mdruntime_nohost PRIVATE stdafx.h)

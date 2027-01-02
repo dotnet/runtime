@@ -1007,100 +1007,8 @@ STDMETHODIMP RegMeta::DefinePermissionSet(
     ULONG       cbPermission,           // [IN] count of bytes of pvPermission.
     mdPermission *ppm)                  // [OUT] returned permission token.
 {
-#if defined(FEATURE_METADATA_EMIT_ALL) && defined(FEATURE_METADATA_PERMISSION_SETS)
-    HRESULT hr = S_OK;
-
-    LOCKWRITE();
-
-    IfFailGo(m_pStgdb->m_MiniMd.PreUpdate());
-
-    IfFailGo(_DefinePermissionSet(tk, dwAction, pvPermission, cbPermission, ppm));
-
-ErrExit:
-    return hr;
-#else // !FEATURE_METADATA_EMIT_ALL || !FEATURE_METADATA_PERMISSION_SETS
     return E_NOTIMPL;
-#endif // !FEATURE_METADATA_EMIT_ALL || !FEATURE_METADATA_PERMISSION_SETS
 } // RegMeta::DefinePermissionSet
-
-
-//*****************************************************************************
-// Define a new permission set for an object.
-//*****************************************************************************
-HRESULT RegMeta::_DefinePermissionSet(
-    mdToken     tk,                     // [IN] the object to be decorated.
-    DWORD       dwAction,               // [IN] CorDeclSecurity.
-    void const  *pvPermission,          // [IN] permission blob.
-    ULONG       cbPermission,           // [IN] count of bytes of pvPermission.
-    mdPermission *ppm)                  // [OUT] returned permission token.
-{
-#if defined(FEATURE_METADATA_EMIT_ALL) && defined(FEATURE_METADATA_PERMISSION_SETS)
-    HRESULT     hr  = S_OK;
-    DeclSecurityRec *pDeclSec = NULL;
-    RID         iDeclSec;
-    short       sAction = static_cast<short>(dwAction); // To match with the type in DeclSecurityRec.
-    mdPermission tkPerm = mdTokenNil;   // New permission token.
-
-    _ASSERTE(TypeFromToken(tk) == mdtTypeDef || TypeFromToken(tk) == mdtMethodDef ||
-             TypeFromToken(tk) == mdtAssembly);
-
-    // Check for valid Action.
-    if (sAction == 0 || sAction > dclMaximumValue)
-        IfFailGo(E_INVALIDARG);
-
-    if (CheckDups(MDDupPermission))
-    {
-        hr = ImportHelper::FindPermission(&(m_pStgdb->m_MiniMd), tk, sAction, &tkPerm);
-
-        if (SUCCEEDED(hr))
-        {
-            // Set output parameter.
-            if (ppm)
-                *ppm = tkPerm;
-            if (IsENCOn())
-                IfFailGo(m_pStgdb->m_MiniMd.GetDeclSecurityRecord(RidFromToken(tkPerm), &pDeclSec));
-            else
-            {
-                hr = META_S_DUPLICATE;
-                goto ErrExit;
-            }
-        }
-        else if (hr != CLDB_E_RECORD_NOTFOUND)
-            IfFailGo(hr);
-    }
-
-    // Create a new record.
-    if (!pDeclSec)
-    {
-        IfFailGo(m_pStgdb->m_MiniMd.AddDeclSecurityRecord(&pDeclSec, &iDeclSec));
-        tkPerm = TokenFromRid(iDeclSec, mdtPermission);
-
-        // Set output parameter.
-        if (ppm)
-            *ppm = tkPerm;
-
-        // Save parent and action information.
-        IfFailGo(m_pStgdb->m_MiniMd.PutToken(TBL_DeclSecurity, DeclSecurityRec::COL_Parent, pDeclSec, tk));
-        pDeclSec->SetAction(sAction);
-
-        // Turn on the internal security flag on the parent.
-        if (TypeFromToken(tk) == mdtTypeDef)
-            IfFailGo(_TurnInternalFlagsOn(tk, tdHasSecurity));
-        else if (TypeFromToken(tk) == mdtMethodDef)
-            IfFailGo(_TurnInternalFlagsOn(tk, mdHasSecurity));
-        IfFailGo(UpdateENCLog(tk));
-    }
-
-    IfFailGo(_SetPermissionSetProps(tkPerm, sAction, pvPermission, cbPermission));
-    IfFailGo(UpdateENCLog(tkPerm));
-ErrExit:
-
-    return hr;
-#else // !FEATURE_METADATA_EMIT_ALL || !FEATURE_METADATA_PERMISSION_SETS
-    return E_NOTIMPL;
-#endif // !FEATURE_METADATA_EMIT_ALL || !FEATURE_METADATA_PERMISSION_SETS
-} // RegMeta::_DefinePermissionSet
-
 
 
 //*****************************************************************************
@@ -1794,32 +1702,7 @@ STDMETHODIMP RegMeta::SetPermissionSetProps(  // S_OK or error.
     ULONG       cbPermission,           // [IN] Count of bytes of pvPermission.
     mdPermission *ppm)                  // [OUT] Permission token.
 {
-#if defined(FEATURE_METADATA_EMIT_ALL) && defined(FEATURE_METADATA_PERMISSION_SETS)
-    HRESULT hr = S_OK;
-
-    USHORT      sAction = static_cast<USHORT>(dwAction);    // Corresponding DeclSec field is a USHORT.
-    mdPermission tkPerm;
-
-    LOCKWRITE();
-
-    IfFailGo(m_pStgdb->m_MiniMd.PreUpdate());
-
-    _ASSERTE(TypeFromToken(tk) == mdtTypeDef || TypeFromToken(tk) == mdtMethodDef ||
-             TypeFromToken(tk) == mdtAssembly);
-
-    // Check for valid Action.
-    if (dwAction == UINT32_MAX || dwAction == 0 || dwAction > dclMaximumValue)
-        IfFailGo(E_INVALIDARG);
-
-    IfFailGo(ImportHelper::FindPermission(&(m_pStgdb->m_MiniMd), tk, sAction, &tkPerm));
-    if (ppm)
-        *ppm = tkPerm;
-    IfFailGo(_SetPermissionSetProps(tkPerm, dwAction, pvPermission, cbPermission));
-ErrExit:
-    return hr;
-#else // !FEATURE_METADATA_EMIT_ALL || !FEATURE_METADATA_PERMISSION_SETS
     return E_NOTIMPL;
-#endif // !FEATURE_METADATA_EMIT_ALL || !FEATURE_METADATA_PERMISSION_SETS
 } // RegMeta::SetPermissionSetProps
 
 //*****************************************************************************

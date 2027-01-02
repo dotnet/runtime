@@ -645,7 +645,7 @@ VOID MethodDesc::GetMethodInfoWithNewSig(SString &namespaceOrClassName, SString 
     PCCOR_SIGNATURE pSig;
 
     GetSig(&pSig, &cSig);
-    PrettyPrintSig(pSig, (DWORD)cSig, "", &qbOut, GetMDImport(), NULL);
+    PrettyPrintSig(pSig, (DWORD)cSig, "", &qbOut, GetMDImport());
     methodSignature.AppendUTF8((char *)qbOut.Ptr());
 }
 
@@ -672,7 +672,7 @@ VOID MethodDesc::GetFullMethodInfo(SString& fullMethodSigName)
 
     GetSig(&pSig, &cSig);
 
-    PrettyPrintSig(pSig, (DWORD)cSig, methodFullName.GetUTF8(), &qbOut, GetMDImport(), NULL);
+    PrettyPrintSig(pSig, (DWORD)cSig, methodFullName.GetUTF8(), &qbOut, GetMDImport());
     fullMethodSigName.AppendUTF8((char *)qbOut.Ptr());
 }
 

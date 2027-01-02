@@ -3,8 +3,8 @@
 
 //
 
-#ifndef __CAHLPR_H__
-#define __CAHLPR_H__
+#ifndef __CAHLPRINTERNAL_H__
+#define __CAHLPRINTERNAL_H__
 
 #include "sarray.h"
 #include "caparser.h"
@@ -90,4 +90,4 @@ typedef struct CaValue
 
 
 
-#endif // __CAHLPR_H__
+#endif // __CAHLPRINTERNAL_H__

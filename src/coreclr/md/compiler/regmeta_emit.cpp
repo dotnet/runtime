@@ -1455,33 +1455,6 @@ ErrExit:
 } // HRESULT RegMeta::_SetEventProps2()
 
 //******************************************************************************
-// Set Permission on the given permission token.
-//******************************************************************************
-HRESULT RegMeta::_SetPermissionSetProps(         // Return hresult.
-    mdPermission tkPerm,                // [IN] Permission token.
-    DWORD       dwAction,               // [IN] CorDeclSecurity.
-    void const  *pvPermission,          // [IN] Permission blob.
-    ULONG       cbPermission)           // [IN] Count of bytes of pvPermission.
-{
-#ifndef FEATURE_METADATA_PERMISSION_SETS
-    return E_NOTIMPL;
-#else // FEATURE_METADATA_PERMISSION_SETS
-    DeclSecurityRec *pRecord;
-    HRESULT     hr = S_OK;
-
-    _ASSERTE(TypeFromToken(tkPerm) == mdtPermission && cbPermission != UINT32_MAX);
-    _ASSERTE(dwAction && dwAction <= dclMaximumValue);
-
-    IfFailGo(m_pStgdb->m_MiniMd.GetDeclSecurityRecord(RidFromToken(tkPerm), &pRecord));
-
-    IfFailGo(m_pStgdb->m_MiniMd.PutBlob(TBL_DeclSecurity, DeclSecurityRec::COL_PermissionSet,
-                                        pRecord, pvPermission, cbPermission));
-ErrExit:
-    return hr;
-#endif // FEATURE_METADATA_PERMISSION_SETS
-} // HRESULT RegMeta::_SetPermissionSetProps()
-
-//******************************************************************************
 // Define or set value on a constant record.
 //******************************************************************************
 HRESULT RegMeta::_DefineSetConstant(    // Return hresult.

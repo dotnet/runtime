@@ -604,8 +604,3 @@ if (CLR_CMAKE_TARGET_ANDROID OR CLR_CMAKE_TARGET_APPLE_MOBILE)
     # - Android and iOS-like platforms: concerns about extra binary size
     set(CLR_CMAKE_USE_SYSTEM_ZLIB 1)
 endif()
-
-if (NOT CLR_CMAKE_TARGET_ANDROID AND NOT CLR_CMAKE_TARGET_APPLE_MOBILE AND NOT CLR_CMAKE_TARGET_BROWSER AND NOT CLR_CMAKE_TARGET_WASI)
-    # opt into building tools like ildasm/ilasm
-    set(CLR_CMAKE_BUILD_TOOLS 1)
-endif()
