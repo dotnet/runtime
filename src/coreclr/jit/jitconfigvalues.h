@@ -278,6 +278,9 @@ CONFIG_METHODSET(JitNoProcedureSplittingEH, "JitNoProcedureSplittingEH") // Disa
 CONFIG_METHODSET(JitStressOnly, "JitStressOnly") // Internal Jit stress mode: stress only the specified method(s)
 CONFIG_METHODSET(JitUnwindDump, "JitUnwindDump") // Dump the unwind codes for the method
 
+// Record AMD64 Unwind Information V3 alongside V1. Not emitted yet, so codegen is unchanged.
+CONFIG_INTEGER(JitUnwindV3, "JitUnwindV3", 0)
+
 //
 // JitDumpFg - dump flowgraph
 //
