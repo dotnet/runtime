@@ -148,9 +148,10 @@ inline void FATAL_GC_ERROR()
 // the large virtual address space reservations that GC regions require.
 // WebAssembly has no reserve-only memory: a reservation grows linear memory,
 // which can never be returned, so wasm64 uses segments like wasm32.
-#if defined (HOST_64BIT) && !defined (BUILD_AS_STANDALONE) && (!defined(HOST_APPLE) || defined(HOST_OSX)) && !defined(HOST_WASMARCH)
+// USE_SEGMENTS selects segments explicitly, e.g. for the NativeAOT workstation GC.
+#if defined (HOST_64BIT) && !defined (BUILD_AS_STANDALONE) && (!defined(HOST_APPLE) || defined(HOST_OSX)) && !defined(HOST_WASMARCH) && !defined(USE_SEGMENTS)
 #define USE_REGIONS
-#endif //HOST_64BIT && !BUILD_AS_STANDALONE && (!HOST_APPLE || HOST_OSX) && !HOST_WASMARCH
+#endif //HOST_64BIT && !BUILD_AS_STANDALONE && (!HOST_APPLE || HOST_OSX) && !HOST_WASMARCH && !USE_SEGMENTS
 
 //#define SPINLOCK_HISTORY
 //#define RECORD_LOH_STATE
