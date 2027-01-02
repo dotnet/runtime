@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace System.IO
@@ -148,5 +149,299 @@ namespace System.IO
             return IsPathRooted(path) ? PathInternal.DirectorySeparatorCharAsString.AsSpan() : ReadOnlySpan<char>.Empty;
         }
 
+        private static ReadOnlySpan<char> TrimUnixSeparators(ReadOnlySpan<char> path, out bool startsWithSeparator, out bool endsWithSeparator)
+        {
+            int start = 0;
+            while (start < path.Length && PathInternal.IsDirectorySeparator(path[start]))
+            {
+                ++start;
+            }
+
+            int end = path.Length;
+            while (end > start && PathInternal.IsDirectorySeparator(path[end - 1]))
+            {
+                --end;
+            }
+
+            startsWithSeparator = start > 0;
+            endsWithSeparator = end < path.Length;
+            return path.Slice(start, end - start);
+        }
+
+        [SkipLocalsInit]
+        private static string RemoveRedundantSegmentsCore(ReadOnlySpan<char> path, string? originalPath)
+        {
+            if (path.IsEmpty)
+            {
+                return string.Empty;
+            }
+
+            ReadOnlySpan<char> body = TrimUnixSeparators(path, out bool startsWithSeparator, out bool endsWithSeparator);
+            Span<(int Offset, int Length)> stackBuffer = stackalloc ValueTuple<int, int>[32];
+            var info = new UnixRedundantSegmentsInfo(body, stackBuffer, startsWithSeparator, endsWithSeparator);
+            int answerLength = info.Initialize();
+            if (originalPath is not null && answerLength >= originalPath.Length)
+            {
+                return originalPath;
+            }
+
+            if (answerLength <= 0)
+            {
+                return string.Empty;
+            }
+
+            if (info.IsSlashOnly)
+            {
+                return PathInternal.DirectorySeparatorCharAsString;
+            }
+
+            string result = string.FastAllocateString(answerLength);
+            info.Write(new Span<char>(ref result.GetRawStringData(), answerLength));
+            return result;
+        }
+
+        [SkipLocalsInit]
+        private static bool TryRemoveRedundantSegmentsCore(ReadOnlySpan<char> path, Span<char> destination, out int charsWritten)
+        {
+            if (path.IsEmpty)
+            {
+                charsWritten = 0;
+                return true;
+            }
+
+            ReadOnlySpan<char> body = TrimUnixSeparators(path, out bool startsWithSeparator, out bool endsWithSeparator);
+            Span<(int Offset, int Length)> stackBuffer = stackalloc ValueTuple<int, int>[32];
+            var info = new UnixRedundantSegmentsInfo(body, stackBuffer, startsWithSeparator, endsWithSeparator);
+            int answerLength = info.Initialize();
+            if (answerLength <= 0)
+            {
+                charsWritten = 0;
+                return true;
+            }
+
+            if (answerLength > destination.Length)
+            {
+                charsWritten = 0;
+                return false;
+            }
+
+            if (info.IsSlashOnly)
+            {
+                destination[0] = '/';
+                charsWritten = 1;
+                return true;
+            }
+
+            if (path.Overlaps(destination))
+            {
+                Span<char> temp = answerLength <= 260
+                    ? stackalloc char[answerLength]
+                    : new char[answerLength];
+                info.Write(temp);
+                temp.CopyTo(destination);
+            }
+            else
+            {
+                info.Write(destination.Slice(0, answerLength));
+            }
+
+            charsWritten = answerLength;
+            return true;
+        }
+
+        private ref struct UnixRedundantSegmentsInfo
+        {
+            private readonly ReadOnlySpan<char> _textSpan;
+            private RedundantSegmentBuffer _segments;
+            private readonly bool _startsWithSeparator;
+            private readonly bool _endsWithSeparator;
+            private int _parentSegmentCount;
+            private bool _hasLeadingCurrentSegment;
+            private int _segmentCharCount;
+            public readonly bool IsSlashOnly => _startsWithSeparator && _segments.Count == 0;
+
+            public UnixRedundantSegmentsInfo(ReadOnlySpan<char> textSpan, Span<(int Offset, int Length)> stackBuffer, bool startsWithSeparator, bool endsWithSeparator)
+            {
+                _textSpan = textSpan;
+                _segments = new RedundantSegmentBuffer(stackBuffer);
+                _startsWithSeparator = startsWithSeparator;
+                _endsWithSeparator = endsWithSeparator;
+                _parentSegmentCount = 0;
+                _hasLeadingCurrentSegment = false;
+            }
+
+            public int Initialize()
+            {
+                if (_textSpan.IsEmpty)
+                {
+                    return CalculateLength(0);
+                }
+
+                // mode tracks the current backward-scan state:
+                //   0  : just after '/' (between segments)
+                //  -1  : saw "."
+                //  -2  : saw ".."
+                //  > 0 : reading a normal segment of length `mode`
+                const int ModeSeparator = 0;
+                const int ModeSingleDot = -1;
+                const int ModeDoubleDot = -2;
+
+                int mode = ModeSeparator;
+                _segmentCharCount = 0;
+                for (int textIndex = _textSpan.Length - 1; textIndex >= 0; --textIndex)
+                {
+                    char c = _textSpan[textIndex];
+                    if (mode > 0)
+                    {
+                        if (!PathInternal.IsDirectorySeparator(c))
+                        {
+                            ++mode;
+                            continue;
+                        }
+
+                        if (_parentSegmentCount > 0)
+                        {
+                            --_parentSegmentCount;
+                        }
+                        else
+                        {
+                            _hasLeadingCurrentSegment = false;
+                            _segmentCharCount += _segments.AddOrUnite(textIndex + 1, mode, textIndex + 1 + mode);
+                        }
+
+                        mode = ModeSeparator;
+                    }
+                    else if (mode == ModeSeparator)
+                    {
+                        if (!PathInternal.IsDirectorySeparator(c))
+                        {
+                            mode = c == '.' ? ModeSingleDot : 1;
+                        }
+                    }
+                    else if (mode == ModeSingleDot)
+                    {
+                        if (PathInternal.IsDirectorySeparator(c))
+                        {
+                            _hasLeadingCurrentSegment = _parentSegmentCount == 0;
+                            mode = ModeSeparator;
+                        }
+                        else
+                        {
+                            mode = c == '.' ? ModeDoubleDot : 2;
+                        }
+                    }
+                    else
+                    {
+                        Debug.Assert(mode == ModeDoubleDot);
+                        if (PathInternal.IsDirectorySeparator(c))
+                        {
+                            ++_parentSegmentCount;
+                            mode = ModeSeparator;
+                        }
+                        else
+                        {
+                            mode = 3;
+                        }
+                    }
+                }
+
+                if (mode > 0)
+                {
+                    if (_parentSegmentCount > 0)
+                    {
+                        --_parentSegmentCount;
+                    }
+                    else
+                    {
+                        _hasLeadingCurrentSegment = false;
+                        _segmentCharCount += _segments.AddOrUnite(0, mode, mode + 1);
+                    }
+                }
+                else if (!_startsWithSeparator)
+                {
+                    if (mode == ModeSingleDot)
+                    {
+                        _hasLeadingCurrentSegment = _parentSegmentCount == 0;
+                    }
+                    else
+                    {
+                        Debug.Assert(mode == ModeDoubleDot);
+                        ++_parentSegmentCount;
+                    }
+                }
+
+                return CalculateLength(_segmentCharCount);
+            }
+
+            private readonly int CalculateLength(int segmentCharCount)
+            {
+                Debug.Assert(_segments.Count != 0 || segmentCharCount == 0);
+                int sum = _segments.Count + segmentCharCount + (_endsWithSeparator ? 1 : 0);
+                if (_startsWithSeparator)
+                {
+                    return _segments.Count == 0 ? 1 : sum;
+                }
+                else if (_parentSegmentCount == 0)
+                {
+                    return sum + (_hasLeadingCurrentSegment ? 1 : -1);
+                }
+                else
+                {
+                    return sum + (3 * _parentSegmentCount) - 1;
+                }
+            }
+
+            public readonly void Write(Span<char> destination)
+            {
+                bool needSeparator = false;
+                if (_startsWithSeparator)
+                {
+                    if (_segments.Count == 0)
+                    {
+                        destination[0] = '/';
+                        return;
+                    }
+
+                    needSeparator = true;
+                }
+                else if (_parentSegmentCount > 0)
+                {
+                    destination[0] = '.';
+                    destination[1] = '.';
+                    destination = destination.Slice(2);
+                    for (int i = 1; i < _parentSegmentCount; ++i)
+                    {
+                        destination[0] = '/';
+                        destination[1] = '.';
+                        destination[2] = '.';
+                        destination = destination.Slice(3);
+                    }
+
+                    needSeparator = true;
+                }
+                else if (_hasLeadingCurrentSegment)
+                {
+                    destination[0] = '.';
+                    destination = destination.Slice(1);
+                    needSeparator = true;
+                }
+
+                if (_segments.Count != 0)
+                {
+                    if (needSeparator)
+                    {
+                        destination[0] = '/';
+                        destination = destination.Slice(1);
+                    }
+
+                    destination = _segments.WriteTo(_textSpan, destination, '/');
+                }
+
+                if (_endsWithSeparator)
+                {
+                    destination[0] = '/';
+                }
+            }
+        }
     }
 }
