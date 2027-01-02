@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <StringResourcesPath>../../src/Resources/Strings.resx</StringResourcesPath>
     <TargetFramework>$(NetCoreAppCurrent)</TargetFramework>
     <!-- CS3021: linked production code carries [CLSCompliant] but the test assembly has no assembly-level attribute. -->
     <NoWarn>$(NoWarn);CS3021</NoWarn>
@@ -9,7 +10,7 @@
   <ItemGroup>
     <DefaultReferenceExclusion Include="System.Net.NameResolution" />
   </ItemGroup>
-  <!-- Production code under test: the managed DNS wire-format parsing/encoding types. -->
+  <!-- Production code under test: the managed DNS resolver and wire-format parsing/encoding types. -->
   <ItemGroup>
     <Compile Include="..\..\src\System\Net\DnsEncodedName.cs"
              Link="ProductionCode\System\Net\DnsEncodedName.cs" />
@@ -23,12 +24,28 @@
              Link="ProductionCode\System\Net\DnsRecordParsing.cs" />
     <Compile Include="..\..\src\System\Net\DnsRecords.cs"
              Link="ProductionCode\System\Net\DnsRecords.cs" />
+    <Compile Include="..\..\src\System\Net\DnsResolverOptions.cs"
+             Link="ProductionCode\System\Net\DnsResolverOptions.cs" />
+    <Compile Include="..\..\src\System\Net\DnsResolverPal.Managed.cs"
+             Link="ProductionCode\System\Net\DnsResolverPal.Managed.cs" />
     <Compile Include="..\..\src\System\Net\DnsResponseCode.cs"
              Link="ProductionCode\System\Net\DnsResponseCode.cs" />
+    <Compile Include="..\..\src\System\Net\DnsResult.cs"
+             Link="ProductionCode\System\Net\DnsResult.cs" />
     <Compile Include="..\..\src\System\Net\DnsSdRecordParsing.cs"
              Link="ProductionCode\System\Net\DnsSdRecordParsing.cs" />
+    <Compile Include="..\..\src\System\Net\DnsSocket.cs"
+             Link="ProductionCode\System\Net\DnsSocket.cs" />
     <Compile Include="..\..\src\System\Net\DnsWireEnums.cs"
              Link="ProductionCode\System\Net\DnsWireEnums.cs" />
+    <Compile Include="..\..\src\System\Net\ResolvConf.cs"
+             Link="ProductionCode\System\Net\ResolvConf.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\FunctionalTests\DnsResponseBuilder.cs"
+             Link="DnsResponseBuilder.cs" />
+    <Compile Include="..\FunctionalTests\LoopbackDnsServer.cs"
+             Link="LoopbackDnsServer.cs" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="DnsEncodedNameTests.cs" />
@@ -36,6 +53,7 @@
     <Compile Include="DnsMessageReaderTests.cs" />
     <Compile Include="DnsMessageWriterTests.cs" />
     <Compile Include="DnsRecordTypeTests.cs" />
+    <Compile Include="DnsResolverPalTests.cs" />
     <Compile Include="DnsSdRecordParsingTests.cs" />
   </ItemGroup>
 </Project>

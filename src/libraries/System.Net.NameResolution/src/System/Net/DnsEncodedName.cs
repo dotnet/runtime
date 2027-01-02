@@ -216,7 +216,7 @@ namespace System.Net
                 }
                 first = false;
 
-                if (label.Length > name.Length)
+                if (label.Length > name.Length || label.Contains((byte)'.'))
                 {
                     return false;
                 }
@@ -230,6 +230,47 @@ namespace System.Net
 
             return name.IsEmpty;
         }
+
+        internal bool Equals(DnsEncodedName other)
+        {
+            DnsLabelEnumerator left = EnumerateLabels();
+            DnsLabelEnumerator right = other.EnumerateLabels();
+            while (left.MoveNext())
+            {
+                if (!right.MoveNext() || left.Current.Length != right.Current.Length)
+                {
+                    return false;
+                }
+
+                for (int i = 0; i < left.Current.Length; i++)
+                {
+                    if (FoldCase(left.Current[i]) != FoldCase(right.Current[i]))
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return !right.MoveNext();
+        }
+
+        internal string GetComparisonKey()
+        {
+            Span<byte> encoded = stackalloc byte[MaxEncodedLength];
+            bool success = TryCopyEncodedTo(encoded, out int length);
+            Debug.Assert(success);
+            for (int i = 0; i < length; i++)
+            {
+                encoded[i] = FoldCase(encoded[i]);
+            }
+
+            // Preserve label boundaries and non-ASCII octets (RFC 4343 sections 2 and 3).
+            // Length prefixes are at most 63, so ASCII case folding leaves them unchanged.
+            return Encoding.Latin1.GetString(encoded[..length]);
+        }
+
+        private static byte FoldCase(byte value) =>
+            value is >= (byte)'A' and <= (byte)'Z' ? (byte)(value + ('a' - 'A')) : value;
 
         // Decodes the domain name into the destination buffer as a dotted string.
         // ACE-encoded labels (starting with "xn--") are converted back to Unicode.
