@@ -3604,6 +3604,13 @@ namespace Internal.JitInterface
         {
         }
 
+        private void reportWasmBranchHint(uint functionOrdinal, uint codeOffset, bool isLikelyTaken)
+        {
+            HandleReportedWasmBranchHint(functionOrdinal, codeOffset, isLikelyTaken);
+        }
+
+        partial void HandleReportedWasmBranchHint(uint functionOrdinal, uint codeOffset, bool isLikelyTaken);
+
         private void* allocateArray(nuint cBytes)
         {
             return NativeMemory.Alloc(cBytes);

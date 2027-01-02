@@ -139,6 +139,7 @@ struct JitInfoRecorder
     void (* getWasmLowering)(void* thisHandle, CorInfoExceptionClass** ppException, CORINFO_CLASS_HANDLE structHnd, CorInfoWasmType result);
     void (* getAddressAlignment)(void* thisHandle, CorInfoExceptionClass** ppException, void* address, uint32_t result);
     void (* getWasmWellKnownGlobals)(void* thisHandle, CorInfoExceptionClass** ppException, CORINFO_WASM_WELLKNOWN_GLOBALS* pWellKnownGlobalsOut);
+    void (* reportWasmBranchHint)(void* thisHandle, CorInfoExceptionClass** ppException, uint32_t functionOrdinal, uint32_t codeOffset, bool isLikelyTaken);
     void (* getThreadTLSIndex)(void* thisHandle, CorInfoExceptionClass** ppException, void** ppIndirection, uint32_t result);
     void (* getAddrOfCaptureThreadGlobal)(void* thisHandle, CorInfoExceptionClass** ppException, void** ppIndirection, int32_t* result);
     void (* getHelperFtn)(void* thisHandle, CorInfoExceptionClass** ppException, CorInfoHelpFunc ftnNum, CORINFO_CONST_LOOKUP* pNativeEntrypoint, CORINFO_METHOD_HANDLE* pMethod);

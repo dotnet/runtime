@@ -15,6 +15,8 @@ using ILCompiler.ReadyToRun.Tests.TestCasesRunner;
 using ILCompiler.Reflection.ReadyToRun;
 using Internal.ReadyToRunConstants;
 using Internal.Runtime;
+using WasmBranchHint = crossgen2::ILCompiler.DependencyAnalysis.Wasm.WasmBranchHint;
+using WebCilObjectWriter = crossgen2::ILCompiler.ObjectWriter.WebCilObjectWriter;
 using DwarfHelper = crossgen2::ILCompiler.ObjectWriter.DwarfHelper;
 using Xunit;
 using Xunit.Abstractions;
@@ -34,6 +36,122 @@ public class R2RTestSuites
     public R2RTestSuites(ITestOutputHelper output)
     {
         _output = output;
+    }
+
+    [Fact]
+    public void WasmBranchHintSectionPayloadUsesFunctionIndicesAndULEB128()
+    {
+        Dictionary<int, List<WasmBranchHint>> hints = new()
+        {
+            [0] = [new WasmBranchHint(0, 130, isLikelyTaken: true)],
+            [2] = [new WasmBranchHint(0, 7, isLikelyTaken: false)],
+        };
+
+        byte[] payload = WebCilObjectWriter.EncodeBranchHintSectionPayload(hints, functionImportCount: 2, functionCount: 3);
+
+        Assert.Equal(
+            new byte[] { 0x02, 0x02, 0x01, 0x82, 0x01, 0x01, 0x01, 0x04, 0x01, 0x07, 0x01, 0x00 },
+            payload);
+    }
+
+    [ConditionalTheory(typeof(TestPaths), nameof(TestPaths.IsWasmTarget))]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WasmBranchHintsWithoutProfileMarkOnlyThrowHelpers(bool enableBranchHints)
+    {
+        CompiledAssembly input = new()
+        {
+            AssemblyName = nameof(WasmBranchHintsWithoutProfileMarkOnlyThrowHelpers),
+            SourceResourceNames = ["ManagedHelpers/HelperCalls.cs"],
+        };
+
+        new R2RTestRunner(_output).Run(new R2RTestCase(
+            nameof(WasmBranchHintsWithoutProfileMarkOnlyThrowHelpers),
+            [
+                new(nameof(WasmBranchHintsWithoutProfileMarkOnlyThrowHelpers), [new CrossgenAssembly(input)])
+                {
+                    Options = [Crossgen2Option.Optimize],
+                    AdditionalArgs = enableBranchHints ? ["--codegenopt", "JitWasmBranchHints=1"] : [],
+                    OutputFileExtension = ".wasm",
+                    Validate = reader =>
+                    {
+                        WebcilImageReader webcilReader = Assert.IsType<WebcilImageReader>(reader.CompositeReader);
+                        if (enableBranchHints)
+                        {
+                            // HelperCalls.Sum's checked add branches to an overflow throw helper.
+                            (int likely, int unlikely, _) = WasmR2RAssert.AssertBranchHintsTargetConditionalBranches(webcilReader);
+                            Assert.Equal(0, likely);
+                            Assert.NotEqual(0, unlikely);
+                        }
+                        else
+                        {
+                            Assert.False(WasmR2RAssert.WasmImageHasBranchHintSection(webcilReader));
+                        }
+                    },
+                },
+            ]));
+    }
+
+    [ConditionalFact(typeof(TestPaths), nameof(TestPaths.IsWasmTarget))]
+    public void WasmBranchHintsWithoutProfileSkipThrowGuards()
+    {
+        CompiledAssembly input = new()
+        {
+            AssemblyName = nameof(WasmBranchHintsWithoutProfileSkipThrowGuards),
+            SourceResourceNames = ["BranchHints/ThrowGuard.cs"],
+        };
+
+        new R2RTestRunner(_output).Run(new R2RTestCase(
+            nameof(WasmBranchHintsWithoutProfileSkipThrowGuards),
+            [
+                new(nameof(WasmBranchHintsWithoutProfileSkipThrowGuards), [new CrossgenAssembly(input)])
+                {
+                    Options = [Crossgen2Option.Optimize],
+                    AdditionalArgs = ["--codegenopt", "JitWasmBranchHints=1"],
+                    OutputFileExtension = ".wasm",
+                    Validate = reader =>
+                    {
+                        // ThrowGuard.Double needs no throw helper, and its likelihoods come from
+                        // heuristic block weights rather than a profile.
+                        WebcilImageReader webcilReader = Assert.IsType<WebcilImageReader>(reader.CompositeReader);
+                        Assert.False(WasmR2RAssert.WasmImageHasBranchHintSection(webcilReader));
+                    },
+                },
+            ]));
+    }
+
+    [ConditionalTheory(typeof(TestPaths), nameof(TestPaths.IsWasmTarget), nameof(TestPaths.IsNotReleaseCoreCLR))]
+    // Stressed block weights stand in for .mibc profile data. Both knobs are available only in non-release JITs.
+    [InlineData("JitStressBBProf=1")]
+    [InlineData("JitSynthesizeCounts=1")]
+    public void WasmBranchHintsTargetConditionalBranches(string profileOption)
+    {
+        CompiledAssembly input = new()
+        {
+            AssemblyName = nameof(WasmBranchHintsTargetConditionalBranches),
+            SourceResourceNames = ["ManagedHelpers/HelperCalls.cs"],
+        };
+
+        new R2RTestRunner(_output).Run(new R2RTestCase(
+            nameof(WasmBranchHintsTargetConditionalBranches),
+            [
+                new(nameof(WasmBranchHintsTargetConditionalBranches), [new CrossgenAssembly(input)])
+                {
+                    Options = [Crossgen2Option.Optimize],
+                    AdditionalArgs = ["--codegenopt", "JitWasmBranchHints=1", "--codegenopt", profileOption],
+                    OutputFileExtension = ".wasm",
+                    Validate = reader =>
+                    {
+                        WebcilImageReader webcilReader = Assert.IsType<WebcilImageReader>(reader.CompositeReader);
+                        (int likely, int unlikely, int onIf) = WasmR2RAssert.AssertBranchHintsTargetConditionalBranches(webcilReader);
+                        Assert.NotEqual(0, unlikely);
+                        // Throw-helper hints are unlikely, so a likely hint must come from profile weights.
+                        Assert.NotEqual(0, likely);
+                        // Forward conditional branches into the next block become `if`, which must keep its hint.
+                        Assert.NotEqual(0, onIf);
+                    },
+                },
+            ]));
     }
 
     [ConditionalTheory(typeof(TestPaths), nameof(TestPaths.IsWasmTarget))]
