@@ -7077,7 +7077,7 @@ GenTree* Compiler::impPrimitiveNamedIntrinsic(NamedIntrinsic        intrinsic,
                 break;
             }
 
-#if !defined(TARGET_64BIT)
+#if LOWER_DECOMPOSE_LONGS
             if (varTypeIsLong(baseType))
             {
                 // TODO-CQ: Adding long decomposition support is more complex
@@ -7086,8 +7086,8 @@ GenTree* Compiler::impPrimitiveNamedIntrinsic(NamedIntrinsic        intrinsic,
 
                 break;
             }
-#endif // !TARGET_64BIT
-#if defined(FEATURE_HW_INTRINSICS) && !defined(TARGET_WASMARCH)
+#endif // LOWER_DECOMPOSE_LONGS
+#if defined(FEATURE_HW_INTRINSICS)
             impPopStack();
 
             GenTree* op1Dup = nullptr;
@@ -7103,7 +7103,7 @@ GenTree* Compiler::impPrimitiveNamedIntrinsic(NamedIntrinsic        intrinsic,
 
             // The 0->0 contract is fulfilled by setting the LSB to 1.
             // Log(1) is 0, and setting the LSB for values > 1 does not change the log2 result.
-            op1 = gtNewOperNode(GT_OR, baseType, op1, gtNewIconNode(1, baseType));
+            op1 = gtNewOperNode(GT_OR, baseType, op1, varTypeIsLong(baseType) ? gtNewLconNode(1) : gtNewIconNode(1));
 
             bool isLzcnt = true;
             bool isLong  = varTypeIsLong(baseType);
@@ -7124,6 +7124,10 @@ GenTree* Compiler::impPrimitiveNamedIntrinsic(NamedIntrinsic        intrinsic,
             hwintrinsic = varTypeIsLong(baseType) ? NI_ArmBase_Arm64_LeadingZeroCount : NI_ArmBase_LeadingZeroCount;
             result      = gtNewScalarHWIntrinsicNode(TYP_INT, op1, hwintrinsic);
             baseType    = TYP_INT;
+#elif defined(TARGET_WASMARCH)
+            result   = new (this, GT_INTRINSIC) GenTreeIntrinsic(retType, op1, NI_PRIMITIVE_LeadingZeroCount,
+                                                                 nullptr R2RARG(CORINFO_CONST_LOOKUP{IAT_VALUE}));
+            baseType = retType;
 #else
 #error Unsupported platform
 #endif
