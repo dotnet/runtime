@@ -3817,11 +3817,6 @@ namespace System.Diagnostics.Tracing
 
         internal static void EnsurePreregisteredEventSourcesExist()
         {
-            if (!EventSource.IsSupported)
-            {
-                return;
-            }
-
             // In a multi-threaded race its possible that one thread will be creating the EventSources while a 2nd thread
             // exits this function and observes the s_EventSources list without the new EventSources in it.
             // There is no known issue here having a small window of time where the pre-registered EventSources are not in

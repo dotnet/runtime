@@ -529,9 +529,12 @@ public abstract class EventListener : IDisposable
 
     private void CallBackForExistingEventSources(bool addToListenersList, EventHandler<EventSourceCreatedEventArgs>? callback)
     {
-        // Pre-registered EventSources may not have been constructed yet but we need to do so now to ensure they are
-        // reported to the EventListener.
-        EventSourceInitHelper.EnsurePreregisteredEventSourcesExist();
+        if (EventSource.IsSupported)
+        {
+            // Pre-registered EventSources may not have been constructed yet but we need to do so now to ensure they are
+            // reported to the EventListener.
+            EventSourceInitHelper.EnsurePreregisteredEventSourcesExist();
+        }
 
         lock (EventListenersLock)
         {
