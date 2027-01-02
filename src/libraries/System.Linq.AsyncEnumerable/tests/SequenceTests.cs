@@ -151,6 +151,7 @@ namespace System.Linq.Tests
             await ValidateSignedAsync<Half>();
             await ValidateSignedAsync<float>();
             await ValidateSignedAsync<double>();
+            await ValidateSignedAsync<decimal>();
 
             async Task ValidateUnsignedAsync<T>() where T : INumber<T>, IMinMaxValue<T>
             {
