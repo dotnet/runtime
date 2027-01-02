@@ -68,6 +68,10 @@ namespace System.Net.Security
             // 0-RTT only, not general resumption). Leave TlsResumed as false so that the peer
             // certificate is always revalidated on this backend, matching the safe fallback.
 
+            // Network.framework does not surface the negotiated TLS named group (key exchange group):
+            // sec_protocol_metadata exposes the ciphersuite and protocol version but no named-group
+            // accessor. TlsSupportedGroup is left at its default (0 = unavailable).
+
             return TlsFrameHelper.DecodeString(serverName.Slice(0, serverNameLength));
         }
 
@@ -128,6 +132,9 @@ namespace System.Net.Security
             }
 
             MapCipherSuite(cipherSuite);
+
+            // SecureTransport does not surface the negotiated TLS named group (key exchange group);
+            // TlsSupportedGroup is left at its default (0 = unavailable).
         }
     }
 }

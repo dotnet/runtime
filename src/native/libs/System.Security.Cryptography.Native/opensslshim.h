@@ -287,6 +287,14 @@ const EVP_CIPHER* EVP_rc2_cbc(void);
 
 #define API_EXISTS(fn) (fn != NULL)
 
+// TLSEXT_nid_unknown was introduced in OpenSSL 3.0 (openssl/tls1.h). When building
+// against older libssl development headers it is undefined, so provide the value
+// here. It is OR'd into the NID returned by SSL_get_negotiated_group for groups
+// (e.g. provider-based ML-KEM hybrids) that have no dedicated OpenSSL NID.
+#ifndef TLSEXT_nid_unknown
+#define TLSEXT_nid_unknown 0x1000000
+#endif
+
 #if defined(FEATURE_DISTRO_AGNOSTIC_SSL) && defined(TARGET_ARM) && defined(TARGET_LINUX) && !defined(TARGET_ANDROID)
 extern bool g_libSslUses32BitTime;
 #endif
