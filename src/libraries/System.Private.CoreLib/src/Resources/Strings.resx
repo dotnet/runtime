@@ -3365,6 +3365,9 @@
   <data name="PlatformNotSupported_ThreadSuspend" xml:space="preserve">
     <value>Thread suspend is not supported on this platform.</value>
   </data>
+  <data name="PlatformNotSupported_MemoryBarrierProcessWide" xml:space="preserve">
+    <value>Process-wide memory barriers are not supported on multithreaded WebAssembly.</value>
+  </data>
   <data name="PlatformNotSupported_UserDefinedSubclassesOfType" xml:space="preserve">
     <value>User defined subclasses of System.Type are not yet supported.</value>
   </data>

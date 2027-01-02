@@ -13,10 +13,6 @@
 #include "gcheaputilities.h"
 #endif // FEATURE_NATIVEAOT
 
-#ifdef FEATURE_MULTITHREADING
-#error The current assembly implementation of write barriers assumes single-threaded Wasm
-#endif
-
 #ifdef FEATURE_MANUALLY_MANAGED_CARD_BUNDLES
 #error The current assembly implementation of write barriers does not implement card bundles
 #endif
@@ -41,6 +37,18 @@
 #define ASM_HELPER_2(rettype, funcname, a1, a2) \
     EXTERN_C rettype __attribute__((naked)) F_CALL_CONV funcname(a1, a2)
 
+#ifdef FEATURE_MULTITHREADING
+#define REF_STORE PTR_OP ".atomic.store 0\n"
+#define CHECKED_REF_STORE "atomic.fence\n" PTR_OP ".store 0\n"
+#define CARD_LOAD "i32.atomic.load8_u 0\n"
+#define CARD_STORE "i32.atomic.store8 0\n"
+#else
+#define REF_STORE PTR_OP ".store 0\n"
+#define CHECKED_REF_STORE REF_STORE
+#define CARD_LOAD "i32.load8_u 0\n"
+#define CARD_STORE "i32.store8 0\n"
+#endif
+
 // Helper to make relevant GC globals and constants visible inside of inline assembly
 #define GC_ASM(text) \
     asm(text \
@@ -59,7 +67,7 @@ ASM_HELPER_2(void, RhpAssignRef, Object **dst, Object *ref)
         /* *dst = ref */
         "local.get 0\n"
         "local.get 1\n"
-        PTR_OP ".store 0\n"
+        REF_STORE
         /* if ((ref < ephemeral_low) || (ref >= ephemeral_high)) return */
         "local.get 1\n"
         PTR_OP ".const 0\n" PTR_OP ".load %[g_ephemeral_low]\n"
@@ -78,14 +86,14 @@ ASM_HELPER_2(void, RhpAssignRef, Object **dst, Object *ref)
         PTR_OP ".add\n"
         "local.tee 0\n"
         /* if (*dst == 255) return */
-        "i32.load8_u 0\n"
+        CARD_LOAD
         "i32.const 255\n"
         "i32.eq\n"
         "if\n return\n end_if\n"
         /* *dst = 255 */
         "local.get 0\n"
         "i32.const 255\n"
-        "i32.store8 0\n"
+        CARD_STORE
         "return\n"
     );
 }
@@ -97,7 +105,8 @@ ASM_HELPER_2(void, RhpCheckedAssignRef, Object **dst, Object *ref)
         /* *dst = ref */
         "local.get 0\n"
         "local.get 1\n"
-        PTR_OP ".store 0\n"
+        // The destination may be unaligned, so order the store without using an atomic store.
+        CHECKED_REF_STORE
         /* if ((dst < lowest) || (dst >= highest)) return */
         "local.get 0\n"
         PTR_OP ".const 0\n" PTR_OP ".load %[g_lowest_address]\n"
@@ -125,14 +134,14 @@ ASM_HELPER_2(void, RhpCheckedAssignRef, Object **dst, Object *ref)
         PTR_OP ".add\n"
         "local.tee 0\n"
         /* if (*dst == 255) return */
-        "i32.load8_u 0\n"
+        CARD_LOAD
         "i32.const 255\n"
         "i32.eq\n"
         "if\n return\n end_if\n"
         /* *dst = 255 */
         "local.get 0\n"
         "i32.const 255\n"
-        "i32.store8 0\n"
+        CARD_STORE
         "return\n"
     );
 }

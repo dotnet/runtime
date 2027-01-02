@@ -724,8 +724,8 @@ namespace System.Runtime.CompilerServices
             // InUse and BlockContext implement a Dekker-style handshake between the owning thread and the flush thread.
             // The owning thread writes InUse and then reads BlockContext, while the flush thread writes BlockContext and
             // then reads InUse. Volatile accesses do not order a write before a later read, so the flush thread issues a
-            // process-wide memory barrier between its write and read. This keeps the frequently acquired owning thread
-            // fence free, but it relies on the owning thread's volatile write staying ahead of its volatile read.
+            // process-wide memory barrier between its write and read, keeping the owning thread fence free.
+            // Threaded WebAssembly has no process-wide barrier, so both threads fence between their write and read.
             public volatile bool InUse;
 
             public volatile bool BlockContext;
@@ -765,13 +765,24 @@ namespace System.Runtime.CompilerServices
                     return AcquireNullContext();
                 }
 
-                context.InUse = true;
-                if (context.BlockContext)
+                if (context.SetInUseAndCheckBlocked())
                 {
                     WaitOnBlockedAsyncThreadContext(context);
                 }
 
                 return context;
+            }
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            private bool SetInUseAndCheckBlocked()
+            {
+                InUse = true;
+                if (!Interlocked.IsMemoryBarrierProcessWideSupported)
+                {
+                    Interlocked.MemoryBarrier();
+                }
+
+                return BlockContext;
             }
 
             // Short-lived context that drops its events, re-entry is rare.
@@ -922,9 +933,8 @@ namespace System.Runtime.CompilerServices
                     // Intentionally acquire and release CacheLock to wait for the flush thread
                     // to finish any work that is currently synchronized on this lock.
                     lock (AsyncThreadContextCache.CacheLock) { }
-                    context.InUse = true;
                 }
-                while (context.BlockContext);
+                while (context.SetInUseAndCheckBlocked());
             }
 
             [MethodImpl(MethodImplOptions.NoInlining)]
@@ -1622,8 +1632,15 @@ namespace System.Runtime.CompilerServices
 
                     // Pairs with the owning thread's InUse write followed by its BlockContext read, see AsyncThreadContext.InUse.
                     // After the barrier, either the owning thread's InUse write is visible below, or its BlockContext read
-                    // observes the write above. Issue one barrier for all blocked contexts since it interrupts every processor.
-                    Interlocked.MemoryBarrierProcessWide();
+                    // observes the write above. One barrier covers all blocked contexts.
+                    if (!Interlocked.IsMemoryBarrierProcessWideSupported)
+                    {
+                        Interlocked.MemoryBarrier();
+                    }
+                    else
+                    {
+                        Interlocked.MemoryBarrierProcessWide();
+                    }
 
                     for (int i = 0; i < count; i++)
                     {

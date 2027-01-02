@@ -790,16 +790,10 @@ CorUnix::InternalSetThreadPriority(
         goto InternalSetThreadPriorityExit;
     }
 
+    // Wasm does not expose host scheduling priorities, so only record the value.
+#ifndef TARGET_WASMARCH
     /* get the previous thread schedule parameters.  We need to know the
        scheduling policy to determine the priority range */
-#if defined(TARGET_WASI)
-    // wasi-libc replaces pthread scheduling functions with _Static_assert
-    // stubs (single-threaded). Record the requested priority but skip the
-    // pthread plumbing.
-    pTargetThread->m_iThreadPriority = iNewPriority;
-    palError = NO_ERROR;
-    goto InternalSetThreadPriorityExit;
-#else
     if (pthread_getschedparam(
             pTargetThread->GetPThreadSelf(),
             &policy,
@@ -894,8 +888,8 @@ CorUnix::InternalSetThreadPriority(
         goto InternalSetThreadPriorityExit;
     }
 
+#endif // !TARGET_WASMARCH
     pTargetThread->m_iThreadPriority = iNewPriority;
-#endif // !TARGET_WASI
 
 InternalSetThreadPriorityExit:
 

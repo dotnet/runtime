@@ -1473,7 +1473,10 @@ namespace System.Threading.Tests
             }
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        private static bool IsProcessWideBarrierSupportedWithThreading =>
+            PlatformDetection.IsMultithreadingSupported && !PlatformDetection.IsWasm;
+
+        [ConditionalFact(typeof(InterlockedTests), nameof(IsProcessWideBarrierSupportedWithThreading))]
         public void MemoryBarrierProcessWide()
         {
             // Stress MemoryBarrierProcessWide correctness using a simple AsymmetricLock
@@ -1497,10 +1500,25 @@ namespace System.Threading.Tests
             Assert.Equal(1000*1000, count);
         }
 
-        private static bool IsThreadingAndRemoteExecutorSupported =>
-            PlatformDetection.IsMultithreadingSupported && RemoteExecutor.IsSupported;
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsWasmThreadingSupported))]
+        public void MemoryBarrierProcessWide_ThreadedWasm_Throws()
+        {
+            Assert.Throws<PlatformNotSupportedException>(Interlocked.MemoryBarrierProcessWide);
+        }
 
-        [ConditionalFact(typeof(InterlockedTests), nameof(IsThreadingAndRemoteExecutorSupported))]
+        private static bool IsSingleThreadedWasm =>
+            PlatformDetection.IsWasm && !PlatformDetection.IsMultithreadingSupported;
+
+        [ConditionalFact(typeof(InterlockedTests), nameof(IsSingleThreadedWasm))]
+        public void MemoryBarrierProcessWide_SingleThreadedWasm_Succeeds()
+        {
+            Interlocked.MemoryBarrierProcessWide();
+        }
+
+        private static bool IsProcessWideBarrierAndRemoteExecutorSupported =>
+            IsProcessWideBarrierSupportedWithThreading && RemoteExecutor.IsSupported;
+
+        [ConditionalFact(typeof(InterlockedTests), nameof(IsProcessWideBarrierAndRemoteExecutorSupported))]
         public void MemoryBarrierProcessWide_ConcurrentCalls()
         {
             RemoteExecutor.Invoke(static () =>
