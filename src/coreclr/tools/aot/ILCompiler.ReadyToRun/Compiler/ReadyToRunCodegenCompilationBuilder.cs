@@ -318,6 +318,10 @@ namespace ILCompiler
             {
                 flags |= ReadyToRunFlags.READYTORUN_FLAG_SingleThreaded;
             }
+            if (_nodeFactoryOptimizationFlags.EnableCachedInterfaceDispatchSupport && !_context.Target.IsWasm)
+            {
+                flags |= ReadyToRunFlags.READYTORUN_FLAG_InterfaceDispatchHelper;
+            }
             flags |= _compilationGroup.GetReadyToRunFlags();
 
             NodeFactory factory = new NodeFactory(

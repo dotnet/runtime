@@ -25,6 +25,7 @@ namespace Internal.ReadyToRunConstants
         READYTORUN_FLAG_StrippedDebugInfo = 0x00000800,        // Debug info has been stripped from the image
         READYTORUN_FLAG_VerifyGCModeTransitions = 0x00001000,  // Code in this image verifies that GC mode transitions are legal. Catch resumption points call READYTORUN_HELPER_ResumeAfterCatch.
         READYTORUN_FLAG_SingleThreaded = 0x00002000,           // The image targets a single-threaded runtime and lays out [ThreadStatic] fields as regular statics.
+        READYTORUN_FLAG_InterfaceDispatchHelper = 0x00004000,  // Interface calls pass the dispatch cell to READYTORUN_HELPER_InterfaceDispatch instead of calling through it.
     }
 
     public enum ReadyToRunImportSectionType : byte
@@ -390,6 +391,9 @@ namespace Internal.ReadyToRunConstants
         ClassProfile64              = 0x11B,
         DelegateProfile64           = 0x11C,
 
+        // Interface dispatch through a cached interface dispatch cell passed in the VSD parameter register
+        InterfaceDispatch           = 0x11D,
+
         // **********************************************************************************************
         //
         // These are not actually part of the R2R file format. We have them here because it's convenient.
@@ -430,7 +434,6 @@ namespace Internal.ReadyToRunConstants
         NewArrayFast,
 
         // NativeAOT interface dispatch helpers
-        InterfaceDispatch,
         InterfaceDispatchGuarded,
         ResolveInterfaceMethodFast,
         ResolveInterfaceMethod,

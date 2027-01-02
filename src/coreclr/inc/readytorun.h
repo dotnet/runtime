@@ -20,7 +20,7 @@
 // If you update this, ensure you run `git grep MINIMUM_READYTORUN_MAJOR_VERSION`
 // and handle pending work.
 #define READYTORUN_MAJOR_VERSION 34
-#define READYTORUN_MINOR_VERSION 0x0002
+#define READYTORUN_MINOR_VERSION 0x0003
 
 #define MINIMUM_READYTORUN_MAJOR_VERSION 34
 
@@ -91,6 +91,9 @@
 //                funclets that it calls
 // R2R Version 34.1 adds AuxiliaryModuleMetadata sections
 // R2R Version 34.2 adds indexed PGO schemas, profile-storage fixups, and 64-bit profiling helpers.
+// R2R Version 34.3 adds READYTORUN_HELPER_InterfaceDispatch. Images compiled with cached interface dispatch support
+//                  call it with the dispatch cell instead of calling through the cell, lay out their dispatch
+//                  cells as { MethodTable, Code, Token }, and set READYTORUN_FLAG_INTERFACE_DISPATCH_HELPER.
 
 struct READYTORUN_CORE_HEADER
 {
@@ -133,6 +136,7 @@ enum ReadyToRunFlag
     READYTORUN_FLAG_STRIPPED_DEBUG_INFO         = 0x00000800,   // Debug info has been stripped from the image
     READYTORUN_FLAG_VERIFY_GC_MODE_TRANSITIONS  = 0x00001000,   // Code in this image verifies that GC mode transitions are legal. WebAssembly only; its catch resumption points call READYTORUN_HELPER_ResumeAfterCatch.
     READYTORUN_FLAG_SINGLE_THREADED             = 0x00002000,   // The image targets a single-threaded runtime (no FEATURE_MULTITHREADING) and lays out [ThreadStatic] fields as regular statics.
+    READYTORUN_FLAG_INTERFACE_DISPATCH_HELPER   = 0x00004000,   // Interface calls in this image pass the dispatch cell to READYTORUN_HELPER_InterfaceDispatch instead of calling through it.
 };
 
 enum class ReadyToRunSectionType : uint32_t
@@ -552,6 +556,9 @@ enum ReadyToRunHelper
     READYTORUN_HELPER_ValueProfile64            = 0x11A,
     READYTORUN_HELPER_ClassProfile64            = 0x11B,
     READYTORUN_HELPER_DelegateProfile64         = 0x11C,
+
+    // Interface dispatch through a cached interface dispatch cell passed in the VSD parameter register
+    READYTORUN_HELPER_InterfaceDispatch         = 0x11D,
 };
 
 #include "readytoruninstructionset.h"

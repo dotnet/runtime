@@ -5,6 +5,8 @@
 #include "common.h"
 #include "stringliteralmap.h"
 #include "virtualcallstub.h"
+#include "CachedInterfaceDispatchPal.h"
+#include "CachedInterfaceDispatch.h"
 #include "threadsuspend.h"
 #include "castcache.h"
 #include "mlinfo.h"
@@ -638,6 +640,12 @@ void LoaderAllocator::GCLoaderAllocators(LoaderAllocator* pOriginalLoaderAllocat
             // drop the cast and virtual resolution caches while still in COOP mode.
             CastCache::FlushCurrentCache();
             FlushVirtualFunctionPointerCaches();
+#ifdef FEATURE_CACHED_INTERFACE_DISPATCH
+            if (UseCachedInterfaceDispatch())
+            {
+                InterfaceDispatch_FlushDispatchCache();
+            }
+#endif // FEATURE_CACHED_INTERFACE_DISPATCH
         }
 
         ExecutionManager::Unload(pDomainLoaderAllocatorDestroyIterator);
