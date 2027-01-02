@@ -127,7 +127,6 @@ namespace System
                 if (!isFirstRethrowFrame && !fatalOutOfMemory)
                     ex.AppendStackIP(IP);
 
-#if FEATURE_PERFTRACING
                 if (isFirstFrame && NativeRuntimeEventSource.Log.IsEnabled())
                 {
                     string typeName = !fatalOutOfMemory ? ex.GetType().ToString() : "System.OutOfMemoryException";
@@ -136,7 +135,6 @@ namespace System
 
                     NativeRuntimeEventSource.Log.ExceptionThrown_V1(typeName, message, IP, (uint)ex.HResult, 0);
                 }
-#endif
             }
             catch
             {

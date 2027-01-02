@@ -5,6 +5,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -105,6 +107,19 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
         Assert.Contains("BulkTypeEventLogger", developmentSymbols, StringComparison.Ordinal);
         Assert.DoesNotContain("ds_ipc_stream_write", productionSymbols, StringComparison.Ordinal);
         Assert.Contains("ds_ipc_stream_write", developmentSymbols, StringComparison.Ordinal);
+
+        using var productionCoreLib = new PEReader(new MemoryStream(runtimePack.ReadBytes("data/native-flavors/production/System.Private.CoreLib.dll")));
+        MetadataReader metadata = productionCoreLib.GetMetadataReader();
+        string[] tracingTypes = metadata.TypeDefinitions.Select(metadata.GetTypeDefinition)
+            .Where(type => metadata.StringComparer.Equals(type.Namespace, "System.Diagnostics.Tracing"))
+            .Select(type => metadata.GetString(type.Name))
+            .ToArray();
+        Assert.DoesNotContain("EventPipeMetadataGenerator", tracingTypes);
+        Assert.DoesNotContain("TraceLoggingEventHandleTable", tracingTypes);
+        Assert.DoesNotContain("ActivityTracker", tracingTypes);
+        Assert.DoesNotContain("TypeAnalysis", tracingTypes);
+        Assert.DoesNotContain(metadata.MethodDefinitions, handle =>
+            metadata.StringComparer.Equals(metadata.GetMethodDefinition(handle).Name, "CreateManifestString"));
 
         bool received = false;
         bool receivedDynamic = false;

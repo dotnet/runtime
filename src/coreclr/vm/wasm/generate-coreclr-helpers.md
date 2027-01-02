@@ -19,6 +19,12 @@ original CoreLib compilation and runs ILLink with the Production feature switche
 (`EventSource.IsSupported` and `MetadataUpdater.IsSupported` disabled) before
 generating call helpers. Guarding references to `NativeRuntimeEventSource` with
 `EventSource.IsSupported` lets ILLink remove the provider along with its QCalls.
+The same switch stubs private `EventSource` methods that otherwise keep
+EventPipe metadata, manifest generation, and TraceLogging serialization alive
+through reflection. The Production-only substitutions also disable the managed
+assembly-load activity callbacks' implementation because that prelink omits
+native binder tracing. Other builds can still track assembly loads when managed
+EventSource is disabled.
 The runtime pack carries the trimmed CoreLib as a separate Production publish input
 under `data/native-flavors/production`; it does not replace the shared CoreLib.
 

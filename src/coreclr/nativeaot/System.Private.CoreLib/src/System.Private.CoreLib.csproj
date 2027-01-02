@@ -555,7 +555,7 @@
   </ItemGroup>
 
   <!-- Setup eventing file generation -->
-  <ItemGroup Condition="'$(FeaturePerfTracing)' == 'true'">
+  <ItemGroup>
     <AdditionalFiles Include="$(CoreClrProjectRoot)vm/ClrEtwAll.man" />
     <AdditionalFiles Include="$(CoreClrProjectRoot)nativeaot/Runtime/eventpipe/gen-eventing-event-inc.lst" />
   </ItemGroup>

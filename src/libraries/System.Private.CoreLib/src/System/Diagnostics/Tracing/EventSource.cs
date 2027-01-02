@@ -238,11 +238,9 @@ namespace System.Diagnostics.Tracing
         // Dispatching state
         internal volatile EventDispatcher? m_Dispatchers;    // Linked list of code:EventDispatchers we write the data to (we also do ETW specially)
         private volatile OverrideEventProvider m_etwProvider = null!;   // This hooks up ETW commands to our 'OnEventCommand' callback
-#if FEATURE_PERFTRACING
         private object? m_createEventLock;
         private IntPtr m_writeEventStringEventHandle = IntPtr.Zero;
         private volatile OverrideEventProvider m_eventPipeProvider = null!;
-#endif
         private bool m_completelyInited;                // The EventSource constructor has returned without exception.
         private Exception? m_constructionException;      // If there was an exception construction, this is it
         private byte m_outOfBandMessageCount;           // The number of out of band messages sent (we throttle them
@@ -604,12 +602,10 @@ namespace System.Diagnostics.Tracing
 
             // We ignore errors to keep with the convention that EventSources do not throw errors.
             // Note we can't access m_throwOnWrites because this is a static method.
-#if FEATURE_PERFTRACING
             // Set the activity id via EventPipe.
             EventPipeEventProvider.EventActivityIdControl(
                 Interop.Advapi32.ActivityControl.EVENT_ACTIVITY_CTRL_SET_ID,
                 ref activityId);
-#endif // FEATURE_PERFTRACING
 #if TARGET_WINDOWS
             // Set the activity id via ETW.
             Interop.Advapi32.EventActivityIdControl(
@@ -637,7 +633,7 @@ namespace System.Diagnostics.Tracing
                 Interop.Advapi32.EventActivityIdControl(
                     Interop.Advapi32.ActivityControl.EVENT_ACTIVITY_CTRL_GET_ID,
                     ref retVal);
-#elif FEATURE_PERFTRACING
+#else
                 EventPipeEventProvider.EventActivityIdControl(
                     Interop.Advapi32.ActivityControl.EVENT_ACTIVITY_CTRL_GET_ID,
                     ref retVal);
@@ -677,15 +673,15 @@ namespace System.Diagnostics.Tracing
             // We ignore errors to keep with the convention that EventSources do not throw errors.
             // Note we can't access m_throwOnWrites because this is a static method.
 
-#if FEATURE_PERFTRACING && TARGET_WINDOWS
+#if TARGET_WINDOWS
             EventPipeEventProvider.EventActivityIdControl(
                 Interop.Advapi32.ActivityControl.EVENT_ACTIVITY_CTRL_SET_ID,
                     ref oldActivityThatWillContinue);
-#elif FEATURE_PERFTRACING
+#else
             EventPipeEventProvider.EventActivityIdControl(
                 Interop.Advapi32.ActivityControl.EVENT_ACTIVITY_CTRL_GET_SET_ID,
                     ref oldActivityThatWillContinue);
-#endif // FEATURE_PERFTRACING && TARGET_WINDOWS
+#endif
 
 #if TARGET_WINDOWS
             Interop.Advapi32.EventActivityIdControl(
@@ -746,9 +742,7 @@ namespace System.Diagnostics.Tracing
         {
             if (IsSupported)
             {
-#if FEATURE_PERFTRACING
                 m_eventHandleTable = new TraceLoggingEventHandleTable();
-#endif
                 m_config = ValidateSettings(settings);
 
                 Type myType = this.GetType();
@@ -759,7 +753,6 @@ namespace System.Diagnostics.Tracing
             }
         }
 
-#if FEATURE_PERFTRACING
         // Generate the serialized blobs that describe events for all strongly typed events (that is events that define strongly
         // typed event methods. Dynamically defined events (that use Write) hare defined on the fly and are handled elsewhere.
         private unsafe void DefineEventPipeEvents()
@@ -807,7 +800,6 @@ namespace System.Diagnostics.Tracing
                 }
             }
         }
-#endif
 
         /// <summary>
         /// This method is called when the eventSource is updated by the controller.
@@ -1394,16 +1386,10 @@ namespace System.Diagnostics.Tracing
                     {
                         if (metadata.EnabledForETW && !m_etwProvider.WriteEvent(ref metadata.Descriptor, metadata.EventHandle, pActivityId, relatedActivityId, eventDataCount, (IntPtr)data))
                             ThrowEventSourceException(metadata.Name);
-#if FEATURE_PERFTRACING
                         if (metadata.EnabledForEventPipe && !m_eventPipeProvider.WriteEvent(ref metadata.Descriptor, metadata.EventHandle, pActivityId, relatedActivityId, eventDataCount, (IntPtr)data))
                             ThrowEventSourceException(metadata.Name);
-#endif // FEATURE_PERFTRACING
                     }
-                    else if (metadata.EnabledForETW
-#if FEATURE_PERFTRACING
-                            || metadata.EnabledForEventPipe
-#endif // FEATURE_PERFTRACING
-                            )
+                    else if (metadata.EnabledForETW || metadata.EnabledForEventPipe)
                     {
                         EventSourceOptions opt = new EventSourceOptions
                         {
@@ -1544,13 +1530,11 @@ namespace System.Diagnostics.Tracing
                     m_etwProvider.Dispose();
                     m_etwProvider = null!;
                 }
-#if FEATURE_PERFTRACING
                 if (m_eventPipeProvider != null)
                 {
                     m_eventPipeProvider.Dispose();
                     m_eventPipeProvider = null!;
                 }
-#endif
             }
             m_eventSourceEnabled = false;
             m_eventSourceDisposed = true;
@@ -1582,14 +1566,12 @@ namespace System.Diagnostics.Tracing
             {
                 ThrowEventSourceException(eventName);
             }
-#if FEATURE_PERFTRACING
             allAreNull &= (m_eventPipeProvider == null);
             if (m_eventPipeProvider != null
                 && !m_eventPipeProvider.WriteEventRaw(ref eventDescriptor, eventHandle, activityID, relatedActivityID, dataCount, data))
             {
                 ThrowEventSourceException(eventName);
             }
-#endif // FEATURE_PERFTRACING
             if (allAreNull)
             {
                 ThrowEventSourceException(eventName);
@@ -1632,9 +1614,7 @@ namespace System.Diagnostics.Tracing
         {
             if (IsSupported)
             {
-#if FEATURE_PERFTRACING
                 m_eventHandleTable = new TraceLoggingEventHandleTable();
-#endif
 
                 m_config = ValidateSettings(settings);
                 Initialize(eventSourceGuid, eventSourceName, traits);
@@ -1701,7 +1681,6 @@ namespace System.Diagnostics.Tracing
     #endif // TARGET_WINDOWS
                 }
 
-#if FEATURE_PERFTRACING
                 // Register the provider with EventPipe
                 OverrideEventProvider? eventPipeProvider = EventSourceInitHelper.TryGetPreregisteredEventPipeProvider(eventSourceName);
                 if (eventPipeProvider == null)
@@ -1710,7 +1689,6 @@ namespace System.Diagnostics.Tracing
                     eventPipeProvider.Register(eventSourceGuid, eventSourceName);
 
                 }
-#endif
                 // Add the eventSource to the global (weak) list.
                 // This also sets m_id, which is the index in the list.
                 EventListener.AddEventSource(this);
@@ -1719,9 +1697,7 @@ namespace System.Diagnostics.Tracing
                 // Set m_provider, which allows this.
                 m_etwProvider = etwProvider;
 
-#if FEATURE_PERFTRACING
                 m_eventPipeProvider = eventPipeProvider;
-#endif
                 Debug.Assert(!m_eventSourceEnabled);     // We can't be enabled until we are completely initted.
             }
             catch (Exception e)
@@ -2037,15 +2013,11 @@ namespace System.Diagnostics.Tracing
                     {
                         if (metadata.EnabledForETW && !m_etwProvider.WriteEvent(ref metadata.Descriptor, metadata.EventHandle, pActivityId, childActivityID, args))
                             ThrowEventSourceException(metadata.Name);
-#if FEATURE_PERFTRACING
                         if (metadata.EnabledForEventPipe && !m_eventPipeProvider.WriteEvent(ref metadata.Descriptor, metadata.EventHandle, pActivityId, childActivityID, args))
                             ThrowEventSourceException(metadata.Name);
-#endif // FEATURE_PERFTRACING
                     }
                     else if (metadata.EnabledForETW
-#if FEATURE_PERFTRACING
                             || metadata.EnabledForEventPipe
-#endif // FEATURE_PERFTRACING
                         )
                     {
                         // TODO: activity ID support
@@ -2226,9 +2198,7 @@ namespace System.Diagnostics.Tracing
         private unsafe void WriteEventString(string msgString)
         {
             bool allAreNull = m_etwProvider == null;
-#if FEATURE_PERFTRACING
             allAreNull &= (m_eventPipeProvider == null);
-#endif // FEATURE_PERFTRACING
             if (allAreNull)
             {
                 return;
@@ -2245,12 +2215,7 @@ namespace System.Diagnostics.Tracing
                     Level = level
                 };
 
-                [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:RequiresUnreferencedCode",
-                    Justification = "The call to TraceLoggingEventTypes with the below parameter values are trim safe")]
-                static TraceLoggingEventTypes GetTrimSafeTraceLoggingEventTypes() =>
-                    new TraceLoggingEventTypes(EventName, EventTags.None, new Type[] { typeof(string) });
-
-                var tlet = GetTrimSafeTraceLoggingEventTypes();
+                var tlet = TraceLoggingEventTypes.CreateForEventSourceMessage(EventName);
                 WriteMultiMergeInner(EventName, ref opt, tlet, null, null, msgString);
             }
             else
@@ -2275,7 +2240,6 @@ namespace System.Diagnostics.Tracing
                     data.Size = (uint)(2 * (msgString.Length + 1));
                     data.Reserved = 0;
                     m_etwProvider?.WriteEvent(ref descr, IntPtr.Zero, null, null, 1, (IntPtr)((void*)&data));
-#if FEATURE_PERFTRACING
                     if (m_eventPipeProvider != null)
                     {
                         if (m_writeEventStringEventHandle == IntPtr.Zero)
@@ -2306,7 +2270,6 @@ namespace System.Diagnostics.Tracing
 
                         m_eventPipeProvider.WriteEvent(ref descr, m_writeEventStringEventHandle, null, null, 1, (IntPtr)((void*)&data));
                     }
-#endif // FEATURE_PERFTRACING
                 }
             }
         }
@@ -2518,9 +2481,7 @@ namespace System.Diagnostics.Tracing
             public EventTags Tags;
             public bool EnabledForAnyListener;      // true if any dispatcher has this event turned on
             public bool EnabledForETW;              // is this event on for ETW?
-#if FEATURE_PERFTRACING
             public bool EnabledForEventPipe;        // is this event on for EventPipe?
-#endif
 
             public bool HasRelatedActivityID;       // Set if the event method's first parameter is a Guid named 'relatedActivityId'
             public string Name;                     // the name of the event
@@ -2671,10 +2632,8 @@ namespace System.Diagnostics.Tracing
             if (m_etwProvider == null)     // If we failed to construct
                 return;
 
-#if FEATURE_PERFTRACING
             if (m_eventPipeProvider == null)
                 return;
-#endif
 
             m_outOfBandMessageCount = 0;
             try
@@ -2842,10 +2801,8 @@ namespace System.Diagnostics.Tracing
                 if (m_etwProvider != null && eventProviderType == EventProviderType.ETW)
                     eventMeta.EnabledForETW = value;
 
-#if FEATURE_PERFTRACING
                 if (m_eventPipeProvider != null && eventProviderType == EventProviderType.EventPipe)
                     eventMeta.EnabledForEventPipe = value;
-#endif
             }
             else
             {
@@ -2869,9 +2826,7 @@ namespace System.Diagnostics.Tracing
             Debug.Assert(m_eventData != null);
             foreach (EventMetadata eventMeta in m_eventData.Values)
                 if (eventMeta.EnabledForETW || eventMeta.EnabledForAnyListener
-#if FEATURE_PERFTRACING
                         || eventMeta.EnabledForEventPipe
-#endif // FEATURE_PERFTRACING
                     )
                     return true;
             return false;
@@ -2917,10 +2872,8 @@ namespace System.Diagnostics.Tracing
                     dispatcher.m_EventEnabled ??= eventEnabled;
                     dispatcher = dispatcher.m_Next;
                 }
-#if FEATURE_PERFTRACING
                 // Initialize the EventPipe event handles.
                 DefineEventPipeEvents();
-#endif
             }
         }
 
@@ -3740,7 +3693,6 @@ namespace System.Diagnostics.Tracing
 
             // NOTE: this define is being used inconsistently. Most places mean just EventPipe support, but then a few places use
             // it to mean other aspects of tracing such as these EventSources.
-#if FEATURE_PERFTRACING
             _ = NativeRuntimeEventSource.Log;
             // ThreadPoolWorkQueue uses FrameworkEventSource during ThreadPool initialization. If that is the first time
             // the FrameworkEventSource is being used, creating it on-demand will acquire the EventListener lock which can deadlock.
@@ -3754,7 +3706,6 @@ namespace System.Diagnostics.Tracing
             _ = System.Buffers.ArrayPoolEventSource.Log;
 #if !TARGET_BROWSER
             _ = RuntimeEventSource.Log;
-#endif
 #endif
             // System.Diagnostics.MetricsEventSource allows listening to Meters and indirectly
             // also creates the System.Runtime Meter.
@@ -3796,9 +3747,7 @@ namespace System.Diagnostics.Tracing
     {
         private static List<Func<EventSource?>> s_preregisteredEventSourceFactories = new List<Func<EventSource?>>();
         private static readonly Dictionary<Guid, EventSource.OverrideEventProvider> s_preregisteredEtwProviders = new Dictionary<Guid, EventSource.OverrideEventProvider>();
-#if FEATURE_PERFTRACING
         private static readonly Dictionary<string, EventSource.OverrideEventProvider> s_preregisteredEventPipeProviders = new Dictionary<string, EventSource.OverrideEventProvider>();
-#endif
 
         internal static EventSource? GetMetricsEventSource()
         {
@@ -3847,14 +3796,12 @@ namespace System.Diagnostics.Tracing
                     s_preregisteredEtwProviders[id] = etwProvider;
                 }
 
-#if FEATURE_PERFTRACING
                 EventSource.OverrideEventProvider eventPipeProvider = new EventSource.OverrideEventProvider(eventSourceFactory, EventProviderType.EventPipe);
                 eventPipeProvider.Register(id, name);
                 lock (s_preregisteredEventPipeProviders)
                 {
                     s_preregisteredEventPipeProviders[name] = eventPipeProvider;
                 }
-#endif
             }
             catch (Exception)
             {
@@ -3865,11 +3812,6 @@ namespace System.Diagnostics.Tracing
 
         internal static void EnsurePreregisteredEventSourcesExist()
         {
-            if (!EventSource.IsSupported)
-            {
-                return;
-            }
-
             // In a multi-threaded race its possible that one thread will be creating the EventSources while a 2nd thread
             // exits this function and observes the s_EventSources list without the new EventSources in it.
             // There is no known issue here having a small window of time where the pre-registered EventSources are not in
@@ -3896,7 +3838,6 @@ namespace System.Diagnostics.Tracing
             }
         }
 
-#if FEATURE_PERFTRACING
         internal static EventSource.OverrideEventProvider? TryGetPreregisteredEventPipeProvider(string name)
         {
             lock (s_preregisteredEventPipeProviders)
@@ -3905,7 +3846,6 @@ namespace System.Diagnostics.Tracing
                 return provider;
             }
         }
-#endif
     }
 
     /// <summary>
