@@ -43,19 +43,50 @@ These facilities ensure fault-free access to potentially unaligned locations, bu
 As of this writing there is no specific support for operating with incoherent memory, device memory or similar. Passing non-ordinary memory to the runtime by the means of pointer operations or native interop results in Undefined Behavior.
 
 ## Side-effects and optimizations of memory accesses
-.NET runtime assumes that the side-effects of memory reads and writes include only observing and changing values at specified memory locations. This applies to all reads and writes - volatile or not. **This is different from ECMA model.**
+Optimizations must preserve observable faults and the [ordering guarantees](#order-of-memory-operations) associated with the memory access. An observable fault is a clean fault that results in a `NullReferenceException`. Faults caused by misaligned or otherwise invalid memory access are not observable faults; optimizations do not have to preserve them.
+
+Apart from observable faults and ordering, .NET runtime assumes that the side-effects of memory reads and writes include only observing and changing values at specified memory locations. This applies to all reads and writes - volatile or not.
 
 As a consequence:
 * Speculative writes are not allowed.
 * Reads cannot be introduced.
-* Unused reads can be elided. (note: if a read can cause a fault it is not "unused")
+* A read whose result is unused may be elided if any observable fault and required ordering are preserved.
 * Adjacent non-volatile reads from the same location can be coalesced.
 * Adjacent non-volatile writes to the same location can be coalesced.
+
+For a location that may be accessed by other threads, neither form of coalescing is permitted if a volatile read or write is evaluated between the two accesses in program order. This applies even if the volatile access is to thread-local memory or is elided.
+
+**Example:** The compiler may coalesce the first two reads of `s_data` and fold the first loop test to `true`, but not the subsequent reads and tests.
+
+```cs
+public static class Example
+{
+    public struct S
+    {
+        public volatile int volatile_field;
+    }
+
+    public static int s_data;
+
+    public static void Test()
+    {
+        S s = default;
+        int a = s_data;
+        while (a == s_data)
+        {
+            // The compiler need not to emit a fetch for the unused value of s.volatile_field.
+            // However, the formal evaluation of this volatile read still prevents the next 
+            // loop test from reusing the previous value of s_data. Reusing it would make
+            // the loop unable to terminate even if another thread changed s_data.
+            _ = s.volatile_field;
+        }
+    }
+}
+```
 
 The practical motivations for these rules are:
 - We can't allow speculative writes as we consider changing the value to be observable, thus effects of a speculative write may not be possible to undo.
 - A read cannot be re-done, since it could fetch a different value and thus introduce a data race that the program did not have.
-- Reading from a variable and not observing side-effects of the read is the same as not performing a read, thus unused reads can be removed.
 - Coalescing of adjacent ordinary memory accesses to the same location is ok because most programs do not rely on presence of data races thus, unlike introducing, removing data races is ok. Programs that do rely on observing data races shall use `volatile` accesses.
 
 ## Thread-local memory accesses
@@ -69,7 +100,7 @@ It may be possible for an optimizing compiler to prove that some data is accessi
 * **Ordinary memory accesses**
 The effects of ordinary reads and writes can be reordered as long as that preserves single-thread consistency. Such reordering can happen both due to code generation strategy of the compiler or due to weak memory ordering in the hardware.
 
-* **Volatile reads** have "acquire semantics" - no read or write that is later in the program order may be speculatively executed ahead of a volatile read.
+* **Volatile reads** have "acquire semantics" - reads and writes that follow a volatile read in program order must appear to occur after the volatile read. This applies even when the result of the volatile read is unused.
   Operations with acquire semantics:
      - IL load instructions with `volatile.` prefix when instruction supports such prefix
      - `System.Threading.Volatile.Read`
@@ -89,14 +120,12 @@ The effects of ordinary reads and writes can be reordered as long as that preser
 
 * **volatile. cpblk** combines ordering semantics of a volatile read and write with respect to the read and written memory locations.
      - The writes performed by `volatile. cpblk` will not be observable earlier than the effects of preceding reads and writes.
-     - No read or write that is later in the program order may be speculatively executed before the reads performed by `volatile. cpblk`
+     - Reads and writes that follow `volatile. cpblk` in program order must appear to occur after the reads performed by `volatile. cpblk`.
      - `cpblk` may be implemented as a sequence of reads and writes. The granularity and mutual order of such reads and writes is unspecified.
 
-Note that volatile semantics does not by itself imply that operation is atomic or has any effect on how soon the operation is committed to the coherent memory. It only specifies the order of effects when they eventually become observable.
+Note that volatile semantics does not by itself imply that operation is atomic or has any effect on how soon the operation is committed to the coherent memory. It specifies the order of effects when they eventually become observable.
 
 `volatile.` and `unaligned.` IL prefixes can be combined where both are permitted.
-
-It may be possible for an optimizing compiler to prove that some data is accessible only by a single thread. In such case it is permitted to omit volatile semantics when accessing such data.
 
 * **Full-fence operations**
   Full-fence operations have "full-fence semantics" - effects of reads and writes must be observable no later or no earlier than a full-fence operation according to their relative program order.
