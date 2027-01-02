@@ -40,8 +40,7 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 #include "priorityqueue.h"
 #include "hashbv.h"
 #include "jitexpandarray.h"
-#include "valuenum.h"
-#include "scev.h"
+#include "analysis/value-numbering/valuenum.h"
 #include "namedintrinsiclist.h"
 #include "segmentlist.h"
 #ifdef LATE_DISASM
@@ -82,13 +81,14 @@ class Instrumentor;        // defined in fgprofile.cpp
 class SpanningTreeVisitor; // defined in fgprofile.cpp
 class CSE_DataFlow;        // defined in optcse.cpp
 struct CSEdsc;             // defined in optcse.h
-class CSE_HeuristicCommon; // defined in optcse.h
+class CSE_HeuristicCommon; // defined in optimization/cse/optcse.h
 class OptBoolsDsc;         // defined in optimizer.cpp
 struct JumpThreadInfo;     // defined in redundantbranchopts.cpp
 class ProfileSynthesis;    // defined in profilesynthesis.h
-class PerLoopInfo;         // defined in inductionvariableopts.cpp
-class RangeCheck;          // defined in rangecheck.h
-struct KnownBits;          // defined in knownbits.h
+class PerLoopInfo;         // defined in optimization/loops/inductionvariableopts.cpp
+struct ScevAddRec;
+class RangeCheck;          // defined in optimization/range-checking/rangecheck.h
+struct KnownBits;          // defined in analysis/known-bits/knownbits.h
 #ifdef TARGET_WASMARCH
 class WasmInterval; // defined in fgwasm.h
 enum class WasmValueType : unsigned;
@@ -122,7 +122,6 @@ void* operator new[](size_t n, Compiler* context, CompMemKind cmk);
 
 // Requires the definitions of "operator new" so including "LoopCloning.h" after the definitions.
 #include "loopcloning.h"
-#include "rangecheckcloning.h"
 
 /*****************************************************************************/
 
@@ -2632,6 +2631,7 @@ class FlowGraphDominanceFrontiers
     BlkToBlkVectorMap m_map;
     BitVecTraits m_poTraits;
     BitVec m_visited;
+    BlkVector m_idfWorklist;
 
     FlowGraphDominanceFrontiers(FlowGraphDominatorTree* domTree);
 
@@ -2647,6 +2647,7 @@ public:
 
     static FlowGraphDominanceFrontiers* Build(FlowGraphDominatorTree* domTree);
     void ComputeIteratedDominanceFrontier(BasicBlock* block, BlkVector* result);
+    void ComputeIteratedDominanceFrontier(const BitVec& blocks, BitVec* result);
 };
 
 // Represents a reverse mapping from block back to its (most nested) containing loop.

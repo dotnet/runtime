@@ -54,7 +54,7 @@
 //
 
 #include "jitpch.h"
-#include "scev.h"
+#include "analysis/scev/scev.h"
 
 // Data structure that keeps track of per-loop info, like occurrences and suspension-points inside loops.
 class PerLoopInfo
@@ -1651,6 +1651,34 @@ bool StrengthReductionContext::TryStrengthReduce()
 
         if (!StressProfitability())
         {
+            // A single use cannot amortize the initialization and per-iteration
+            // update of a newly introduced primary IV. Keep strength reduction
+            // focused on candidates that replace at least two use sites.
+            if (cursors->Height() < 2)
+            {
+                JITDUMP("    Skipping: Candidate has fewer than two uses\n");
+                continue;
+            }
+
+            // Rephrasing a use through a different-step IV adds a scale operation
+            // at that use. Avoid trading the original expression for a new IV plus
+            // per-use multiply/shift operations in this conservative phase.
+            bool requiresPerUseScaling = false;
+            for (CursorInfo& cursor : cursors->BottomUpOrder())
+            {
+                if ((cursor.IV == nullptr) || !Scev::Equals(cursor.IV->Step, currentIV->Step))
+                {
+                    requiresPerUseScaling = true;
+                    break;
+                }
+            }
+
+            if (requiresPerUseScaling)
+            {
+                JITDUMP("    Skipping: Replacing uses requires per-use IV scaling\n");
+                continue;
+            }
+
             if (Scev::Equals(currentIV->Step, primaryIV->Step))
             {
                 JITDUMP("    Skipping: Candidate has same step as primary IV\n");
@@ -1696,6 +1724,27 @@ void StrengthReductionContext::InitializeSimplificationAssumptions()
 
     m_simplAssumptions.BackEdgeTakenBound    = m_backEdgeBounds.Data();
     m_simplAssumptions.NumBackEdgeTakenBound = static_cast<unsigned>(m_backEdgeBounds.Height());
+
+    // Reduce all known integer bounds once. Every entry is an independent
+    // upper bound, so their minimum is the strongest constant bound. SCEV
+    // queries can then avoid rescanning every exit for each AddRec.
+    uint64_t minConstantBackEdgeCount = UINT64_MAX;
+    for (int i = 0; i < m_backEdgeBounds.Height(); i++)
+    {
+        Scev* bound = m_backEdgeBounds.Data()[i];
+        if (bound->TypeIs(TYP_INT))
+        {
+            m_simplAssumptions.HasIntBackEdgeTakenBound = true;
+
+            int64_t backEdgeCount;
+            if (bound->GetConstantValue(m_compiler, &backEdgeCount) && (backEdgeCount >= 0) &&
+                (static_cast<uint64_t>(backEdgeCount) < minConstantBackEdgeCount))
+            {
+                minConstantBackEdgeCount = static_cast<uint64_t>(backEdgeCount);
+                m_simplAssumptions.MinConstantBackEdgeTakenBound = bound;
+            }
+        }
+    }
 
 #ifdef DEBUG
     if (m_compiler->verbose)

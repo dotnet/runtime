@@ -134,7 +134,7 @@ set( JIT_SOURCES
   fgprofile.cpp
   fgprofilesynthesis.cpp
   fgstmt.cpp
-  flowgraph.cpp
+  core/cfg/flowgraph.cpp
   forwardsub.cpp
   gcdecode.cpp
   gcencode.cpp
@@ -150,7 +150,7 @@ set( JIT_SOURCES
   importercalls.cpp
   importervectorization.cpp
   indirectcalltransformer.cpp
-  inductionvariableopts.cpp
+  optimization/loops/inductionvariableopts.cpp
   inline.cpp
   inlinepolicy.cpp
   instr.cpp
@@ -158,19 +158,19 @@ set( JIT_SOURCES
   jiteh.cpp
   jithashtable.cpp
   jitmetadata.cpp
-  knownbitsanalysis.cpp
+  analysis/known-bits/knownbitsanalysis.cpp
   layout.cpp
   lclmorph.cpp
   lclvars.cpp
   likelyclass.cpp
   lir.cpp
-  liveness.cpp
+  analysis/dataflow/liveness.cpp
   loopcloning.cpp
   lower.cpp
   morph.cpp
   morphblock.cpp
   objectalloc.cpp
-  optcse.cpp
+  optimization/cse/optcse.cpp
   optimizebools.cpp
   optimizemaskconversions.cpp
   optimizer.cpp
@@ -179,26 +179,26 @@ set( JIT_SOURCES
   promotion.cpp
   promotiondecomposition.cpp
   promotionliveness.cpp
-  rangecheck.cpp
-  rangecheckcloning.cpp
+  optimization/range-checking/rangecheck.cpp
+  optimization/range-checking/rangecheckcloning.cpp
   rationalize.cpp
   redundantbranchopts.cpp
   regalloc.cpp
   regset.cpp
-  scev.cpp
+  analysis/scev/scev.cpp
   scopeinfo.cpp
   segmentlist.cpp
   sideeffects.cpp
   sm.cpp
   smdata.cpp
   smweights.cpp
-  ssabuilder.cpp
-  ssarenamestate.cpp
+  core/ssa/ssabuilder.cpp
+  core/ssa/ssarenamestate.cpp
   stacklevelsetter.cpp
   switchrecognition.cpp
   treelifeupdater.cpp
   utils.cpp
-  valuenum.cpp
+  analysis/value-numbering/valuenum.cpp
 )
 
 set ( JIT_NATIVE_TARGET_SOURCES
@@ -385,8 +385,8 @@ set( JIT_HEADERS
   jitmetadatalist.h
   jitpch.h
   jitstd.h
-  knownbits.h
-  knownbitsanalysis.h
+  analysis/known-bits/knownbits.h
+  analysis/known-bits/knownbitsanalysis.h
   lir.h
   loopcloning.h
   loopcloningopts.h
@@ -398,18 +398,18 @@ set( JIT_HEADERS
   namedintrinsiclist.h
   objectalloc.h
   opcode.h
-  optcse.h
+  optimization/cse/optcse.h
   phase.h
   priorityqueue.h
   promotion.h
-  rangecheck.h
-  rangecheckcloning.h
+  optimization/range-checking/rangecheck.h
+  optimization/range-checking/rangecheckcloning.h
   rationalize.h
   regalloc.h
   regallocimpl.h
   register.h
   regset.h
-  scev.h
+  analysis/scev/scev.h
   segmentlist.h
   sideeffects.h
   simd.h
@@ -417,9 +417,9 @@ set( JIT_HEADERS
   smallhash.h
   smcommon.h
   smopenum.h
-  ssabuilder.h
+  core/ssa/ssabuilder.h
   ssaconfig.h
-  ssarenamestate.h
+  core/ssa/ssarenamestate.h
   stacklevelsetter.h
   target.h
   targetcommon.h
@@ -427,9 +427,9 @@ set( JIT_HEADERS
   typelist.h
   unwind.h
   utils.h
-  valuenum.h
-  valuenumfuncs.h
-  valuenumtype.h
+  analysis/value-numbering/valuenum.h
+  analysis/value-numbering/valuenumfuncs.h
+  core/ir/valuenumtype.h
   varset.h
   vartype.h
   vartypesdef.h

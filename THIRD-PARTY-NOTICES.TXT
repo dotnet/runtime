@@ -1804,7 +1804,7 @@ LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
 OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-License notice for LLVM known bits (src/coreclr/jit/knownbits.h)
+License notice for LLVM known bits (src/coreclr/jit/analysis/known-bits/knownbits.h)
 -------------------------------
 
 Derived from https://github.com/llvm/llvm-project: llvm/include/llvm/ADT/APInt.h, llvm/lib/Support/APInt.cpp,

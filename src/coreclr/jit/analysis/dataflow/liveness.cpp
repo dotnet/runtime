@@ -1310,14 +1310,11 @@ void Liveness<TLiveness>::DoLiveVarAnalysis()
     {
         changed = false;
 
-        /* Visit all blocks and compute new data flow values */
-
-        VarSetOps::ClearD(m_compiler, m_liveIn);
-        VarSetOps::ClearD(m_compiler, m_liveOut);
-
-        m_memoryLiveIn  = emptyMemoryKindSet;
-        m_memoryLiveOut = emptyMemoryKindSet;
-
+        /* Visit all blocks and compute new data flow values.
+         * PerBlockAnalysis resets liveOut before each block and overwrites liveIn
+         * with LivenessD; it also assigns both memory liveness scratch values.
+         * No iteration-wide scratch reset is needed here.
+         */
         for (unsigned i = 0; i < dfsTree->GetPostOrderCount(); i++)
         {
             BasicBlock* block = dfsTree->GetPostOrder(i);
