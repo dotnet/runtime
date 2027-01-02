@@ -282,7 +282,9 @@ namespace ILLink.CodeFix.UnsafeContext
                 IErrorTypeSymbol => false,
                 IArrayTypeSymbol array => IsNameable(array.ElementType),
                 IPointerTypeSymbol pointer => IsNameable(pointer.PointedAtType),
-                INamedTypeSymbol named => !named.IsAnonymousType && named.TypeArguments.All(IsNameable),
+                IFunctionPointerTypeSymbol functionPointer => GetSignatureTypes(functionPointer).All(IsNameable),
+                INamedTypeSymbol named => !named.IsAnonymousType && named.TypeArguments.All(IsNameable)
+                    && (named.ContainingType is null || IsNameable(named.ContainingType)),
                 _ => true,
             };
 
@@ -300,7 +302,7 @@ namespace ILLink.CodeFix.UnsafeContext
                     || (context.Model.GetSymbolInfo(initializer, context.CancellationToken).Symbol is { } member
                         && member.DeclaringSyntaxReferences.Any(context.IsConditionallyCompiled))));
 
-        // The type itself and, recursively, its element, pointed-at and argument types.
+        // The type itself and, recursively, its element, pointed-at, signature, containing and argument types.
         private static IEnumerable<ITypeSymbol> GetTypeParts(ITypeSymbol type)
         {
             yield return type;
@@ -308,6 +310,8 @@ namespace ILLink.CodeFix.UnsafeContext
             {
                 IArrayTypeSymbol array => [array.ElementType],
                 IPointerTypeSymbol pointer => [pointer.PointedAtType],
+                IFunctionPointerTypeSymbol functionPointer => GetSignatureTypes(functionPointer),
+                INamedTypeSymbol { ContainingType: { } containing } named => [containing, .. named.TypeArguments],
                 INamedTypeSymbol named => named.TypeArguments,
                 _ => [],
             };
@@ -315,5 +319,8 @@ namespace ILLink.CodeFix.UnsafeContext
             foreach (ITypeSymbol part in nested.SelectMany(GetTypeParts))
                 yield return part;
         }
+
+        private static IEnumerable<ITypeSymbol> GetSignatureTypes(IFunctionPointerTypeSymbol functionPointer) =>
+            functionPointer.Signature.Parameters.Select(static p => p.Type).Append(functionPointer.Signature.ReturnType);
     }
 }

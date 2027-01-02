@@ -65,7 +65,7 @@ namespace ILLink.CodeFix
                 fixAllContext.CodeActionEquivalenceKey);
         }
 
-        private static IEnumerable<Document> GetDocuments(FixAllContext fixAllContext) =>
+        internal static IEnumerable<Document> GetDocuments(FixAllContext fixAllContext) =>
             fixAllContext.Scope switch
             {
                 FixAllScope.Document when fixAllContext.Document is { } document => [document],

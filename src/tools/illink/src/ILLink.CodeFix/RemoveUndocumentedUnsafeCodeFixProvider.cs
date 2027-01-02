@@ -40,9 +40,11 @@ namespace ILLink.CodeFix
             // Pointer signatures were already caller-unsafe under legacy rules. Extern and LibraryImport methods and
             // CS9392 fields must keep a marker, and default to unsafe until manually audited.
             // Pointer operations in inactive #if code may still need the modifier's lexical unsafe context elsewhere.
+            // A constructor's initializer can only call a requires-unsafe constructor if the constructor is unsafe.
             if (diagnostic.Properties.ContainsKey(UnsafeMemberMissingSafetyDocumentationAnalyzer.PointerSignatureProperty)
                 || diagnostic.Properties.ContainsKey(UnsafeMemberMissingSafetyDocumentationAnalyzer.RequiresExplicitSafetyModifierProperty)
-                || diagnostic.Properties.ContainsKey(UnsafeMemberMissingSafetyDocumentationAnalyzer.ContainsInactiveUnsafeCodeProperty))
+                || diagnostic.Properties.ContainsKey(UnsafeMemberMissingSafetyDocumentationAnalyzer.ContainsInactiveUnsafeCodeProperty)
+                || diagnostic.Properties.ContainsKey(UnsafeMemberMissingSafetyDocumentationAnalyzer.CallsRequiresUnsafeConstructorProperty))
             {
                 return;
             }

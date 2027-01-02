@@ -25,7 +25,7 @@ namespace ILLink.UnsafeMigration
     /// </summary>
     internal static class Program
     {
-        private sealed record Options(string ProjectPath, string[] Frameworks, string Configuration, bool VerifyNoChanges, bool Verbose);
+        private sealed record Options(string ProjectPath, string[] Frameworks, string Configuration, bool RepairOnly, bool VerifyNoChanges, bool Verbose);
 
         private static Task<int> Main(string[] args)
         {
@@ -35,12 +35,13 @@ namespace ILLink.UnsafeMigration
             }.AcceptExistingOnly();
             Option<string[]> frameworks = new("--framework", "-f") { Description = "Target framework to migrate; repeatable. Default: all of the project's (those on the legacy rules are only repaired)." };
             Option<string> configuration = new("--configuration", "-c") { Description = "Configuration of the built references.", DefaultValueFactory = _ => "Release" };
+            Option<bool> repairOnly = new("--repair-only") { Description = "Only add unsafe contexts where code no longer compiles, e.g. in another consumer of shared files a migration edited." };
             Option<bool> verifyNoChanges = new("--verify-no-changes") { Description = "Don't write; exit with 2 if the migration would change files." };
             Option<bool> verbose = new("--verbose", "-v") { Description = "Print design-time build timings." };
 
             RootCommand command = new("Migrates a project to the updated memory safety rules (unsafe-v2) with the ILLink migration code fixers.")
             {
-                project, frameworks, configuration, verifyNoChanges, verbose,
+                project, frameworks, configuration, repairOnly, verifyNoChanges, verbose,
             };
             command.SetAction(async (result, cancellationToken) =>
             {
@@ -48,6 +49,7 @@ namespace ILLink.UnsafeMigration
                     result.GetValue(project)!.FullName,
                     result.GetValue(frameworks) ?? [],
                     result.GetValue(configuration)!,
+                    result.GetValue(repairOnly),
                     result.GetValue(verifyNoChanges),
                     result.GetValue(verbose));
                 try
@@ -80,11 +82,23 @@ namespace ILLink.UnsafeMigration
             Solution solution = loaded.Workspace.CurrentSolution;
             Console.WriteLine($"Loaded {string.Join(", ", loaded.Targets.Select(t => t.Framework))} in {stopwatch.Elapsed.TotalSeconds:F1}s");
 
-            ImmutableArray<TargetProject> targets = OrderTargets(solution, loaded.Targets);
+            ImmutableArray<TargetProject> targets = options.RepairOnly
+                ? [.. loaded.Targets.Select(static t => t with { RepairOnly = true })]
+                : OrderTargets(solution, loaded.Targets);
             if (targets.Any(t => solution.GetProject(t.Id)!.CompilationOptions is CSharpCompilationOptions { AllowUnsafe: false }))
                 Console.WriteLine("warning: the project doesn't set AllowUnsafeBlocks: the fixers can't add unsafe contexts or safe/unsafe modifiers.");
 
-            (Solution migrated, ImmutableArray<string> unfixed) = await new Migrator(solution, targets, Console.Out).RunAsync(cancellationToken).ConfigureAwait(false);
+            // Only the contract steps skip these files, and a repair runs none.
+            ImmutableHashSet<string> repairOnlyFiles = options.RepairOnly ? [] : await ProjectLoader.GetFilesOfEnrolledOwnersAsync(
+                options.ProjectPath,
+                FindRepoRoot(Path.GetDirectoryName(options.ProjectPath)!) is { } repoRoot ? repoRoot + Path.DirectorySeparatorChar : null,
+                solution.Projects.SelectMany(static p => p.Documents).Select(static d => d.FilePath).OfType<string>(),
+                properties,
+                cancellationToken).ConfigureAwait(false);
+            if (!repairOnlyFiles.IsEmpty)
+                Console.WriteLine($"{repairOnlyFiles.Count} file(s) owned by projects on the updated rules: only repairing them.");
+
+            (Solution migrated, ImmutableArray<string> unfixed) = await new Migrator(solution, targets, repairOnlyFiles, Console.Out).RunAsync(cancellationToken).ConfigureAwait(false);
 
             List<(string Path, SourceText Text)> changedFiles = await GetChangedFilesAsync(solution, migrated, cancellationToken).ConfigureAwait(false);
             Console.WriteLine($"{changedFiles.Count} file(s) {(options.VerifyNoChanges ? "would change" : "changed")} in {stopwatch.Elapsed.TotalSeconds:F1}s");

@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 #if UNSAFE_MIGRATION
+using System;
 using System.Collections.Immutable;
 using System.Composition;
 using System.Linq;
@@ -75,11 +76,12 @@ namespace ILLink.CodeFix
 
             // The comment goes on its own line immediately above the target, below any existing leading trivia,
             // so that it stays adjacent to the code it describes and XML documentation keeps its place on top.
+            string newLine = editor.OriginalRoot.DescendantTrivia().FirstOrDefault(static t => t.IsKind(SyntaxKind.EndOfLineTrivia)).ToFullString();
             SyntaxTriviaList leadingTrivia = target.GetLeadingTrivia();
             SyntaxTriviaList indentation = GetIndentation(leadingTrivia);
             SyntaxTriviaList updated = leadingTrivia
                 .Add(SyntaxFactory.Comment(SafetyComment))
-                .Add(SyntaxFactory.ElasticCarriageReturnLineFeed)
+                .Add(SyntaxFactory.EndOfLine(newLine.Length > 0 ? newLine : Environment.NewLine))
                 .AddRange(indentation);
 
             editor.ReplaceNode(target, target.WithLeadingTrivia(updated));

@@ -13,7 +13,7 @@ namespace ILLink.RoslynAnalyzer.Tests
 {
     /// <summary>
     /// Verifies that <see cref="UnsafeContextCodeFixProvider"/> introduces audited inner unsafe contexts for the
-    /// unsafe-v2 diagnostics (CS9360, CS9361, CS9362, CS9363 and CS9376).
+    /// unsafe-v2 diagnostics (CS9360, CS9362, CS9363, CS9376 and CS9403).
     /// </summary>
     public partial class UnsafeContextCodeFixTests
     {
@@ -23,15 +23,25 @@ namespace ILLink.RoslynAnalyzer.Tests
             string? equivalenceKey = null,
             bool updatedMemorySafetyRules = true,
             int? iterations = null,
-            CodeFixTestBehaviors behaviors = CodeFixTestBehaviors.None)
+            CodeFixTestBehaviors behaviors = CodeFixTestBehaviors.None,
+            string? filePath = null)
         {
             var test = new CSharpCodeFixVerifier<DynamicallyAccessedMembersAnalyzer, UnsafeContextCodeFixProvider>.Test
             {
-                TestCode = source,
-                FixedCode = fixedSource,
                 CodeActionEquivalenceKey = equivalenceKey,
                 CodeFixTestBehaviors = behaviors,
             };
+            if (filePath is null)
+            {
+                test.TestCode = source;
+                test.FixedCode = fixedSource;
+            }
+            else
+            {
+                test.TestState.Sources.Add((filePath, source));
+                test.FixedState.Sources.Add((filePath, fixedSource));
+            }
+
             if (iterations is not null)
             {
                 test.NumberOfIncrementalIterations = iterations;

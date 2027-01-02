@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
@@ -11,6 +12,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace ILLink.UnsafeMigration
 {
@@ -54,12 +56,23 @@ namespace ILLink.UnsafeMigration
 
             AdhocWorkspace workspace = new();
             string name = Path.GetFileNameWithoutExtension(projectPath);
+            string projectDirectory = Path.GetDirectoryName(projectPath)!;
             ImmutableArray<TargetProject> targets = [.. frameworks.Zip(commandLines, (framework, commandLine) =>
             {
-                ProjectInfo info = CommandLineProject.CreateProjectInfo($"{name}({framework})", LanguageNames.CSharp, commandLine, Path.GetDirectoryName(projectPath)!, workspace);
+                EnsureAnalyzersExist($"{name}({framework})", commandLine, projectDirectory);
+                ProjectInfo info = CommandLineProject.CreateProjectInfo($"{name}({framework})", LanguageNames.CSharp, commandLine, projectDirectory, workspace);
                 return new TargetProject(framework, workspace.AddProject(info.WithFilePath(projectPath)).Id);
             })];
             return new LoadedProject(workspace, targets);
+        }
+
+        // CommandLineProject throws an ArgumentNullException for an analyzer that doesn't exist,
+        // e.g. a generator that isn't built in this configuration yet.
+        private static void EnsureAnalyzersExist(string project, string[] commandLine, string projectDirectory)
+        {
+            CommandLineArguments arguments = CSharpCommandLineParser.Default.Parse(commandLine, projectDirectory, sdkDirectory: null);
+            if (arguments.AnalyzerReferences.Select(a => Path.GetFullPath(a.FilePath, projectDirectory)).FirstOrDefault(path => !File.Exists(path)) is { } missing)
+                throw new MigrationException($"{project}: analyzer '{missing}' doesn't exist. Build the project in this configuration first.");
         }
 
         private static async Task<IReadOnlyList<string>> GetTargetFrameworksAsync(string projectPath, IReadOnlyDictionary<string, string> properties, CancellationToken cancellationToken)
@@ -74,6 +87,79 @@ namespace ILLink.UnsafeMigration
             return values.GetProperty("TargetFramework").GetString() is { Length: > 0 } framework
                 ? [framework]
                 : throw new MigrationException($"'{projectPath}' has no target framework.");
+        }
+
+        /// <summary>
+        /// Returns the files owned by another project that is on the updated rules: the nearest project up a file's
+        /// directories that compiles it, e.g. the reference source of a contract that CoreLib's reference assembly
+        /// also compiles. That project already migrated them, so their contracts must not change.
+        /// </summary>
+        /// <remarks>
+        /// Owners are evaluated without a target framework, and only up a file's own directories, so a file compiled
+        /// under a target framework condition or owned by a project elsewhere (e.g. a sibling <c>Common</c> folder) is
+        /// not found, and is migrated like any other file.
+        /// </remarks>
+        public static async Task<ImmutableHashSet<string>> GetFilesOfEnrolledOwnersAsync(
+            string projectPath,
+            string? repoRoot,
+            IEnumerable<string> files,
+            IReadOnlyDictionary<string, string> properties,
+            CancellationToken cancellationToken)
+        {
+            string projectDir = Path.GetDirectoryName(projectPath)! + Path.DirectorySeparatorChar;
+            Dictionary<string, string[]> candidatesByDirectory = new(StringComparer.OrdinalIgnoreCase);
+            Dictionary<string, string[]> chains = new(StringComparer.OrdinalIgnoreCase);
+            foreach (string file in files.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                if (file.StartsWith(projectDir, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                List<string> chain = [];
+                for (string? dir = Path.GetDirectoryName(file); dir is not null && (repoRoot is null || (dir + Path.DirectorySeparatorChar).StartsWith(repoRoot, StringComparison.OrdinalIgnoreCase)); dir = Path.GetDirectoryName(dir))
+                {
+                    if (!candidatesByDirectory.TryGetValue(dir, out string[]? candidates))
+                    {
+                        candidates = [.. Directory.EnumerateFiles(dir, "*.csproj").Where(p => !string.Equals(p, projectPath, StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal)];
+                        candidatesByDirectory[dir] = candidates;
+                    }
+                    chain.AddRange(candidates);
+                }
+
+                if (chain is not [])
+                    chains[file] = [.. chain];
+            }
+
+            // Each candidate is evaluated once; a few at a time, as every evaluation is a separate MSBuild process.
+            ConcurrentDictionary<string, (bool Enrolled, HashSet<string> Compile)> owners = new(StringComparer.OrdinalIgnoreCase);
+            await Parallel.ForEachAsync(
+                chains.Values.SelectMany(static c => c).Distinct(StringComparer.OrdinalIgnoreCase),
+                new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = cancellationToken },
+                async (candidate, ct) => owners[candidate] = await EvaluateOwnerAsync(candidate, properties, ct).ConfigureAwait(false)).ConfigureAwait(false);
+
+            return ImmutableHashSet.CreateRange(StringComparer.OrdinalIgnoreCase, chains
+                .Where(pair => pair.Value.Select(c => owners[c]).FirstOrDefault(o => o.Compile.Contains(Path.GetFullPath(pair.Key))) is { Enrolled: true })
+                .Select(static pair => pair.Key));
+        }
+
+        private static async Task<(bool Enrolled, HashSet<string> Compile)> EvaluateOwnerAsync(string projectPath, IReadOnlyDictionary<string, string> properties, CancellationToken cancellationToken)
+        {
+            JsonElement result;
+            try
+            {
+                result = await RunMSBuildAsync(projectPath, properties, ["-getProperty:MemorySafetyRulesVersion", "-getItem:Compile"], cancellationToken).ConfigureAwait(false);
+            }
+            catch (MigrationException)
+            {
+                // A project that doesn't evaluate on its own (e.g. a traversal helper) owns nothing.
+                return (false, []);
+            }
+
+            string projectDir = Path.GetDirectoryName(projectPath)!;
+            bool enrolled = int.TryParse(result.GetProperty("Properties").GetProperty("MemorySafetyRulesVersion").GetString(), out int version) && version >= 2;
+            HashSet<string> compile = new(
+                result.GetProperty("Items").GetProperty("Compile").EnumerateArray().Select(item => Path.GetFullPath(item.GetProperty("Identity").GetString()!, projectDir)),
+                StringComparer.OrdinalIgnoreCase);
+            return (enrolled, compile);
         }
 
         // The design-time build MSBuildWorkspace runs: it computes the compiler command line without compiling or building references.

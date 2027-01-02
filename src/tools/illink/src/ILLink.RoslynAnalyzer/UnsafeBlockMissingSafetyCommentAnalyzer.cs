@@ -96,8 +96,12 @@ namespace ILLink.RoslynAnalyzer
         /// </remarks>
         private static bool HasSafetyComment(SyntaxToken unsafeKeyword)
         {
+            // A comment ending the previous line documents that line, not a block below it.
+            SyntaxTriviaList previousTrivia = unsafeKeyword.GetPreviousToken().TrailingTrivia;
+            bool previousEndsLine = previousTrivia.Any(SyntaxKind.EndOfLineTrivia);
             if (UnsafeMigrationSyntaxHelpers.ContainsSafetyComment(unsafeKeyword.LeadingTrivia)
-                || UnsafeMigrationSyntaxHelpers.ContainsSafetyComment(unsafeKeyword.GetPreviousToken().TrailingTrivia))
+                || ((!previousEndsLine || !unsafeKeyword.Parent.IsKind(SyntaxKind.UnsafeStatement))
+                    && UnsafeMigrationSyntaxHelpers.ContainsSafetyComment(previousTrivia)))
             {
                 return true;
             }
