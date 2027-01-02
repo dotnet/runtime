@@ -342,7 +342,10 @@ namespace System.CommandLine
 
             if (Directory.Exists(directoryName))
             {
-                foreach (string fileName in Directory.EnumerateFiles(directoryName, searchPattern))
+                // Many callers pass the path of a single file. Don't enumerate the whole directory for them.
+                IEnumerable<string> fileNames = searchPattern.AsSpan().ContainsAny('*', '?') ? Directory.EnumerateFiles(directoryName, searchPattern) :
+                    File.Exists(pattern) ? [pattern] : [];
+                foreach (string fileName in fileNames)
                 {
                     string fullFileName = Path.GetFullPath(fileName);
 

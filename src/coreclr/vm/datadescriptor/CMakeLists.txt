@@ -19,18 +19,15 @@ function(add_vm_data_descriptor name contract suffix)
   elseif (name STREQUAL "gc_svr_descriptor")
     target_compile_definitions(${descriptor_interface} INTERFACE SERVER_GC)
   endif()
-  if (suffix)
-    configure_browser_production_target(${descriptor_interface} INTERFACE)
-  endif()
   generate_data_descriptors(
       LIBRARY_NAME ${target}
       CONTRACT_NAME ${contract}
       INTERFACE_TARGET ${descriptor_interface}
       ${export_option})
   if (suffix)
-    set_property(TARGET ${target} PROPERTY EXCLUDE_FROM_ALL TRUE)
+    set_target_properties(${target} PROPERTIES EXCLUDE_FROM_ALL TRUE BROWSER_PRODUCTION TRUE)
     if (TARGET ${target}_temp)
-      set_property(TARGET ${target}_temp PROPERTY EXCLUDE_FROM_ALL TRUE)
+      set_target_properties(${target}_temp PROPERTIES EXCLUDE_FROM_ALL TRUE BROWSER_PRODUCTION TRUE)
     endif()
   endif()
 endfunction()

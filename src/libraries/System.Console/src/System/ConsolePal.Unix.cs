@@ -536,7 +536,7 @@ namespace System
                         // Since we couldn't get the complete CPR, transfer any bytes we did read
                         // back to the StdInReader's extra buffer, treating it all as user input,
                         // and exit having not computed a valid cursor position.
-                        TransferBytes(readBytes.Slice(readBytesPos), r);
+                        TransferBytes(readBytes.Slice(0, readBytesPos), r);
                         return false;
                     }
 

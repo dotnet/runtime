@@ -10,7 +10,7 @@ using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace ILDisassembler;
+namespace Microsoft.DotNet.ILDisassembler;
 
 /// <summary>
 /// The IL disassembler. Its output can be reassembled by ilasm with the same result.
@@ -47,7 +47,7 @@ internal sealed partial class Dasm
     private readonly IOutputFormatter _formatter;
     private readonly ICustomAttributeDisassembler _customAttributeDisassembler;
     private readonly IPermissionSetDisassembler _permissionSetDisassembler;
-    private readonly IReadOnlyList<IMetadataDisassembler> _metadataDisassemblers;
+    private readonly IReadOnlyList<MetadataDisassembler> _metadataDisassemblers;
     private readonly ResourceExtractor? _resourceExtractor;
 
     /// <summary>The signature writer outside of classes: !n and !!n stay numbered.</summary>
@@ -114,7 +114,7 @@ internal sealed partial class Dasm
         _permissionSetDisassembler = options.PermissionSetDisassembler;
         _metadataDisassemblers = options.MetadataDisassemblers;
         // Resource files are saved by the extractor as the manifest lists them.
-        foreach (IMetadataDisassembler d in _metadataDisassemblers)
+        foreach (MetadataDisassembler d in _metadataDisassemblers)
         {
             _resourceExtractor ??= d as ResourceExtractor;
         }
@@ -160,7 +160,7 @@ internal sealed partial class Dasm
     private bool RunMetadataDisassemblers(DisassemblyPhase phase)
     {
         bool any = false;
-        foreach (IMetadataDisassembler d in _metadataDisassemblers)
+        foreach (MetadataDisassembler d in _metadataDisassemblers)
         {
             if (d.Phase == phase)
             {
@@ -327,7 +327,7 @@ internal sealed partial class Dasm
         DumpPreamble();
 
         MetaInfoDisassembler? metaInfo = null;
-        foreach (IMetadataDisassembler d in _metadataDisassemblers)
+        foreach (MetadataDisassembler d in _metadataDisassemblers)
         {
             metaInfo ??= d as MetaInfoDisassembler;
         }

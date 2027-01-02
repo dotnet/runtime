@@ -9,9 +9,9 @@ using System.Globalization;
 using System.Reflection.Metadata;
 using System.Text;
 using Internal.TypeSystem;
-using static ILDisassembler.MetadataHelpers;
+using static Microsoft.DotNet.ILDisassembler.MetadataHelpers;
 
-namespace ILDisassembler;
+namespace Microsoft.DotNet.ILDisassembler;
 
 /// <summary>
 /// Output primitives: the line writer, the code indent, the decorations of the output format, name quoting and
@@ -280,6 +280,7 @@ internal sealed partial class Dasm
 
     internal static int Utf8Length(StringBuilder sb)
     {
+#if NET
         int n = 0;
         foreach (ReadOnlyMemory<char> chunk in sb.GetChunks())
         {
@@ -287,6 +288,9 @@ internal sealed partial class Dasm
         }
 
         return n;
+#else
+        return Encoding.UTF8.GetByteCount(sb.ToString());
+#endif
     }
 
     /// <summary>

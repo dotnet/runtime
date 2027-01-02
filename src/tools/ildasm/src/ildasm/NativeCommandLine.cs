@@ -5,7 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.CommandLine;
 
-namespace ILDisassembler;
+namespace Microsoft.DotNet.ILDisassembler;
 
 internal static class NativeCommandLine
 {

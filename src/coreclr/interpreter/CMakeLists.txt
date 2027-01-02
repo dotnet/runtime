@@ -59,7 +59,7 @@ if (FEATURE_INTERPRETER_DIRECT_CALLS)
 endif()
 
 if (FEATURE_PERFTRACING AND FEATURE_PERFTRACING_DISABLE_THREADS)
-  target_compile_definitions(clrinterpreter_objects PRIVATE PERFTRACING_DISABLE_THREADS)
+  target_compile_definitions(clrinterpreter_objects PRIVATE "$<${CLR_NOT_BROWSER_PRODUCTION}:PERFTRACING_DISABLE_THREADS>")
 endif()
 add_browser_production_objects(clrinterpreter_objects)
 
