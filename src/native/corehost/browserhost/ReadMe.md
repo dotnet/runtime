@@ -45,6 +45,9 @@ intermediate native directories and uses `BrowserWasmApp.CoreCLR.targets`, the s
 used by applications. Interop helpers are generated for the managed framework during each link;
 application relinks generate interop helpers for their own managed assembly closure.
 
+The Production host requests the `browser-production` component from the regular CoreCLR build
+target. It reuses the configured Browser native build tree and is not built by `clr.runtime` alone.
+
 The Production prelink omits:
 
 - Native EventPipe and the diagnostic server.
