@@ -15,6 +15,7 @@ namespace System.Configuration
         private readonly ArrayList _internalArraylist;
         private readonly HybridDictionary _internalDictionary;
         private string _seedList = string.Empty;
+        private bool _hasParentExceptionList;
 
         internal ConfigurationLockCollection(ConfigurationElement thisElement)
             : this(thisElement, ConfigurationLockCollectionType.LockedAttributes)
@@ -43,6 +44,8 @@ namespace System.Configuration
             _ignoreName = ignoreName;
 
             if (parentCollection == null) return;
+
+            _hasParentExceptionList = ExceptionList;
 
             foreach (string key in parentCollection) // seed the new collection
             {
@@ -120,7 +123,34 @@ namespace System.Configuration
         internal void ClearSeedList()
         {
             _seedList = string.Empty;
+            _hasParentExceptionList = false;
         }
+
+        internal ConfigurationLockCollection GetInheritedLocks()
+        {
+            if (!HasInheritedLocks) return null;
+
+            var inheritedLocks = new ConfigurationLockCollection(_thisElement, LockType, _ignoreName);
+            foreach (DictionaryEntry entry in _internalDictionary)
+            {
+                if (((ConfigurationValueFlags)entry.Value & ConfigurationValueFlags.Inherited) != 0)
+                    inheritedLocks.Add((string)entry.Key, ConfigurationValueFlags.Inherited);
+            }
+
+            if (ExceptionList && !string.IsNullOrEmpty(_seedList))
+            {
+                foreach (string name in _seedList.Split(','))
+                {
+                    if (!inheritedLocks.Contains(name))
+                        inheritedLocks.Add(name, ConfigurationValueFlags.Inherited);
+                }
+            }
+
+            return inheritedLocks;
+        }
+
+        // An inherited exception list can be empty, or lose inherited flags during a merge.
+        internal bool HasInheritedLocks => _hasParentExceptionList || HasParentElements;
 
         public void Add(string name)
         {
@@ -194,8 +224,14 @@ namespace System.Configuration
 
         internal void Add(string name, ConfigurationValueFlags flags)
         {
-            if ((flags != ConfigurationValueFlags.Inherited) && _internalDictionary.Contains(name))
+            if (_internalDictionary.Contains(name))
             {
+                if (flags == ConfigurationValueFlags.Inherited)
+                {
+                    _internalDictionary[name] = (ConfigurationValueFlags)_internalDictionary[name] | flags;
+                    return;
+                }
+
                 // the user has an item declared as locked below a level where it is already locked
                 // keep enough info so we can write out the lock if they save in modified mode
                 flags = ConfigurationValueFlags.Modified | (ConfigurationValueFlags)_internalDictionary[name];
