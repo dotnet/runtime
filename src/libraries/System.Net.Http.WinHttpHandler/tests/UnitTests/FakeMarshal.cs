@@ -25,12 +25,20 @@ namespace System.Net.Http
 
         public static void FreeHGlobal(IntPtr hglobal)
         {
-            System.Runtime.InteropServices.Marshal.FreeHGlobal(hglobal);
+            // SAFETY: To be audited
+            unsafe
+            {
+                System.Runtime.InteropServices.Marshal.FreeHGlobal(hglobal);
+            }
         }
 
         public static string PtrToStringUni(IntPtr ptr)
         {
-            return System.Runtime.InteropServices.Marshal.PtrToStringUni(ptr);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return System.Runtime.InteropServices.Marshal.PtrToStringUni(ptr);
+            }
         }
 
         public static IntPtr StringToHGlobalUni(string s)
@@ -40,7 +48,11 @@ namespace System.Net.Http
 
         public static void Copy(IntPtr source, byte[] destination, int startIndex, int length)
         {
-            System.Runtime.InteropServices.Marshal.Copy(source, destination, startIndex, length);
+            // SAFETY: To be audited
+            unsafe
+            {
+                System.Runtime.InteropServices.Marshal.Copy(source, destination, startIndex, length);
+            }
         }
 
         public static int SizeOf<T>()
@@ -56,22 +68,38 @@ namespace System.Net.Http
         public static T PtrToStructure<
             [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors)] T>(IntPtr ptr)
         {
-            return System.Runtime.InteropServices.Marshal.PtrToStructure<T>(ptr);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return System.Runtime.InteropServices.Marshal.PtrToStructure<T>(ptr);
+            }
         }
 
         public static void WriteByte(IntPtr ptr, int ofs, byte val)
         {
-            System.Runtime.InteropServices.Marshal.WriteByte(ptr, ofs, val);
+            // SAFETY: To be audited
+            unsafe
+            {
+                System.Runtime.InteropServices.Marshal.WriteByte(ptr, ofs, val);
+            }
         }
 
         public static string PtrToStringAnsi(IntPtr ptr, int len)
         {
-            return System.Runtime.InteropServices.Marshal.PtrToStringAnsi(ptr, len);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return System.Runtime.InteropServices.Marshal.PtrToStringAnsi(ptr, len);
+            }
         }
 
         public static void StructureToPtr<T>(T structure, IntPtr ptr, bool fDeleteOld)
         {
-            System.Runtime.InteropServices.Marshal.StructureToPtr<T>(structure, ptr, fDeleteOld);
+            // SAFETY: To be audited
+            unsafe
+            {
+                System.Runtime.InteropServices.Marshal.StructureToPtr<T>(structure, ptr, fDeleteOld);
+            }
         }
 
         public static int SizeOf<T>(T structure)
@@ -81,7 +109,11 @@ namespace System.Net.Http
 
         public static int ReadInt32(IntPtr ptr)
         {
-            return System.Runtime.InteropServices.Marshal.ReadInt32(ptr);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return System.Runtime.InteropServices.Marshal.ReadInt32(ptr);
+            }
         }
     }
 }

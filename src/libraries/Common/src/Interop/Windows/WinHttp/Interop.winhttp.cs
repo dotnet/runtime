@@ -14,7 +14,7 @@ internal static partial class Interop
     {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.WinHttp, SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
-        public static partial SafeWinHttpHandle WinHttpOpen(
+        public static unsafe partial SafeWinHttpHandle WinHttpOpen(
             IntPtr userAgent,
             uint accessType,
             string? proxyName,
@@ -23,12 +23,12 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.WinHttp, SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static partial bool WinHttpCloseHandle(
+        public static unsafe partial bool WinHttpCloseHandle(
             IntPtr handle);
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.WinHttp, SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
-        public static partial SafeWinHttpHandle WinHttpConnect(
+        public static unsafe partial SafeWinHttpHandle WinHttpConnect(
             SafeWinHttpHandle sessionHandle,
             string serverName,
             ushort serverPort,
@@ -36,7 +36,7 @@ internal static partial class Interop
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.WinHttp, SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
-        public static partial SafeWinHttpHandle WinHttpOpenRequest(
+        public static unsafe partial SafeWinHttpHandle WinHttpOpenRequest(
             SafeWinHttpHandle connectHandle,
             string verb,
             string objectName,
@@ -48,7 +48,7 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.WinHttp, SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static partial bool WinHttpAddRequestHeaders(
+        public static unsafe partial bool WinHttpAddRequestHeaders(
             SafeWinHttpHandle requestHandle,
 #if NET
             [MarshalUsing(typeof(SimpleStringBufferMarshaller))] StringBuilder headers,
@@ -62,26 +62,30 @@ internal static partial class Interop
 
 #if NET
         [CustomMarshaller(typeof(StringBuilder), MarshalMode.ManagedToUnmanagedIn, typeof(SimpleStringBufferMarshaller))]
-        private static unsafe class SimpleStringBufferMarshaller
+        private static class SimpleStringBufferMarshaller
         {
-            public static void* ConvertToUnmanaged(StringBuilder builder)
+            public static unsafe void* ConvertToUnmanaged(StringBuilder builder)
             {
                 int length = builder.Length + 1;
                 void* value = NativeMemory.Alloc(sizeof(char) * (nuint)length);
-                Span<char> buffer = new(value, length);
-                buffer.Clear();
-                builder.CopyTo(0, buffer, length - 1);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Span<char> buffer = new(value, length);
+                    buffer.Clear();
+                    builder.CopyTo(0, buffer, length - 1);
+                }
                 return value;
             }
 
-            public static void Free(void* value) => NativeMemory.Free(value);
+            public static unsafe void Free(void* value) => NativeMemory.Free(value);
         }
 #endif
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.WinHttp, SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static partial bool WinHttpAddRequestHeaders(
+        public static unsafe partial bool WinHttpAddRequestHeaders(
             SafeWinHttpHandle requestHandle,
             string headers,
             uint headersLength,
@@ -90,7 +94,7 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.WinHttp, SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static partial bool WinHttpSendRequest(
+        public static unsafe partial bool WinHttpSendRequest(
             SafeWinHttpHandle requestHandle,
             IntPtr headers,
             uint headersLength,
@@ -102,21 +106,21 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.WinHttp, SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static partial bool WinHttpReceiveResponse(
+        public static unsafe partial bool WinHttpReceiveResponse(
             SafeWinHttpHandle requestHandle,
             IntPtr reserved);
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.WinHttp, SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static partial bool WinHttpQueryDataAvailable(
+        public static unsafe partial bool WinHttpQueryDataAvailable(
             SafeWinHttpHandle requestHandle,
             IntPtr parameterIgnoredAndShouldBeNullForAsync);
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.WinHttp, SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static partial bool WinHttpReadData(
+        public static unsafe partial bool WinHttpReadData(
             SafeWinHttpHandle requestHandle,
             IntPtr buffer,
             uint bufferSize,
@@ -125,7 +129,7 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.WinHttp, SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static partial bool WinHttpQueryHeaders(
+        public static unsafe partial bool WinHttpQueryHeaders(
             SafeWinHttpHandle requestHandle,
             uint infoLevel,
             string name,
@@ -136,7 +140,7 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.WinHttp, SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static partial bool WinHttpQueryHeaders(
+        public static unsafe partial bool WinHttpQueryHeaders(
             SafeWinHttpHandle requestHandle,
             uint infoLevel,
             string name,
@@ -147,7 +151,7 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.WinHttp, SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static partial bool WinHttpQueryOption(
+        public static unsafe partial bool WinHttpQueryOption(
             SafeWinHttpHandle handle,
             uint option,
             ref IntPtr buffer,
@@ -156,7 +160,7 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.WinHttp, SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static partial bool WinHttpQueryOption(
+        public static unsafe partial bool WinHttpQueryOption(
             SafeWinHttpHandle handle,
             uint option,
             IntPtr buffer,
@@ -165,7 +169,7 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.WinHttp, SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static partial bool WinHttpQueryOption(
+        public static unsafe partial bool WinHttpQueryOption(
             SafeWinHttpHandle handle,
             uint option,
             ref uint buffer,
@@ -174,7 +178,7 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.WinHttp, SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static partial bool WinHttpWriteData(
+        public static unsafe partial bool WinHttpWriteData(
             SafeWinHttpHandle requestHandle,
             IntPtr buffer,
             uint bufferSize,
@@ -183,7 +187,7 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.WinHttp, SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static partial bool WinHttpSetOption(
+        public static unsafe partial bool WinHttpSetOption(
             SafeWinHttpHandle handle,
             uint option,
             ref uint optionData,
@@ -192,7 +196,7 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.WinHttp, SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static partial bool WinHttpSetOption(
+        public static unsafe partial bool WinHttpSetOption(
             SafeWinHttpHandle handle,
             uint option,
             IntPtr optionData,
@@ -201,7 +205,7 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.WinHttp, SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static partial bool WinHttpSetCredentials(
+        public static unsafe partial bool WinHttpSetCredentials(
             SafeWinHttpHandle requestHandle,
             uint authTargets,
             uint authScheme,
@@ -212,7 +216,7 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.WinHttp, SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static partial bool WinHttpQueryAuthSchemes(
+        public static unsafe partial bool WinHttpQueryAuthSchemes(
             SafeWinHttpHandle requestHandle,
             out uint supportedSchemes,
             out uint firstScheme,
@@ -221,7 +225,7 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.WinHttp, SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static partial bool WinHttpSetTimeouts(
+        public static unsafe partial bool WinHttpSetTimeouts(
             SafeWinHttpHandle handle,
             int resolveTimeout,
             int connectTimeout,
@@ -231,13 +235,13 @@ internal static partial class Interop
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.WinHttp, SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static partial bool WinHttpGetIEProxyConfigForCurrentUser(
+        public static unsafe partial bool WinHttpGetIEProxyConfigForCurrentUser(
             out WINHTTP_CURRENT_USER_IE_PROXY_CONFIG proxyConfig);
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.WinHttp, SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static partial bool WinHttpGetProxyForUrl(
+        public static unsafe partial bool WinHttpGetProxyForUrl(
             SafeWinHttpHandle? sessionHandle,
             string url,
             ref WINHTTP_AUTOPROXY_OPTIONS autoProxyOptions,
@@ -245,7 +249,7 @@ internal static partial class Interop
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.WinHttp, SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
-        public static partial IntPtr WinHttpSetStatusCallback(
+        public static unsafe partial IntPtr WinHttpSetStatusCallback(
             SafeWinHttpHandle handle,
             WINHTTP_STATUS_CALLBACK callback,
             uint notificationFlags,

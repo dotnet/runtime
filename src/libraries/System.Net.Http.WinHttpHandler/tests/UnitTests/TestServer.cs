@@ -110,7 +110,11 @@ namespace System.Net.Http.WinHttpHandlerUnitTests
                     return;
                 }
 
-                System.Runtime.InteropServices.Marshal.WriteByte(IntPtr.Add(buffer, i), (byte)data);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    System.Runtime.InteropServices.Marshal.WriteByte(IntPtr.Add(buffer, i), (byte)data);
+                }
                 bytesRead++;
             }
         }

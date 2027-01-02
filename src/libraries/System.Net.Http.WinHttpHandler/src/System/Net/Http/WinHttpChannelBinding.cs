@@ -18,20 +18,24 @@ namespace System.Net.Http
         {
             uint dataSize = 0;
 
-            if (!Interop.WinHttp.WinHttpQueryOption(requestHandle, Interop.WinHttp.WINHTTP_OPTION_SERVER_CBT, IntPtr.Zero, ref dataSize))
+            // SAFETY: To be audited
+            unsafe
             {
-                if (Marshal.GetLastWin32Error() == Interop.WinHttp.ERROR_INSUFFICIENT_BUFFER)
+                if (!Interop.WinHttp.WinHttpQueryOption(requestHandle, Interop.WinHttp.WINHTTP_OPTION_SERVER_CBT, IntPtr.Zero, ref dataSize))
                 {
-                    IntPtr data = Marshal.AllocHGlobal((int)dataSize);
+                    if (Marshal.GetLastWin32Error() == Interop.WinHttp.ERROR_INSUFFICIENT_BUFFER)
+                    {
+                        IntPtr data = Marshal.AllocHGlobal((int)dataSize);
 
-                    if (Interop.WinHttp.WinHttpQueryOption(requestHandle, Interop.WinHttp.WINHTTP_OPTION_SERVER_CBT, data, ref dataSize))
-                    {
-                        SetHandle(data);
-                        _size = (int)dataSize;
-                    }
-                    else
-                    {
-                        Marshal.FreeHGlobal(data);
+                        if (Interop.WinHttp.WinHttpQueryOption(requestHandle, Interop.WinHttp.WINHTTP_OPTION_SERVER_CBT, data, ref dataSize))
+                        {
+                            SetHandle(data);
+                            _size = (int)dataSize;
+                        }
+                        else
+                        {
+                            Marshal.FreeHGlobal(data);
+                        }
                     }
                 }
             }
@@ -58,7 +62,11 @@ namespace System.Net.Http
             if (_cachedToString == null && !IsInvalid)
             {
                 var bytes = new byte[_size];
-                Marshal.Copy(this.handle, bytes, 0, _size);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Marshal.Copy(this.handle, bytes, 0, _size);
+                }
                 _cachedToString = BitConverter.ToString(bytes).Replace('-', ' ');
             }
 
@@ -67,7 +75,11 @@ namespace System.Net.Http
 
         protected override bool ReleaseHandle()
         {
-            Marshal.FreeHGlobal(this.handle);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Marshal.FreeHGlobal(this.handle);
+            }
             SetHandle(IntPtr.Zero);
             _size = 0;
             return true;
