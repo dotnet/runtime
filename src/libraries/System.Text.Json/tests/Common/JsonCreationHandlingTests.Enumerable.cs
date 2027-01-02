@@ -1066,6 +1066,21 @@ public abstract partial class JsonCreationHandlingTests : SerializerTests
         Assert.Equal(Enumerable.Range(1, 2), obj.Property);
     }
 
+#if NET
+    [Fact]
+    public async Task CreationHandlingSetWithAttribute_CanPopulate_MutableCollectionImplementingIReadOnlySet()
+    {
+        JsonSerializerOptions options = Serializer.CreateOptions();
+        string json = """{"Property":[1,2]}""";
+
+        var collection = await Serializer.DeserializeWrapper<ClassWithReadOnlyInitializedProperty<GenericICollectionAndIReadOnlySetWrapper<int>>>(json, options);
+        Assert.Equal([1, 2], collection.Property);
+
+        var queue = await Serializer.DeserializeWrapper<ClassWithReadOnlyInitializedProperty<GenericQueueAndIReadOnlySetWrapper<int>>>(json, options);
+        Assert.Equal([1, 2], queue.Property);
+    }
+#endif
+
     internal class ClassWithReadOnlyPropertyQueueOfInt
     {
         [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]
