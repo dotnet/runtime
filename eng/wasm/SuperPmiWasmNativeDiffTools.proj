@@ -1,0 +1,49 @@
+<Project DefaultTargets="StageSuperPmiWasmNativeDiffTools">
+  <PropertyGroup>
+    <RepoRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..'))</RepoRoot>
+    <RepositoryEngineeringDir>$([MSBuild]::NormalizeDirectory('$(RepoRoot)', 'eng'))</RepositoryEngineeringDir>
+    <ArtifactsObjDir>$([MSBuild]::NormalizeDirectory('$(RepoRoot)', 'artifacts', 'obj'))</ArtifactsObjDir>
+  </PropertyGroup>
+
+  <Import Project="$(RepositoryEngineeringDir)OSArch.props" />
+  <Import Project="WasmToolCache.props" />
+  <Import Project="$(RepositoryEngineeringDir)AcquireWasiR2RTools.targets" />
+
+  <PropertyGroup>
+    <_V8DebugVersion>16.0.141</_V8DebugVersion>
+    <_V8DebugCacheDir>$([MSBuild]::NormalizeDirectory('$(WasmToolCacheDir)', 'v8-debug', '$(_V8DebugVersion)-$(WasmToolHostRid)'))</_V8DebugCacheDir>
+    <_V8DebugStampFile>$([MSBuild]::NormalizePath('$(WasmToolCacheDir)', 'v8-debug', '$(_V8DebugVersion)-$(WasmToolHostRid).complete'))</_V8DebugStampFile>
+    <_AcquireBinaryenForNativeDiffs Condition="'$(WasmNativeDiffV8Only)' != 'true'">AcquireBinaryen</_AcquireBinaryenForNativeDiffs>
+  </PropertyGroup>
+
+  <Target Name="_ValidateSuperPmiWasmNativeDiffTools">
+    <Error Condition="'$(WasmToolHostRid)' != 'windows-x64'"
+           Text="SuperPMI Wasm native diff tools require a Windows x64 host, not $(WasmToolHostRid)." />
+    <Error Condition="'$(WasmNativeDiffInputs)' == ''"
+           Text="Set WasmNativeDiffInputs to the Helix work-item payload directory." />
+  </Target>
+
+  <Target Name="StageSuperPmiWasmNativeDiffTools" DependsOnTargets="_ValidateSuperPmiWasmNativeDiffTools;$(_AcquireBinaryenForNativeDiffs)">
+    <MSBuild Projects="AcquireWasmTool.proj"
+             Targets="AcquireWasmTool"
+             Properties="WasmToolName=V8 debug $(_V8DebugVersion);
+                         WasmToolUrl=https://storage.googleapis.com/chromium-v8/official/canary/v8-win64-dbg-$(_V8DebugVersion).zip;
+                         WasmToolSha256=92ae00a8d016df1198c76a2f794d4597b144530d50190d65ca9fcbff7eb006a6;
+                         WasmToolKind=zip;
+                         WasmToolCacheEntryDir=$(_V8DebugCacheDir);
+                         WasmToolStampFile=$(_V8DebugStampFile);
+                         WasmToolVerify=$(_V8DebugCacheDir)d8.exe;
+                         WasmToolDownloadDir=$(WasmToolDownloadDir);
+                         HostOS=$(HostOS)" />
+
+    <!-- A stamp skips acquisition. Check the key files even on cache hits. -->
+    <ItemGroup>
+      <_RequiredV8Files Include="$(_V8DebugCacheDir)d8.exe;$(_V8DebugCacheDir)v8.dll;$(_V8DebugCacheDir)snapshot_blob.bin;$(_V8DebugCacheDir)icudtl.dat" />
+      <_V8PayloadFiles Include="$(_V8DebugCacheDir)*.exe;$(_V8DebugCacheDir)*.dll;$(_V8DebugCacheDir)*.bin;$(_V8DebugCacheDir)*.dat" />
+    </ItemGroup>
+    <Error Condition="!Exists('%(_RequiredV8Files.Identity)')"
+           Text="The V8 debug cache entry is missing '%(_RequiredV8Files.Identity)'." />
+    <Copy SourceFiles="@(_V8PayloadFiles)" DestinationFolder="$(WasmNativeDiffInputs)\v8" />
+    <Copy Condition="'$(WasmNativeDiffV8Only)' != 'true'" SourceFiles="$(BinaryenCacheDir)bin\wasm-dis.exe" DestinationFolder="$(WasmNativeDiffInputs)" />
+  </Target>
+</Project>

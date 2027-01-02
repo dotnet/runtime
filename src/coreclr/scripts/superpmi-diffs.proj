@@ -60,6 +60,7 @@
   <PropertyGroup>
     <WorkItemCommand>$(Python) $(ProductDirectory)/superpmi_diffs.py -type $(SuperPmiDiffType) -base_jit_directory $(ProductDirectory)/base -diff_jit_directory $(ProductDirectory)/diff $(SuperPmiBaseJitOptionsArg) $(SuperPmiDiffJitOptionsArg) -work_directory $(HelixWorkDir) -log_directory $(SuperpmiLogsLocation)</WorkItemCommand>
     <WorkItemTimeout>5:00</WorkItemTimeout>
+    <WasmNativeCorpusTimeout Condition="'$(WasmNativeCorpusTimeout)' == ''">$(WorkItemTimeout)</WasmNativeCorpusTimeout>
   </PropertyGroup>
 
   <ItemGroup>
@@ -81,6 +82,22 @@
       <DownloadFilesFromResults Condition=" '$(SuperPmiDiffType)'=='tpdiff' "  >superpmi_download_%(Identity).log;superpmi_tpdiff_%(Identity).log;superpmi_tpdiff_summary_%(Identity).json</DownloadFilesFromResults>
       <DownloadFilesFromResults Condition=" '$(SuperPmiDiffType)'=='metricdiff' ">superpmi_download_%(Identity).log;superpmi_metricdiff_%(Identity).log;superpmi_metricdiff_summary_%(Identity).json</DownloadFilesFromResults>
       <DownloadFilesFromResults Condition=" '$(SuperPmiDiffType)'=='all' "     >superpmi_download_%(Identity).log;superpmi_asmdiffs_%(Identity).log;superpmi_asmdiffs_summary_%(Identity).json;Asmdiffs_%(Identity).zip;superpmi_tpdiff_%(Identity).log;superpmi_tpdiff_summary_%(Identity).json;superpmi_metricdiff_%(Identity).log;superpmi_metricdiff_summary_%(Identity).json</DownloadFilesFromResults>
+    </HelixWorkItem>
+    <HelixWorkItem Include="browser-wasm-native-diffs" Condition="'$(SuperPmiWasmNativeDiffs)' == 'true'">
+      <PayloadDirectory Condition="Exists('$(WasmNativeDiffInputs)/ready')">$(WasmNativeDiffInputs)</PayloadDirectory>
+      <Command>$(Python) &quot;$(ProductDirectory)/superpmi_wasm_native_diffs_ci.py&quot; run --inputs &quot;$(HelixWorkDir)&quot; --work &quot;$(HelixWorkDir)&quot; --upload &quot;$(SuperpmiLogsLocation)&quot;</Command>
+      <Timeout>00:20:00</Timeout>
+      <DownloadFilesFromResults>WasmNativeDiffs.json;WasmNativeDiffs.zip</DownloadFilesFromResults>
+    </HelixWorkItem>
+  </ItemGroup>
+  <ItemGroup Condition="'$(SuperPmiWasmNativeCorpus)' == 'true' and Exists('$(WasmNativeCorpusInputs)/ready')">
+    <WasmCorpusPartitionPath Include="$([System.IO.Directory]::GetDirectories('$(WasmNativeCorpusInputs)/partitions'))"/>
+    <WasmCorpusPartition Include="@(WasmCorpusPartitionPath -> '%(Filename)')" />
+    <HelixWorkItem Include="@(WasmCorpusPartition)">
+      <PayloadDirectory>$(WasmNativeCorpusInputs)/partitions/%(Identity)</PayloadDirectory>
+      <Command>$(Python) &quot;$(ProductDirectory)/superpmi_wasm_native_diffs_ci.py&quot; run --inputs &quot;$(HelixWorkDir)&quot; --work &quot;$(HelixWorkDir)&quot; --upload &quot;$(SuperpmiLogsLocation)&quot; --payload &quot;$(ProductDirectory)&quot; --corpus-shard %(Identity)</Command>
+      <Timeout>$(WasmNativeCorpusTimeout)</Timeout>
+      <DownloadFilesFromResults>WasmNativeDiffs-%(Identity).json;WasmNativeDiffs-%(Identity).zip</DownloadFilesFromResults>
     </HelixWorkItem>
   </ItemGroup>
   </Project>

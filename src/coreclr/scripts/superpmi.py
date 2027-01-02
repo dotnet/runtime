@@ -40,6 +40,7 @@ import time
 import urllib
 import urllib.request
 import zipfile
+from pathlib import Path
 
 from coreclr_arguments import *
 import superpmi_wasm_native_diffs
@@ -315,6 +316,7 @@ collect_parser.add_argument("--nativeaot", action="store_true", help="Run native
 collect_parser.add_argument("-assemblies", dest="assemblies", nargs="+", default=[], help="A list of managed dlls or directories to recursively use while collecting with PMI or crossgen2. Required if --pmi or --crossgen2 is specified.")
 collect_parser.add_argument("-crossgen2_reference_directory", help="Directory containing the assemblies crossgen2 should resolve references against. Optional; defaults to the Core_Root directory. Used for cross-target crossgen2 collections, where the assemblies being compiled are built for the target and not for the host.")
 collect_parser.add_argument("--crossgen2_composite", action="store_true", help="Run crossgen2 in composite mode: compile all the assemblies in one invocation, with the whole reference set in the version bubble, so cross-assembly generic instantiations are compiled as well. Slower, but collects many more method contexts.")
+collect_parser.add_argument("-wasm_module_archive", type=Path, help="Preserve the Webcil modules and symbol maps emitted by a Browser CoreCLR test partition")
 collect_parser.add_argument("-ilc_rsps", dest="ilc_rsps", nargs="+", default=[], help="For --nativeaot only. A list of 'ilc.rsp' files.")
 collect_parser.add_argument("-exclude", dest="exclude", nargs="+", default=[], help="A list of files or directories to exclude from the files and directories specified by `-assemblies`.")
 collect_parser.add_argument("-pmi_location", help="Path to pmi.dll to use during PMI run. Optional; pmi.dll will be downloaded from Azure Storage if necessary.")
@@ -1058,6 +1060,16 @@ class SuperPMICollect:
             ################################################################################################ Do collection using crossgen2
             if self.coreclr_args.crossgen2 is True:
                 logging.debug("Starting collection using crossgen2")
+                archive = self.coreclr_args.wasm_module_archive
+                if archive:
+                    from superpmi_wasm_native_diffs_ci import save_collected_module, write_collected_modules
+                    capture = Path(self.temp_location) / "wasm-modules"
+                    input_root = Path(self.assemblies[0]).resolve()
+                    captured_assemblies = sorted(assembly for assembly in assemblies if is_managed_assembly(assembly))
+                    collected = [{"id": str(index), "name": Path(assembly).stem,
+                                  "assembly": Path(assembly).resolve().relative_to(input_root).as_posix()}
+                                 for index, assembly in enumerate(captured_assemblies)]
+                    collected_by_path = dict(zip(captured_assemblies, collected))
 
                 async def run_crossgen2(print_prefix, input_assemblies, self):
                     """ Run crossgen2 over a set of assemblies.
@@ -1075,6 +1087,9 @@ class SuperPMICollect:
                     output_tag = "composite" if is_composite else input_assemblies[0]
 
                     root_crossgen2_output_filename = make_safe_filename("crossgen2_" + output_tag) + ".out.dll"
+                    entry = collected_by_path.get(output_tag) if archive else None
+                    if entry is not None:
+                        root_crossgen2_output_filename = f"wasm-{entry['id']}.out.dll"
                     crossgen2_output_assembly_filename = os.path.join(self.temp_location, root_crossgen2_output_filename)
                     try:
                         if os.path.exists(crossgen2_output_assembly_filename):
@@ -1139,6 +1154,8 @@ class SuperPMICollect:
                             rsp_write_handle.write("--targetos:" + self.coreclr_args.target_os + "\n")
                         if self.coreclr_args.target_arch == "wasm":
                             rsp_write_handle.write("--obj-format:wasm" + "\n")
+                        if entry is not None:
+                            rsp_write_handle.write("--wasm-debug-info=all\n")
                         for var, value in dotnet_env.items():
                             rsp_write_handle.write("--codegenopt:" + var + "=" + value + "\n")
 
@@ -1180,6 +1197,10 @@ class SuperPMICollect:
                         if return_code != 0:
                             logging.debug("'%s': Error return code: %s", command_string, return_code)
                             write_file_to_log(stdout_filepath, log_level=logging.DEBUG)
+                            if entry is not None:
+                                entry["error"] = f"Crossgen2 exited with {return_code}"
+                        elif entry is not None:
+                            save_collected_module(capture, entry, Path(crossgen2_output_assembly_filename))
 
                         write_file_to_log(stderr_filepath, log_level=logging.DEBUG)
                     except OSError as ose:
@@ -1233,6 +1254,10 @@ class SuperPMICollect:
 
                 helper = AsyncSubprocessHelper(crossgen2_work_items, verbose=True)
                 helper.run_to_completion(run_crossgen2, self)
+                if archive:
+                    write_collected_modules(archive, capture, collected, self.coreclr_args.crossgen2_tool_path,
+                                            self.superpmi_jit_path, self.collection_shim_path, dotnet_env,
+                                            determine_jit_ee_version(self.coreclr_args))
             ################################################################################################ end of "self.coreclr_args.crossgen2 is True"
 
             ################################################################################################ Do collection using nativeaot
@@ -5435,6 +5460,7 @@ def setup_args(args):
                             "crossgen2_composite",
                             lambda unused: True,
                             "Unable to set crossgen2_composite")
+        coreclr_args.verify(args, "wasm_module_archive", lambda unused: True, "Invalid Webcil module archive path")
 
         coreclr_args.verify(args,
                             "nativeaot",
@@ -5562,6 +5588,13 @@ def setup_args(args):
         if (args.crossgen2_composite is True) and (args.crossgen2 is False):
             print("`--crossgen2_composite` requires `--crossgen2`")
             sys.exit(1)
+
+        if args.wasm_module_archive is not None and (
+            not args.crossgen2 or args.crossgen2_composite or coreclr_args.target_os != "browser"
+            or coreclr_args.target_arch != "wasm" or len(coreclr_args.assemblies) != 1
+            or not os.path.isdir(coreclr_args.assemblies[0]) or args.wasm_module_archive.suffix != ".zip"
+        ):
+            collect_parser.error("-wasm_module_archive requires a ZIP path and non-composite Browser/Wasm Crossgen2 collection of one directory")
 
         if ((args.nativeaot is True)) and (len(args.ilc_rsps) == 0):
             print("Specify `-ilc_rsps` if `--nativeaot` is given")

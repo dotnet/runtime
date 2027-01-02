@@ -349,9 +349,12 @@
     <HelixWorkItem Include="@(Partition)">
       <OutputFileName>$(CollectionName).$(CollectionType).%(HelixWorkItem.PartitionId).$(MchFileTag)</OutputFileName>
       <PayloadDirectory>$(AssembliesPayload)$(FileSeparatorChar)%(HelixWorkItem.CollectAssemblies)</PayloadDirectory>
+      <WasmModuleArchive Condition="'$(CollectionName)' == 'coreclr_tests' and '$(CollectionType)' == 'crossgen2' and '$(TargetOS)' == 'browser' and '$(TargetArchitecture)' == 'wasm' and '%(PartitionId)' == '11'">%(OutputFileName).wasm-modules.zip</WasmModuleArchive>
       <Command>$(WorkItemCommand) -output_mch_path $(OutputMchPath)$(FileSeparatorChar)%(OutputFileName).mch -log_file $(OutputMchPath)$(FileSeparatorChar)%(OutputFileName).log</Command>
+      <Command Condition="'%(WasmModuleArchive)' != ''">%(Command) -wasm_module_archive $(OutputMchPath)$(FileSeparatorChar)%(WasmModuleArchive)</Command>
       <Timeout>$(WorkItemTimeout)</Timeout>
       <DownloadFilesFromResults>%(OutputFileName).mch;%(OutputFileName).mch.mct;%(OutputFileName).log</DownloadFilesFromResults>
+      <DownloadFilesFromResults Condition="'%(WasmModuleArchive)' != ''">%(DownloadFilesFromResults);%(WasmModuleArchive)</DownloadFilesFromResults>
     </HelixWorkItem>
   </ItemGroup>
 

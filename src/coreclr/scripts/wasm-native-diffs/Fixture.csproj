@@ -30,6 +30,11 @@
     </ItemGroup>
     <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk.WebAssembly" />
     <Target Name="SetFixtureCrossgen2Options" BeforeTargets="_PrepareForReadyToRunCompilation">
+        <ItemGroup Condition="'$(FixtureCrossgen2Path)' != ''">
+            <_FixtureCrossgen2Tool Include="@(Crossgen2Tool->'$(FixtureCrossgen2Path)')" />
+            <Crossgen2Tool Remove="@(Crossgen2Tool)" />
+            <Crossgen2Tool Include="@(_FixtureCrossgen2Tool)" />
+        </ItemGroup>
         <PropertyGroup>
             <PublishReadyToRunCrossgen2ExtraArgs>$(PublishReadyToRunCrossgen2ExtraArgs.Replace('--wasm-debug-info=none', '--wasm-debug-info=all'));--jitpath:$(FixtureJitPath);$(FixtureJitOptions)</PublishReadyToRunCrossgen2ExtraArgs>
         </PropertyGroup>
