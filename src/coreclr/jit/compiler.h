@@ -475,9 +475,6 @@ enum class DoNotEnregisterReason
     IsStructArg,        // Is a struct passed as an argument in a way that requires a stack location.
     DepField,           // It is a field of a dependently promoted struct
     NoRegVars,          // opts.compFlags & CLFLG_REGVAR is not set
-#if !defined(TARGET_64BIT)
-    LongParamField, // It is a decomposed field of a long parameter.
-#endif
     PinningRef,
     LclAddrNode, // the local is accessed with LCL_ADDR_VAR/FLD.
     CastTakesAddr,
@@ -12514,9 +12511,6 @@ public:
         unsigned m_noRegVars;
         unsigned m_wasmGcVisibility;
         unsigned m_PinningRef;
-#if !defined(TARGET_64BIT)
-        unsigned m_longParamField;
-#endif // !TARGET_64BIT
         unsigned m_parentExposed;
         unsigned m_tooConservative;
         unsigned m_escapeAddress;
