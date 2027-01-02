@@ -182,7 +182,7 @@ void AssemblyBinder::GetNameForDiagnosticsFromManagedALC(INT_PTR managedALC, /* 
 
     GCPROTECT_BEGIN(gc);
 
-    UnmanagedCallersOnlyCaller callToString(METHOD__RUNTIME_HELPERS__CALL_TO_STRING);
+    UnmanagedCallersOnlyCaller callToString(METHOD__RUNTIME_HELPERS__CALL_TO_STRING, UnmanagedCallersOnlyCaller::VisibleEvenIfNested);
     callToString.InvokeThrowing(&gc.obj, &gc.alcName);
     gc.alcName->GetSString(alcName);
 
