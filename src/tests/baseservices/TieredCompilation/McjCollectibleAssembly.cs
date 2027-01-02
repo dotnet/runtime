@@ -23,7 +23,12 @@ public static class McjCollectibleAssembly
     {
         if (args.Length != 0)
         {
-            return args[0].StartsWith("plugin") ? RunPluginScenario(args[0], args[1], args[2]) : RunUnloadScenario(args[0], args[1], args[2]);
+            return args[0] switch
+            {
+                "plugin-record" or "plugin-play" => RunPluginScenario(args[0], args[1], args[2]),
+                "player-control" or "player-play" => RunPlayerScenario(args[0], args[1], args[2]),
+                _ => RunUnloadScenario(args[0], args[1], args[2]),
+            };
         }
 
         string prefix = $"McjCollectibleAssembly.{Environment.ProcessId}.";
@@ -49,6 +54,13 @@ public static class McjCollectibleAssembly
                     Console.WriteLine($"{scenario}: missing or empty profile after recording");
                     passed = false;
                     continue;
+                }
+
+                if (scenario == "module")
+                {
+                    // Play the same profile with a live non-collectible and a live collectible context.
+                    passed &= RunProcess("player-control", profile, prefix);
+                    passed &= RunProcess("player-play", profile, prefix);
                 }
 
                 passed &= RunProcess(scenario + "-play", profile, prefix);
@@ -81,6 +93,9 @@ public static class McjCollectibleAssembly
         startInfo.Environment["DOTNET_MultiCoreJitMinNumCpus"] = "1";
         startInfo.Environment["DOTNET_MultiCoreJitProfileWriteDelay"] = "64";
 
+        // Don't overwrite the profile between playbacks.
+        startInfo.Environment["DOTNET_MultiCoreJitNoProfileGather"] = scenario.EndsWith("-record") ? "0" : "1";
+
         string trace = null;
         if (scenario == "context-play")
         {
@@ -98,13 +113,36 @@ public static class McjCollectibleAssembly
         // Let the test harness collect a dump of the child if it hangs.
         process.WaitForExit();
         Console.WriteLine($"{scenario}: exit code {process.ExitCode}");
-        if (trace != null && !HasData(trace))
+        if (trace is not null && !HasData(trace))
         {
             Console.WriteLine($"{scenario}: missing or empty trace file");
             return false;
         }
 
         return process.ExitCode == Pass;
+    }
+
+    // StartProfileOptimization substitutes the default binder for a collectible context. To exercise
+    // the native checks, pass the actual binder and keep its context alive for the whole child process.
+    private static AssemblyLoadContext s_profileContext;
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_nativeAssemblyLoadContext")]
+    private static extern ref IntPtr GetBinder(AssemblyLoadContext context);
+
+    [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "StartProfile")]
+    private static extern void StartNativeProfile(AssemblyLoadContext _, string profile, IntPtr binder);
+
+    private static void StartProfileWithBinder(AssemblyLoadContext context, string profile)
+    {
+        s_profileContext = context;
+        IntPtr binder = GetBinder(s_profileContext);
+        if (binder == IntPtr.Zero)
+        {
+            throw new InvalidOperationException("Expected a live assembly binder");
+        }
+
+        context.SetProfileOptimizationRoot(Environment.CurrentDirectory);
+        StartNativeProfile(null, profile, binder);
     }
 
     // Record in the plugin's own load context. Other contexts would already be filtered out.
@@ -127,16 +165,17 @@ public static class McjCollectibleAssembly
         CountCompiledMethods(static () => 0, out _);
 
         AssemblyLoadContext context = play ? AssemblyLoadContext.Default : new AssemblyLoadContext("plugin", isCollectible: true);
-        StartProfile(context, profile);
         bool passed;
         if (play)
         {
+            StartProfile(context, profile);
             // Stop waiting if the player tries to resolve the plugin. Playback cannot continue in that case.
             passed = SpinWait.SpinUntil(() => Volatile.Read(ref pluginRequested) || ReachedEndOfProfile(), TimeSpan.FromMinutes(1))
                 && !Volatile.Read(ref pluginRequested);
         }
         else
         {
+            StartProfileWithBinder(context, profile);
             passed = LoadLib(context, prefix, LibName)() == 1;
         }
 
@@ -150,6 +189,51 @@ public static class McjCollectibleAssembly
 
         Console.WriteLine($"{scenario}: as expected until the measurement: {passed}, the player needed the assembly: {pluginRequested}, the main thread compiled {appMethods} methods of the app");
         return passed && appResult == 1 && (appMethods == 0) == play ? Pass : 1;
+    }
+
+    // The second assembly is already loaded in the profile's context. The player should match it
+    // and reach the end of the profile only if it isn't collectible.
+    private static int RunPlayerScenario(string scenario, string profile, string prefix)
+    {
+        bool collectible = scenario == "player-play";
+        AssemblyLoadContext context = new("player", isCollectible: collectible);
+        LoadLib(context, prefix, LibName);
+        Thread player = null;
+        AssemblyLoadContext.Default.Resolving += (alc, name) =>
+        {
+            if (name.Name == FirstLibName)
+            {
+                Assembly assembly = alc.LoadFromAssemblyPath(GetPath(prefix, FirstLibName));
+                Volatile.Write(ref player, Thread.CurrentThread);
+                return assembly;
+            }
+
+            return null;
+        };
+
+        CountCompiledMethods(static () => 0, out _);
+        StartProfileWithBinder(context, profile);
+        try
+        {
+            // Wait for the player to exit before checking how far it got through the profile.
+            if (!SpinWait.SpinUntil(() => Volatile.Read(ref player) is { IsAlive: false }, TimeSpan.FromMinutes(1)))
+            {
+                Console.WriteLine(player is null
+                    ? $"{scenario}: the player didn't request the first assembly"
+                    : $"{scenario}: the player didn't finish playback");
+                return 1;
+            }
+
+            Func<int> run = LoadLib(AssemblyLoadContext.Default, prefix, FirstLibName);
+            long methods = CountCompiledMethods(run, out int result);
+            bool reachedEnd = ReachedEndOfProfile();
+            Console.WriteLine($"{scenario}: reached the end: {reachedEnd}, the main thread compiled {methods} methods of the first assembly");
+            return result == 1 && methods == 0 && reachedEnd != collectible ? Pass : 1;
+        }
+        finally
+        {
+            context.StartProfileOptimization(null);
+        }
     }
 
     // Record the first assembly in the default context and the second in a custom context.
@@ -231,6 +315,7 @@ public static class McjCollectibleAssembly
         {
             // This dependency must follow the first method, so we can verify that playback reached it.
             passed = LoadLib(recording, prefix, LibName)() == 1;
+            UseLastAssembly();
         }
 
         AssemblyLoadContext.Default.StartProfileOptimization(null);
