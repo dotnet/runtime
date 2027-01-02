@@ -73,12 +73,6 @@ namespace System.Reflection.Emit
             }
             else
             {
-                // DynamicMethods are always static, so there is nothing to ldvirtftn.
-                if (opcode.Equals(OpCodes.Ldvirtftn))
-                {
-                    throw new ArgumentException(SR.Argument_InvalidOpCodeOnDynamicMethod);
-                }
-
                 token = GetTokenFor(dynMeth);
             }
 

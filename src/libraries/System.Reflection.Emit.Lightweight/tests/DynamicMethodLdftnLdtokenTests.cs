@@ -148,10 +148,17 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Fact]
-        public void Ldvirtftn_Throws()
+        public void Ldvirtftn_IsNotRejectedByILGenerator()
         {
+            // ILGenerator doesn't check the IL. DynamicMethods are static, so this is invalid IL and fails when it runs.
             var maker = new DynamicMethod("Make", typeof(IntPtr), Type.EmptyTypes);
-            AssertExtensions.Throws<ArgumentException>(null, () => maker.GetILGenerator().Emit(OpCodes.Ldvirtftn, CreateAdd()));
+            ILGenerator il = maker.GetILGenerator();
+            il.Emit(OpCodes.Ldnull);
+            il.Emit(OpCodes.Ldvirtftn, CreateAdd());
+            il.Emit(OpCodes.Ret);
+
+            Func<IntPtr> make = maker.CreateDelegate<Func<IntPtr>>();
+            Assert.ThrowsAny<Exception>(() => make());
         }
 
         [Fact]
