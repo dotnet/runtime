@@ -102,6 +102,7 @@ createdump [options]
 --crashreport - write crash report file (dump file path + .crashreport.json).
 --crashreportonly - write crash report file only (no dump).
 --crashthread <id> - the thread id of the crashing thread.
+--exception-pointers <address> - the address of the EXCEPTION_POINTERS structure in the crashing process (Windows only).
 --signal <code> - the signal code of the crash.
 --singlefile - enable single-file app check.
 --trim-shared-cache - (macOS only) leave the read-only dyld shared cache memory out of full dumps.

@@ -116,6 +116,7 @@ typedef struct
     int SignalErrno;
     uint64_t SignalAddress;
     uint64_t ExceptionRecord;
+    uint64_t ExceptionPointers;
 } CreateDumpOptions;
 
 inline const char*

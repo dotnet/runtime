@@ -3005,6 +3005,9 @@ LONG WatsonLastChance(                  // EXCEPTION_CONTINUE_SEARCH, _CONTINUE_
             // Logic to avoid double prompt if more than one threads calling into WatsonLastChance
             if (!fWatsonAlreadyLaunched)
             {
+#ifdef HOST_WINDOWS
+                CreateCrashDumpIfEnabled(fSOException, pExceptionInfo);
+#endif
                 // EEPolicy::HandleFatalStackOverflow pushes a FaultingExceptionFrame on the stack after SO
                 // exception.   Our hijack code runs in the exception context, and overwrites the stack space
                 // after SO exception, so we need to pop up this frame before invoking RaiseFailFast.
@@ -3022,9 +3025,6 @@ LONG WatsonLastChance(                  // EXCEPTION_CONTINUE_SEARCH, _CONTINUE_
                 GCX_PREEMP();
 
                 STRESS_LOG0(LF_CORDB, LL_INFO10, "D::RFFE: About to call RaiseFailFastException\n");
-#ifdef HOST_WINDOWS
-                CreateCrashDumpIfEnabled(fSOException);
-#endif
                 // RaiseFailFastException validates that the context matches a valid return address on the stack as part of CET.
                 // If the return address is not valid, it rejects the context, flags it as a potential attack and asserts in
                 // checked builds of Windows OS.
@@ -3279,13 +3279,34 @@ BuildCreateDumpCommandLine(
     }
 }
 
-static DWORD
-LaunchCreateDump(LPCWSTR lpCommandLine)
+struct CreateDumpArgs
 {
+    LPCWSTR CommandLine;
+    PEXCEPTION_POINTERS ExceptionPointers;
+    DWORD CrashThreadId;
+};
+
+static DWORD WINAPI
+LaunchCreateDump(void* lpParameter)
+{
+    const CreateDumpArgs* pArgs = (const CreateDumpArgs*)lpParameter;
     DWORD fSuccess = false;
 
     EX_TRY
     {
+        SString commandLine;
+        LPCWSTR lpCommandLine = pArgs->CommandLine;
+        if (pArgs->CrashThreadId != 0)
+        {
+            commandLine.Set(pArgs->CommandLine);
+            commandLine.AppendPrintf(" --crashthread %lu", pArgs->CrashThreadId);
+            if (pArgs->ExceptionPointers != nullptr)
+            {
+                commandLine.AppendPrintf(" --exception-pointers 0x%p", pArgs->ExceptionPointers);
+            }
+            lpCommandLine = commandLine;
+        }
+
         SECURITY_ATTRIBUTES sa;
         sa.nLength = sizeof(sa);
         sa.lpSecurityDescriptor = NULL;
@@ -3314,15 +3335,20 @@ LaunchCreateDump(LPCWSTR lpCommandLine)
 }
 
 void
-CreateCrashDumpIfEnabled(bool stackoverflow)
+CreateCrashDumpIfEnabled(bool stackoverflow, PEXCEPTION_POINTERS pExceptionInfo)
 {
     // If enabled, launch the create minidump utility and wait until it completes. Only launch createdump once for this process.
     LPCWSTR createDumpCommandLine = InterlockedExchangeT<LPCWSTR>(&g_createDumpCommandLine, nullptr);
     if (createDumpCommandLine != nullptr)
     {
+        PEXCEPTION_POINTERS validExceptionInfo =
+            (pExceptionInfo != nullptr && pExceptionInfo->ExceptionRecord != nullptr && pExceptionInfo->ContextRecord != nullptr)
+            ? pExceptionInfo
+            : nullptr;
+        CreateDumpArgs args = { createDumpCommandLine, validExceptionInfo, GetCurrentThreadId() };
         if (stackoverflow)
         {
-            HandleHolder createDumpThreadHandle{ Thread::CreateUtilityThread(Thread::StackSize_Small, (LPTHREAD_START_ROUTINE)LaunchCreateDump, (void*)createDumpCommandLine, W(".NET SO Dumper")) };
+            HandleHolder createDumpThreadHandle{ Thread::CreateUtilityThread(Thread::StackSize_Small, LaunchCreateDump, &args, W(".NET SO Dumper")) };
             if (createDumpThreadHandle != NULL)
             {
                 // Wait for the dump to be generated
@@ -3332,7 +3358,7 @@ CreateCrashDumpIfEnabled(bool stackoverflow)
         }
         else
         {
-            LaunchCreateDump(createDumpCommandLine);
+            LaunchCreateDump(&args);
         }
     }
 }
@@ -3353,7 +3379,8 @@ GenerateCrashDump(
         dumpName = nullptr;
     }
     BuildCreateDumpCommandLine(commandLine, dumpName, dumpType, diag);
-    return LaunchCreateDump(commandLine);
+    CreateDumpArgs args = { commandLine, nullptr, 0 };
+    return LaunchCreateDump(&args) != 0;
 }
 
 void
@@ -3994,7 +4021,7 @@ LONG InternalUnhandledExceptionFilter(
     }
 
 #ifdef HOST_WINDOWS
-    CreateCrashDumpIfEnabled();
+    CreateCrashDumpIfEnabled(false, pExceptionInfo);
 #endif
 
     BOOL fShouldOurUEFDisplayUI = ShouldOurUEFDisplayUI(pExceptionInfo);
@@ -4501,7 +4528,7 @@ void NotifyAppDomainsOfUnhandledException(
     GCPROTECT_END();
 
 #ifdef HOST_WINDOWS
-    CreateCrashDumpIfEnabled();
+    CreateCrashDumpIfEnabled(false, pExceptionPointers);
 #endif
 
 #ifdef _DEBUG
