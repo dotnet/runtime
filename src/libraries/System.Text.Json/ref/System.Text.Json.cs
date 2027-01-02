@@ -1511,6 +1511,7 @@ namespace System.Text.Json.Serialization.Metadata
         public System.Func<System.Reflection.ICustomAttributeProvider>? AttributeProviderFactory { get; init; }
         public System.Text.Json.Serialization.JsonConverter<T>? Converter { get { throw null; } init { } }
         public System.Type DeclaringType { get { throw null; } init { } }
+        public System.Func<T>? ExtensionDataObjectCreator { get { throw null; } init { } }
         public System.Func<object, T?>? Getter { get { throw null; } init { } }
         public bool HasJsonInclude { get { throw null; } init { } }
         public System.Text.Json.Serialization.JsonIgnoreCondition? IgnoreCondition { get { throw null; } init { } }
