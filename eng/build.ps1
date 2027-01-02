@@ -11,7 +11,7 @@ Param(
   [switch]$coverage,
   [string]$testscope,
   [switch]$testnobuild,
-  [ValidateSet("x86","x64","arm","arm64","wasm")][string[]][Alias('a')]$arch = @([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()),
+  [ValidateSet("x86","x64","arm","arm64","wasm","wasm64")][string[]][Alias('a')]$arch = @([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()),
   [switch]$cross = $false,
   [string][Alias('s')]$subset,
   [ValidateSet("Debug","Release","Checked")][string][Alias('rc')]$runtimeConfiguration,
@@ -31,7 +31,7 @@ Param(
 
 function Get-Help() {
   Write-Host "Common settings:"
-  Write-Host "  -arch (-a)                     Target platform: x86, x64, arm, arm64, or wasm."
+  Write-Host "  -arch (-a)                     Target platform: x86, x64, arm, arm64, wasm, or wasm64."
   Write-Host "                                 Pass a comma-separated list to build for multiple architectures."
   Write-Host "                                 [Default: Your machine's architecture.]"
   Write-Host "  -binaryLog (-bl)               Output binary log."
@@ -171,10 +171,11 @@ if ($os) {
   $os = $os.ToLowerInvariant()
 }
 
-if ($os -eq "browser") {
-  # override default arch for Browser, we only support wasm
+if (-not $PSBoundParameters.ContainsKey("arch") -and ($os -eq "browser" -or $os -eq "wasi")) {
   $arch = "wasm"
+}
 
+if ($os -eq "browser") {
   if ($msbuild -eq $True) {
     Write-Error "Using the -msbuild option isn't supported when building for Browser on Windows, we need need ninja for Emscripten."
     exit 1
@@ -182,9 +183,6 @@ if ($os -eq "browser") {
 }
 
 if ($os -eq "wasi") {
-  # override default arch for wasi, we only support wasm
-  $arch = "wasm"
-
   if ($msbuild -eq $True) {
     Write-Error "Using the -msbuild option isn't supported when building for WASI on Windows, we need ninja for WASI-SDK."
     exit 1

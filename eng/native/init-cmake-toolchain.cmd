@@ -12,12 +12,13 @@ set "CMAKE_CONFIGURE_COMMAND_WRAPPER="
 set "CMAKE_INITIAL_CACHE="
 set "CMAKE_TOOLCHAIN_FILE="
 set "CLR_CMAKE_TARGET_OS="
+set "CLR_CMAKE_TARGET_ARCH="
 
-if /i not "%__CMakeToolchainArch%" == "wasm" goto :ConfigureLauncher
+if /i not "%__CMakeToolchainArch%" == "wasm" if /i not "%__CMakeToolchainArch%" == "wasm64" goto :ConfigureLauncher
 if /i "%__CMakeToolchainOS%" == "browser" goto :ConfigureEmscripten
-if /i "%__CMakeToolchainOS%" == "wasi" goto :ConfigureWasi
+if /i "%__CMakeToolchainOS%" == "wasi" if /i "%__CMakeToolchainArch%" == "wasm" goto :ConfigureWasi
 
-echo Error: target OS must be browser or wasi when the target architecture is wasm.
+echo Error: target OS must be browser, or wasi for wasm, when the target architecture is %__CMakeToolchainArch%.
 exit /b 1
 
 :ConfigureEmscripten
@@ -34,6 +35,12 @@ set "EMSDK_PATH=%WASM_TOOL_CACHE_RESULT%"
 set "EMSDK_QUIET=1"
 call "%EMSDK_PATH%\emsdk_env.cmd"
 if errorlevel 1 exit /b 1
+if /i "%__CMakeToolchainArch%" == "wasm64" (
+    set "CLR_CMAKE_TARGET_ARCH=wasm64"
+    rem The SDK cache ships only wasm32 libraries. Build wasm64 libraries in a separate cache.
+    set "EM_CACHE=%__CMakeToolchainRepoRoot%\artifacts\obj\emscripten-cache-wasm64"
+    set "EM_FROZEN_CACHE=0"
+)
 set "CMAKE_CONFIGURE_COMMAND_WRAPPER=emcmake"
 set "CMAKE_INITIAL_CACHE=%__CMakeToolchainRepoRoot%\eng\native\tryrun.browser.cmake"
 goto :ConfigureLauncher
