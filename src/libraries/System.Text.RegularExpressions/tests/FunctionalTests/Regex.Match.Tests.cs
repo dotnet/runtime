@@ -672,6 +672,19 @@ namespace System.Text.RegularExpressions.Tests
             // Using beginning/end of string chars \A, \Z: Actual - "\\Aaaa\\w+zzz\\Z"
             yield return (@"\Aaaa\w+zzz\Z", "aaaasdfajsdlfjzzza", RegexOptions.None, 0, 18, false, string.Empty);
 
+            // Bounded-length pattern with a trailing $/\Z anchor matching before a final newline.
+            // Regression test: the compiled engine must not skip the only possible starting position.
+            if (!PlatformDetection.IsNetFramework)
+                {
+                yield return (@"ab?$", "ab\\n", RegexOptions.None, 0, 3, true, "ab");
+                yield return (@"ab?\Z", "ab\\n", RegexOptions.None, 0, 3, true, "ab");
+                yield return (@"ab?$", "xab\\n", RegexOptions.None, 0, 4, true, "ab");
+                yield return (@"\d{2,3}$", "123\\n", RegexOptions.None, 0, 4, true, "123");
+                yield return (@"\d{2,3}\Z", "123\\n", RegexOptions.None, 0, 4, true, "123");
+                yield return (@"ab?\z", "ab\\n", RegexOptions.None, 0, 3, false, "");
+                yield return (@"\d{2,3}\z", "123\\n", RegexOptions.None, 0, 4, false, "");            
+                        }
+
             // Anchors
             foreach (RegexOptions anchorOptions in new[] { RegexOptions.None, RegexOptions.Multiline })
             {
