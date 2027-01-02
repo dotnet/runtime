@@ -1150,7 +1150,45 @@ void Compiler::lvaClassifyParameterABI()
 }
 
 //--------------------------------------------------------------------------------------------
-// lvaHaveSwiftStructStackParamsToReassemble:
+// lvaSwiftParamNeedsLocalHome:
+//   Check whether a Swift parameter requires a home in the callee's frame.
+//
+// Arguments:
+//   lclNum - The parameter local.
+//
+// Return Value:
+//   True if a Swift parameter has no single incoming stack slot that can be
+//   reused for its home.
+//
+bool Compiler::lvaSwiftParamNeedsLocalHome(unsigned lclNum)
+{
+#ifdef SWIFT_SUPPORT
+    if ((info.compCallConv != CorInfoCallConvExtension::Swift) || (lclNum >= info.compArgsCount))
+    {
+        return false;
+    }
+
+    const ABIPassingInformation& abiInfo = lvaGetParameterABIInfo(lclNum);
+    if (!abiInfo.HasExactlyOneStackSegment())
+    {
+        return true;
+    }
+
+    const LclVarDsc* varDsc = lvaGetDesc(lclNum);
+    if (!varDsc->TypeIs(TYP_STRUCT) || lvaIsImplicitByRefLocal(lclNum))
+    {
+        return false;
+    }
+
+    const ABIPassingSegment& segment = abiInfo.Segment(0);
+    return (segment.Offset != 0) || (segment.GetStackSize() < varDsc->lvExactSize());
+#else
+    return false;
+#endif // SWIFT_SUPPORT
+}
+
+//--------------------------------------------------------------------------------------------
+// lvaHasAnySwiftStackParamToReassemble:
 //   Check if this compilation has any Swift parameters that are passed on the
 //   stack and that need to be reassembled on the local stack frame.
 //
@@ -1168,7 +1206,7 @@ bool Compiler::lvaHasAnySwiftStackParamToReassemble()
     for (unsigned lclNum = 0; lclNum < info.compArgsCount; lclNum++)
     {
         const ABIPassingInformation& abiInfo = lvaGetParameterABIInfo(lclNum);
-        if (abiInfo.HasAnyStackSegment() && !abiInfo.HasExactlyOneStackSegment())
+        if (abiInfo.HasAnyStackSegment() && lvaSwiftParamNeedsLocalHome(lclNum))
         {
             return true;
         }
@@ -2976,7 +3014,7 @@ unsigned Compiler::lvaLclStackHomeSize(unsigned varNum)
         // space for its home. Take into account that this space might actually
         // not be pointer-sized for some cases (macos-arm64 ABI currently).
         const ABIPassingInformation& abiInfo = lvaGetParameterABIInfo(varNum);
-        if (abiInfo.HasExactlyOneStackSegment())
+        if (abiInfo.HasExactlyOneStackSegment() && !lvaSwiftParamNeedsLocalHome(varNum))
         {
             return abiInfo.Segment(0).GetStackSize();
         }
@@ -5779,8 +5817,7 @@ bool Compiler::lvaParamHasLocalStackSpace(unsigned lclNum)
     LclVarDsc* varDsc = lvaGetDesc(lclNum);
 
 #ifdef SWIFT_SUPPORT
-    if ((info.compCallConv == CorInfoCallConvExtension::Swift) && !lvaIsImplicitByRefLocal(lclNum) &&
-        !lvaGetParameterABIInfo(lclNum).HasExactlyOneStackSegment())
+    if (lvaSwiftParamNeedsLocalHome(lclNum))
     {
         return true;
     }
