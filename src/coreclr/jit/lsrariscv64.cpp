@@ -331,6 +331,13 @@ int LinearScan::BuildNode(GenTree* tree)
                         needTemp = true;
                 }
 
+                // 32-bit divisors need to be sign-extended for the zero check
+                if (!needTemp && !varTypeIsLong(tree) &&
+                    ((exceptions & ExceptionSetFlags::DivideByZeroException) != ExceptionSetFlags::None))
+                {
+                    needTemp = true;
+                }
+
                 if (needTemp)
                     buildInternalIntRegisterDefForNode(tree);
             }
@@ -347,8 +354,8 @@ int LinearScan::BuildNode(GenTree* tree)
             emitAttr attr = emitActualTypeSize(tree->AsOp());
             if (EA_SIZE(attr) != EA_8BYTE)
             {
-                if (tree->AsOp()->IsUnsigned())
-                    buildInternalIntRegisterDefForNode(tree);
+                buildInternalIntRegisterDefForNode(tree);
+                setInternalRegsDelayFree = true;
             }
 
             buildInternalRegisterUses();
