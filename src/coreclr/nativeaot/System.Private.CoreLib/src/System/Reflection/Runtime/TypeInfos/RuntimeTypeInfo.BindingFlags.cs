@@ -18,7 +18,7 @@ namespace System.Reflection.Runtime.TypeInfos
             ListBuilder<ConstructorInfo> candidates = default;
             foreach (ConstructorInfo candidate in queryResult)
             {
-                if (candidate.QualifiesBasedOnParameterCount(bindingAttr, callConvention, types))
+                if (candidate.QualifiesBasedOnParameterCount(bindingAttr, types))
                     candidates.Add(candidate);
             }
 
@@ -61,7 +61,6 @@ namespace System.Reflection.Runtime.TypeInfos
                 // Group #1: This group of api accept only a name and BindingFlags. The other parameters are hard-wired by the non-virtual api entrypoints.
                 Debug.Assert(genericParameterCount == GenericParameterCountAny);
                 Debug.Assert(binder == null);
-                Debug.Assert(callConvention == CallingConventions.Any);
                 Debug.Assert(modifiers == null);
                 return Query<MethodInfo>(MethodPolicies.Instance, name, bindingAttr).Disambiguate();
             }
@@ -74,7 +73,7 @@ namespace System.Reflection.Runtime.TypeInfos
                 {
                     if (genericParameterCount != GenericParameterCountAny && genericParameterCount != candidate.GenericParameterCount)
                         continue;
-                    if (candidate.QualifiesBasedOnParameterCount(bindingAttr, callConvention, types))
+                    if (candidate.QualifiesBasedOnParameterCount(bindingAttr, types))
                         candidates.Add(candidate);
                 }
 
