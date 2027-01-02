@@ -18,7 +18,7 @@ namespace R2RTest
             {
                 if (_dotnetCli == null)
                 {
-                    _dotnetCli = Process.GetCurrentProcess().MainModule.FileName;
+                    _dotnetCli = Environment.ProcessPath ?? throw new InvalidOperationException("Unable to determine the path to dotnet.");
                     Console.WriteLine($"Using dotnet: {_dotnetCli}");
 
                     if (Path.GetFileNameWithoutExtension(_dotnetCli).Equals("r2rtest", StringComparison.OrdinalIgnoreCase))
@@ -28,7 +28,7 @@ namespace R2RTest
                 }
 
                 return _dotnetCli;
-            } 
+            }
             set
             {
                 _dotnetCli = value;
@@ -82,7 +82,7 @@ namespace R2RTest
             {
                 List<string> cpaotReferencePaths = new List<string>();
                 cpaotReferencePaths.Add(CoreRootOutputPath(CompilerIndex.CPAOT, isFramework));
-                cpaotReferencePaths.AddRange(overrideReferencePaths != null ? overrideReferencePaths : ReferencePaths());
+                cpaotReferencePaths.AddRange(overrideReferencePaths ?? ReferencePaths());
                 runners.Add(new Crossgen2Runner(this, new Crossgen2RunnerOptions() { Composite = this.Composite }, cpaotReferencePaths, overrideOutputPath));
             }
 

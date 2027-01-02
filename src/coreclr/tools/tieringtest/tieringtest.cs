@@ -8,16 +8,16 @@ using System.Reflection;
 using System.Runtime.Loader;
 using System.Threading;
 
-class Program
+internal sealed class Program
 {
     // Normalybehavior is to not print anything on success.
     //
-    static bool verbose = false;
+    private static bool Verbose => false;
 
     // Repeatedly execute a test case's Main method so that methods jitted
     // by the test can get rejitted at Tier1.
     //
-    static int Main(string[] args)
+    private static int Main(string[] args)
     {
         string testAssemblyName = args[0];
 
@@ -71,7 +71,7 @@ class Program
         {
             if (testAssemblyName.IndexOf(Path.Join(pattern)) > 0)
             {
-                if (verbose)
+                if (Verbose)
                 {
                     Console.WriteLine($"Test {Path.Join(pattern)} excluded; marked as incompatible");
                 }
@@ -129,7 +129,7 @@ class Program
             {
                 if (mainParams.Length == 0)
                 {
-                    result = (int)main.Invoke(null, new object[] { });
+                    result = (int)main.Invoke(null, Array.Empty<object>());
                 }
                 else
                 {
@@ -169,7 +169,7 @@ class Program
             {
                 if (mainParams.Length == 0)
                 {
-                    result = (int)main.Invoke(null, new object[] { });
+                    result = (int)main.Invoke(null, Array.Empty<object>());
                 }
                 else
                 {
@@ -195,7 +195,7 @@ class Program
 
             if (result == expectedResult)
             {
-                if (verbose)
+                if (Verbose)
                 {
                     Console.WriteLine($"[tieringtest] ran {total} test iterations successfully");
                 }
@@ -205,7 +205,7 @@ class Program
         {
             if (i < 2)
             {
-                if (verbose)
+                if (Verbose)
                 {
                     Console.WriteLine($"[tieringtest] test failed at iteration {i} with exception {e.Message}. Test is likely incompatible.");
                 }

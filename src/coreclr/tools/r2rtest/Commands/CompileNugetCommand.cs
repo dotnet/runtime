@@ -13,7 +13,7 @@ namespace R2RTest
     /// Adds a list of Nuget packages to an empty console app, publishes the app, and runs Crossgen / CPAOT
     /// on the published assemblies.
     /// </summary>
-    class CompileNugetCommand
+    internal static class CompileNugetCommand
     {
         public static int CompileNuget(BuildOptions options)
         {
@@ -36,7 +36,6 @@ namespace R2RTest
                 return 1;
             }
 
-            IEnumerable<string> referencePaths = options.ReferencePaths();
             IEnumerable<CompilerRunner> runners = options.CompilerRunners(false);
 
             if (!options.Exe)
@@ -82,7 +81,7 @@ namespace R2RTest
                     }
 
                     // This is not a reliable way of building the publish folder
-                   
+
                     string publishFolder = Path.Combine(appFolder, "artifacts", "Debug", targetFramework, "publish");
                     if (!Directory.Exists(publishFolder))
                     {
@@ -106,6 +105,6 @@ namespace R2RTest
             }
         }
 
-        private static IList<string> ReadPackageNames(string packageListFile) => File.ReadAllLines(packageListFile);
+        private static string[] ReadPackageNames(string packageListFile) => File.ReadAllLines(packageListFile);
     }
 }

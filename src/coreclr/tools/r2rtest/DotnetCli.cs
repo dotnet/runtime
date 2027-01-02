@@ -13,7 +13,7 @@ namespace R2RTest
     /// <summary>
     /// Helpers to call dotnet CLI via Process.Start
     /// </summary>
-    static class DotnetCli
+    internal static class DotnetCli
     {
         // Default 30s timeout for CLI commands
         private const int DotnetCliTimeout = 30 * 1000;

@@ -7,7 +7,7 @@ using System.IO;
 
 namespace R2RTest
 {
-    class Crossgen2RunnerOptions
+    internal sealed class Crossgen2RunnerOptions
     {
         public bool Composite { get; set; }
         /// <summary>
@@ -20,7 +20,7 @@ namespace R2RTest
     /// <summary>
     /// Compiles assemblies using the Cross-Platform AOT compiler
     /// </summary>
-    class Crossgen2Runner : CompilerRunner
+    internal sealed class Crossgen2Runner : CompilerRunner
     {
         private Crossgen2RunnerOptions Crossgen2RunnerOptions;
         private bool IsAssembly => _options.Crossgen2Path != null && _options.Crossgen2Path.FullName.EndsWith(".dll");
@@ -34,7 +34,7 @@ namespace R2RTest
 
         public override CompilerIndex Index => CompilerIndex.CPAOT;
 
-        protected readonly List<string> _referenceFiles = new();
+        private readonly List<string> _referenceFiles = new();
 
         private bool CompositeMode => Crossgen2RunnerOptions != null ? Crossgen2RunnerOptions.Composite : _options.Composite;
 
@@ -51,7 +51,7 @@ namespace R2RTest
                 {
                     if (_referenceFolders.Count > 0)
                     {
-                        // There's nothing wrong with this per se, but none of our current scenarios need it, so this is 
+                        // There's nothing wrong with this per se, but none of our current scenarios need it, so this is
                         // just a consistency check.
                         throw new ArgumentException($"A mix of files and directories was found in {references}");
                     }
@@ -227,7 +227,7 @@ namespace R2RTest
                 foreach (string reference in ComputeManagedAssemblies.GetManagedAssembliesInFolder(referenceFolder))
                 {
                     string simpleName = Path.GetFileNameWithoutExtension(reference);
-                    if (!FrameworkExclusion.Exclude(simpleName, Index, out string reason))
+                    if (!FrameworkExclusion.Exclude(simpleName, Index, out _))
                     {
                         yield return $"-{referenceOption}:{reference}";
                     }

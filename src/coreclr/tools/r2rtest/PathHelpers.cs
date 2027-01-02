@@ -15,18 +15,18 @@ using System.Threading.Tasks;
 /// A set of helper to manipulate paths into a canonicalized form to ensure user-provided paths
 /// match those in the ETW log.
 /// </summary>
-static class PathExtensions
+internal static class PathExtensions
 {
     /// <summary>
     /// Millisecond timeout for file / directory deletion.
     /// </summary>
-    const int DeletionTimeoutMilliseconds = 10000;
+    private const int DeletionTimeoutMilliseconds = 10000;
 
     /// <summary>
     /// Back-off for repeated checks for directory deletion. According to my local experience [trylek],
     /// when the directory is opened in the file explorer, the propagation typically takes 2 seconds.
     /// </summary>
-    const int DirectoryDeletionBackoffMilliseconds = 500;
+    private const int DirectoryDeletionBackoffMilliseconds = 500;
 
     internal static string AppendOSExeSuffix(this string path) => (OperatingSystem.IsWindows() ? path + ".exe" : path);
 
@@ -39,7 +39,7 @@ static class PathExtensions
 
     internal static string StripTrailingDirectorySeparators(this string str)
     {
-        if (String.IsNullOrWhiteSpace(str))
+        if (string.IsNullOrWhiteSpace(str))
         {
             return str;
         }
@@ -145,7 +145,7 @@ static class PathExtensions
             }
         }
 
-        await Task<bool>.WhenAll(tasks);
+        await Task.WhenAll(tasks).ConfigureAwait(false);
 
         foreach (var task in tasks)
         {
@@ -160,13 +160,13 @@ static class PathExtensions
 
     private static async Task<bool> DeleteSubtree(this string folder)
     {
-        Task<bool>[] subtasks = new []
+        Task<bool>[] subtasks = new[]
         {
             DeleteSubtreesAsync(Directory.GetDirectories(folder)),
             DeleteFiles(Directory.GetFiles(folder))
         };
 
-        await Task<bool>.WhenAll(subtasks);
+        await Task.WhenAll(subtasks).ConfigureAwait(false);
         bool succeeded = subtasks.All(subtask => subtask.Result);
 
         if (succeeded)
@@ -215,7 +215,7 @@ static class PathExtensions
             int temp = i;
             tasks[i] = Task<bool>.Run(() => files[temp].DeleteFile());
         }
-        await Task<bool>.WhenAll(tasks);
+        await Task.WhenAll(tasks).ConfigureAwait(false);
         return tasks.All(task => task.Result);
     }
 
@@ -262,7 +262,7 @@ static class PathExtensions
                     subfolderTasks.Add(Task.Run(() => LocateOutputFoldersAsync(dir, coreRootFolder, runners, recursive, directories)));
                 }
             }
-            await Task.WhenAll(subfolderTasks);
+            await Task.WhenAll(subfolderTasks).ConfigureAwait(false);
         }
     }
 

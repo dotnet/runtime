@@ -22,7 +22,7 @@ Usage:
     --is-exe <filePath>: Check if the file-path is a managed assembly that is an executable.
 ";
 
-        static bool IsAssembly(string path)
+        private static bool IsAssembly(string path)
         {
             using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
 
@@ -39,7 +39,7 @@ Usage:
             return reader.IsAssembly;
         }
 
-        static bool IsExe(string path)
+        private static bool IsExe(string path)
         {
             using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
 
@@ -54,7 +54,7 @@ Usage:
             return peReader.PEHeaders.IsExe;
         }
 
-        static int Main(string[] args)
+        private static int Main(string[] args)
         {
             if (args.Length == 0)
             {

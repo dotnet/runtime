@@ -10,7 +10,7 @@ using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
 using Dia2Lib;
 
-class MSDiaSymbolReader
+internal sealed class MSDiaSymbolReader
 {
     [return: MarshalAs(UnmanagedType.Interface)]
     [DllImport("msdia140.dll", CharSet = CharSet.Unicode, ExactSpelling = true, PreserveSig = false)]
@@ -40,7 +40,7 @@ class MSDiaSymbolReader
             var dia140SourceClassGuid = new Guid("{e6756135-1e65-4d17-8576-610761398c3c}");
             IClassFactory diaClassFactory = (IClassFactory)DllGetClassObject(dia140SourceClassGuid, typeof(IClassFactory).GetTypeInfo().GUID);
             diaClassFactory.CreateInstance(null, typeof(IDiaDataSource).GetTypeInfo().GUID, out object comObject);
-            
+
             _diaDataSource = (IDiaDataSource)comObject;
 
             if (imageFile is not null)

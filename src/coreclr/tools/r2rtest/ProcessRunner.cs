@@ -9,6 +9,8 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
+namespace R2RTest;
+
 public class ProcessParameters
 {
     /// <summary>
@@ -109,7 +111,7 @@ public class ProcessRunner : IDisposable
     /// </summary>
     private int _state;
 
-    private volatile TextWriter _logWriter;
+    private volatile StreamWriter _logWriter;
 
     private CancellationTokenSource _cancellationTokenSource;
 
@@ -135,7 +137,7 @@ public class ProcessRunner : IDisposable
 
         _logWriter = new StreamWriter(_processInfo.Parameters.LogPath);
 
-        if (_processInfo.Parameters.ProcessPath.IndexOf(' ') >= 0)
+        if (_processInfo.Parameters.ProcessPath.Contains(' '))
         {
             _logWriter.Write($"\"{_processInfo.Parameters.ProcessPath}\"");
         }

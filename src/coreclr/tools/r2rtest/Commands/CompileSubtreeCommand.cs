@@ -12,7 +12,7 @@ using System.Threading.Tasks;
 
 namespace R2RTest
 {
-    class CompileSubtreeCommand
+    internal static class CompileSubtreeCommand
     {
         public static int CompileSubtree(BuildOptions options)
         {
@@ -28,10 +28,7 @@ namespace R2RTest
                 return 1;
             }
 
-            if (options.OutputDirectory == null)
-            {
-                options.OutputDirectory = options.InputDirectory;
-            }
+            options.OutputDirectory ??= options.InputDirectory;
 
             if (options.OutputDirectory.IsParentOf(options.InputDirectory))
             {
@@ -134,7 +131,7 @@ namespace R2RTest
                 {
                     subfolderTasks.Add(Task.Run(() => LocateSubtreeAsync(subdir, coreRootFolder, testHostFolder, directories)));
                 }
-                await Task.WhenAll(subfolderTasks);
+                await Task.WhenAll(subfolderTasks).ConfigureAwait(false);
             }
         }
     }

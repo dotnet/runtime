@@ -10,7 +10,7 @@ namespace R2RTest
 {
     public class R2RTestRootCommand : RootCommand
     {
-        void CreateCommand(string name, string description, Option[] options, Func<BuildOptions, int> action)
+        private void CreateCommand(string name, string description, Option[] options, Func<BuildOptions, int> action)
         {
             Command command = new(name, description);
             foreach (var option in GetCommonOptions())
@@ -21,9 +21,9 @@ namespace R2RTest
             Subcommands.Add(command);
         }
 
-        Option[] GetCommonOptions() => new Option[] { CoreRootDirectory, DotNetCli };
+        private Option[] GetCommonOptions() => new Option[] { CoreRootDirectory, DotNetCli };
 
-        R2RTestRootCommand()
+        private R2RTestRootCommand()
         {
             OutputDirectory.AcceptLegalFilePathsOnly();
 

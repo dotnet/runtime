@@ -9,7 +9,7 @@ using System.Linq;
 
 namespace R2RTest
 {
-    class CompileFrameworkCommand
+    internal static class CompileFrameworkCommand
     {
         public static int CompileFramework(BuildOptions options)
         {
@@ -21,10 +21,7 @@ namespace R2RTest
 
             string logsFolder = Path.Combine(options.CoreRootDirectory.FullName, "logs");
             Directory.CreateDirectory(logsFolder);
-            if (options.OutputDirectory == null)
-            {
-                options.OutputDirectory = new DirectoryInfo(logsFolder);
-            }
+            options.OutputDirectory ??= new DirectoryInfo(logsFolder);
             options.Framework = true;
             options.NoJit = true;
             options.NoEtw = true;

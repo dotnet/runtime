@@ -148,7 +148,7 @@ namespace R2RTest
                         int closeParen = line.IndexOf(')', openParen + 1);
                         if (openParen > 0 && closeParen > openParen)
                         {
-                            line = line.Substring(0, openParen) + line.Substring(closeParen + 1);
+                            line = string.Concat(line.AsSpan(0, openParen), line.AsSpan(closeParen + 1));
                         }
                         return line;
                     }
@@ -158,7 +158,7 @@ namespace R2RTest
                         int rightBracket = line.IndexOf(']', leftBracket + 1);
                         if (leftBracket >= 0 && rightBracket > leftBracket)
                         {
-                            line = line.Substring(0, leftBracket) + line.Substring(rightBracket + 1);
+                            line = string.Concat(line.AsSpan(0, leftBracket), line.AsSpan(rightBracket + 1));
                         }
                         for (int detailLineIndex = lineIndex + 1; detailLineIndex < lines.Length; detailLineIndex++)
                         {

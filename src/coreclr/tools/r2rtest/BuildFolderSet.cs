@@ -15,7 +15,7 @@ namespace R2RTest
 {
     public class BuildFolderSet
     {
-        const string FrameworkOutputFileName = "framework-r2r.dll";
+        private const string FrameworkOutputFileName = "framework-r2r.dll";
 
         private readonly IEnumerable<BuildFolder> _buildFolders;
 
@@ -239,7 +239,6 @@ namespace R2RTest
             var compilationsToRun = new List<ProcessInfo>();
             var r2rDumpExecutionsToRun = new List<ProcessInfo>();
             var compilationsPerRunner = new List<KeyValuePair<string, ProcessInfo[]>>();
-            var excludedAssemblies = new List<string>();
 
             if (_options.Composite)
             {
@@ -429,7 +428,7 @@ namespace R2RTest
             }
         }
 
-        private void AnalyzeMarker(string line, string marker, Dictionary<string, byte> target)
+        private static void AnalyzeMarker(string line, string marker, Dictionary<string, byte> target)
         {
             const string FalseEndMarker = "}=False]]]";
             const string TrueEndMarker = "}=True]]]";
@@ -477,7 +476,7 @@ namespace R2RTest
 
             foreach (BuildFolder folder in FoldersToBuild)
             {
-                AddBuildFolderExecutions(executionsToRun, folder, _options.Iterations);
+                AddBuildFolderExecutions(executionsToRun, folder);
             }
 
             ParallelRunner.Run(
@@ -547,7 +546,7 @@ namespace R2RTest
             return success;
         }
 
-        private void AddBuildFolderExecutions(List<ProcessInfo> executionsToRun, BuildFolder folder, int iterations)
+        private void AddBuildFolderExecutions(List<ProcessInfo> executionsToRun, BuildFolder folder)
         {
             foreach (ProcessInfo[][] execution in folder.Executions)
             {
@@ -583,7 +582,7 @@ namespace R2RTest
             }
         }
 
-        private void WriteTopRankingProcesses(StreamWriter logWriter, string metric, IEnumerable<ProcessInfo> processes)
+        private static void WriteTopRankingProcesses(StreamWriter logWriter, string metric, IEnumerable<ProcessInfo> processes)
         {
             const int TopAppCount = 10;
 
@@ -607,7 +606,7 @@ namespace R2RTest
             }
         }
 
-        enum CompilationOutcome
+        private enum CompilationOutcome
         {
             PASS = 0,
             FAIL = 1,
@@ -626,12 +625,12 @@ namespace R2RTest
             Count
         }
 
-        private CompilationOutcome GetCompilationOutcome(ProcessInfo compilation)
+        private static CompilationOutcome GetCompilationOutcome(ProcessInfo compilation)
         {
             return compilation.Succeeded ? CompilationOutcome.PASS : CompilationOutcome.FAIL;
         }
 
-        private ExecutionOutcome GetExecutionOutcome(ProcessInfo execution)
+        private static ExecutionOutcome GetExecutionOutcome(ProcessInfo execution)
         {
             if (execution.TimedOut)
             {
@@ -856,7 +855,7 @@ namespace R2RTest
                 }
             }
 
-            if (_buildFolders.Count() != 0)
+            if (_buildFolders.Any())
             {
                 WriteFoldersBlockedWithIssues(logWriter);
             }
@@ -999,7 +998,7 @@ namespace R2RTest
             }
         }
 
-        class ExeSizeInfo
+        private sealed class ExeSizeInfo
         {
             public readonly string CpaotPath;
             public readonly long CpaotSize;
@@ -1051,8 +1050,8 @@ namespace R2RTest
                             continue;
                         }
 
-                        string ext = Path.GetExtension(cpaotCompilation.Parameters.OutputFileName).ToLower();
-                        if (ext == ".dll" || ext == ".so")
+                        string ext = Path.GetExtension(cpaotCompilation.Parameters.OutputFileName);
+                        if (ext.Equals(".dll", StringComparison.OrdinalIgnoreCase) || ext.Equals(".so", StringComparison.OrdinalIgnoreCase))
                         {
                             string hash = $"{Path.GetFileName(cpaotCompilation.Parameters.OutputFileName)}#{cpaotSize}#{crossgenSize}";
                             if (!libraryHashes.Add(hash))
@@ -1251,7 +1250,7 @@ namespace R2RTest
                                     combinedLog.WriteLine(log);
                                     try
                                     {
-                                        using (Stream input = new FileStream(compilationProcess.Parameters.LogPath, FileMode.Open, FileAccess.Read))
+                                        using (FileStream input = new FileStream(compilationProcess.Parameters.LogPath, FileMode.Open, FileAccess.Read))
                                         {
                                             input.CopyTo(combinedLog.BaseStream);
                                             input.Seek(0, SeekOrigin.Begin);
@@ -1288,7 +1287,7 @@ namespace R2RTest
                                         runnerLog.WriteLine(header);
                                         try
                                         {
-                                            using (Stream input = new FileStream(executionProcess.Parameters.LogPath, FileMode.Open, FileAccess.Read))
+                                            using (FileStream input = new FileStream(executionProcess.Parameters.LogPath, FileMode.Open, FileAccess.Read))
                                             {
                                                 input.CopyTo(combinedLog.BaseStream);
                                                 input.Seek(0, SeekOrigin.Begin);
@@ -1427,10 +1426,10 @@ namespace R2RTest
 
             using (var logWriter = new StreamWriter(fileName))
             {
-                int cpaotCount = cpaot.Count();
+                int cpaotCount = cpaot.Count;
                 logWriter.WriteLine("Objects queried by CPAOT:        {0}", cpaotCount);
                 logWriter.WriteLine("CPAOT conflicting results:       {0}", cpaot.Count(kvp => kvp.Value == 2));
-                int crossgenCount = crossgen.Count();
+                int crossgenCount = crossgen.Count;
                 logWriter.WriteLine("Objects queried by Crossgen:     {0}", crossgenCount);
                 logWriter.WriteLine("Crossgen conflicting results:    {0}", crossgen.Count(kvp => kvp.Value == 2));
                 int matchCount = cpaot.Count(kvp => crossgen.ContainsKey(kvp.Key) && crossgen[kvp.Key] == kvp.Value);

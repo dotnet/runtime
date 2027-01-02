@@ -14,6 +14,8 @@ using Microsoft.Diagnostics.Tracing;
 using Microsoft.Diagnostics.Tracing.Parsers;
 using Microsoft.Diagnostics.Tracing.Session;
 
+namespace R2RTest;
+
 /// <summary>
 /// Execute a given number of mutually independent build subprocesses represented by an array of
 /// command lines with a given degree of parallelization.
@@ -27,7 +29,7 @@ public sealed class ParallelRunner
     /// Multiple instances of this class representing the individual running processes
     /// can exist at the same time.
     /// </summary>
-    class ProcessSlot
+    private sealed class ProcessSlot
     {
         /// <summary>
         /// Process slot index (used for diagnostic purposes)

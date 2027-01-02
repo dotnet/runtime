@@ -8,7 +8,7 @@ using System.IO;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 
-class ComputeManagedAssemblies
+internal static class ComputeManagedAssemblies
 {
     public static IEnumerable<string> GetManagedAssembliesInFolder(string folder, string fileNamePattern = "*.*")
     {
@@ -21,7 +21,7 @@ class ComputeManagedAssemblies
         }
     }
 
-    static ConcurrentDictionary<string, bool> _isManagedCache = new ConcurrentDictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+    private static ConcurrentDictionary<string, bool> _isManagedCache = new ConcurrentDictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
     public static bool IsManaged(string file)
     {

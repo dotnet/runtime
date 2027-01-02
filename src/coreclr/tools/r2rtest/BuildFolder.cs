@@ -274,7 +274,7 @@ namespace R2RTest
 
         public IList<string> MainExecutables => _mainExecutables;
 
-        public IList<String> ExecutionScripts => _executionScripts;
+        public IList<string> ExecutionScripts => _executionScripts;
 
         public IList<ProcessInfo[]> Compilations => _compilations;
 

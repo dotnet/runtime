@@ -259,10 +259,7 @@ namespace Internal.JitInterface
                         }
                     }
 
-                    if (instantiatedOwningType == null)
-                    {
-                        instantiatedOwningType = tokenOnlyOwningType.InstantiateSignature(typeInstantiation, methodInstantiation);
-                    }
+                    instantiatedOwningType ??= tokenOnlyOwningType.InstantiateSignature(typeInstantiation, methodInstantiation);
 
                     var canonicalizedOwningType = instantiatedOwningType.ConvertToCanonForm(CanonicalFormKind.Specific);
                     if ((instantiatedOwningType == canonicalizedOwningType) || (constrainedType != null))
