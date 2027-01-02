@@ -41,8 +41,7 @@ namespace Microsoft.Win32.SafeHandles
                 "DOTNET_SYSTEM_IO_DISABLEFILELOCKING",
                 defaultValue: (OperatingSystem.IsIOS() && !OperatingSystem.IsMacCatalyst()) || OperatingSystem.IsTvOS());
 
-        // not using bool? as it's not thread safe
-        private NullableBool _supportsRandomAccess /* = NullableBool.Undefined */;
+        private bool _disableRandomAccess;
         private bool _deleteOnClose;
         private bool _isLocked;
         private NullableBool _isBlocking;
@@ -176,18 +175,26 @@ namespace Microsoft.Win32.SafeHandles
         {
             get
             {
-                NullableBool supportsRandomAccess = _supportsRandomAccess;
-                if (supportsRandomAccess == NullableBool.Undefined)
+                if (_disableRandomAccess)
                 {
-                    _supportsRandomAccess = supportsRandomAccess = CanSeek ? NullableBool.True : NullableBool.False;
+                    return false;
                 }
 
-                return supportsRandomAccess == NullableBool.True;
+                // If we already know the handle is not seekable, avoid an optimistic pread/pwrite that will fail with ESPIPE.
+                if (_canSeek == NullableBool.False || _cachedFileType is (int)FileHandleType.Socket or (int)FileHandleType.Pipe)
+                {
+                    _disableRandomAccess = true;
+                    return false;
+                }
+
+                // Otherwise assume random access is supported; callers fall back to read/write on ESPIPE/ENXIO
+                // and disable SupportsRandomAccess.
+                return true;
             }
             set
             {
                 Debug.Assert(!value); // We should only use the setter to disable random access.
-                _supportsRandomAccess = value ? NullableBool.True : NullableBool.False;
+                _disableRandomAccess = !value;
             }
         }
 
@@ -679,8 +686,18 @@ namespace Microsoft.Win32.SafeHandles
 
         private bool GetCanSeekCore()
         {
-            bool unseekable = Type is FileHandleType.Socket or FileHandleType.Pipe;
-            return !unseekable && Interop.Sys.LSeek(this, 0, Interop.Sys.SeekWhence.SEEK_CUR) >= 0;
+            int cachedType = _cachedFileType;
+            if (cachedType is (int)FileHandleType.Socket or (int)FileHandleType.Pipe)
+            {
+                return false;
+            }
+
+            if (cachedType == (int)FileHandleType.RegularFile)
+            {
+                return true;
+            }
+
+            return Interop.Sys.LSeek(this, 0, Interop.Sys.SeekWhence.SEEK_CUR) >= 0;
         }
 
         internal FileHandleType GetFileTypeCore()
