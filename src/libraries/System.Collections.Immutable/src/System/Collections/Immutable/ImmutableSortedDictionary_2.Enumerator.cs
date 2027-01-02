@@ -135,19 +135,27 @@ namespace System.Collections.Immutable
             /// <returns>A value indicating whether there is another element in the enumeration.</returns>
             public bool MoveNext()
             {
-                this.ThrowIfDisposed();
                 this.ThrowIfChanged();
 
-                if (_stack != null)
+                if (_stack == null)
                 {
-                    Stack<RefAsValueType<ImmutableSortedDictionary<TKey, TValue>.Node>> stack = _stack.Use(ref this);
-                    if (stack.Count > 0)
+                    this.ThrowIfDisposed();
+                    _current = null;
+                    return false;
+                }
+
+                Stack<RefAsValueType<ImmutableSortedDictionary<TKey, TValue>.Node>> stack = _stack.Use(ref this);
+                if (stack.Count > 0)
+                {
+                    Node n = stack.Pop().Value;
+                    _current = n;
+                    Node? right = n.Right;
+                    if (right != null && !right.IsEmpty)
                     {
-                        Node n = stack.Pop().Value;
-                        _current = n;
-                        this.PushLeft(n.Right!);
-                        return true;
+                        PushLeft(stack, right);
                     }
+
+                    return true;
                 }
 
                 _current = null;
@@ -208,7 +216,11 @@ namespace System.Collections.Immutable
             {
                 Requires.NotNull(node, nameof(node));
                 Debug.Assert(_stack != null);
-                Stack<RefAsValueType<ImmutableSortedDictionary<TKey, TValue>.Node>> stack = _stack.Use(ref this);
+                PushLeft(_stack.Use(ref this), node);
+            }
+
+            private static void PushLeft(Stack<RefAsValueType<ImmutableSortedDictionary<TKey, TValue>.Node>> stack, Node node)
+            {
                 while (!node.IsEmpty)
                 {
                     stack.Push(new RefAsValueType<Node>(node));

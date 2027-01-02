@@ -160,20 +160,28 @@ namespace System.Collections.Immutable
             /// <returns>A value indicating whether there is another element in the enumeration.</returns>
             public bool MoveNext()
             {
-                this.ThrowIfDisposed();
                 this.ThrowIfChanged();
 
-                if (_stack != null)
+                if (_stack == null)
                 {
-                    Stack<RefAsValueType<ImmutableList<T>.Node>> stack = _stack.Use(ref this);
-                    if (_remainingCount > 0 && stack.Count > 0)
+                    this.ThrowIfDisposed();
+                    _current = null;
+                    return false;
+                }
+
+                Stack<RefAsValueType<ImmutableList<T>.Node>> stack = _stack.Use(ref this);
+                if (_remainingCount > 0 && stack.Count > 0)
+                {
+                    Node n = stack.Pop().Value;
+                    _current = n;
+                    Node? next = this.NextBranch(n);
+                    if (next != null && !next.IsEmpty)
                     {
-                        Node n = stack.Pop().Value;
-                        _current = n;
-                        this.PushNext(this.NextBranch(n)!);
-                        _remainingCount--;
-                        return true;
+                        this.PushNext(stack, next);
                     }
+
+                    _remainingCount--;
+                    return true;
                 }
 
                 _current = null;
@@ -266,19 +274,14 @@ namespace System.Collections.Immutable
             /// <summary>
             /// Pushes this node and all its Left descendants onto the stack.
             /// </summary>
+            /// <param name="stack">The stack to push nodes onto.</param>
             /// <param name="node">The starting node to push onto the stack.</param>
-            private void PushNext(Node node)
+            private void PushNext(Stack<RefAsValueType<ImmutableList<T>.Node>> stack, Node node)
             {
-                Requires.NotNull(node, nameof(node));
-                if (!node.IsEmpty)
+                while (!node.IsEmpty)
                 {
-                    Debug.Assert(_stack != null);
-                    Stack<RefAsValueType<ImmutableList<T>.Node>> stack = _stack.Use(ref this);
-                    while (!node.IsEmpty)
-                    {
-                        stack.Push(new RefAsValueType<Node>(node));
-                        node = this.PreviousBranch(node)!;
-                    }
+                    stack.Push(new RefAsValueType<Node>(node));
+                    node = this.PreviousBranch(node)!;
                 }
             }
         }
