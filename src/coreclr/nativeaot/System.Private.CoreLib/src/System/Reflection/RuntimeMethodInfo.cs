@@ -324,7 +324,7 @@ namespace System.Reflection
         {
             Debug.Assert(runtimeDelegateType.IsDelegate);
 
-            RuntimeMethodInfo invokeMethod = runtimeDelegateType.GetInvokeMethod();
+            RuntimeMethodInfo invokeMethod = runtimeDelegateType.GetInvokeMethodForCreateDelegate();
 
             // Make sure the return type is assignment-compatible.
             Type expectedReturnType = ReturnParameter.ParameterType;

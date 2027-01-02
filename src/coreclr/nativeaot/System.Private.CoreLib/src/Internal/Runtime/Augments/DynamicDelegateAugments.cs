@@ -29,5 +29,10 @@ namespace Internal.Runtime.Augments
         {
             return Delegate.CreateObjectArrayDelegate(delegateType, invoker);
         }
+
+        public static Delegate CreateObjectArrayDelegateForReflection(Type delegateType, Func<object?[], object?> invoker)
+        {
+            return Delegate.CreateObjectArrayDelegateForReflection(delegateType, invoker);
+        }
     }
 }
