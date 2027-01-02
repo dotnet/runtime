@@ -26,6 +26,10 @@ parameters:
   displayName: Build Coreclr x86 Windows
   type: boolean
   default: true
+- name: coreclr_arm64_osx
+  displayName: Build Coreclr Arm64 macOS
+  type: boolean
+  default: true
 - name: coreclr_arm64_android
   displayName: Build Coreclr Arm64 Android
   type: boolean
@@ -90,6 +94,8 @@ extends:
                 - coreclr_x64_windows
               - ${{ if eq(parameters.coreclr_x86_windows, true) }}:
                 - coreclr_x86_windows
+              - ${{ if eq(parameters.coreclr_arm64_osx, true) }}:
+                - coreclr_arm64_osx
               - ${{ if eq(parameters.coreclr_arm64_android, true) }}:
                 - coreclr_arm64_android
               - ${{ if eq(parameters.nativeAot_arm64_ios, true) }}:
@@ -120,6 +126,8 @@ extends:
               - coreclr_x64_windows
             - ${{ if eq(parameters.coreclr_x86_windows, true) }}:
               - coreclr_x86_windows
+            - ${{ if eq(parameters.coreclr_arm64_osx, true) }}:
+              - coreclr_arm64_osx
             - ${{ if eq(parameters.coreclr_arm64_android, true) }}:
               - coreclr_arm64_android
             - ${{ if eq(parameters.nativeAot_arm64_ios, true) }}:
@@ -157,6 +165,8 @@ extends:
                 - coreclr_x64_windows
               - ${{ if eq(parameters.coreclr_x86_windows, true) }}:
                 - coreclr_x86_windows
+              - ${{ if eq(parameters.coreclr_arm64_osx, true) }}:
+                - coreclr_arm64_osx
               - ${{ if eq(parameters.coreclr_arm64_android, true) }}:
                 - coreclr_arm64_android
               - ${{ if eq(parameters.nativeAot_arm64_ios, true) }}:
