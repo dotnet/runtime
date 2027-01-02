@@ -13,8 +13,8 @@ namespace Microsoft.WebAssembly.AppHost;
 internal sealed class CommonConfiguration
 {
     public string AppPath { get; init; }
-    public string[] RuntimeArguments => HostProperties.RuntimeArguments ?? Array.Empty<string>();
     public IEnumerable<string> RemainingArgs { get; init; }
+    public LaunchArguments LaunchOptions { get; }
     public WasmHost Host { get; init; }
     public HostConfig HostConfig { get; init; }
     public WasmHostProperties HostProperties { get; init; }
@@ -72,7 +72,9 @@ internal sealed class CommonConfiguration
         command.Options.Add(useStaticWebAssetsOption);
         command.Options.Add(applyCopHeadersOption);
 
-        ParseResult parseResult = command.Parse(args, new ParserConfiguration
+        // Only parse host options before the separator; preserve all launcher and application tokens after it.
+        int separator = Array.IndexOf(args, "--");
+        ParseResult parseResult = command.Parse(separator < 0 ? args : args[..separator], new ParserConfiguration
         {
             ResponseFileTokenReplacer = null
         });
@@ -82,7 +84,10 @@ internal sealed class CommonConfiguration
         string? hostArg = parseResult.GetValue(hostOption);
         RuntimeConfigPath = parseResult.GetValue(runtimeConfigOption);
         string[] hostArgs = parseResult.GetValue(extraHostArgumentOption) ?? Array.Empty<string>();
-        RemainingArgs = parseResult.UnmatchedTokens;
+        RemainingArgs = separator < 0
+            ? parseResult.UnmatchedTokens
+            : parseResult.UnmatchedTokens.Concat(args[(separator + 1)..]);
+        LaunchOptions = LaunchArguments.Parse(RemainingArgs);
         Silent = !parseResult.GetValue(noSilentOption);
         UseStaticWebAssets = parseResult.GetValue(useStaticWebAssetsOption);
         ApplyCopHeaders = parseResult.GetValue(applyCopHeadersOption);

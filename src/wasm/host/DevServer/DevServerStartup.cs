@@ -38,6 +38,7 @@ internal sealed class DevServerStartup
         EnableConfiguredPathbase(app, configuration);
 
         DevServerOptions options = optionsContainer.Value;
+        BrowserHost.ConfigureLaunchEndpoint(app, options.LaunchArguments, options.LaunchConfigPath);
 
         if (options.WebServerUseCrossOriginPolicy)
         {
