@@ -120,32 +120,6 @@ PALEXPORT void AppleCryptoNative_NwIdentityRelease(void* identity)
 #define MANAGED_CONTEXT_KEY "GCHANDLE"
 #define SESSION_QUEUE_KEY "SESSIONQUEUE"
 
-@interface NwFramerSessionQueue : NSObject
-@property(nonatomic, readonly, retain) dispatch_queue_t queue;
-- (instancetype)initWithQueue:(dispatch_queue_t)queue;
-@end
-
-@implementation NwFramerSessionQueue
-@synthesize queue = _queue;
-
-- (instancetype)initWithQueue:(dispatch_queue_t)queue
-{
-    self = [super init];
-    if (self != nil)
-    {
-        dispatch_retain(queue);
-        _queue = queue;
-    }
-    return self;
-}
-
-- (void)dealloc
-{
-    dispatch_release(_queue);
-    [super dealloc];
-}
-@end
-
 static dispatch_queue_t FramerGetSessionQueue(nw_framer_t framer)
 {
     nw_protocol_options_t framer_options = nw_framer_copy_options(framer);
@@ -154,9 +128,12 @@ static dispatch_queue_t FramerGetSessionQueue(nw_framer_t framer)
         return NULL;
     }
 
-    NwFramerSessionQueue* holder = nw_framer_options_copy_object_value(framer_options, SESSION_QUEUE_KEY);
-    dispatch_queue_t queue = [holder queue];
-    [holder release];
+    // The options keep the queue alive, so return it without the extra retain from the copy.
+    dispatch_queue_t queue = nw_framer_options_copy_object_value(framer_options, SESSION_QUEUE_KEY);
+    if (queue != NULL)
+    {
+        dispatch_release(queue);
+    }
     nw_release(framer_options);
 
     return queue;
@@ -189,9 +166,9 @@ static void FramerOptionsSetManagedContext(nw_protocol_options_t framer_options,
 static void FramerOptionsSetSessionQueue(nw_protocol_options_t framer_options, dispatch_queue_t sessionQueue)
 {
     // The options own the retain, including when setup fails before the framer starts.
-    NwFramerSessionQueue* holder = [[NwFramerSessionQueue alloc] initWithQueue:sessionQueue];
-    nw_framer_options_set_object_value(framer_options, SESSION_QUEUE_KEY, holder);
-    [holder release];
+    // Don't wrap the queue in a custom ObjC class: class names are process-global, and
+    // this library can be loaded twice into the same process (statically linked and shared).
+    nw_framer_options_set_object_value(framer_options, SESSION_QUEUE_KEY, sessionQueue);
 }
 
 static tls_protocol_version_t PalSslProtocolToTlsProtocolVersion(PAL_SslProtocol palProtocolId)

@@ -135,8 +135,8 @@ if (GEN_SHARED_LIB)
     )
 
     add_custom_command(TARGET System.Security.Cryptography.Native.Apple POST_BUILD
-        COMMENT "Verifying System.Security.Cryptography.Native.Apple has no Swift ObjC classes"
-        COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/../verify-no-swift-objc-classes.sh
+        COMMENT "Verifying System.Security.Cryptography.Native.Apple has no ObjC classes"
+        COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/../verify-no-objc-classes.sh
             $<TARGET_FILE:System.Security.Cryptography.Native.Apple>
             ${CMAKE_NM}
         VERBATIM
@@ -155,8 +155,8 @@ if (GEN_SHARED_LIB)
 endif()
 
 add_custom_command(TARGET System.Security.Cryptography.Native.Apple-Static POST_BUILD
-    COMMENT "Verifying System.Security.Cryptography.Native.Apple static archive has no Swift ObjC classes"
-    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/../verify-no-swift-objc-classes.sh
+    COMMENT "Verifying System.Security.Cryptography.Native.Apple static archive has no ObjC classes"
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/../verify-no-objc-classes.sh
         $<TARGET_FILE:System.Security.Cryptography.Native.Apple-Static>
         ${CMAKE_NM}
     VERBATIM
