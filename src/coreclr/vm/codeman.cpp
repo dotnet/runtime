@@ -6077,6 +6077,9 @@ void ExecutionManager::DeleteRange(TADDR pStartRange)
         GC_NOTRIGGER;
     } CONTRACTL_END;
 
+    // Threads in cooperative mode search the ranges without a lock, see GetScanFlags
+    _ASSERTE(IsAtProcessExit() || ThreadSuspend::SysIsSuspended());
+
     RangeSection *pCurr = FindCodeRangeWithLock(pStartRange);
     GetCodeRangeMap()->RemoveRangeSection(pCurr);
 

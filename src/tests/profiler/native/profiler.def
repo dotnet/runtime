@@ -9,4 +9,5 @@ EXPORTS
             SwitchJitOptimization   PRIVATE
             SwitchInlining  PRIVATE
             GetInlineCount          PRIVATE
+            RequestReJITOfTargets   PRIVATE
 

@@ -153,7 +153,8 @@ public class CodeVersionsTests
         MockCodeVersions builder,
         Mock<ILoader> mockLoader = null,
         Mock<IExecutionManager> mockExecutionManager = null,
-        Mock<IRuntimeTypeSystem> mockRuntimeTypeSystem = null)
+        Mock<IRuntimeTypeSystem> mockRuntimeTypeSystem = null,
+        string version = "c2")
     {
         mockLoader ??= new Mock<ILoader>();
         mockExecutionManager ??= new Mock<IExecutionManager>();
@@ -165,7 +166,7 @@ public class CodeVersionsTests
         return new TestPlaceholderTarget.Builder(arch)
             .UseReader(builder.Builder.GetMemoryContext().ReadFromTarget)
             .AddTypes(CreateContractTypes(builder))
-            .AddContract<ICodeVersions>(version: "c1")
+            .AddContract<ICodeVersions>(version: version)
             .AddMockContract(mockRuntimeTypeSystem)
             .AddMockContract(mockExecutionManager)
             .AddMockContract(mockLoader)
@@ -712,6 +713,95 @@ public class CodeVersionsTests
         Assert.True(synthetic.IsValid);
         Assert.False(synthetic.IsExplicit);
         Assert.Equal(CodeVersionSource.Unknown, codeVersions.GetSource(synthetic));
+    }
+
+    [Theory]
+    [InlineData("c1", false, false, true)]
+    [InlineData("c1", false, true, false)]
+    [InlineData("c1", true, false, false)]
+    [InlineData("c2", false, false, true)]
+    [InlineData("c2", false, true, true)]
+    [InlineData("c2", true, false, false)]
+    [InlineData("c2", true, true, false)]
+    public void CodeVersionManagerSupportsMethod_DependsOnVersion(string version, bool isDynamic, bool isCollectible, bool expected)
+    {
+        MockTarget.Architecture arch = new() { IsLittleEndian = true, Is64Bit = true };
+        TargetPointer methodDescAddress = new(0x00aa_aa00);
+        MethodDescHandle handle = new(methodDescAddress);
+        Mock<IRuntimeTypeSystem> mockRuntimeTypeSystem = new();
+        mockRuntimeTypeSystem.Setup(r => r.GetMethodDescHandle(methodDescAddress)).Returns(handle);
+        mockRuntimeTypeSystem.Setup(r => r.IsDynamicMethod(handle)).Returns(isDynamic);
+        mockRuntimeTypeSystem.Setup(r => r.IsCollectibleMethod(handle)).Returns(isCollectible);
+
+        Target target = CreateTarget(arch, new MockCodeVersions(arch), mockRuntimeTypeSystem: mockRuntimeTypeSystem, version: version);
+
+        Assert.Equal(expected, target.Contracts.CodeVersions.CodeVersionManagerSupportsMethod(methodDescAddress));
+    }
+
+    [Theory]
+    [ClassData(typeof(MockTarget.StdArch))]
+    public void GetActiveILCodeVersion_ReJIT_CollectibleMethodUsesOriginalIL(MockTarget.Architecture arch)
+    {
+        AssertActiveVersion("c2", CodeVersionSource.ReJIT, isCollectible: false, expectExplicit: true);
+        AssertActiveVersion("c2", CodeVersionSource.ReJIT, isCollectible: true, expectExplicit: false);
+        AssertActiveVersion("c2", CodeVersionSource.EnC, isCollectible: true, expectExplicit: true);
+        AssertActiveVersion("c1", CodeVersionSource.ReJIT, isCollectible: true, expectExplicit: true);
+
+        void AssertActiveVersion(string version, CodeVersionSource source, bool isCollectible, bool expectExplicit)
+        {
+            uint methodRowId = 0x25; // arbitrary
+            var builder = new MockCodeVersions(arch);
+            var methodDescAddress = new TargetPointer(0x00aa_aa00);
+            var moduleAddress = new TargetPointer(0x00ca_ca00);
+
+            MockILCodeVersionNode ilVersionNode = builder.AddILCodeVersionNode(
+                2,
+                /* kStateActive */ 0x00000002,
+                deoptimized: false,
+                source: (uint)source,
+                encVersion: 1);
+            MockILCodeVersioningState versioningState = builder.AddILCodeVersioningState();
+            versioningState.ActiveVersionKind = 1;
+            versioningState.ActiveVersionNode = ilVersionNode.Address;
+            versioningState.ActiveVersionModule = 0;
+            versioningState.ActiveVersionMethodDef = 0;
+            versioningState.FirstVersionNode = ilVersionNode.Address;
+            var module = new CodeVersionsMockModule()
+            {
+                Address = moduleAddress,
+                MethodDefToILCodeVersioningStateAddress = new TargetPointer(0x00da_da00),
+                MethodDefToILCodeVersioningStateTable = new Dictionary<uint, TargetPointer>() {
+                    { methodRowId, new TargetPointer(versioningState.Address)}
+                },
+            };
+            var methodTable = new CodeVersionsMockMethodTable()
+            {
+                Address = new TargetPointer(0x00ba_ba00),
+                Module = module,
+            };
+
+            var method = CodeVersionsMockMethodDesc.CreateVersionable(selfAddress: methodDescAddress, methodDescVersioningState: TargetPointer.Null);
+            method.MethodTable = methodTable;
+            method.RowId = methodRowId;
+
+            Mock<ILoader> mockLoader = new Mock<ILoader>();
+            Mock<IRuntimeTypeSystem> mockRuntimeTypeSystem = new Mock<IRuntimeTypeSystem>();
+            mockLoader.AddModule(module);
+            mockRuntimeTypeSystem.AddMethodDesc(method);
+            mockRuntimeTypeSystem.AddMethodTable(builder, methodTable);
+            mockRuntimeTypeSystem.Setup(r => r.IsCollectibleMethod(new MethodDescHandle(methodDescAddress))).Returns(isCollectible);
+
+            var target = CreateTarget(arch, builder, mockLoader: mockLoader, mockRuntimeTypeSystem: mockRuntimeTypeSystem, version: version);
+            ILCodeVersionHandle active = target.Contracts.CodeVersions.GetActiveILCodeVersion(methodDescAddress);
+
+            Assert.True(active.IsValid);
+            Assert.Equal(expectExplicit, active.IsExplicit);
+            if (!expectExplicit)
+            {
+                Assert.Equal(moduleAddress, active.Module);
+                Assert.Equal(method.MethodToken, active.MethodDefinition);
+            }
+        }
     }
 
     [Theory]

@@ -244,6 +244,22 @@ const CallCountingStub *CallCountingManager::CallCountingStubAllocator::Allocate
     return stub;
 }
 
+void CallCountingManager::CallCountingStubAllocator::FreeStub(const CallCountingStub *stub)
+{
+    CONTRACTL
+    {
+        NOTHROW;
+        GC_NOTRIGGER;
+        MODE_ANY;
+    }
+    CONTRACTL_END;
+
+    _ASSERTE(CodeVersionManager::IsLockOwnedByCurrentThread());
+    _ASSERTE(m_heap != nullptr);
+
+    m_heap->BackoutMem(const_cast<CallCountingStub *>(stub), CallCountingStub::CodeSize);
+}
+
 #if defined(TARGET_ARM64) && defined(TARGET_UNIX)
     #define ENUM_PAGE_SIZE(size) \
         extern "C" void CallCountingStubCode##size(); \
@@ -422,6 +438,20 @@ CallCountingManager::~CallCountingManager()
         ++it)
     {
         CallCountingInfo *callCountingInfo = *it;
+        if (callCountingInfo->GetStage() != CallCountingInfo::Stage::Complete)
+        {
+            callCountingInfo->SetStage(CallCountingInfo::Stage::Complete);
+        }
+        if (callCountingInfo->GetCallCountingStub() != nullptr)
+        {
+            // No code of the unloaded LoaderAllocator can run anymore, so the stub can be reused
+            GetStubAllocator()->FreeStub(callCountingInfo->GetCallCountingStub());
+            callCountingInfo->ClearCallCountingStub();
+            _ASSERTE(s_callCountingStubCount != 0);
+            --s_callCountingStubCount;
+            _ASSERTE(s_completedCallCountingStubCount != 0);
+            --s_completedCallCountingStubCount;
+        }
         delete callCountingInfo;
     }
 
@@ -430,6 +460,15 @@ CallCountingManager::~CallCountingManager()
 }
 
 #ifndef DACCESS_COMPILE
+
+// All LoaderAllocators use the stub heap of the global one. If a collectible LoaderAllocator had a heap, unloading it would have
+// to remove the code ranges of the heap, which is only safe while the EE is suspended. The stubs have the same size, so the heap
+// can reuse those of an unloaded LoaderAllocator.
+CallCountingManager::CallCountingStubAllocator *CallCountingManager::GetStubAllocator()
+{
+    WRAPPER_NO_CONTRACT;
+    return &SystemDomain::GetGlobalLoaderAllocator()->GetCallCountingManager()->m_callCountingStubAllocator;
+}
 
 // Returns true if the code entry point was updated to reflect the active code version, false otherwise. In normal paths, the
 // code entry point is not updated only when the use of call counting stubs is disabled, as in that case returning to the
@@ -577,7 +616,7 @@ bool CallCountingManager::SetCodeEntryPoint(
         }
 
         callCountingStub =
-            callCountingManager->m_callCountingStubAllocator.AllocateStub(
+            GetStubAllocator()->AllocateStub(
                 callCountingInfo->GetRemainingCallCountCell(),
                 codeEntryPoint);
         callCountingInfo->SetCallCountingStub(callCountingStub);
@@ -1030,15 +1069,15 @@ void CallCountingManager::DeleteAllCallCountingStubs()
         }
 
         callCountingManager->TrimCollections();
-
-        // All call counting stubs are deleted, not just the completed stubs. Typically, there are many methods that are called
-        // only a few times and don't reach the call count threshold, so many stubs may not be recreated. On the other hand,
-        // some methods may still be getting called, just less frequently, then call counting stubs would be recreated in the
-        // foreground, which has some overhead that is currently managed in the conditions for deleting call counting stubs.
-        // There are potential solutions to reclaim as much memory as possible and to minimize the foreground overhead, but they
-        // seem to involve significantly higher complexity that doesn't seem worthwhile.
-        callCountingManager->m_callCountingStubAllocator.Reset();
     }
+
+    // All call counting stubs are deleted, not just the completed stubs. Typically, there are many methods that are called
+    // only a few times and don't reach the call count threshold, so many stubs may not be recreated. On the other hand,
+    // some methods may still be getting called, just less frequently, then call counting stubs would be recreated in the
+    // foreground, which has some overhead that is currently managed in the conditions for deleting call counting stubs.
+    // There are potential solutions to reclaim as much memory as possible and to minimize the foreground overhead, but they
+    // seem to involve significantly higher complexity that doesn't seem worthwhile.
+    GetStubAllocator()->Reset();
 }
 
 void CallCountingManager::TrimCollections()

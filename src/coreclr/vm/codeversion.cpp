@@ -1137,7 +1137,7 @@ HRESULT ILCodeVersion::SetActiveNativeCodeVersion(NativeCodeVersion activeNative
 
     // If needed update the published code body for this method
     CodeVersionManager* pCodeVersionManager = GetModule()->GetCodeVersionManager();
-    if (pCodeVersionManager->GetActiveILCodeVersion(GetModule(), GetMethodDef()) == *this)
+    if (pCodeVersionManager->GetActiveILCodeVersion(pMethodDesc) == *this)
     {
         if (FAILED(hr = pCodeVersionManager->PublishNativeCodeVersion(pMethodDesc, activeNativeCodeVersion)))
         {
@@ -1446,6 +1446,42 @@ HRESULT CodeVersionManager::GetOrCreateILCodeVersioningState(Module* pModule, md
     return S_OK;
 }
 
+// Allocates memory for data that has the same lifetime as the method. For collectible methods, the memory is released together
+// with the loader heaps of the LoaderAllocator.
+static void* AllocateForMethod(MethodDesc* pMethod, size_t size)
+{
+    CONTRACTL
+    {
+        NOTHROW;
+        GC_NOTRIGGER;
+        MODE_ANY;
+    }
+    CONTRACTL_END;
+
+    LoaderAllocator* pLoaderAllocator = pMethod->GetLoaderAllocator();
+    if (!pLoaderAllocator->IsCollectible())
+        return new (nothrow) BYTE[size];
+
+    return (void*)pLoaderAllocator->GetLowFrequencyHeap()->AllocMem_NoThrow(S_SIZE_T(size));
+}
+
+static void FreeForMethod(MethodDesc* pMethod, void* pMem, size_t size)
+{
+    CONTRACTL
+    {
+        NOTHROW;
+        GC_NOTRIGGER;
+        MODE_ANY;
+    }
+    CONTRACTL_END;
+
+    LoaderAllocator* pLoaderAllocator = pMethod->GetLoaderAllocator();
+    if (!pLoaderAllocator->IsCollectible())
+        delete[] (BYTE*)pMem;
+    else
+        pLoaderAllocator->GetLowFrequencyHeap()->BackoutMem(pMem, size);
+}
+
 HRESULT CodeVersionManager::GetOrCreateMethodDescVersioningState(MethodDesc* pMethod, MethodDescVersioningState** ppMethodVersioningState)
 {
     CONTRACTL
@@ -1461,13 +1497,17 @@ HRESULT CodeVersionManager::GetOrCreateMethodDescVersioningState(MethodDesc* pMe
     MethodDescVersioningState* pMethodVersioningState = pMethod->GetMethodDescVersionState();
     if (pMethodVersioningState == NULL)
     {
-        pMethodVersioningState = new (nothrow) MethodDescVersioningState(pMethod);
-        if (pMethodVersioningState == NULL)
+        void* pMem = AllocateForMethod(pMethod, sizeof(MethodDescVersioningState));
+        if (pMem == NULL)
             return E_OUTOFMEMORY;
+        pMethodVersioningState = new (pMem) MethodDescVersioningState(pMethod);
 
-        IfFailRet(pMethod->SetMethodDescVersionState(pMethodVersioningState));
-        if (hr == S_FALSE)
-            delete pMethodVersioningState;
+        hr = pMethod->SetMethodDescVersionState(pMethodVersioningState);
+        if (hr != S_OK)
+        {
+            FreeForMethod(pMethod, pMethodVersioningState, sizeof(MethodDescVersioningState));
+            IfFailRet(hr);
+        }
 
         pMethodVersioningState = pMethod->GetMethodDescVersionState();
     }
@@ -1502,7 +1542,16 @@ ILCodeVersion CodeVersionManager::GetActiveILCodeVersion(PTR_MethodDesc pMethod)
 {
     LIMITED_METHOD_DAC_CONTRACT;
     _ASSERTE(IsLockOwnedByCurrentThread());
-    return GetActiveILCodeVersion(dac_cast<PTR_Module>(pMethod->GetModule()), pMethod->GetMemberDef());
+
+    PTR_Module pModule = dac_cast<PTR_Module>(pMethod->GetModule());
+    mdMethodDef methodDef = pMethod->GetMemberDef();
+    ILCodeVersion activeVersion = GetActiveILCodeVersion(pModule, methodDef);
+    if (activeVersion.GetSource() == CodeVersionSource::kReJIT && pMethod->GetLoaderAllocator()->IsCollectible())
+    {
+        // ReJIT does not support collectible methods, see GetNonVersionableError(). They keep using the original IL.
+        return ILCodeVersion(pModule, methodDef);
+    }
+    return activeVersion;
 }
 
 ILCodeVersion CodeVersionManager::GetActiveILCodeVersion(PTR_Module pModule, mdMethodDef methodDef)
@@ -1758,11 +1807,12 @@ HRESULT CodeVersionManager::AddNativeCodeVersion(
     }
 
     NativeCodeVersionId newId = pMethodVersioningState->AllocateVersionId();
-    NativeCodeVersionNode* pNativeCodeVersionNode = new (nothrow) NativeCodeVersionNode(newId, pClosedMethodDesc, ilCodeVersion.GetVersionId(), optimizationTier, patchpointInfo, ilOffset);
-    if (pNativeCodeVersionNode == NULL)
+    void* pMem = AllocateForMethod(pClosedMethodDesc, sizeof(NativeCodeVersionNode));
+    if (pMem == NULL)
     {
         return E_OUTOFMEMORY;
     }
+    NativeCodeVersionNode* pNativeCodeVersionNode = new (pMem) NativeCodeVersionNode(newId, pClosedMethodDesc, ilCodeVersion.GetVersionId(), optimizationTier, patchpointInfo, ilOffset);
 
     pMethodVersioningState->LinkNativeCodeVersionNode(pNativeCodeVersionNode);
 
@@ -2077,6 +2127,13 @@ HRESULT CodeVersionManager::PublishNativeCodeVersion(MethodDesc* pMethod, Native
     return hr;
 }
 
+// Collectible methods may be versionable for tiered compilation, which does not make them eligible for ReJIT. EnC is supported.
+static bool IsCollectibleWithoutILVersioning(MethodDesc* pMD)
+{
+    WRAPPER_NO_CONTRACT;
+    return pMD->GetLoaderAllocator()->IsCollectible() && !pMD->IsEligibleForEnC();
+}
+
 // static
 HRESULT CodeVersionManager::EnumerateClosedMethodDescs(
     MethodDesc* pMD,
@@ -2122,6 +2179,11 @@ HRESULT CodeVersionManager::EnumerateClosedMethodDescs(
 
     if (!pMD->HasClassOrMethodInstantiation())
     {
+        if (IsCollectibleWithoutILVersioning(pMD))
+        {
+            return AddCodePublishError(pMD->GetModule(), pMD->GetMemberDef(), pMD, GetNonVersionableError(pMD), pUnsupportedMethodErrors);
+        }
+
         // We have a JITted non-generic.
         MethodDesc ** ppMD = pClosedMethodDescs->Append();
         if (ppMD == NULL)
@@ -2211,7 +2273,7 @@ HRESULT CodeVersionManager::EnumerateDomainClosedMethodDescs(
             continue;
         }
 
-        if (!pLoadedMD->IsVersionable())
+        if (!pLoadedMD->IsVersionable() || IsCollectibleWithoutILVersioning(pLoadedMD))
         {
             // For compatibility with the rejit APIs we ensure certain errors are detected and reported using their
             // original HRESULTS
@@ -2261,10 +2323,7 @@ bool CodeVersionManager::IsMethodSupported(PTR_MethodDesc pMethodDesc)
 
     return
         // CodeVersionManager data structures don't properly handle the lifetime semantics of dynamic code at this point
-        !pMethodDesc->IsDynamicMethod() &&
-
-        // CodeVersionManager data structures don't properly handle the lifetime semantics of collectible code at this point
-        !pMethodDesc->GetLoaderAllocator()->IsCollectible();
+        !pMethodDesc->IsDynamicMethod();
 }
 
 //---------------------------------------------------------------------------------------

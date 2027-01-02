@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Needed for CLRTestEnvironmentVariable and collectible AssemblyLoadContext -->
+    <RequiresProcessIsolation>true</RequiresProcessIsolation>
+    <Optimize>true</Optimize>
+    <!-- Tiered compilation is CoreCLR-VM specific -->
+    <NativeAotIncompatible>true</NativeAotIncompatible>
+    <!-- Needs the JIT and threads -->
+    <DisableProjectBuild Condition="'$(TargetsBrowser)' == 'true' or '$(TargetsWasi)' == 'true'">true</DisableProjectBuild>
+  </PropertyGroup>
+  <ItemGroup>
+    <CLRTestEnvironmentVariable Include="DOTNET_TieredCompilation" Value="1" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="CollectibleAssemblies.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(TestLibraryProjectPath)" />
+  </ItemGroup>
+</Project>

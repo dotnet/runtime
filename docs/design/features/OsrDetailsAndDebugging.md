@@ -61,7 +61,7 @@ the place of the Tier0 code.
 * Some methods bypass tiering and are immediately optimized
 the first time they are jitted:
   * Methods marked with the `AggressiveOptimization` attribute
-  * Dynamic methods and methods from collectible assemblies
+  * Dynamic methods
   * By default in .NET 3.0, 5.0, 6.0: methods with loops.
 This policy is controlled by `DOTNET_TC_QuickJitForLoops`;
  see next section.

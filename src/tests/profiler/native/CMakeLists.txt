@@ -39,6 +39,7 @@ set(SOURCES
     rejitprofiler/rejitprofiler.cpp
     rejitprofiler/ilrewriter.cpp
     rejitprofiler/sigparse.cpp
+    rejitcollectible/rejitcollectible.cpp
     releaseondetach/releaseondetach.cpp
     runtimeasyncapis/runtimeasyncapisprofiler.cpp
     runtimeasynctypes/runtimeasynctypesprofiler.cpp

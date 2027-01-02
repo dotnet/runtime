@@ -1258,6 +1258,10 @@ public:
 
             // Functional requirement
             CodeVersionManager::IsMethodSupported(PTR_MethodDesc(this)) &&
+
+            // ReJIT does not handle the lifetime semantics of collectible code, see CodeVersionManager::GetNonVersionableError()
+            !GetLoaderAllocator()->IsCollectible() &&
+
             // ReJIT and EnC are mutually exclusive
             !InEnCEnabledModule();
 #else // FEATURE_REJIT

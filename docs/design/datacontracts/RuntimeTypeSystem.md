@@ -2114,6 +2114,8 @@ Determining if a method supports multiple code versions:
                 return false;
             if (IsWrapperStub(md))
                 return false;
+            if (IsCollectibleMethod(methodDesc))
+                return false;
             return _target.Contracts.CodeVersions.CodeVersionManagerSupportsMethod(methodDesc.Address);
         }
         return false;

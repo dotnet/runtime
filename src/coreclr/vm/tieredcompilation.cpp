@@ -331,6 +331,63 @@ void TieredCompilationManager::AsyncPromoteToTier1(
     *createTieringBackgroundWorkerRef = true;
 }
 
+// Removes the recorded methods of a collectible LoaderAllocator that is about to be deleted
+void TieredCompilationManager::RemoveMethodsOfUnloadedLoaderAllocator(LoaderAllocator* pLoaderAllocator)
+{
+    CONTRACTL
+    {
+        NOTHROW;
+        GC_NOTRIGGER;
+        MODE_ANY;
+        PRECONDITION(pLoaderAllocator->IsCollectible());
+        PRECONDITION(!pLoaderAllocator->IsAlive());
+    }
+    CONTRACTL_END;
+
+    _ASSERTE(CodeVersionManager::IsLockOwnedByCurrentThread());
+
+    LockHolder tieredCompilationLockHolder;
+
+    if (m_methodsPendingCountingForTier1 != nullptr)
+    {
+        // The array may become empty. It is not deleted here because its presence means that the tiering delay is active.
+        MethodDesc** methods = m_methodsPendingCountingForTier1->GetElements();
+        COUNT_T methodCount = m_methodsPendingCountingForTier1->GetCount();
+        COUNT_T newMethodCount = 0;
+        for (COUNT_T i = 0; i < methodCount; ++i)
+        {
+            if (methods[i]->GetLoaderAllocator() != pLoaderAllocator)
+            {
+                methods[newMethodCount++] = methods[i];
+            }
+        }
+
+        // SetCount() may throw when the array grows. It only shrinks here, which does not allocate.
+        _ASSERTE(newMethodCount <= methodCount);
+        CONTRACT_VIOLATION(ThrowsViolation);
+        m_methodsPendingCountingForTier1->SetCount(newMethodCount);
+    }
+
+    OptimizationQueue remainingMethodsToOptimize;
+    while (SListElem<NativeCodeVersion>* pElem = m_methodsToOptimize.RemoveHead())
+    {
+        if (pElem->GetValue().GetMethodDesc()->GetLoaderAllocator() != pLoaderAllocator)
+        {
+            remainingMethodsToOptimize.InsertTail(pElem);
+        }
+        else
+        {
+            delete pElem;
+            _ASSERTE(m_countOfMethodsToOptimize != 0);
+            --m_countOfMethodsToOptimize;
+        }
+    }
+    while (SListElem<NativeCodeVersion>* pElem = remainingMethodsToOptimize.RemoveHead())
+    {
+        m_methodsToOptimize.InsertTail(pElem);
+    }
+}
+
 bool TieredCompilationManager::TryScheduleBackgroundWorkerWithoutGCTrigger_Locked()
 {
     CONTRACTL
@@ -468,6 +525,13 @@ void TieredCompilationManager::BackgroundWorkerStart()
     int64_t minWorkDurationTicks = min(ticksPerS * processorCount / 1000, maxWorkDurationTicks); // <proc count> ms (capped)
     int64_t workDurationTicks = minWorkDurationTicks;
 
+    // Keeps the managed LoaderAllocator of a collectible method alive while the method is being optimized
+    OBJECTHANDLEHolder keepAliveHandle;
+    {
+        GCX_COOP();
+        keepAliveHandle = GetAppDomain()->CreateHandle(NULL);
+    }
+
     while (true)
     {
         _ASSERTE(s_isBackgroundWorkerRunning);
@@ -492,7 +556,7 @@ void TieredCompilationManager::BackgroundWorkerStart()
         }
 
         if ((m_isPendingCallCountingCompletion || m_countOfMethodsToOptimize != 0) &&
-            !DoBackgroundWork(&workDurationTicks, minWorkDurationTicks, maxWorkDurationTicks))
+            !DoBackgroundWork(keepAliveHandle, &workDurationTicks, minWorkDurationTicks, maxWorkDurationTicks))
         {
             // Background work was interrupted due to the tiering delay being activated
             _ASSERTE(IsTieringDelayActive());
@@ -544,6 +608,13 @@ bool TieredCompilationManager::TryDeactivateTieringDelay()
 
     SArray<MethodDesc *> *methodsPendingCounting = nullptr;
     UINT32 countOfNewMethodsCalledDuringDelay = 0;
+
+    // The code versioning lock is held from before the methods are taken out of m_methodsPendingCountingForTier1 until they have
+    // been processed, so that a collectible LoaderAllocator can't be deleted in between, see
+    // LoaderAllocator::DetachFromTieredCompilation()
+    MethodDescBackpatchInfoTracker::ConditionalLockHolder slotBackpatchLockHolder;
+    CodeVersionManager::LockHolder codeVersioningLockHolder;
+
     {
         // It's possible for the timer to tick before it is recorded that the delay is in effect. This lock guarantees that
         // the delay is in effect.
@@ -578,9 +649,6 @@ bool TieredCompilationManager::TryDeactivateTieringDelay()
         MethodDesc** methods = methodsPendingCounting->GetElements();
         COUNT_T methodCount = methodsPendingCounting->GetCount();
         CodeVersionManager *codeVersionManager = GetAppDomain()->GetCodeVersionManager();
-
-        MethodDescBackpatchInfoTracker::ConditionalLockHolder slotBackpatchLockHolder;
-        CodeVersionManager::LockHolder codeVersioningLockHolder;
 
         for (COUNT_T i = 0; i < methodCount; ++i)
         {
@@ -657,6 +725,7 @@ void TieredCompilationManager::AsyncCompleteCallCounting()
 // optimizations enabled and then installed as the active implementation
 // of the method entrypoint.
 bool TieredCompilationManager::DoBackgroundWork(
+    OBJECTHANDLE keepAliveHandle,
     int64_t *workDurationTicksRef,
     int64_t minWorkDurationTicks,
     int64_t maxWorkDurationTicks)
@@ -692,6 +761,9 @@ bool TieredCompilationManager::DoBackgroundWork(
         bool completeCallCounting = false;
         NativeCodeVersion nativeCodeVersionToOptimize;
         {
+            // Cooperative mode is necessary for keeping the managed LoaderAllocator of a collectible method alive. The mode can't
+            // be changed inside the lock.
+            GCX_COOP();
             LockHolder tieredCompilationLockHolder;
 
             if (IsTieringDelayActive())
@@ -720,7 +792,7 @@ bool TieredCompilationManager::DoBackgroundWork(
 
             if (!completeCallCounting)
             {
-                nativeCodeVersionToOptimize = GetNextMethodToOptimize();
+                nativeCodeVersionToOptimize = GetNextMethodToOptimize(keepAliveHandle);
                 if (nativeCodeVersionToOptimize.IsNull())
                 {
                     // Ran out of methods to JIT
@@ -760,8 +832,16 @@ bool TieredCompilationManager::DoBackgroundWork(
             continue;
         }
 
+        bool isCollectible = nativeCodeVersionToOptimize.GetMethodDesc()->GetLoaderAllocator()->IsCollectible();
         OptimizeMethod(nativeCodeVersionToOptimize);
         ++jittedMethodCount;
+
+        if (isCollectible)
+        {
+            // The method and its LoaderAllocator may be deleted after this
+            GCX_COOP();
+            StoreObjectInHandle(keepAliveHandle, NULL);
+        }
 
         // Yield the thread periodically to give preference to possibly more important work
 
@@ -963,25 +1043,37 @@ void TieredCompilationManager::ActivateCodeVersion(NativeCodeVersion nativeCodeV
 
 // Dequeues the next method in the optimization queue.
 // This runs on the background thread.
-NativeCodeVersion TieredCompilationManager::GetNextMethodToOptimize()
+// If the returned method is collectible, stores a reference to its managed LoaderAllocator in the handle
+NativeCodeVersion TieredCompilationManager::GetNextMethodToOptimize(OBJECTHANDLE keepAliveHandle)
 {
     CONTRACTL
     {
         NOTHROW;
         GC_NOTRIGGER;
-        MODE_ANY;
+        MODE_COOPERATIVE;
     }
     CONTRACTL_END;
 
     _ASSERTE(IsLockOwnedByCurrentThread());
 
-    SListElem<NativeCodeVersion>* pElem = m_methodsToOptimize.RemoveHead();
-    if (pElem != NULL)
+    while (SListElem<NativeCodeVersion>* pElem = m_methodsToOptimize.RemoveHead())
     {
         NativeCodeVersion nativeCodeVersion = pElem->GetValue();
         delete pElem;
         _ASSERTE(m_countOfMethodsToOptimize != 0);
         --m_countOfMethodsToOptimize;
+
+        LoaderAllocator* pLoaderAllocator = nativeCodeVersion.GetMethodDesc()->GetLoaderAllocator();
+        if (pLoaderAllocator->IsCollectible())
+        {
+            OBJECTREF loaderAllocatorObject = pLoaderAllocator->GetExposedObject();
+            if (loaderAllocatorObject == NULL)
+            {
+                // The LoaderAllocator is being unloaded, the method can't be called anymore
+                continue;
+            }
+            StoreObjectInHandle(keepAliveHandle, loaderAllocatorObject);
+        }
         return nativeCodeVersion;
     }
     return NativeCodeVersion();

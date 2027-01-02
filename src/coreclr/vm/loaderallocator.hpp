@@ -76,6 +76,14 @@ public:
         return _rangeListType;
     }
 
+#ifndef DACCESS_COMPILE
+    void RemoveAllRanges()
+    {
+        WRAPPER_NO_CONTRACT;
+        RemoveRangesWorker(_id);
+    }
+#endif // !DACCESS_COMPILE
+
 private:
 #ifndef DACCESS_COMPILE
     void AddRangeWorkerHelper(TADDR start, TADDR end, void* id)
@@ -752,6 +760,9 @@ public:
         PgoManager::CreatePgoManager(&m_pgoManager, true);
         return GetPgoManager();
     }
+
+    // Removes the PGO data from the global list. The data itself is in the loader heaps.
+    void DeletePgoManager();
 #endif // FEATURE_PGO
 #else
 #ifdef FEATURE_PGO
@@ -831,6 +842,9 @@ public:
     void InitVirtualCallStubManager();
     void UninitVirtualCallStubManager();
 
+    // The EE has to be suspended, see ExecutionManager::DeleteRange
+    void RemovePrecodeRanges();
+
     inline PTR_VirtualCallStubManager GetVirtualCallStubManager()
     {
         LIMITED_METHOD_CONTRACT;
@@ -896,6 +910,9 @@ public:
 
 #ifdef FEATURE_TIERED_COMPILATION
 public:
+    // Called when no code of this LoaderAllocator can run anymore, before anything that belongs to it is deleted
+    void DetachFromTieredCompilation();
+
     PTR_CallCountingManager GetCallCountingManager()
     {
         LIMITED_METHOD_CONTRACT;
