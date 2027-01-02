@@ -3795,5 +3795,27 @@ if (!System.Diagnostics.Debugger.IsAttached) { System.Diagnostics.Debugger.Launc
             Assert.Equal(1, result.Source.Addresses.Count());
             Assert.Equal("127.0.0.1", result.Source.Addresses.First());
         }
+
+        [Fact]
+        public void TestBindingNullableTypeArguments()
+        {
+            IConfiguration configuration = TestHelpers.GetConfigurationFromJsonString("""
+                {
+                    "Options": { "Value": 1 },
+                    "List": [ 2, 3 ]
+                }
+                """);
+
+            Assert.Equal(1, configuration.GetSection("Options").Get<GenericOptions<int?>>().Value);
+            Assert.Equal(1, configuration.GetSection("Options").Get<GenericOptions<int>>().Value);
+
+            GenericOptions<int?> options = new();
+            configuration.GetSection("Options").Bind(options);
+            Assert.Equal(1, options.Value);
+
+            List<int?> list = new();
+            configuration.GetSection("List").Bind(list);
+            Assert.Equal(new int?[] { 2, 3 }, list);
+        }
     }
 }

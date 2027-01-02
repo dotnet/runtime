@@ -1755,5 +1755,42 @@ namespace Microsoft.Extensions.SourceGeneration.Configuration.Binder.Tests
 
             AssertCanCreateAssemblyImage(result.OutputCompilation);
         }
+
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsNetCore))]
+        [InlineData("int?", "int")]
+        [InlineData("int?[]", "int[]")]
+        [InlineData("int[,]", "int[,,]")]
+        [InlineData("(int, string)", "(int, int)")]
+        [InlineData("(int First, string Second)", "(int, string)?")]
+        public async Task TypeArgumentsWithInvalidIdentifierCharacters(string firstTypeArgument, string secondTypeArgument)
+        {
+            string source = $$"""
+                using Microsoft.Extensions.Configuration;
+
+                public class Program
+                {
+                    public static void Main()
+                    {
+                        ConfigurationBuilder configurationBuilder = new();
+                        IConfiguration config = configurationBuilder.Build();
+
+                        MyConfiguration<{{firstTypeArgument}}> first = config.GetSection("First").Get<MyConfiguration<{{firstTypeArgument}}>>()!;
+                        MyConfiguration<{{secondTypeArgument}}> second = new();
+                        config.GetSection("Second").Bind(second);
+                    }
+                }
+
+                public class MyConfiguration<T>
+                {
+                    public int Value { get; set; }
+                }
+                """;
+
+            ConfigBindingGenRunResult result = await RunGeneratorAndUpdateCompilation(source, assemblyReferences: GetAssemblyRefsWithAdditional(typeof(ConfigurationBuilder)));
+            Assert.NotNull(result.GeneratedSource);
+            Assert.Empty(result.Diagnostics);
+
+            AssertCanCreateAssemblyImage(result.OutputCompilation);
+        }
     }
 }
