@@ -322,7 +322,7 @@ namespace Microsoft.Extensions.FileProviders.Physical.Tests
             string newDir = Path.Combine(root.Path, "new");
             Directory.CreateDirectory(Path.Combine(newDir, "sub"));
             File.WriteAllText(Path.Combine(newDir, "sub", "file.txt"), string.Empty);
-            CreateDirectoryLink(Path.Combine(newDir, "link"), cycle);
+            MountHelper.CreateDirectoryLink(Path.Combine(newDir, "link"), cycle);
 
             using var fileSystemWatcher = new MockFileSystemWatcher(root.Path);
             using var physicalFilesWatcher = new PhysicalFilesWatcher(root.Path, fileSystemWatcher, pollForChanges: false);
@@ -347,7 +347,7 @@ namespace Microsoft.Extensions.FileProviders.Physical.Tests
             string target = Path.Combine(root.Path, "target");
             Directory.CreateDirectory(Path.Combine(target, "sub"));
             File.WriteAllText(Path.Combine(target, "sub", "file.txt"), string.Empty);
-            CreateDirectoryLink(Path.Combine(root.Path, "new"), target);
+            MountHelper.CreateDirectoryLink(Path.Combine(root.Path, "new"), target);
 
             using var fileSystemWatcher = new MockFileSystemWatcher(root.Path);
             using var physicalFilesWatcher = new PhysicalFilesWatcher(root.Path, fileSystemWatcher, pollForChanges: false);
@@ -370,7 +370,7 @@ namespace Microsoft.Extensions.FileProviders.Physical.Tests
             string staging = Path.Combine(tempDir.Path, "staging");
             Directory.CreateDirectory(Path.Combine(staging, "sub", "deeper"));
             File.WriteAllText(Path.Combine(staging, "sub", "deeper", "file.txt"), string.Empty);
-            CreateDirectoryLink(Path.Combine(staging, "link"), cycle);
+            MountHelper.CreateDirectoryLink(Path.Combine(staging, "link"), cycle);
 
             string rootDir = Path.Combine(tempDir.Path, "rootDir");
             using PhysicalFilesWatcher physicalFilesWatcher = CreateWatcher(rootDir, useActivePolling: false);
@@ -399,25 +399,11 @@ namespace Microsoft.Extensions.FileProviders.Physical.Tests
             // With two links in each directory, the number of paths is too large for that to help.
             for (int i = 0; i < 2; i++)
             {
-                CreateDirectoryLink(Path.Combine(a, $"b{i}"), b);
-                CreateDirectoryLink(Path.Combine(b, $"a{i}"), a);
+                MountHelper.CreateDirectoryLink(Path.Combine(a, $"b{i}"), b);
+                MountHelper.CreateDirectoryLink(Path.Combine(b, $"a{i}"), a);
             }
 
             return a;
-        }
-
-        private static void CreateDirectoryLink(string linkPath, string targetPath)
-        {
-#if NET
-            if (!PlatformDetection.IsWindows)
-            {
-                Directory.CreateSymbolicLink(linkPath, targetPath);
-                return;
-            }
-#endif
-
-            // Unlike symbolic links, junctions can be created without extra privileges.
-            Assert.True(MountHelper.CreateJunction(linkPath, targetPath));
         }
 
         [Fact]

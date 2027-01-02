@@ -629,7 +629,7 @@ namespace Microsoft.Extensions.FileProviders.Physical
 
                         string path = current + entry.Name;
 
-                        if (entry is DirectoryInfo subdirectory && !IsLink(subdirectory))
+                        if (entry is DirectoryInfo subdirectory && !FileSystemInfoHelper.IsLink(subdirectory))
                         {
                             // The trailing slash also keeps Windows from turning a directory named "..." into its parent.
                             pending.Enqueue(PathUtils.EnsureTrailingSlash(path));
@@ -643,21 +643,6 @@ namespace Microsoft.Extensions.FileProviders.Physical
                     entries?.Dispose();
                 }
             }
-        }
-
-        private static bool IsLink(DirectoryInfo directory)
-        {
-            if ((directory.Attributes & FileAttributes.ReparsePoint) == 0)
-            {
-                return false;
-            }
-
-#if NET
-            // Not every reparse point is a link. For example, OneDrive directories can be reparse points too.
-            return directory.LinkTarget is not null;
-#else
-            return true;
-#endif
         }
 
         [UnsupportedOSPlatform("browser")]

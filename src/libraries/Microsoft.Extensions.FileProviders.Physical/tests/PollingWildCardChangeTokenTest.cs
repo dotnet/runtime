@@ -310,6 +310,154 @@ namespace Microsoft.Extensions.FileProviders.Physical
             Assert.False(result);
         }
 
+        [Fact]
+        public void Ctor_NullPattern_ThrowsArgumentNullException()
+        {
+            Assert.Throws<ArgumentNullException>("pattern", () => new PollingWildCardChangeToken(Path.GetTempPath(), null!));
+        }
+
+        [Fact]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "Directory links are not supported on Browser/WASI/iOS/tvOS")]
+        public void EnumerateFileSystemInfos_DoesNotFollowDirectoryLinks()
+        {
+            using var root = new TempDirectory();
+            string real = Path.Combine(root.Path, "real");
+            Directory.CreateDirectory(Path.Combine(real, "nested"));
+            File.WriteAllText(Path.Combine(real, "file.txt"), string.Empty);
+            MountHelper.CreateDirectoryLink(Path.Combine(root.Path, "link"), real);
+            MountHelper.CreateDirectoryLink(Path.Combine(real, "nested", "linkToRoot"), root.Path);
+
+            var directory = new LinkFilteringDirectoryInfo(new DirectoryInfo(root.Path), linkFollowDepth: 0);
+
+            // The link at the top is left out.
+            var entries = directory.EnumerateFileSystemInfos().ToArray();
+            Assert.Equal("real", Assert.Single(entries).Name);
+
+            // Children are wrapped too, so links below are left out as well.
+            var realDirectory = Assert.IsType<LinkFilteringDirectoryInfo>(entries[0]);
+            var realEntries = realDirectory.EnumerateFileSystemInfos().ToArray();
+            Assert.Equal(new[] { "file.txt", "nested" }, realEntries.Select(e => e.Name).OrderBy(n => n));
+
+            var nestedDirectory = Assert.IsType<LinkFilteringDirectoryInfo>(realEntries.Single(e => e.Name == "nested"));
+            Assert.Empty(nestedDirectory.EnumerateFileSystemInfos());
+
+            // Walking to the parent is filtered too, and keeps the ".." name the matcher relies on.
+            var parent = Assert.IsType<LinkFilteringDirectoryInfo>(directory.GetDirectory(".."));
+            Assert.Equal("..", parent.Name);
+        }
+
+        [Fact]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "Directory links are not supported on Browser/WASI/iOS/tvOS")]
+        public void Ctor_DoesNotReadFilesBehindDirectoryLinks()
+        {
+            using var root = new TempDirectory();
+            using var outside = new TempDirectory();
+            Directory.CreateDirectory(Path.Combine(root.Path, "dir"));
+            File.WriteAllText(Path.Combine(root.Path, "dir", "file.json"), string.Empty);
+            File.WriteAllText(Path.Combine(outside.Path, "outside.json"), string.Empty);
+            MountHelper.CreateDirectoryLink(Path.Combine(root.Path, "link"), outside.Path);
+
+            var token = new TestablePollingWildCardChangeToken(root.Path, "**/*.json");
+
+            Assert.Contains("dir/file.json", token.RecordedPaths);
+            Assert.DoesNotContain("link/outside.json", token.RecordedPaths);
+        }
+
+        public static IEnumerable<object[]> NonRecursiveLinkPatterns()
+        {
+            yield return new object[] { "config", "outside.json", "config/*.json", "config/outside.json", false };
+            yield return new object[] { "config", "outside.json", "./config/*.json", "config/outside.json", false };
+            yield return new object[] { "{abc}", "outside.json", "{abc}/*.json", "{abc}/outside.json", false };
+            if (!PlatformDetection.IsWindows)
+            {
+                yield return new object[] { "a?b", "outside.json", "a?b/*.json", "a?b/outside.json", false };
+            }
+            yield return new object[] { "config", "x.json", "*/x.json", "config/x.json", false };
+            yield return new object[] { "config", "outside.json", "conf*/*.json", "config/outside.json", false };
+            yield return new object[] { "config", "outside.json", @"config\*.json", "config/outside.json", false };
+            yield return new object[] { "config", "outside.json", "../config/*.json", "../config/outside.json", true };
+        }
+
+        [Theory]
+        [MemberData(nameof(NonRecursiveLinkPatterns))]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "Directory links are not supported on Browser/WASI/iOS/tvOS")]
+        public void Ctor_ReadsFilesBehindLinksBeforeRecursiveWildcard(
+            string linkName,
+            string fileName,
+            string pattern,
+            string expectedPath,
+            bool useChildRoot)
+        {
+            using var root = new TempDirectory();
+            using var outside = new TempDirectory();
+            File.WriteAllText(Path.Combine(outside.Path, fileName), string.Empty);
+            MountHelper.CreateDirectoryLink(Path.Combine(root.Path, linkName), outside.Path);
+
+            string tokenRoot = root.Path;
+            if (useChildRoot)
+            {
+                tokenRoot = Path.Combine(root.Path, "child");
+                Directory.CreateDirectory(tokenRoot);
+            }
+
+            var token = new TestablePollingWildCardChangeToken(tokenRoot, pattern);
+
+            Assert.Contains(expectedPath, token.RecordedPaths);
+        }
+
+        [Theory]
+        [InlineData("config/**/*.json")]
+        [InlineData("config/")]
+        [InlineData("./config/**/*.json")]
+        [InlineData("*/**/*.json")]
+        [InlineData("config/**.json")]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "Directory links are not supported on Browser/WASI/iOS/tvOS")]
+        public void Ctor_FollowsLinksOnlyBeforeRecursiveWildcard(string pattern)
+        {
+            using var root = new TempDirectory();
+            using var outside = new TempDirectory();
+            File.WriteAllText(Path.Combine(outside.Path, "outside.json"), string.Empty);
+            MountHelper.CreateDirectoryLink(Path.Combine(outside.Path, "loop"), outside.Path);
+            MountHelper.CreateDirectoryLink(Path.Combine(root.Path, "config"), outside.Path);
+
+            var token = new TestablePollingWildCardChangeToken(root.Path, pattern);
+
+            Assert.Equal("config/outside.json", Assert.Single(token.RecordedPaths));
+        }
+
+        [Fact]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "Directory links are not supported on Browser/WASI/iOS/tvOS")]
+        public void Ctor_ParentRecursivePattern_DoesNotReadFilesBehindDirectoryLinks()
+        {
+            using var parent = new TempDirectory();
+            using var outside = new TempDirectory();
+            string child = Path.Combine(parent.Path, "child");
+            Directory.CreateDirectory(child);
+            File.WriteAllText(Path.Combine(parent.Path, "parent.json"), string.Empty);
+            File.WriteAllText(Path.Combine(outside.Path, "outside.json"), string.Empty);
+            MountHelper.CreateDirectoryLink(Path.Combine(parent.Path, "link"), outside.Path);
+
+            var token = new TestablePollingWildCardChangeToken(child, "../**");
+
+            Assert.Contains("../parent.json", token.RecordedPaths);
+            Assert.DoesNotContain("../link/outside.json", token.RecordedPaths);
+        }
+
+        [Fact]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "Directory links are not supported on Browser/WASI/iOS/tvOS")]
+        public void Ctor_WalksRootThatIsALink()
+        {
+            using var root = new TempDirectory();
+            using var outside = new TempDirectory();
+            File.WriteAllText(Path.Combine(outside.Path, "outside.json"), string.Empty);
+            string link = Path.Combine(root.Path, "link");
+            MountHelper.CreateDirectoryLink(link, outside.Path);
+
+            var token = new TestablePollingWildCardChangeToken(link, "**/*.json");
+
+            Assert.Contains("outside.json", token.RecordedPaths);
+        }
+
         private static FileInfoBase CreateFile(string filePath)
         {
             var fileInfo = new Mock<FileInfoBase>();
@@ -322,6 +470,11 @@ namespace Microsoft.Extensions.FileProviders.Physical
 
         private class TestablePollingWildCardChangeToken : PollingWildCardChangeToken
         {
+            public TestablePollingWildCardChangeToken(string root, string pattern)
+                : base(root, pattern)
+            {
+            }
+
             public TestablePollingWildCardChangeToken(
                 DirectoryInfoBase directoryInfo,
                 string pattern,
@@ -333,6 +486,8 @@ namespace Microsoft.Extensions.FileProviders.Physical
             public Dictionary<string, DateTime> FileTimestampLookup { get; } =
                 new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
 
+            public List<string> RecordedPaths { get; } = new();
+
             public Exception LastWriteException { get; set; }
 
             public int LastWriteCount { get; private set; }
@@ -340,6 +495,7 @@ namespace Microsoft.Extensions.FileProviders.Physical
             protected override DateTime GetLastWriteUtc(string path)
             {
                 LastWriteCount++;
+                RecordedPaths.Add(path);
                 if (LastWriteException is not null)
                 {
                     throw LastWriteException;

@@ -195,6 +195,21 @@ public static partial class MountHelper
         return RunProcess(CreateProcessStartInfo("cmd", "/c", "mklink", "/J", junctionPath, targetPath));
     }
 
+    /// <summary>Creates a directory link (symbolic link on Unix, junction on Windows).</summary>
+    public static void CreateDirectoryLink(string linkPath, string targetPath)
+    {
+#if NET
+        if (!PlatformDetection.IsWindows)
+        {
+            Directory.CreateSymbolicLink(linkPath, targetPath);
+            return;
+        }
+#endif
+
+        // Unlike symbolic links, junctions can be created without extra privileges.
+        Assert.True(CreateJunction(linkPath, targetPath));
+    }
+
 #if !NETFRAMEWORK
     /// <summary>
     /// Retrieves the first appexeclink in this machine, if any.
