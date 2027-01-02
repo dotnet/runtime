@@ -61,17 +61,62 @@ namespace System.Numerics.Tensors
 
             public static Vector128<T> Invoke(Vector128<T> x, Vector128<T> y)
             {
-                return Vector128.CopySign(x, y);
+                Vector128<T> result = Vector128.CopySign(x, y);
+
+                if (typeof(T) == typeof(sbyte)
+                    || typeof(T) == typeof(short)
+                    || typeof(T) == typeof(int)
+                    || typeof(T) == typeof(long)
+                    || typeof(T) == typeof(nint))
+                {
+                    if (Vector128.LessThanAny(result ^ y, Vector128<T>.Zero))
+                    {
+                        // x was T.MinValue and a non-negative result was requested, which is unrepresentable.
+                        ThrowNegateTwosCompOverflow();
+                    }
+                }
+
+                return result;
             }
 
             public static Vector256<T> Invoke(Vector256<T> x, Vector256<T> y)
             {
-                return Vector256.CopySign(x, y);
+                Vector256<T> result = Vector256.CopySign(x, y);
+
+                if (typeof(T) == typeof(sbyte)
+                    || typeof(T) == typeof(short)
+                    || typeof(T) == typeof(int)
+                    || typeof(T) == typeof(long)
+                    || typeof(T) == typeof(nint))
+                {
+                    if (Vector256.LessThanAny(result ^ y, Vector256<T>.Zero))
+                    {
+                        // x was T.MinValue and a non-negative result was requested, which is unrepresentable.
+                        ThrowNegateTwosCompOverflow();
+                    }
+                }
+
+                return result;
             }
 
             public static Vector512<T> Invoke(Vector512<T> x, Vector512<T> y)
             {
-                return Vector512.CopySign(x, y);
+                Vector512<T> result = Vector512.CopySign(x, y);
+
+                if (typeof(T) == typeof(sbyte)
+                    || typeof(T) == typeof(short)
+                    || typeof(T) == typeof(int)
+                    || typeof(T) == typeof(long)
+                    || typeof(T) == typeof(nint))
+                {
+                    if (Vector512.LessThanAny(result ^ y, Vector512<T>.Zero))
+                    {
+                        // x was T.MinValue and a non-negative result was requested, which is unrepresentable.
+                        ThrowNegateTwosCompOverflow();
+                    }
+                }
+
+                return result;
             }
         }
     }
