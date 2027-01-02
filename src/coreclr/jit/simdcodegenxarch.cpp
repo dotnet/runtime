@@ -67,12 +67,14 @@ void CodeGen::genStoreIndTypeSimd12(GenTreeStoreInd* treeNode)
     if (treeNode->isIndirAddrMode())
     {
         GenTreeAddrMode* addrMode = addr->AsAddrMode();
+        assert(addrMode->Offset() <= (INT32_MAX - 8));
         addrMode->SetOffset(addrMode->Offset() + 8);
     }
     else if (addr->IsCnsIntOrI() && addr->isContained())
     {
         GenTreeIntConCommon* icon = addr->AsIntConCommon();
         assert(!icon->ImmedValNeedsReloc(m_compiler));
+        assert(!icon->FitsInI32() || (icon->IconValue() <= (INT32_MAX - 8)));
         icon->SetIconValue(icon->IconValue() + 8);
     }
     else
@@ -133,12 +135,14 @@ void CodeGen::genLoadIndTypeSimd12(GenTreeIndir* treeNode)
     if (treeNode->isIndirAddrMode())
     {
         GenTreeAddrMode* addrMode = addr->AsAddrMode();
+        assert(addrMode->Offset() <= (INT32_MAX - 8));
         addrMode->SetOffset(addrMode->Offset() + 8);
     }
     else if (addr->IsCnsIntOrI() && addr->isContained())
     {
         GenTreeIntConCommon* icon = addr->AsIntConCommon();
         assert(!icon->ImmedValNeedsReloc(m_compiler));
+        assert(!icon->FitsInI32() || (icon->IconValue() <= (INT32_MAX - 8)));
         icon->SetIconValue(icon->IconValue() + 8);
     }
     else
