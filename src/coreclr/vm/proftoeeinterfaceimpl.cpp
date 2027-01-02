@@ -9941,7 +9941,9 @@ HRESULT ProfToEEInterfaceImpl::GetFunctionEnter3Info(FunctionID functionId,     
 //      * pRetvalRange - [out] Pointer to COR_PRF_FUNCTION_ARGUMENT_RANGE to store return value
 //
 // Return Value:
-//    HRESULT indicating success or failure.
+//    HRESULT indicating success or failure. When return values are requested for a method using the
+//    async calling convention, CORPROF_E_DATAINCOMPLETE is returned with an empty return value range;
+//    frame information, if requested, is still provided.
 //
 
 HRESULT ProfilingGetFunctionLeave3Info(FunctionID functionId,                              // in
@@ -9983,19 +9985,6 @@ HRESULT ProfilingGetFunctionLeave3Info(FunctionID functionId,                   
     MethodDesc * pMethodDesc = FunctionIdToMethodDesc(functionId);
     MetaSig metaSig(pMethodDesc);
 
-    NewHolder<ProfileArgIterator> pProfileArgIterator;
-
-    {
-        // Can handle E_OUTOFMEMORY from ProfileArgIterator.
-
-        pProfileArgIterator = new (nothrow) ProfileArgIterator(&metaSig, pELTInfo->platformSpecificHandle);
-
-        if (pProfileArgIterator == NULL)
-        {
-            return E_UNEXPECTED;
-        }
-    }
-
     if (CORProfilerFrameInfoEnabled())
     {
         if (pFrameInfo == NULL)
@@ -10031,8 +10020,32 @@ HRESULT ProfilingGetFunctionLeave3Info(FunctionID functionId,                   
             return E_INVALIDARG;
         }
 
+        if (metaSig.HasAsyncContinuation())
+        {
+            // Methods using the async calling convention leave both when they suspend, where the return
+            // registers hold the continuation, and when they complete, where the returned value of an async
+            // variant does not match its Task-returning signature in metadata. No return value is reported
+            // for either; the frame information above is still valid.
+            pRetvalRange->length = 0;
+            pRetvalRange->startAddress = 0;
+            return CORPROF_E_DATAINCOMPLETE;
+        }
+
         if (!metaSig.IsReturnTypeVoid())
         {
+            NewHolder<ProfileArgIterator> pProfileArgIterator;
+
+            {
+                // Can handle E_OUTOFMEMORY from ProfileArgIterator.
+
+                pProfileArgIterator = new (nothrow) ProfileArgIterator(&metaSig, pELTInfo->platformSpecificHandle);
+
+                if (pProfileArgIterator == NULL)
+                {
+                    return E_UNEXPECTED;
+                }
+            }
+
             pRetvalRange->length = metaSig.GetReturnTypeSize();
             pRetvalRange->startAddress = (UINT_PTR)pProfileArgIterator->GetReturnBufferAddr();
         }
@@ -10945,7 +10958,7 @@ FCIMPL2(void, ProfileLeave, UINT_PTR clientData, void * platformSpecificHandle)
         COR_PRF_FUNCTION_ARGUMENT_RANGE argumentRange = {};
 
         HRESULT hr = ProfilingGetFunctionLeave3Info(functionId, (COR_PRF_ELT_INFO)&eltInfo, &frameInfo, &argumentRange);
-        _ASSERTE(hr == S_OK);
+        _ASSERTE(hr == S_OK || hr == CORPROF_E_DATAINCOMPLETE);
 
         g_profControlBlock.mainProfilerInfo.pProfInterface->GetLeave2Hook()(functionId, clientData, frameInfo, &argumentRange);
         goto LExit;
