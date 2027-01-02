@@ -65,12 +65,38 @@ public class ErrorHandlingTests
         out SwiftError error);
 
     [UnmanagedCallConv(CallConvs = [typeof(CallConvSwift)])]
+    [DllImport(SwiftLib, EntryPoint = "validateSwiftAbiOneWord")]
+    private static extern nuint ValidateSwiftAbiOneWord(
+        out SwiftError error,
+        nint key,
+        BufferPointer buffer1,
+        BufferPointer buffer2,
+        BufferPointer buffer3,
+        BufferPointer buffer4,
+        BufferPointer buffer5);
+
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvSwift)])]
+    [DllImport(SwiftLib, EntryPoint = "validateSwiftAbiOneWord")]
+    private static extern nuint ValidateSwiftAbiOneWord(
+        nint key,
+        BufferPointer buffer1,
+        BufferPointer buffer2,
+        out SwiftError error,
+        BufferPointer buffer3,
+        BufferPointer buffer4,
+        BufferPointer buffer5);
+
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvSwift)])]
     [DllImport(SwiftLib, EntryPoint = "$s18SwiftErrorHandling26nativeFunctionWithCallback03setB0_ys5Int32V_yAEXEtF")]
     public static extern unsafe void NativeFunctionWithCallback(int setError, delegate* unmanaged[Swift]<SwiftError*, int, void> callback, SwiftError* error);
 
     [UnmanagedCallConv(CallConvs = [typeof(CallConvSwift)])]
     [DllImport(SwiftLib, EntryPoint = "$s18SwiftErrorHandling26nativeFunctionWithCallback5value03setB0_s5Int32VAF_A3F_AFtXEtF")]
     public static extern unsafe int NativeFunctionWithCallback(int value, int setError, delegate* unmanaged[Swift]<SwiftError*, int, int, int> callback, SwiftError* error);
+
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvSwift)])]
+    [DllImport(SwiftLib, EntryPoint = "$s18SwiftErrorHandling26nativeFunctionWithCallback5value03setB0_s5Int32VAF_A3F_AFtXEtF")]
+    public static extern unsafe int NativeFunctionWithCallback(int value, int setError, delegate* unmanaged[Swift]<int, int, SwiftError*, int> callback, SwiftError* error);
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvSwift)])]
     private static unsafe void ConditionallySetErrorTo21(SwiftError* error, int setError) {
@@ -96,6 +122,13 @@ public class ErrorHandlingTests
         }
 
         return (value * 2);
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvSwift)])]
+    private static unsafe int ConditionallySetErrorLastAndReturn(int value, int setError, SwiftError* error)
+    {
+        *error = new SwiftError(setError != 0 ? (void*)value : null);
+        return value * 2;
     }
 
     [DllImport(SwiftLib, EntryPoint = "$s18SwiftErrorHandling05getMyB7Message4from13messageLengthSPys6UInt16VGSgs0B0_p_s5Int32VztF")]
@@ -232,8 +265,11 @@ public class ErrorHandlingTests
         Assert.True(result == 42, "The result from Swift does not match the expected value.");
     }
 
-    [Fact]
-    public static unsafe void TestSwiftAbiOneWordArgument()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    [InlineData(6)]
+    public static unsafe void TestSwiftAbiOneWordArgument(int errorPosition)
     {
         byte* values = stackalloc byte[6];
         BufferPointer buffer1 = new BufferPointer(values + 1, 22);
@@ -242,14 +278,14 @@ public class ErrorHandlingTests
         BufferPointer buffer4 = new BufferPointer(values + 4, 55);
         BufferPointer buffer5 = new BufferPointer(values + 5, 66);
 
-        nuint actual = ValidateSwiftAbiOneWord(
-            (nint)values,
-            buffer1,
-            buffer2,
-            buffer3,
-            buffer4,
-            buffer5,
-            out SwiftError error);
+        SwiftError error;
+        nuint actual = errorPosition switch
+        {
+            0 => ValidateSwiftAbiOneWord(out error, (nint)values, buffer1, buffer2, buffer3, buffer4, buffer5),
+            3 => ValidateSwiftAbiOneWord((nint)values, buffer1, buffer2, out error, buffer3, buffer4, buffer5),
+            6 => ValidateSwiftAbiOneWord((nint)values, buffer1, buffer2, buffer3, buffer4, buffer5, out error),
+            _ => throw new ArgumentOutOfRangeException(nameof(errorPosition))
+        };
 
         Assert.Equal(Hash((nuint)values, buffer1, buffer2, buffer3, buffer4, buffer5), actual);
         Assert.True(error.Value == null, "No Swift error was expected to be thrown.");
@@ -270,18 +306,24 @@ public class ErrorHandlingTests
         Assert.True(error.Value == null, "Expected SwiftError value to be null.");
     }
 
-    [Fact]
-    public static unsafe void TestUnmanagedCallersOnlyWithReturn()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public static unsafe void TestUnmanagedCallersOnlyWithReturn(bool errorLast)
     {
         SwiftError error;
         int expectedValue = 42;
-        int retValue = NativeFunctionWithCallback(expectedValue, 1, &ConditionallySetErrorAndReturn, &error);
+        int retValue = errorLast
+            ? NativeFunctionWithCallback(expectedValue, 1, &ConditionallySetErrorLastAndReturn, &error)
+            : NativeFunctionWithCallback(expectedValue, 1, &ConditionallySetErrorAndReturn, &error);
 
         int value = (int)error.Value;
         Assert.True(value == expectedValue, string.Format("The value retrieved does not match the expected value. Expected: {0}, Actual: {1}", expectedValue, value));
         Assert.True(retValue == (expectedValue * 2), string.Format("Return value does not match expected value. Expected: {0}, Actual: {1}", (expectedValue * 2), retValue));
 
-        retValue = NativeFunctionWithCallback(expectedValue, 0, &ConditionallySetErrorAndReturn, &error);
+        retValue = errorLast
+            ? NativeFunctionWithCallback(expectedValue, 0, &ConditionallySetErrorLastAndReturn, &error)
+            : NativeFunctionWithCallback(expectedValue, 0, &ConditionallySetErrorAndReturn, &error);
 
         Assert.True(error.Value == null, "Expected SwiftError value to be null.");
         Assert.True(retValue == (expectedValue * 2), string.Format("Return value does not match expected value. Expected: {0}, Actual: {1}", (expectedValue * 2), retValue));
