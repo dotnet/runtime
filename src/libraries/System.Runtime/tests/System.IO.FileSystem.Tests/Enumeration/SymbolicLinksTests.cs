@@ -144,5 +144,64 @@ namespace System.IO.Tests.Enumeration
         {
             Assert.True(Directory.EnumerateFileSystemEntries("/dev/fd").Count() >= 0);
         }
+
+        [Fact]
+        public void EnumerateNestedDirectory_RelativeAbsoluteAndBrokenSymlinks()
+        {
+            DirectoryInfo root = Directory.CreateDirectory(GetTestFilePath());
+            string targetFile = Path.Combine(root.FullName, "target.txt");
+            File.WriteAllBytes(targetFile, new byte[500]);
+            DirectoryInfo targetDir = root.CreateSubdirectory("targetDir");
+            DirectoryInfo linksDir = root.CreateSubdirectory("links");
+
+            string relFileLink = Path.Combine(linksDir.FullName, "rel_file.link");
+            string relDirLink = Path.Combine(linksDir.FullName, "rel_dir.link");
+            string absFileLink = Path.Combine(linksDir.FullName, "abs_file.link");
+            string absDirLink = Path.Combine(linksDir.FullName, "abs_dir.link");
+            string brokenLink = Path.Combine(linksDir.FullName, "broken.link");
+
+            Assert.True(MountHelper.CreateSymbolicLink(relFileLink, Path.Combine("..", "target.txt"), isDirectory: false));
+            Assert.True(MountHelper.CreateSymbolicLink(relDirLink, Path.Combine("..", "targetDir"), isDirectory: true));
+            Assert.True(MountHelper.CreateSymbolicLink(absFileLink, targetFile, isDirectory: false));
+            Assert.True(MountHelper.CreateSymbolicLink(absDirLink, targetDir.FullName, isDirectory: true));
+            Assert.True(MountHelper.CreateSymbolicLink(brokenLink, "does_not_exist", isDirectory: false));
+
+            Dictionary<string, (bool IsDir, FileAttributes Attrs, FileSystemInfo Info)> entries = new();
+            var enumerable = new FileSystemEnumerable<(string Name, bool IsDir, FileAttributes Attrs, FileSystemInfo Info)>(
+                linksDir.FullName,
+                (ref FileSystemEntry entry) => (new string(entry.FileName), entry.IsDirectory, entry.Attributes, entry.ToFileSystemInfo()),
+                new EnumerationOptions { AttributesToSkip = 0 });
+
+            foreach ((string name, bool isDir, FileAttributes attrs, FileSystemInfo info) in enumerable)
+            {
+                entries[name] = (isDir, attrs, info);
+            }
+
+            Assert.Equal(5, entries.Count);
+
+            Assert.False(entries["rel_file.link"].IsDir);
+            Assert.True(entries["rel_file.link"].Attrs.HasFlag(FileAttributes.ReparsePoint));
+            Assert.False(entries["rel_file.link"].Attrs.HasFlag(FileAttributes.Directory));
+            Assert.IsType<FileInfo>(entries["rel_file.link"].Info);
+
+            Assert.True(entries["rel_dir.link"].IsDir);
+            Assert.True(entries["rel_dir.link"].Attrs.HasFlag(FileAttributes.ReparsePoint));
+            Assert.True(entries["rel_dir.link"].Attrs.HasFlag(FileAttributes.Directory));
+            Assert.IsType<DirectoryInfo>(entries["rel_dir.link"].Info);
+
+            Assert.False(entries["abs_file.link"].IsDir);
+            Assert.True(entries["abs_file.link"].Attrs.HasFlag(FileAttributes.ReparsePoint));
+            Assert.IsType<FileInfo>(entries["abs_file.link"].Info);
+
+            Assert.True(entries["abs_dir.link"].IsDir);
+            Assert.True(entries["abs_dir.link"].Attrs.HasFlag(FileAttributes.ReparsePoint));
+            Assert.True(entries["abs_dir.link"].Attrs.HasFlag(FileAttributes.Directory));
+            Assert.IsType<DirectoryInfo>(entries["abs_dir.link"].Info);
+
+            Assert.False(entries["broken.link"].IsDir);
+            Assert.True(entries["broken.link"].Attrs.HasFlag(FileAttributes.ReparsePoint));
+            Assert.False(entries["broken.link"].Attrs.HasFlag(FileAttributes.Directory));
+            Assert.IsType<FileInfo>(entries["broken.link"].Info);
+        }
     }
 }

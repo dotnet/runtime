@@ -267,5 +267,97 @@ namespace System.IO.Tests.Enumeration
             // Cleanup
             fileTwo.Attributes &= ~FileAttributes.ReadOnly;
         }
+
+        [Fact]
+        public void PropertiesReadWithoutMaterializingPath()
+        {
+            DirectoryInfo root = Directory.CreateDirectory(GetTestFilePath());
+            DirectoryInfo subDir = root.CreateSubdirectory("nested");
+            string filePath = Path.Combine(subDir.FullName, "data.bin");
+            File.WriteAllBytes(filePath, new byte[1234]);
+
+            long length = -1;
+            DateTimeOffset lastWriteUtc = default;
+            FileAttributes attributes = default;
+            FileSystemInfo info = null;
+
+            IEnumerable<int> enumerable = new FileSystemEnumerable<int>(
+                root.FullName,
+                (ref FileSystemEntry entry) =>
+                {
+                    if (!entry.IsDirectory)
+                    {
+                        // Read metadata before touching FileName or ToFullPath.
+                        length = entry.Length;
+                        lastWriteUtc = entry.LastWriteTimeUtc;
+                        attributes = entry.Attributes;
+                        info = entry.ToFileSystemInfo();
+                    }
+                    return 0;
+                },
+                new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 });
+
+            foreach (int _ in enumerable)
+            {
+            }
+
+            Assert.Equal(1234, length);
+            Assert.NotEqual(default, lastWriteUtc);
+            Assert.Equal(FileAttributes.None, attributes & FileAttributes.Directory);
+            FileInfo fileInfo = Assert.IsType<FileInfo>(info);
+            Assert.Equal(1234, fileInfo.Length);
+        }
+
+        [Fact]
+        [PlatformSpecific(TestPlatforms.AnyUnix & ~TestPlatforms.Browser)]
+        public void PropertiesUseOpenDirectoryHandleAfterRename()
+        {
+            string dirPath = GetTestFilePath();
+            string renamedDirPath = GetTestFilePath();
+            Directory.CreateDirectory(dirPath);
+
+            File.WriteAllBytes(Path.Combine(dirPath, "a.bin"), new byte[111]);
+            File.WriteAllBytes(Path.Combine(dirPath, "b.bin"), new byte[222]);
+
+            using var enumerator = new LengthAfterRenameEnumerator(dirPath, renamedDirPath);
+            List<(string Name, long Length, long InfoLength)> results = new List<(string, long, long)>();
+            while (enumerator.MoveNext())
+            {
+                results.Add(enumerator.Current);
+            }
+
+            Assert.Equal(2, results.Count);
+            Assert.Contains(("a.bin", 111L, 111L), results);
+            Assert.Contains(("b.bin", 222L, 222L), results);
+        }
+
+        private sealed class LengthAfterRenameEnumerator : FileSystemEnumerator<(string Name, long Length, long InfoLength)>
+        {
+            private readonly string _originalDir;
+            private readonly string _renamedDir;
+            private bool _renamed;
+
+            public LengthAfterRenameEnumerator(string originalDir, string renamedDir)
+                : base(originalDir, new EnumerationOptions { AttributesToSkip = 0 })
+            {
+                _originalDir = originalDir;
+                _renamedDir = renamedDir;
+            }
+
+            protected override (string Name, long Length, long InfoLength) TransformEntry(ref FileSystemEntry entry)
+            {
+                if (!_renamed)
+                {
+                    // Rename the directory before reading metadata so full-path lstat would fail with ENOENT,
+                    // while fstatat relative to the open directory stream still resolves the entry.
+                    Directory.Move(_originalDir, _renamedDir);
+                    _renamed = true;
+                }
+
+                long length = entry.Length;
+                FileInfo info = Assert.IsType<FileInfo>(entry.ToFileSystemInfo());
+                return (new string(entry.FileName), length, info.Length);
+            }
+        }
     }
 }

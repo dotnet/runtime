@@ -16,6 +16,7 @@ namespace System.IO.Enumeration
         // Some filesystem can have filenames larger than that.
         private const int DecodedNameBufferLength = 256;
         private Interop.Sys.DirectoryEntry _directoryEntry;
+        private IntPtr _directoryHandle;
         private bool _isDirectory;
         private FileStatus _status;
         private Span<char> _pathBuffer;
@@ -31,12 +32,14 @@ namespace System.IO.Enumeration
 
         internal static FileAttributes Initialize(
             ref FileSystemEntry entry,
+            IntPtr directoryHandle,
             Interop.Sys.DirectoryEntry directoryEntry,
             ReadOnlySpan<char> directory,
             ReadOnlySpan<char> rootDirectory,
             ReadOnlySpan<char> originalRootDirectory,
             Span<char> pathBuffer)
         {
+            entry._directoryHandle = directoryHandle;
             entry._directoryEntry = directoryEntry;
             entry.Directory = directory;
             entry.RootDirectory = rootDirectory;
@@ -57,12 +60,14 @@ namespace System.IO.Enumeration
             }
             else if (isSymlink)
             {
-                entry._isDirectory = entry._status.IsDirectory(entry.FullPath, continueOnError: true);
+                entry.EnsureStatusInitialized();
+                entry._isDirectory = entry._status.IsDirectory(ReadOnlySpan<char>.Empty, continueOnError: true);
             }
             else if (isUnknown)
             {
-                entry._isDirectory = entry._status.IsDirectory(entry.FullPath, continueOnError: true);
-                if (entry._status.IsSymbolicLink(entry.FullPath, continueOnError: true))
+                entry.EnsureStatusInitialized();
+                entry._isDirectory = entry._status.IsDirectory(ReadOnlySpan<char>.Empty, continueOnError: true);
+                if (entry._status.IsSymbolicLink(ReadOnlySpan<char>.Empty, continueOnError: true))
                 {
                     entry._directoryEntry.InodeType = Interop.Sys.NodeType.DT_LNK;
                 }
@@ -75,6 +80,14 @@ namespace System.IO.Enumeration
                 attributes |= FileAttributes.Directory;
 
             return attributes;
+        }
+
+        private void EnsureStatusInitialized()
+        {
+            if (!_status.IsInitialized && _directoryHandle != IntPtr.Zero && _directoryEntry.Name != null)
+            {
+                _status.RefreshCaches(_directoryHandle, _directoryEntry.Name);
+            }
         }
 
         private ReadOnlySpan<char> FullPath
@@ -130,7 +143,8 @@ namespace System.IO.Enumeration
         {
             get
             {
-                FileAttributes attributes = _status.GetAttributes(FullPath, FileName, continueOnError: true);
+                EnsureStatusInitialized();
+                FileAttributes attributes = _status.GetAttributes(ReadOnlySpan<char>.Empty, FileName, continueOnError: true);
                 if (attributes != (FileAttributes)(-1))
                 {
                     return attributes;
@@ -152,19 +166,60 @@ namespace System.IO.Enumeration
                 return attributes != default ? attributes : FileAttributes.Normal;
             }
         }
-        public long Length => _status.GetLength(FullPath, continueOnError: true);
-        public DateTimeOffset CreationTimeUtc => _status.GetCreationTime(FullPath, continueOnError: true);
-        public DateTimeOffset LastAccessTimeUtc => _status.GetLastAccessTime(FullPath, continueOnError: true);
-        public DateTimeOffset LastWriteTimeUtc => _status.GetLastWriteTime(FullPath, continueOnError: true);
 
-        public bool IsHidden => _status.IsFileSystemEntryHidden(FullPath, FileName);
-        internal bool IsReadOnly => _status.IsReadOnly(FullPath, continueOnError: true);
+        public long Length
+        {
+            get
+            {
+                EnsureStatusInitialized();
+                return _status.GetLength(ReadOnlySpan<char>.Empty, continueOnError: true);
+            }
+        }
+
+        public DateTimeOffset CreationTimeUtc
+        {
+            get
+            {
+                EnsureStatusInitialized();
+                return _status.GetCreationTime(ReadOnlySpan<char>.Empty, continueOnError: true);
+            }
+        }
+
+        public DateTimeOffset LastAccessTimeUtc
+        {
+            get
+            {
+                EnsureStatusInitialized();
+                return _status.GetLastAccessTime(ReadOnlySpan<char>.Empty, continueOnError: true);
+            }
+        }
+
+        public DateTimeOffset LastWriteTimeUtc
+        {
+            get
+            {
+                EnsureStatusInitialized();
+                return _status.GetLastWriteTime(ReadOnlySpan<char>.Empty, continueOnError: true);
+            }
+        }
+
+        public bool IsHidden => _status.IsFileSystemEntryHidden(_directoryHandle, _directoryEntry.Name, FileName);
+
+        internal bool IsReadOnly
+        {
+            get
+            {
+                EnsureStatusInitialized();
+                return _status.IsReadOnly(ReadOnlySpan<char>.Empty, continueOnError: true);
+            }
+        }
 
         public bool IsDirectory => _isDirectory;
         internal bool IsSymbolicLink => _directoryEntry.InodeType == Interop.Sys.NodeType.DT_LNK;
 
         public FileSystemInfo ToFileSystemInfo()
         {
+            EnsureStatusInitialized();
             string fullPath = ToFullPath();
             return FileSystemInfo.Create(fullPath, new string(FileName), _isDirectory, ref _status);
         }

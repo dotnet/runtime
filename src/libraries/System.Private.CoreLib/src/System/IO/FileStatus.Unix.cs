@@ -151,7 +151,7 @@ namespace System.IO
             return HasReadOnlyFlag;
         }
 
-        internal bool IsFileSystemEntryHidden(ReadOnlySpan<char> path, ReadOnlySpan<char> fileName)
+        internal unsafe bool IsFileSystemEntryHidden(IntPtr directoryHandle, byte* name, ReadOnlySpan<char> fileName)
         {
             // Because this is called for FileSystemEntry we can assume the entry exists and
             // avoid initialization in some cases.
@@ -164,8 +164,12 @@ namespace System.IO
                 return false;
             }
 
-            EnsureCachesInitialized(path, continueOnError: true);
-            return HasHiddenFlag;
+            if (_state == Uninitialized && directoryHandle != IntPtr.Zero && name != null)
+            {
+                RefreshCaches(directoryHandle, name);
+            }
+
+            return _state != Uninitialized && HasHiddenFlag;
         }
 
         internal static bool IsNameHidden(ReadOnlySpan<char> fileName) => fileName.StartsWith('.');
@@ -192,7 +196,7 @@ namespace System.IO
 
         private FileAttributes GetAttributes(SafeFileHandle? handle, ReadOnlySpan<char> path, ReadOnlySpan<char> fileName, bool continueOnError = false)
         {
-            Debug.Assert(handle is not null || path.Length > 0);
+            Debug.Assert(_state != Uninitialized || handle is not null || path.Length > 0);
             EnsureCachesInitialized(handle, path, continueOnError);
 
             if (!EntryExists)
@@ -483,6 +487,8 @@ namespace System.IO
             InvalidateCaches();
         }
 
+        internal bool IsInitialized => _state != Uninitialized;
+
         internal void RefreshCaches(ReadOnlySpan<char> path)
             => RefreshCaches(handle: null, path);
 
@@ -501,22 +507,7 @@ namespace System.IO
 
             if (rv < 0)
             {
-                Interop.ErrorInfo errorInfo = Interop.Sys.GetLastErrorInfo();
-
-                switch (errorInfo.Error)
-                {
-                    case Interop.Error.ENOENT:
-                        _state = InitializedNotExists;
-                        break;
-                    case Interop.Error.ENOTDIR:
-                        _state = InitializedNotExistsNotADir;
-                        break;
-                    default:
-                        Debug.Assert(errorInfo.RawErrno > 0); // Expect a positive integer
-                        _state = errorInfo.RawErrno; // Initialized with error.
-                        break;
-                }
-
+                SetErrorState();
                 return;
             }
 
@@ -541,6 +532,61 @@ namespace System.IO
             }
 
             _state = isDirectory ? InitializedExistsDir : InitializedExistsFile;
+        }
+
+        internal unsafe void RefreshCaches(IntPtr directoryHandle, byte* name)
+        {
+            Debug.Assert(directoryHandle != IntPtr.Zero && name != null);
+
+#if !TARGET_BROWSER && !TARGET_WASI
+            _isReadOnlyCache = -1;
+#endif
+            if (Interop.Sys.FStatAtDir(directoryHandle, name, followSymlinks: false, out _fileCache) < 0)
+            {
+                SetErrorState();
+                return;
+            }
+
+            // Check if the entry is a directory, or a link to a directory.
+            int fileType = _fileCache.Mode & Interop.Sys.FileTypes.S_IFMT;
+            bool isDirectory = fileType == Interop.Sys.FileTypes.S_IFDIR;
+
+            if (fileType == Interop.Sys.FileTypes.S_IFLNK)
+            {
+                if (Interop.Sys.FStatAtDir(directoryHandle, name, followSymlinks: true, out Interop.Sys.FileStatus target) == 0)
+                {
+                    isDirectory = (target.Mode & Interop.Sys.FileTypes.S_IFMT) == Interop.Sys.FileTypes.S_IFDIR;
+
+                    // Make GetUnixFileMode return target permissions.
+                    _fileCache.Mode = Interop.Sys.FileTypes.S_IFLNK | (target.Mode & (int)FileSystem.ValidUnixFileModes);
+                }
+                else
+                {
+                    _state = InitializedExistsBrokenLink;
+                    return;
+                }
+            }
+
+            _state = isDirectory ? InitializedExistsDir : InitializedExistsFile;
+        }
+
+        private void SetErrorState()
+        {
+            Interop.ErrorInfo errorInfo = Interop.Sys.GetLastErrorInfo();
+
+            switch (errorInfo.Error)
+            {
+                case Interop.Error.ENOENT:
+                    _state = InitializedNotExists;
+                    break;
+                case Interop.Error.ENOTDIR:
+                    _state = InitializedNotExistsNotADir;
+                    break;
+                default:
+                    Debug.Assert(errorInfo.RawErrno > 0); // Expect a positive integer
+                    _state = errorInfo.RawErrno; // Initialized with error.
+                    break;
+            }
         }
 
         internal void EnsureCachesInitialized(ReadOnlySpan<char> path, bool continueOnError = false)
