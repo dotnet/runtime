@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Collections.Specialized;
 using System.Runtime;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
@@ -57,6 +58,8 @@ public static class BasicTest
             return 1;
         }
 
+        UseOtherAssembly();
+
         ProfileOptimization.StartProfile(null);
 
         return Pass;
@@ -70,6 +73,14 @@ public static class BasicTest
 
     private static void Foo2()
     {
+    }
+
+    // Nothing else in this test uses the assembly of NameValueCollection. During playback, the multi-core JIT thread loads the
+    // assembly and gets the code of its methods before the main thread activates the assembly.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void UseOtherAssembly()
+    {
+        new NameValueCollection().Add("name", "value");
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

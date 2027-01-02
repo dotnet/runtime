@@ -1491,6 +1491,24 @@ PCODE ReadyToRunInfo::GetEntryPoint(MethodDesc * pMD, PrepareCodeConfig* pConfig
     }
 #endif // FEATURE_READYTORUN_AUXILIARY_MODULES
 
+    if (fFixups && pConfig->IsForMulticoreJit())
+    {
+        // The multi-core JIT player can get here before the module is activated. Precompiled code can be used only after
+        // the eager fixups have run, which is also when the code range of the module gets registered.
+        Assembly* pAssembly = m_pModule->GetAssembly();
+        pAssembly->EnsureLoadLevel(FILE_LOAD_EAGER_FIXUPS);
+        if (pAssembly->GetLoadLevel() < FILE_LOAD_EAGER_FIXUPS)
+        {
+            // Loader reentrancy can leave the level short. The method will be loaded later on another thread.
+            pConfig->SetReadyToRunRejectedPrecompiledCode();
+            goto done;
+        }
+
+        // The eager fixups may have disabled the code, for example when the CPU doesn't support a required instruction set
+        if (ReadyToRunCodeDisabled())
+            goto done;
+    }
+
     if (hasFixups && fFixups)
     {
         BOOL mayUsePrecompiledPInvokeMethods = TRUE;
