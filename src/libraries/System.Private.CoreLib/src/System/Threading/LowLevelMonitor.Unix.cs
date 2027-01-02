@@ -57,6 +57,13 @@ namespace System.Threading
             return Interop.Sys.LowLevelMonitor_TimedWait(_nativeMonitor, timeoutMilliseconds);
         }
 
+        private bool WaitMicrosecondsCore(int timeoutMicroseconds)
+        {
+            Debug.Assert(timeoutMicroseconds >= 0);
+
+            return Interop.Sys.LowLevelMonitor_TimedWaitMicroseconds(_nativeMonitor, timeoutMicroseconds);
+        }
+
         private void Signal_ReleaseCore()
         {
             Interop.Sys.LowLevelMonitor_Signal_Release(_nativeMonitor);

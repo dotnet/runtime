@@ -147,6 +147,26 @@ int32_t SystemNative_LowLevelMonitor_TimedWait(LowLevelMonitor *monitor, int32_t
     return result == MINIPAL_CONDITION_VARIABLE_SIGNALED;
 }
 
+int32_t SystemNative_LowLevelMonitor_TimedWaitMicroseconds(LowLevelMonitor *monitor, int32_t timeoutMicroseconds)
+{
+    assert(timeoutMicroseconds >= 0);
+
+    SetIsLocked(monitor, false);
+
+    minipal_condition_variable_result result =
+        minipal_condition_variable_wait_nonrecursive_us(
+            &monitor->Condition,
+            &monitor->Mutex,
+            (uint64_t)timeoutMicroseconds);
+    assert(
+        result == MINIPAL_CONDITION_VARIABLE_SIGNALED ||
+        result == MINIPAL_CONDITION_VARIABLE_TIMED_OUT);
+
+    SetIsLocked(monitor, true);
+
+    return result == MINIPAL_CONDITION_VARIABLE_SIGNALED;
+}
+
 void SystemNative_LowLevelMonitor_Signal_Release(LowLevelMonitor* monitor)
 {
     assert(monitor != NULL);
@@ -184,6 +204,21 @@ int32_t SystemNative_LowLevelFutex_WaitOnAddressTimeout(int32_t* address, int32_
     return waitResult == 0 || errno != ETIMEDOUT;
 }
 
+int32_t SystemNative_LowLevelFutex_WaitOnAddressTimeoutMicroseconds(int32_t* address, int32_t comparand, int32_t timeoutMicroseconds)
+{
+    assert(timeoutMicroseconds >= 0);
+
+    struct timespec timeoutTimeSpec;
+    timeoutTimeSpec.tv_sec  = (uint32_t)timeoutMicroseconds / 1000000;
+    timeoutTimeSpec.tv_nsec = ((uint32_t)timeoutMicroseconds % 1000000) * 1000;
+
+    long waitResult = syscall(SYS_futex, address, FUTEX_WAIT_PRIVATE, comparand, &timeoutTimeSpec, NULL, 0);
+
+    assert(waitResult == 0 || errno == EAGAIN || errno == EINTR || errno == ETIMEDOUT);
+
+    return waitResult == 0 || errno != ETIMEDOUT;
+}
+
 void SystemNative_LowLevelFutex_WakeByAddressSingle(int32_t* address)
 {
     syscall(SYS_futex, address, FUTEX_WAKE_PRIVATE, 1, NULL, NULL, 0);
@@ -216,6 +251,18 @@ int32_t SystemNative_LowLevelFutex_WaitOnAddressTimeout(int32_t* address, int32_
     assert_msg(false, "Futex is not supported on this platform", 0);
 #if !defined(DEBUG) || defined(TARGET_SUNOS)
     // trivial implementation of Wait always wakes spuriously.
+    return 1;
+#endif
+}
+
+DEBUGNOTRETURN
+int32_t SystemNative_LowLevelFutex_WaitOnAddressTimeoutMicroseconds(int32_t* address, int32_t comparand, int32_t timeoutMicroseconds)
+{
+    (void)address; // unused
+    (void)comparand; // unused
+    (void)timeoutMicroseconds; // unused
+    assert_msg(false, "Futex is not supported on this platform", 0);
+#if !defined(DEBUG) || defined(TARGET_SUNOS)
     return 1;
 #endif
 }

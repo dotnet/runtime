@@ -102,6 +102,16 @@ namespace System.Threading
             return waitResult;
         }
 
+        public bool WaitMicroseconds(int timeoutMicroseconds)
+        {
+            Debug.Assert(timeoutMicroseconds >= 0);
+
+            ResetOwnerThread();
+            bool waitResult = WaitMicrosecondsCore(timeoutMicroseconds);
+            SetOwnerThreadToCurrent();
+            return waitResult;
+        }
+
         public void Signal_Release()
         {
             ResetOwnerThread();

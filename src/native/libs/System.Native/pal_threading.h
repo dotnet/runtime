@@ -21,11 +21,15 @@ PALEXPORT void SystemNative_LowLevelMonitor_Wait(LowLevelMonitor* monitor);
 
 PALEXPORT int32_t SystemNative_LowLevelMonitor_TimedWait(LowLevelMonitor *monitor, int32_t timeoutMilliseconds);
 
+PALEXPORT int32_t SystemNative_LowLevelMonitor_TimedWaitMicroseconds(LowLevelMonitor *monitor, int32_t timeoutMicroseconds);
+
 PALEXPORT void SystemNative_LowLevelMonitor_Signal_Release(LowLevelMonitor* monitor);
 
 PALEXPORT void SystemNative_LowLevelFutex_WaitOnAddress(int32_t* address, int32_t comparand);
 
 PALEXPORT int32_t SystemNative_LowLevelFutex_WaitOnAddressTimeout(int32_t* address, int32_t comparand, int32_t timeoutMilliseconds);
+
+PALEXPORT int32_t SystemNative_LowLevelFutex_WaitOnAddressTimeoutMicroseconds(int32_t* address, int32_t comparand, int32_t timeoutMicroseconds);
 
 PALEXPORT void SystemNative_LowLevelFutex_WakeByAddressSingle(int32_t* address);
 

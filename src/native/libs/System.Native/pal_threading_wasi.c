@@ -56,6 +56,12 @@ int32_t SystemNative_LowLevelMonitor_TimedWait(LowLevelMonitor *monitor, int32_t
     return true;
 }
 
+int32_t SystemNative_LowLevelMonitor_TimedWaitMicroseconds(LowLevelMonitor *monitor, int32_t timeoutMicroseconds)
+{
+    assert(timeoutMicroseconds >= 0);
+    return true;
+}
+
 void SystemNative_LowLevelMonitor_Signal_Release(LowLevelMonitor* monitor)
 {
     assert(monitor != NULL);

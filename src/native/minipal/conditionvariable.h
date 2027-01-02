@@ -96,6 +96,13 @@ minipal_condition_variable_result minipal_condition_variable_wait_nonrecursive(
     minipal_nonrecursive_mutex* mutex,
     uint32_t timeoutMilliseconds);
 
+// Atomically release the entered non-recursive mutex and wait up to timeoutMicroseconds, then reacquire it before returning.
+// The caller must recheck its predicate after every signaled result because wakes may be spurious.
+minipal_condition_variable_result minipal_condition_variable_wait_nonrecursive_us(
+    minipal_condition_variable* condition,
+    minipal_nonrecursive_mutex* mutex,
+    uint64_t timeoutMicroseconds);
+
 #ifdef __cplusplus
 }
 #endif // __cplusplus
