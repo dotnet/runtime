@@ -334,6 +334,12 @@ namespace System.Net
 
             public override byte[]? GetOutgoingBlob(ReadOnlySpan<byte> incomingBlob, out NegotiateAuthenticationStatusCode statusCode)
             {
+                if (_isAuthenticated)
+                {
+                    statusCode = NegotiateAuthenticationStatusCode.OutOfSequence;
+                    return null;
+                }
+
                 byte[]? outgoingBlob;
 
                 // TODO: Logging, validation
@@ -360,8 +366,8 @@ namespace System.Net
                 else
                 {
                     Debug.Assert(!incomingBlob.IsEmpty);
-                    _isAuthenticated = true;
                     outgoingBlob = ProcessChallenge(incomingBlob, out statusCode);
+                    _isAuthenticated = statusCode == NegotiateAuthenticationStatusCode.Completed;
                 }
 
                 return outgoingBlob;

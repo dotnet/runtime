@@ -320,14 +320,16 @@ namespace System.Net
 
                     _optimisticMechanism = null;
                 }
-                else
+                else if (state == NegState.RequestMic)
                 {
-                    if (requestedPackage != null &&
-                        _mechanism.Package != requestedPackage)
-                    {
-                        statusCode = NegotiateAuthenticationStatusCode.InvalidToken;
-                        return null;
-                    }
+                    // RFC 4178 section 3.2 only allows request-mic in the first reply.
+                    statusCode = NegotiateAuthenticationStatusCode.OutOfSequence;
+                    return null;
+                }
+                else if (requestedPackage is not null && _mechanism.Package != requestedPackage)
+                {
+                    statusCode = NegotiateAuthenticationStatusCode.InvalidToken;
+                    return null;
                 }
 
                 if (blob?.Length > 0)
