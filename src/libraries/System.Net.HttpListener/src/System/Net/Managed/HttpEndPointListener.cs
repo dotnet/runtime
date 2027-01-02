@@ -64,13 +64,13 @@ namespace System.Net
             _socket.Bind(_endpoint);
             _socket.Listen(500);
 
+            _prefixes = new Dictionary<ListenerPrefix, HttpListener>();
+            _unregisteredConnections = new HashSet<HttpConnection>();
+
             SocketAsyncEventArgs args = new SocketAsyncEventArgs();
             args.UserToken = this;
             args.Completed += OnAccept;
             Accept(args);
-
-            _prefixes = new Dictionary<ListenerPrefix, HttpListener>();
-            _unregisteredConnections = new HashSet<HttpConnection>();
         }
 
         internal HttpListener Listener
