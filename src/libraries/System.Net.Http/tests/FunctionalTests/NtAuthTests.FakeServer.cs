@@ -1,13 +1,17 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics.Tracing;
 using System.Linq;
 using System.Net.Security;
+using System.Net.Sockets;
 using System.Net.Test.Common;
 using System.Security.Principal;
 using System.Threading.Tasks;
 
+using Microsoft.DotNet.RemoteExecutor;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -19,6 +23,8 @@ namespace System.Net.Http.Functional.Tests
             Capability.IsNtlmInstalled() || OperatingSystem.IsAndroid() || OperatingSystem.IsTvOS();
 
         public static bool IsNtlmAndAlpnAvailable => IsNtlmAvailable && PlatformDetection.SupportsAlpn;
+
+        public static bool IsNtlmAndRemoteExecutorAvailable => IsNtlmAvailable && RemoteExecutor.IsSupported;
 
         private static NetworkCredential s_testCredentialRight = new NetworkCredential("rightusername", "rightpassword");
 
@@ -172,6 +178,75 @@ namespace System.Net.Http.Functional.Tests
                         await HandleAuthenticationRequestWithFakeServer(connection, useNtlm);
                     }).ConfigureAwait(false);
                 });
+        }
+
+        [ConditionalTheory(nameof(IsNtlmAndRemoteExecutorAvailable))]
+        [InlineData("\uFF11\uFF12\uFF17.\uFF10.\uFF10.\uFF11", "", false)]
+        [InlineData("127.0.0.1", "", false)]
+        [InlineData("[::1]", "", false)]
+        [InlineData("localhost", "", true)]
+        [InlineData("\uFF11\uFF12\uFF17.\uFF10.\uFF10.\uFF11", "custom.example:9876", false)]
+        [SkipOnPlatform(TestPlatforms.Browser, "Credentials and HttpListener are not supported on Browser")]
+        public async Task AuthenticationSpn_UsesNormalizedHostWithoutReverseLookup(string host, string hostHeader, bool expectDns)
+        {
+            await RemoteExecutor.Invoke(async (host, hostHeader, expectDnsString) =>
+            {
+                bool expectDns = bool.Parse(expectDnsString);
+                AppContext.SetSwitch("System.Net.Http.UsePortInSpn", true);
+                string expectedHost = hostHeader.Length != 0 ? hostHeader :
+                    expectDns ? (await Dns.GetHostEntryAsync(host)).HostName : new Uri($"http://{host}/").IdnHost;
+
+                using ActivityRecorder dnsRecorder = new("Experimental.System.Net.NameResolution", "Experimental.System.Net.NameResolution.DnsLookup") { VerifyParent = false };
+                using TestEventListener listener = new("Private.InternalDiagnostics.System.Net.Http", EventLevel.Verbose);
+                ConcurrentQueue<string> messages = new();
+                await listener.RunWithCallbackAsync(e =>
+                {
+                    if (e.Payload?.Count == 3 && e.Payload[2] is string message)
+                    {
+                        messages.Enqueue(message);
+                    }
+                }, async () =>
+                {
+                    await LoopbackServer.CreateClientAndServerAsync(
+                        async serverUri =>
+                        {
+                            using SocketsHttpHandler handler = new()
+                            {
+                                Credentials = s_testCredentialRight,
+                                UseProxy = false,
+                                ConnectCallback = async (_, cancellationToken) =>
+                                {
+                                    Socket socket = new(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+                                    try
+                                    {
+                                        await socket.ConnectAsync(IPAddress.Loopback, serverUri.Port, cancellationToken);
+                                        return new NetworkStream(socket, ownsSocket: true);
+                                    }
+                                    catch
+                                    {
+                                        socket.Dispose();
+                                        throw;
+                                    }
+                                }
+                            };
+                            using HttpClient client = new(handler);
+                            using HttpRequestMessage request = new(HttpMethod.Get, $"http://{host}:{serverUri.Port}/");
+                            if (hostHeader.Length != 0)
+                            {
+                                request.Headers.Host = hostHeader;
+                            }
+
+                            using HttpResponseMessage response = await client.SendAsync(request);
+                            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+                            string spnHost = hostHeader.Length != 0 ? expectedHost : $"{expectedHost}:{serverUri.Port}";
+                            Assert.Contains($"Authentication: Ntlm, SPN: HTTP/{spnHost}", messages);
+                        },
+                        async server => await server.AcceptConnectionAsync(
+                            async connection => await HandleAuthenticationRequestWithFakeServer(connection, useNtlm: true)));
+                });
+                dnsRecorder.VerifyActivityRecorded(expectDns ? 1 : 0);
+            }, host, hostHeader, expectDns.ToString()).DisposeAsync();
         }
 
         [ConditionalTheory(nameof(IsNtlmAndAlpnAvailable))]
