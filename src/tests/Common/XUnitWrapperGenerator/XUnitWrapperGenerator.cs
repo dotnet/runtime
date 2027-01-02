@@ -1098,8 +1098,8 @@ public sealed class XUnitWrapperGenerator : IIncrementalGenerator
         return testCasesBuilder.ToImmutable();
     }
 
-    // TypedConstant.ToCSharpString() renders non-finite floating-point values as bare
-    // `NaN`/`Infinity`/`-Infinity`, which aren't valid C#. Emit the named constants instead.
+    // TypedConstant.ToCSharpString() renders non-finite floating-point values as invalid
+    // C# literals and double negative zero as `-0`, which loses its sign as an integer.
     private static string FormatInlineDataArgument(TypedConstant arg)
     {
         if (arg.Type is { SpecialType: SpecialType.System_Double } && arg.Value is double d)
@@ -1107,6 +1107,7 @@ public sealed class XUnitWrapperGenerator : IIncrementalGenerator
             if (double.IsNaN(d)) return "double.NaN";
             if (double.IsPositiveInfinity(d)) return "double.PositiveInfinity";
             if (double.IsNegativeInfinity(d)) return "double.NegativeInfinity";
+            if (BitConverter.DoubleToInt64Bits(d) == long.MinValue) return "-0.0";
         }
         else if (arg.Type is { SpecialType: SpecialType.System_Single } && arg.Value is float f)
         {
